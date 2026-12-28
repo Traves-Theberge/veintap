@@ -2,7 +2,7 @@
 /// window, or around its `ui.web.Surface`.
 namespace veintap.cli
 
-/// The packages that the copy builds, put beside the program by `scripts/install.sh`.
+/// The packages that the copy builds, put beside the program by the install scripts.
 priv const UI_PACKAGES: [str; 3] = ["index", "veintap", "overlay"]
 
 priv struct Splice { lo: u64, hi: u64, text: str }
@@ -46,7 +46,7 @@ fn add_ui_picker(root: str, target: str, files: Vec<str>, settings: Vec<Setting>
 
     let from = std.path.join(program_folder(), "packages")
     if !std.sys.Fs.exists(std.path.join(from, "overlay/package.blood"))? {
-        fail Failed { message: "the copy has no picker, because its packages are not beside the veintap program: run scripts/install.sh in Veintap's folder, or use --no-picker" }
+        fail Failed { message: "the copy has no picker, because its packages are not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" }
     }
     let homes: Vec<str> = []
     let done: Vec<str> = []

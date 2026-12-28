@@ -81,5 +81,5 @@ try {
 
 Write-Host "Installed veintap in $Prefix."
 if (($env:Path -split ';' | ForEach-Object { $_.TrimEnd('\') }) -notcontains $Prefix.TrimEnd('\')) {
-    Write-Host "Add that folder to your PATH. For this window: `$env:Path = `"$Prefix;`$env:Path`""
+    Write-Host "Add that folder to your PATH. For this window only: `$env:Path = `"$Prefix;`$env:Path`""
 }

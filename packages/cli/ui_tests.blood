@@ -161,7 +161,7 @@ test "without the picker, or without its packages, nothing is half done" {
     provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         put("/app/package.blood", "Package { name: \"app\" }\n")?
         put("/app/main.blood", APP)?
-        assert refused(["dev", "/app"], "scripts/install.sh")?
+        assert refused(["dev", "/app"], "run ${installer()}")?
         assert run(["dev", "/app", "--no-picker"]) == 0
         assert read("/app-dev/main.blood")? == APP
         assert !std.sys.Fs.exists("/app-dev/workspace.blood")?

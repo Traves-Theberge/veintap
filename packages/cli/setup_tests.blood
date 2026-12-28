@@ -29,6 +29,7 @@ test "the program finds its own folder" {
     provide { Program("/opt/veintap/veintap") } { assert program_folder() == "/opt/veintap" }
     provide { std.sys.Process.Test } { assert program_folder() == "" }
     if std.os.windows() { provide { Program("C:\\Tools\\veintap\\veintap.exe") } { assert program_folder() == "C:\\Tools\\veintap" } }
+    assert installer() == if std.os.windows() { "scripts\\install.ps1" } else { "scripts/install.sh" }
 }
 
 fn said() -> str needs { std.sys.Stdio.CaptureControl } fails { std.Malformed } {
@@ -120,7 +121,7 @@ test "the picker stays out when asked, when it is there already, and when there 
 test "without the picker's files, a site says what to do" {
     provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         put("/shop/main.blood", SITE)?
-        assert refused(["instrument", "/shop", "-o", "/copy"], "scripts/install.sh")?
+        assert refused(["instrument", "/shop", "-o", "/copy"], "run ${installer()}")?
         assert run(["instrument", "/shop", "-o", "/copy", "--no-picker"]) == 0
     }
 }
