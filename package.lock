@@ -85,5 +85,13 @@ Lock {
       hash: "blake3:11e3b5231103b3a22b7a79e06893b488c899e4028f193fd193d4a3942bc6c4a6"
       path: "pkg/ui/tokens"
     }
+    LockedDep {
+      name: "web"
+      url: "https://github.com/anomalyco/blood-web.git"
+      version: "0.1.0"
+      commit: "0cad9e775519704e4b986a0b8c9a15ffa6078bd4"
+      hash: "blake3:7994f26ef290f13a792c46e665f8edc46ca5b093ab8c6f0d403583c1905bc613"
+      path: "pkg/web"
+    }
   ]
 }
