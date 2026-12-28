@@ -1,0 +1,12 @@
+namespace veintap.tmux
+
+test "a cell counts wide characters twice and joined ones once" {
+    assert cell_of("one\n日本 cafe\u{301} here", "here")? == (11, 2)
+    assert cell_of("one", "one")? == (1, 1)
+    assert (try cell_of("one", "two")) is .Err(_)
+}
+
+test "a place counts characters, from 1" {
+    assert place_in("a\n  é b.draw(", "b.draw(")? == "main.blood:2:5"
+    assert (try place_in("a", "b.draw(")) is .Err(_)
+}
