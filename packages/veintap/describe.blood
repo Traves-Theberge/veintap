@@ -55,7 +55,7 @@ fn only_control<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.engine.Sem> {
 
 /// The switch or checkbox in `root` that `node` is a part of: the smallest that covers its middle. The
 /// control may be a clear button over the parts rather than a box around them. With `takes_any_chosen` also
-/// whatever else is chosen, such as a tab.
+/// whatever else is chosen, such as a tab, or disabled.
 fn toggle_over<Msg>(w: ui.Scene<Msg>, node: u64, root: u64, call: str, takes_any_chosen: bool = false) -> Option<ui.engine.Sem> {
     let d = w.slab.v.decl
     let at = visible_rect(w, node)?
@@ -63,7 +63,7 @@ fn toggle_over<Msg>(w: ui.Scene<Msg>, node: u64, root: u64, call: str, takes_any
     let least: f32 = 0.0
     for i in root..d.end[root].to_u64() {
         let .Some(sem) = w.a11y.node(d.id[i]) else { continue }
-        if !is_toggle(sem, call) && !(takes_any_chosen && (sem.flags & (ui.CHECKED | ui.SELECTED)) != 0u8) { continue }
+        if !is_toggle(sem, call) && !(takes_any_chosen && (sem.flags & (ui.CHECKED | ui.SELECTED | ui.DISABLED)) != 0u8) { continue }
         let .Some(rect) = visible_rect(w, i) else { continue }
         if !rect.contains(at.x + at.w / 2.0, at.y + at.h / 2.0) { continue }
         if found is .None || rect.w * rect.h < least { found = .Some(sem); least = rect.w * rect.h }

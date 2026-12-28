@@ -6,7 +6,17 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- In `ui` apps, the labels of elements that are close together no longer cover each other.
+- What you copy from a `ui` app says which row an element is in, and whether the control it belongs to is on, selected or disabled, in more libraries.
+
+### Fixed
+
+- In `ui` apps, an outline could end before its text did, where a library adds a hidden text for screen readers.
+- In `ui` apps, the fade at the end of a list was picked instead of the row under it, and the icon of some close buttons instead of the button.
+- In `ui` apps, a dialog's title that a library moves to another place in the window is found again.
+- In `ui` apps, a faint line under the arrow of a menu is gone.
 
 ## 2026-12-28
 

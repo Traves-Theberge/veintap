@@ -221,14 +221,15 @@ fn fits_under(r: Resolver, base: ui.Id, id: ui.Id, path: [u64], kind: ui.engine.
     fits
 }
 
-/// A library may move a popup to the root of the tree, under the key that it was called with and this one.
+/// A library may move a popup to the root of the tree, or right into the box that fills the window, under the
+/// key that it was called with and this one.
 const MOVED_KEY: str = "ui.layer"
 
-/// Where a popup at the root was called from, and the calls whose key it has.
+/// Where such a popup was called from, and the calls whose key it has.
 struct Home { node: u64, sites: Vec<u32> }
 
 fn home_of(r: Resolver, d: ui.engine.Decl, node: u64) -> Option<Home> {
-    if d.parent[node] != ui.NO_NODE || node == 0 { return .None }
+    if node == 0 { return .None }
     let moved = key_hash(MOVED_KEY)
     let keys: Vec<(u64, u32)> = []
     for i in 0..r.index.sites.len() {
@@ -237,7 +238,9 @@ fn home_of(r: Resolver, d: ui.engine.Decl, node: u64) -> Option<Home> {
         if !site.key.is_empty() { keys.push((key_hash(site.key), i.to_u32())) }
         for text in site.texts { keys.push((key_hash(text), i.to_u32())) }
     }
-    for at in 0..node {
+    let is_at_root = d.parent[node] == ui.NO_NODE
+    let first = if is_at_root { 0 } else { d.parent[node].to_u64() }
+    for at in first..(if is_at_root { node } else { first + 1 }) {
         let sites: Vec<u32> = []
         for (hash, site) in keys { if descend(descend(d.id[at], hash), moved) == d.id[node] && !sites.contains(site) { sites.push(site) } }
         if !sites.is_empty() { return .Some(Home { node: at, sites: move sites }) }
@@ -666,11 +669,11 @@ fn trace(r: Resolver, d: ui.engine.Decl, node: u64) -> Trace {
     let selector = if places.len() == 1 { "" } else { selector_of(r, d, node, steps) }
     let repeats: Vec<(u64, u32)> = []
     for step in steps { if step.fits.len() == 1 && step.node <= root && is_keyed_at_run_time(r.index.sites[step.fits[0].site.to_u64()]) { repeats.push((step.node, step.fits[0].site)) } }
-    for i in 1..steps.len() {
-        if steps[i].fits.len() != 1 || steps[i].node > root { continue }
+    for i in 0..steps.len() {
+        if steps[i].fits.len() != 1 || steps[i].node > root || d.parent[steps[i].node] == ui.NO_NODE { continue }
         let .Some(around) = steps[i].fits[0].lexical else { continue }
         let holder = d.parent[steps[i].node].to_u64()
-        if holder != steps[i - 1].node && is_keyed_at_run_time(r.index.sites[around.to_u64()]) { repeats.push((holder, around)) }
+        if (i == 0 || holder != steps[i - 1].node) && is_keyed_at_run_time(r.index.sites[around.to_u64()]) { repeats.push((holder, around)) }
     }
     Trace { repeats: move repeats, found: Found { places: move places, around: move around }, root, selector: move selector }
 }

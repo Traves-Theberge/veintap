@@ -15,6 +15,8 @@ const PAD_X: f32 = 10.0
 const PAD_Y: f32 = 7.0
 const LABEL_RADIUS: f32 = 10.0
 const LABEL_H: f32 = 30.0
+/// Between the labels of two elements.
+const LABEL_GAP: f32 = 4.0
 /// A tag over a line, as on the comment.
 const HEAD_H: f32 = 26.0
 const TEXT_MAX_W: f32 = 400.0
@@ -102,7 +104,38 @@ fn callout(rect: ui.Rect, anchor_x: Option<f32>, w: f32, h: f32, arrow: f32, edg
     Callout { panel: ui.Rect { x, y, w, h }, arrow, arrow_x: within(middle - x, inset, w - inset), is_above }
 }
 
-fn arrow_size(w: f32) -> f32 { std.f32.round(within(w * 0.2, ARROW_MIN, ARROW_MAX)) }
+/// Whole pixels, so that the arrow's base ends where one does.
+fn arrow_size(w: f32, px: f32) -> f32 { snap(std.f32.round(within(w * 0.2, ARROW_MIN, ARROW_MAX)), px) }
+
+fn is_touching(a: ui.Rect, b: ui.Rect) -> bool { a.x < b.right() + LABEL_GAP && b.x < a.right() + LABEL_GAP && a.y < b.bottom() + LABEL_GAP && b.y < a.bottom() + LABEL_GAP }
+
+fn is_free(at: ui.Rect, taken: [ui.Rect]) -> bool {
+    for one in taken { if is_touching(at, one) { return false } }
+    true
+}
+
+/// Where the label of one of several elements goes: as `callout` puts it, or else on the other side or
+/// beside the labels in its way, as long as its arrow still points at the element. `.None` when there is no room.
+fn free_callout(rect: ui.Rect, w: f32, arrow: f32, vp: ui.Size, taken: [ui.Rect]) -> Option<Callout> {
+    let first = callout(rect, .None, w, LABEL_H, arrow, EDGE, vp)
+    if is_free(first.panel, taken) { return .Some(first) }
+    let inset = std.num.min(ARROW_INSET, w / 2.0)
+    let places: Vec<f32> = [first.panel.x]
+    for one in taken { places.push(one.right() + LABEL_GAP); places.push(one.x - LABEL_GAP - w) }
+    for x in places {
+        if x < EDGE || x + w > vp.w - EDGE || x + inset > rect.right() || x + w - inset < rect.x { continue }
+        let left = std.num.max(rect.x, x + inset)
+        let right = std.num.min(rect.right(), x + w - inset)
+        let tip = within(rect.x + rect.w / 2.0, left, right)
+        for is_above in [first.is_above, !first.is_above] {
+            let y = if is_above { rect.y - GAP - arrow - LABEL_H } else { rect.bottom() + GAP + arrow }
+            let panel = ui.Rect { x, y, w, h: LABEL_H }
+            if y < EDGE || y + LABEL_H > vp.h - EDGE || !is_free(panel, taken) { continue }
+            return .Some(Callout { panel, arrow, arrow_x: tip - x, is_above })
+        }
+    }
+    .None
+}
 
 /// Draws the panel of a callout with its arrow. While it grows out of the panel before, its arrow
 /// points at the element from wherever it is.
@@ -192,12 +225,30 @@ fn write_tag<Msg>(mut v: ui.View<Msg>, room: ui.Size, tag: Tag) {
     write(mut v, "tag-rest", room, PAD_X + first, PAD_Y, room.w - PAD_X - first, tag.rest, TEXT_PT, soft(), .Left)
 }
 
-fn Grab.paint_tag_label<Msg>(g: Grab, mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, anchor_x: Option<f32>, whole: Tag) {
+fn Grab.paint_tag_label<Msg>(g: Grab, mut v: ui.View<Msg>, key: str, rect: ui.Rect, anchor_x: Option<f32>, whole: Tag) {
     if !(rect.w > 0.0 && rect.h > 0.0) { return }
     let vp = v.vp()
     let tag = fit_tag(mut v, whole, tag_room(vp))
     let w = tag_width(mut v, tag) + PAD_X * 2.0
-    let spot = callout(rect, anchor_x, w, LABEL_H, arrow_size(w), EDGE, vp)
+    g.paint_tag(mut v, key, 0, callout(rect, anchor_x, w, LABEL_H, arrow_size(w, g.px), EDGE, vp), tag)
+}
+
+/// The labels of the chosen elements, none over another.
+fn Grab.paint_picked_labels<Msg>(g: Grab, mut v: ui.View<Msg>) {
+    let vp = v.vp()
+    let taken: Vec<ui.Rect> = []
+    for i in 0..g.picked.len() {
+        let rect = g.picked[i].rect
+        if !(rect.w > 0.0 && rect.h > 0.0) { continue }
+        let tag = fit_tag(mut v, tag_of(g.picked[i]), tag_room(vp))
+        let w = tag_width(mut v, tag) + PAD_X * 2.0
+        let .Some(spot) = free_callout(rect, w, arrow_size(w, g.px), vp, taken) else { continue }
+        taken.push(spot.panel)
+        g.paint_tag(mut v, "picked-tag", i, spot, tag)
+    }
+}
+
+fn Grab.paint_tag<Msg>(g: Grab, mut v: ui.View<Msg>, key: str, ix: u64, spot: Callout, tag: Tag) {
     let room = spot.room()
     paint_panel(mut v, key, ix, spot, g.panel_look(key, ix, spot), LABEL_RADIUS, 1.0) { mut v => write_tag(mut v, room, tag) }
 }
@@ -213,11 +264,11 @@ fn Grab.lively_scale(g: Grab, spot: Spot) -> f32 {
 }
 
 fn Grab.message_place(g: Grab, rect: ui.Rect, w: f32, h: f32, vp: ui.Size) -> Callout {
-    callout(rect, .Some(x_at(rect, g.feedback.anchor)), w, h, arrow_size(w), EDGE, vp)
+    callout(rect, .Some(x_at(rect, g.feedback.anchor)), w, h, arrow_size(w, g.px), EDGE, vp)
 }
 
-/// Returns whether the label is above its element.
-fn Grab.paint_message<Msg>(g: Grab, mut v: ui.View<Msg>, ix: u64, rect: ui.Rect, alpha: f32) -> bool {
+/// Returns whether the label is above its element. It keeps clear of `taken`, where the labels before it are.
+fn Grab.paint_message<Msg>(g: Grab, mut v: ui.View<Msg>, ix: u64, rect: ui.Rect, alpha: f32, mut taken: Vec<ui.Rect>) -> bool {
     if !(rect.w > 0.0 && rect.h > 0.0) { return false }
     let text = g.message()
     let text_w = bold_width(mut v, text, TEXT_PT)
@@ -242,6 +293,11 @@ fn Grab.paint_message<Msg>(g: Grab, mut v: ui.View<Msg>, ix: u64, rect: ui.Rect,
     let gap: f32 = if is_copying { 7.0 } else { 6.0 }
     let w = PAD_X * 2.0 + icon + gap + text_w
     let spot = g.message_place(rect, w, LABEL_H, vp)
+    if !taken.is_empty() {
+        let .Some(free) = free_callout(rect, w, arrow_size(w, g.px), vp, taken) else { return false }
+        spot = free
+    }
+    taken.push(spot.panel)
     // Half a turn each way every second stands in for React Grab's moving gradient.
     let wave = if is_copying && !g.is_reduced { std.f32.abs((g.now_ns % (1000 * MS)).to_f32() / (500 * MS).to_f32() - 1.0) } else { 1.0 }
     let room = spot.room()
@@ -393,7 +449,7 @@ fn Grab.paint_note<Msg>(g: Grab, mut v: ui.View<Msg>) {
     let w = within(std.num.max(text_w + beside, tag_width(mut v, tag) + PAD_X * 2.0), NOTE_MIN_W, NOTE_MAX_W)
     let tall = LINE_H * (to - from).to_f32()
     let h = HEAD_H + FOOT_TOP + std.num.max(tall + 3.0, SUBMIT_SIZE) + FOOT_PAD
-    let spot = callout(rect, .Some(x_at(rect, g.anchor)), w, h, arrow_size(w), EDGE, vp)
+    let spot = callout(rect, .Some(x_at(rect, g.anchor)), w, h, arrow_size(w, g.px), EDGE, vp)
     let size = spot.room()
     paint_panel(mut v, "note", 0, spot, g.panel_look("note", 0, spot), LABEL_RADIUS, 1.0) { mut v =>
         write(mut v, "tag", size, PAD_X, PAD_Y, size.w - PAD_X, "${tag.first}${tag.rest}", TEXT_PT, soft(), .Left)
@@ -435,12 +491,10 @@ pub fn Grab.paint<Msg>(g: Grab, mut v: ui.View<Msg>) {
             for i in 0..g.covered.len() { outline(mut v, "covered", i, g.covered[i].rect, g.covered[i].corners, g.px, FILL_ALPHA, 1.0) }
             outline(mut v, "area", 0, drag_rect(x, y, g.x, g.y), round(0.0), g.px, FILL_ALPHA / 2.0, 1.0)
         } else {
-            if is_picking {
-                for i in 0..g.picked.len() { g.paint_tag_label(mut v, "picked-tag", i, g.picked[i].rect, .None, tag_of(g.picked[i])) }
-            }
+            if is_picking { g.paint_picked_labels(mut v) }
             if g.target is .Some(mark) && (is_picking || g.picked.is_empty()) && !g.is_picked(mark.id) {
                 g.paint_target(mut v, mark)
-                if is_picking { g.paint_tag_label(mut v, "label", 0, mark.rect, if g.is_keyboard { .None } else { .Some(g.x) }, tag_of(mark)) }
+                if is_picking { g.paint_tag_label(mut v, "label", mark.rect, if g.is_keyboard { .None } else { .Some(g.x) }, tag_of(mark)) }
             }
         }
         if g.has_toolbar() { g.paint_bar(mut v) }
@@ -454,12 +508,13 @@ fn Grab.paint_feedback<Msg>(g: Grab, mut v: ui.View<Msg>) {
     if marks.is_empty() { return }
     let alpha = g.feedback_alpha()
     for i in 0..marks.len() { outline(mut v, "copied", i, marks[i].rect, marks[i].corners, g.px, FILL_ALPHA, alpha) }
-    let is_above = false
+    let taken: Vec<ui.Rect> = []
+    let above: Vec<bool> = []
     if g.feedback.is_together {
-        is_above = g.paint_message(mut v, 0, union_of(marks), alpha)
+        above.push(g.paint_message(mut v, 0, union_of(marks), alpha, mut taken))
     } else {
         let count = if g.has_failed() { 1 } else { marks.len() }
-        for i in 0..count { is_above = g.paint_message(mut v, i, marks[i].rect, alpha) }
+        for i in 0..count { above.push(g.paint_message(mut v, i, marks[i].rect, alpha, mut taken)) }
     }
-    for i in 0..marks.len() { g.paint_drain(mut v, i, marks[i], is_above) }
+    for i in 0..marks.len() { g.paint_drain(mut v, i, marks[i], above[std.num.min(i, above.len() - 1)]) }
 }

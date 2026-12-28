@@ -269,3 +269,44 @@ test "whether the app or a component drew a part is read in the library's source
     let part = copy_with(w, true, cell)
     std.test.assert_eq("\n$part\n", part, "[<text \"One\"> in row 1 inside <lib.data_table \"builds\"> in app.draw (at app.blood:3:5)]\n  drawn at lib.blood:5:46")
 }
+
+const LIST_APP: str = """
+namespace app
+fn draw(mut v: ui.View<u32>) {
+    for i in 0..3 { v.row_at("person", ids[i], b) { mut v => lib.content(mut v, "name", names[i]) } }
+    lib.grid_table(mut v, "table", 3) { mut v, row, column => lib.content(mut v, "amount", rows[row][column]) }
+    for id in ids { v.row(id, b) { mut v => cell("customer", mut v) { mut v => lib.content(mut v, "text", id) } } }
+}
+fn cell(key: str, mut v: ui.View<u32>, body: |mut ui.View<u32>| -> ()) { v.row(key, b) { mut v => body(mut v) } }
+"""
+
+fn content(mut v: ui.View<u32>, key: str, text: str) { v.col(key, ui.Box { h: .Hug }) { mut v => v.text("title", text, ui.StyleId.none()) } }
+
+test "row 8: what a component shows in a list of the app says its row, also in a table's own cells" {
+    let w = ui.Scene.open<u32>(256, 400.0, 900.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, { (_m: u32, mut v: ui.View<u32>) -> () =>
+        let hug = ui.Box { h: .Hug }
+        for i in 0u64..3 { v.row_at("person", i * 7 + 4, hug) { mut v => content(mut v, "name", "Person $i") } }
+        v.col("table", hug) { mut v =>
+            for row in 0u64..3 { v.col_ix(row, hug) { mut v =>
+                v.grid("row", hug, [ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }]) { mut v =>
+                    for column in 0u64..2 { v.row_ix(column, hug) { mut v => content(mut v, "amount", "$row and $column") } }
+                }
+            } }
+        }
+        for id in ["INV-1", "INV-2"] { v.row(id, hug) { mut v => v.row("customer", hug) { mut v => content(mut v, "text", id) } } }
+    })
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", LIST_APP, mut index)
+    let r = veintap.Resolver.new(move index)
+    let said = ""
+    for id in [
+        ui.key("person").index(18).child("name"), ui.key("table").index(2).child("row").index(1).child("amount"), ui.key("INV-2").child("customer").child("text")
+    ] { said.push("${r.format([r.element(w, (w.slab.v.decl.find(id.child("title")) ?? 0).to_u64())], "", 0)}\n") }
+    std.test.assert_eq("\n$said", said.trim(), """
+[<text "Person 2"> in row 3 inside <lib.content "name"> in app.draw (at app.blood:3:62)]
+[<text "2 and 1"> in row 3, item 2 inside <lib.content "amount"> in app.draw (at app.blood:4:63)]
+[<text "INV-2"> in row 2 inside <lib.content "text"> in app.draw (at app.blood:5:80)]
+""".trim())
+}

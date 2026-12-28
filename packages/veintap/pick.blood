@@ -74,6 +74,16 @@ fn has_surface<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
         || s.vibrancy || s.frost > 0.0 || s.shadow_alpha > 0.0 || !(s.glass is ui.Glass.Flat)
 }
 
+fn is_text_seen<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
+    let d = w.slab.v.decl
+    d.text_len[node] > 0u32 && !(if d.style_of(node).color is .Some(ink) { ink.a <= MIN_ALPHA } else { false })
+}
+
+/// Whether the node is a text for screen readers alone, over the one that is painted for the eye.
+fn is_only_spoken<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
+    w.slab.v.decl.kind[node] is .Text && w.slab.v.decl.text_len[node] > 0u32 && !is_text_seen(w, node) && !has_surface(w, node)
+}
+
 /// Whether the node itself draws something, rather than only holding others.
 fn is_painted<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
     if is_drawn(w, node) { return true }
@@ -85,6 +95,7 @@ fn is_painted<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
 /// The same, but for words that it paints: between those there is nothing to see.
 fn is_drawn<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
     let d = w.slab.v.decl
+    if is_only_spoken(w, node) { return false }
     if has_surface(w, node) || d.text_len[node] > 0u32 { return true }
     match d.kind[node] {
         .Icon | .Surface { .. } => true
@@ -98,6 +109,28 @@ fn is_drawn<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
             false
         }
     }
+}
+
+fn is_clear(color: ui.Color) -> bool { color.a < 1.0 }
+
+/// Whether `node` only tints what is under it, as the fade at the end of a scroll area does.
+fn is_tint<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
+    let d = w.slab.v.decl
+    let s = d.style_of(node)
+    if d.text_len[node] > 0u32 || d.end[node].to_u64() > node + 1 || d.kind[node] is .Icon | .Button || s.border_w > 0.0 { return false }
+    if !(if s.gradient is .Some(g) { is_clear(g.from) || is_clear(g.to) } else if s.bg is .Some(c) { is_clear(c) } else { false }) { return false }
+    let at = node
+    loop {
+        for mark in d.marks { if mark.node.to_u64() == at && mark.decorative { return true } }
+        if d.parent[at] == ui.NO_NODE { return false }
+        at = d.parent[at].to_u64()
+    }
+}
+
+/// Whether there is a text at the point in one of `under` that `node` isn't in.
+fn is_over_text<Msg>(w: ui.Scene<Msg>, node: u64, under: [u64]) -> bool {
+    for at in under { if w.slab.v.decl.text_len[at] > 0u32 && !is_within(w.slab.v.decl, node, at) { return true } }
+    false
 }
 
 /// Whether `node` is `root` or inside it.
@@ -139,8 +172,11 @@ pub fn pick<Msg>(w: ui.Scene<Msg>, x: f32, y: f32, skip: ui.Id, hidden: [ui.Id] 
         i -= 1
         let node = stack[i]
         if word_at(w, node, x, y) is .Some(word) { return .Some(word) }
-        if is_drawn(w, node) { return .Some(node) }
-        if d.kind[node] is ui.engine.Kind.Spacer { continue }
+        if is_drawn(w, node) {
+            if is_tint(w, node) && is_over_text(w, node, stack[0..i]) { continue }
+            return .Some(node)
+        }
+        if d.kind[node] is ui.engine.Kind.Spacer || is_only_spoken(w, node) { continue }
         let is_covering = false
         for j in 0..i {
             let under = stack[i - 1 - j]
@@ -176,7 +212,7 @@ pub fn pick_rect<Msg>(w: ui.Scene<Msg>, area: ui.Rect, x: f32, y: f32, skip: ui.
         if is_hidden(hidden, d.id[at]) { continue }
         let .Some(rect) = visible_rect(w, at) else { continue }
         if rect.w >= size.w * WINDOW_COVERAGE && rect.h >= size.h * WINDOW_COVERAGE { continue }
-        if d.kind[at] is ui.engine.Kind.Spacer && !is_painted(w, at) { continue }
+        if (d.kind[at] is ui.engine.Kind.Spacer || is_only_spoken(w, at)) && !is_painted(w, at) { continue }
         let .Some(shared) = overlap(rect, area) else { continue }
         let .Some(front) = pick(w, shared.x + shared.w / 2.0, shared.y + shared.h / 2.0, skip, hidden) else { continue }
         if is_in_overlay(d, host_of(front)) != is_in_overlay(d, at) { continue }
@@ -201,7 +237,7 @@ pub fn pick_rect<Msg>(w: ui.Scene<Msg>, area: ui.Rect, x: f32, y: f32, skip: ui.
 pub enum Way { Out, In, Next, Previous }
 
 fn is_reachable<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
-    visible_rect(w, node) is .Some(_) && !(!is_word(node) && w.slab.v.decl.kind[node] is ui.engine.Kind.Spacer && !is_painted(w, node))
+    visible_rect(w, node) is .Some(_) && !(!is_word(node) && (w.slab.v.decl.kind[node] is ui.engine.Kind.Spacer || is_only_spoken(w, node)) && !is_painted(w, node))
 }
 
 /// The visible neighbour of `node` in the tree. Going in prefers the child at the middle of `node`.

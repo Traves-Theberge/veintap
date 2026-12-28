@@ -12,7 +12,7 @@ fn draw(mut v: ui.View<u32>) {
 }
 """
 
-fn mark(x: f32, y: f32, w: f32) -> ui.PaintText { ui.PaintText { at: ui.Rect { x, y, w, h: 12.0 }, color: ui.Color.from_rgb(0xffffffu32, 1.0), font: ui.Font.sized(10.0, ui.FACE_REGULAR) } }
+fn mark(x: f32, y: f32, w: f32, ink: u32 = 0xffffffu32) -> ui.PaintText { ui.PaintText { at: ui.Rect { x, y, w, h: 12.0 }, color: ui.Color.from_rgb(ink, 1.0), font: ui.Font.sized(10.0, ui.FACE_REGULAR) } }
 
 fn chart(mut v: ui.View<u32>, key: str) {
     v.stack(key, ui.Box { h: ui.Sizing.fixed(80.0) }) { mut v =>
@@ -140,4 +140,96 @@ test "a text that is painted letter by letter is one word, and what is under it 
     assert veintap.find(w, veintap.id_of(w, node)) == .Some(node)
     std.test.assert_eq("next", r.element(w, veintap.neighbour(w, node, .Next, none) ?? 0).label, "X")
     assert veintap.id_of(w, r.pick(w, 90.0, 40.0, none) ?? 0) == ui.key("root").child("card")
+}
+
+fn spell(mut v: ui.View<u32>, text: str, x: f32, ink: u32 = 0xffffffu32) {
+    for i in 0..text.len() { let _ = v.paint_text(text[i..i + 1], mark(x + 8.0 * i.to_f32(), 10.0, 16.0, ink)) }
+}
+
+fn draw_choices(_m: u32, mut v: ui.View<u32>) {
+    let number = v.style(ui.Style { font: ui.Font.aligned(11.0, ui.FACE_REGULAR, .Right) })
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        v.stack("days", ui.Box.fixed(200.0, 40.0)) { mut v =>
+            v.stack("press", ui.Box { h: .Fill }) { mut v =>
+                v.button_box("hit", "", .Fill, .Fill, ui.StyleId.none(), 1)
+                v.describe(ui.SELECTED, "")
+            }
+            v.stack("art", ui.Box { h: .Fill }) { mut v => spell(mut v, "ACCOUNT", 10.0); spell(mut v, "75", 100.0); spell(mut v, "100", 124.0); spell(mut v, "UP", 172.0); spell(mut v, "Y", 196.0, 0x00ff00u32) }
+        }
+        v.row("line", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+            v.text_box("number", "3", ui.Sizing.fixed(22.0), .Hug, number)
+            v.text("code", "}", ui.StyleId.none())
+        }
+    }
+}
+
+test "a painted text says the state of its control, and numbers beside each other are apart" {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    w.invalidate()
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw_choices)
+    let r = resolver()
+    let none = ui.Id.none()
+    let got = r.format([r.element(w, r.pick(w, 20.0, 16.0, none) ?? 0)], "", 0)
+    std.test.assert_eq("\n$got\n", got, "[<text \"ACCOUNT\" role=\"button\" selected> inside <lib.chart \"days\"> in app.draw (at app.blood:4:9)]")
+    std.test.assert_eq("75", r.element(w, r.pick(w, 104.0, 16.0, none) ?? 0).label, "75")
+    std.test.assert_eq("100", r.element(w, r.pick(w, 130.0, 16.0, none) ?? 0).label, "100")
+    std.test.assert_eq("UP", r.element(w, r.pick(w, 176.0, 16.0, none) ?? 0).label, "UP")
+}
+
+test "a line's number and a line of one letter are two texts" {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw_choices)
+    let r = resolver()
+    let line = ui.key("root").child("line")
+    for (x, key) in [(18.0f32, "number"), (37.0f32, "code")] {
+        let node = r.pick(w, x, 46.0, ui.Id.none()) ?? 0
+        std.test.assert_eq(key, veintap.id_of(w, node) == line.child(key), true)
+    }
+}
+
+fn draw_close(_m: u32, mut v: ui.View<u32>) {
+    let round = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x336699u32, 1.0)), color: .Some(ui.Color.clear()) })
+    let fade = v.style(ui.Style { gradient: .Some(ui.Gradient { from: ui.Color.from_rgb(0xffffffu32, 0.0), to: ui.Color.from_rgb(0xffffffu32, 1.0), vertical: true }) })
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        v.col("list", ui.Box { h: .Hug, pad: ui.Insets { left: 0.0, top: 40.0, right: 0.0, bottom: 0.0 } }) { mut v => v.text("last", "Row 4 of 12", ui.StyleId.none()) }
+        v.col("fade", ui.Box { h: ui.Sizing.fixed(60.0) }) { mut v => v.decorative(); v.rect("tint", ui.Box { h: .Fill, style: fade }) }
+        v.stack("close", ui.Box.fixed(24.0, 24.0)) { mut v =>
+            v.button_box("action", "Close", .Fill, .Fill, round, 1)
+            v.row("mark", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+                v.decorative()
+                v.canvas_static("icon", ui.Size { w: 16.0, h: 16.0 }) { mut c => c.line(ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(16.0, 16.0), ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.from_rgb(0xffffffu32, 1.0) }) }
+            }
+        }
+    }
+}
+
+test "a drawn icon stands for the button under it, and a fade over a text doesn't hide the text" {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw_close)
+    let r = resolver()
+    let root = ui.key("root")
+    let none = ui.Id.none()
+    for y in [2.0f32, 12.0] { std.test.assert_eq("close at $y", veintap.id_of(w, r.pick(w, 12.0, y, none) ?? 0) == root.child("close").child("action"), true) }
+    assert veintap.id_of(w, r.pick(w, 30.0, 46.0, none) ?? 0) == root.child("list").child("last")
+    assert veintap.id_of(w, r.pick(w, 200.0, 46.0, none) ?? 0) == root.child("fade").child("tint")
+}
+
+fn draw_spoken(_m: u32, mut v: ui.View<u32>) {
+    let quiet = v.style(ui.Style { color: .Some(ui.Color.clear()) })
+    v.col("root", ui.Box { h: .Fill }) { mut v => v.stack("days", ui.Box.fixed(80.0, 14.0)) { mut v => spell(mut v, "INV-0042", 4.0); v.text("text", "INV-0042", quiet) } }
+}
+
+test "of a word that is there a second time for screen readers, the painted one is picked" {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw_spoken)
+    let r = resolver()
+    let node = r.pick(w, 10.0, 12.0, ui.Id.none()) ?? 0
+    std.test.assert_eq("label", r.element(w, node).label, "INV-0042")
+    let rect = veintap.visible_rect(w, node) ?? ui.Rect.zero()
+    std.test.assert_eq("${rect.x} ${rect.w}", rect.x == 4.0 && rect.w == 64.0, true)
+    assert veintap.neighbour(w, node, .Next, ui.Id.none()) is .None && veintap.neighbour(w, node, .Previous, ui.Id.none()) is .None
 }
