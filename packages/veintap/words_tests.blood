@@ -44,11 +44,12 @@ fn scene() -> ui.Scene<u32> {
     w
 }
 
-fn resolver() -> veintap.Resolver {
+fn resolver_of(source: str) -> veintap.Resolver {
     let index = veintap.index.Index {}
-    veintap.index.scan("app.blood", SOURCE, mut index)
+    veintap.index.scan("app.blood", source, mut index)
     veintap.Resolver.new(move index)
 }
+fn resolver() -> veintap.Resolver { resolver_of(SOURCE) }
 
 test "each painted word is picked by itself, with the component that paints it" {
     let w = scene()
@@ -209,12 +210,60 @@ test "a drawn icon stands for the button under it, and a fade over a text doesn'
     let w = ui.Scene.open<u32>(64, 300.0, 200.0)
     let sh = ui.FakeShell {}
     let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw_close)
-    let r = resolver()
+    let r = resolver_of("namespace app\nfn draw(mut v: ui.View<u32>) {\n    lib.modal(mut v, \"root\")\n}")
     let root = ui.key("root")
     let none = ui.Id.none()
     for y in [2.0f32, 12.0] { std.test.assert_eq("close at $y", veintap.id_of(w, r.pick(w, 12.0, y, none) ?? 0) == root.child("close").child("action"), true) }
     assert veintap.id_of(w, r.pick(w, 30.0, 46.0, none) ?? 0) == root.child("list").child("last")
     assert veintap.id_of(w, r.pick(w, 200.0, 46.0, none) ?? 0) == root.child("fade").child("tint")
+}
+
+const CARDS: str = """
+namespace app
+fn draw(mut v: ui.View<u32>) {
+    v.col("root", b) { mut v =>
+        lib.press(mut v, "text", "Open") { mut v => v.text("words", "Shopping", s) }
+        lib.press(mut v, "icon", "Open") { mut v => v.canvas_static("star", size) { mut c => star(mut c) } }
+        lib.press(mut v, "label", "Open") { mut v => lib.caption(mut v, "words", "Shopping") }
+        lib.open_button(mut v, "own", "Open")
+    }
+}
+"""
+
+/// A box to press, as a library makes it: a button that shows no text, and what it is given over it.
+fn press(mut v: ui.View<u32>, key: str, body: |mut ui.View<u32>| -> ()) {
+    let round = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x336699u32, 1.0)), color: .Some(ui.Color.clear()) })
+    v.stack(key, ui.Box.fixed(200.0, 40.0)) { mut v =>
+        v.button_box("action", "Open", .Fill, .Fill, round, 1)
+        v.row("over", ui.Box { h: .Hug, pad: ui.Insets.all(4.0) }) { mut v => body(mut v) }
+    }
+}
+fn star(mut v: ui.View<u32>, key: str) {
+    v.canvas_static(key, ui.Size { w: 16.0, h: 16.0 }) { mut c => c.line(ui.canvas.Pt.new(0.0, 0.0), ui.canvas.Pt.new(16.0, 16.0), ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.from_rgb(0xffffffu32, 1.0) }) }
+}
+
+fn draw_cards(_m: u32, mut v: ui.View<u32>) {
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        press(mut v, "text") { mut v => v.text("words", "Shopping", ui.StyleId.none()) }
+        press(mut v, "icon") { mut v => star(mut v, "star") }
+        press(mut v, "label") { mut v => v.row("words", ui.Box { h: .Hug }) { mut v => v.text("line", "Shopping", ui.StyleId.none()) } }
+        press(mut v, "own") { mut v => star(mut v, "mark") }
+    }
+}
+
+test "what the app writes on a component's button is picked by itself, and the component's own icon gives the button" {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw_cards)
+    let r = resolver_of(CARDS)
+    let said = ""
+    for y in [10.0f32, 50.0, 90.0, 130.0] { said.push("${r.format([r.element(w, r.pick(w, 8.0, y, ui.Id.none()) ?? 0)], "", 0)}\n") }
+    std.test.assert_eq("\n$said", said.trim(), """
+[<text "Shopping" key="words"> in app.draw (at app.blood:4:53)]
+[<spacer key="star"> in app.draw (at app.blood:5:53)]
+[<text "Shopping"> inside <lib.caption "words"> in app.draw (at app.blood:6:54)]
+[<lib.open_button "Open" key="own" role="button"> in app.draw (at app.blood:7:9)]
+""".trim())
 }
 
 fn draw_spoken(_m: u32, mut v: ui.View<u32>) {
