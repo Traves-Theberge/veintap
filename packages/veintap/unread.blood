@@ -1,0 +1,231 @@
+/// Finds the call behind a node whose key the source doesn't show, from what is around it.
+///
+/// Only a call can declare a node. When every call in a block is known, a node of the block that no
+/// key explains came from one whose key can't be read: a component that takes none, or one given a
+/// variable. Its place among its siblings and the text that it shows tell which.
+namespace veintap
+
+const NESTING_MAX: u64 = 4
+
+fn text_at(d: ui.engine.Decl, node: u64) -> str {
+    let at = d.text_at[node].to_u64()
+    tidy(d.bytes.view_of()[at..at + d.text_len[node].to_u64()])
+}
+
+fn shows(d: ui.engine.Decl, node: u64, text: str) -> bool {
+    for i in node..d.end[node].to_u64() { if d.text_len[i] > 0u32 && text_at(d, i) == text { return true } }
+    false
+}
+
+fn shows_any(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> bool {
+    let s = r.index.sites[site.to_u64()]
+    // A component's `key` may be its label.
+    if s.component && !s.key.is_empty() && shows(d, node, tidy(std.bytes.of_str(s.key))) { return true }
+    for text in s.texts { if shows(d, node, tidy(std.bytes.of_str(text))) { return true } }
+    false
+}
+
+/// Whether the call is given a key that has nothing to do with `node`: it would have been found by it.
+fn is_keyed_elsewhere(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> bool {
+    let s = r.index.sites[site.to_u64()]
+    !s.key.is_empty() && !shows(d, node, tidy(std.bytes.of_str(s.key)))
+}
+
+fn without_keyed(r: Resolver, d: ui.engine.Decl, node: u64, move sites: Vec<u32>) -> Vec<u32> {
+    let left: Vec<u32> = [site for site in sites if !is_keyed_elsewhere(r, d, node, site)]
+    if left.is_empty() { sites } else { left }
+}
+
+/// Whether the node holds one that is written in the block of `site`.
+fn holds_block(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> bool {
+    for i in node + 1..d.end[node].to_u64() { for fit in raw_fits(r, d, i) { if fit.lexical == .Some(site) { return true } } }
+    false
+}
+
+/// Equal keys, as in the branches of a condition, are told apart by the text that is shown.
+fn by_text(r: Resolver, d: ui.engine.Decl, node: u64, fits: [Fit]) -> Vec<Fit> {
+    let seen: Vec<Fit> = []
+    let all: Vec<Fit> = []
+    for fit in fits {
+        all.push(fit)
+        for text in r.index.sites[fit.site.to_u64()].texts { if shows(d, node, tidy(std.bytes.of_str(text))) { seen.push(fit); break } }
+    }
+    if seen.is_empty() { all } else { seen }
+}
+
+/// The call around `site`, past any scopes.
+fn call_around(r: Resolver, site: u32) -> Option<u32> {
+    let around = r.index.sites[site.to_u64()].parent
+    while around is .Some(at) {
+        if !(r.index.sites[at.to_u64()].kind is .Scope) { return around }
+        around = r.index.sites[at.to_u64()].parent
+    }
+    .None
+}
+
+/// Whether a scope around `site` has a key that the source doesn't spell out.
+fn is_scope_unread(r: Resolver, site: u32) -> bool {
+    let around = r.index.sites[site.to_u64()].parent
+    while around is .Some(at) {
+        let outer = r.index.sites[at.to_u64()]
+        if !(outer.kind is .Scope) { return false }
+        if outer.key.is_empty() { return true }
+        around = outer.parent
+    }
+    false
+}
+
+/// A call whose key isn't known to be real, and where the block it was called from has it.
+@derive(Copy)
+struct Unread { site: u32, order: u32 }
+
+/// The calls in the block of `around`, or at the top of the function `owner`, that may have
+/// declared a node which no key explains. A function of the app stands for the calls in it.
+fn unread_in(r: Resolver, around: Option<u32>, owner: str, order: Option<u32>, depth: u64, mut out: Vec<Unread>) {
+    for i in 0..r.index.sites.len() {
+        let site = r.index.sites[i]
+        let at = i.to_u32()
+        if call_around(r, at) != around || (around is .None && site.owner != owner) { continue }
+        if !site.component {
+            if (site.key.is_empty() || is_scope_unread(r, at)) && site.kind is .Named | .NamedIndexed { out.push(Unread { site: at, order: order ?? at }) }
+            continue
+        }
+        let own: Vec<str> = []
+        for other in r.index.sites { if is_call_of(site.call, other.owner) && !own.contains(other.owner) { own.push(other.owner.clone()) } }
+        if own.is_empty() { out.push(Unread { site: at, order: order ?? at }) }
+        if depth < NESTING_MAX { for name in own { unread_in(r, .None, name, .Some(order ?? at), depth + 1, mut out) } }
+    }
+}
+
+/// The live node that holds what is written in the block of `site`, which declared `node`. In a
+/// component that is where a call of the block is found; `.None` when none is.
+fn content_of(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> Option<u64> {
+    if is_container(r.index.sites[site.to_u64()]) { return .Some(node) }
+    let found = Option<u64>.None
+    for i in node + 1..d.end[node].to_u64() {
+        let level: u64 = 0
+        for fit in raw_fits(r, d, i) {
+            let .Some(around) = fit.lexical else { continue }
+            if around == site { level = 1; break }
+            // Or in a box of the block whose own key isn't spelled out.
+            let outer = r.index.sites[around.to_u64()]
+            if is_keyed_at_run_time(outer) && is_container(outer) && call_around(r, around) == .Some(site) { level = 2 }
+        }
+        if level == 0 { continue }
+        let holder = d.parent[i].to_u64()
+        if level == 2 { holder = d.parent[holder].to_u64() }
+        if holder < node { continue }
+        if found is .Some(other) && other != holder { return .None }
+        found = .Some(holder)
+    }
+    found
+}
+
+/// The one call in the block of `site` whose key is this node's.
+fn sibling_site(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> Option<u32> {
+    let found = Option<u32>.None
+    for fit in raw_fits(r, d, node) {
+        if fit.lexical != .Some(site) { continue }
+        if found is .Some(_) { return .None }
+        found = .Some(fit.site)
+    }
+    found
+}
+
+fn child_on_path(d: ui.engine.Decl, holder: u64, node: u64) -> Option<u64> {
+    let at = node
+    while d.parent[at] != ui.NO_NODE {
+        let up = d.parent[at].to_u64()
+        if up == holder { return .Some(at) }
+        at = up
+    }
+    .None
+}
+
+/// Whether a call of `call` was found by its key somewhere, so that its strings are read rightly.
+fn is_seen_by_key(r: Resolver, d: ui.engine.Decl, call: str) -> bool {
+    for i in 0..d.len() {
+        if r.named.get_view(local_hash(parent_id(d, i), d.id[i])) is .Some(sites) {
+            for site in sites.view_of() { if r.index.sites[site.to_u64()].call == call { return true } }
+        }
+    }
+    false
+}
+
+struct Guess { node: u64, sites: Vec<u32>, is_extra: bool = false }
+
+/// What declared the ancestor of `node` right below the holder of the block of `site`.
+fn guess(r: Resolver, d: ui.engine.Decl, at: u64, site: u32, node: u64) -> Option<Guess> {
+    let unread: Vec<Unread> = []
+    unread_in(r, .Some(site), "", .None, 0, mut unread)
+    let .Some(holder) = content_of(r, d, at, site) else {
+        // Where the block is drawn isn't known, but text that only one call has shows its part.
+        let from: Vec<u32> = []
+        for one in unread { if shows_any(r, d, node, one.site) && !from.contains(one.site) { from.push(one.site) } }
+        if from.len() != 1 { return .None }
+        let top = node
+        while d.parent[top] != ui.NO_NODE && d.parent[top].to_u64() != at && d.end[d.parent[top].to_u64()] == d.end[top] && d.parent[top].to_u64() + 1 == top { top = d.parent[top].to_u64() }
+        return .Some(Guess { node: top, sites: move from })
+    }
+    let child = child_on_path(d, holder, node)?
+    // What a component draws beside the block is its own.
+    let has_own = !is_container(r.index.sites[site.to_u64()])
+    if has_own && shows_any(r, d, child, site) { return .None }
+    let before = Option<u32>.None
+    let after = Option<u32>.None
+    let unexplained: u64 = 0
+    let elsewhere: Vec<u32> = []
+    let i = holder + 1
+    while i < d.end[holder].to_u64() {
+        if i != child && sibling_site(r, d, i, site) is .Some(other) {
+            if i < child { before = .Some(other) } else if after is .None { after = .Some(other) }
+        } else if !(has_own && shows_any(r, d, i, site)) {
+            unexplained += 1
+            if i != child { for one in unread { if shows_any(r, d, i, one.site) { elsewhere.push(one.site) } } }
+        }
+        i = d.end[i].to_u64()
+    }
+    let likely: Vec<u32> = []
+    let possible: Vec<u32> = []
+    for one in unread {
+        let is_after = if before is .Some(b) { one.order > b } else { true }
+        let is_before = if after is .Some(a) { one.order < a } else { true }
+        // In a loop the next sibling may be written before the last one.
+        let is_turned = if before is .Some(b) && after is .Some(a) { a <= b } else { false }
+        if !(if is_turned { is_after || is_before } else { is_after && is_before }) { continue }
+        let s = r.index.sites[one.site.to_u64()]
+        if !could_declare(s, d.kind[child]) { continue }
+        if shows_any(r, d, child, one.site) || holds_block(r, d, child, one.site) { likely.push(one.site); continue }
+        if elsewhere.contains(one.site) || (s.component && !s.key.is_empty() && is_seen_by_key(r, d, s.call)) { continue }
+        possible.push(one.site)
+    }
+    likely = without_keyed(r, d, child, move likely)
+    possible = without_keyed(r, d, child, move possible)
+    if !likely.is_empty() { return .Some(Guess { node: child, sites: move likely }) }
+    if has_own && unexplained > unread.len() { return .None }
+    if !possible.is_empty() { return .Some(Guess { node: child, sites: move possible }) }
+    // With no such call left, a component beside it drew more than the node with its key.
+    let beside: Vec<u32> = []
+    for other in [before, after] { if other is .Some(one) && r.index.sites[one.to_u64()].component && !r.is_own[one.to_u64()] && !beside.contains(one) { beside.push(one) } }
+    if beside.is_empty() { .None } else { .Some(Guess { node: child, sites: move beside, is_extra: true }) }
+}
+
+/// Adds steps for the nodes between the last known one and `node`. Returns whether the last is
+/// another part of a component whose own node is beside it.
+fn fill(r: Resolver, d: ui.engine.Decl, node: u64, mut steps: Vec<Step>) -> bool {
+    for _ in 0..NESTING_MAX {
+        if steps.is_empty() { return false }
+        let last = steps.len() - 1
+        if steps[last].node == node || steps[last].fits.len() != 1 { return false }
+        let site = steps[last].fits[0].site
+        let at = steps[last].node
+        let told = guess(r, d, at, site, node)
+        // The function that was called may be the app's, and draw the rest in a box with the key it was given.
+        if told is .None { for inner in stand_ins(r, site, d.kind[at]) { if told is .None { told = guess(r, d, at, inner, node) } } }
+        let .Some(found) = told else { return false }
+        let fits: Vec<Fit> = [Fit { site: one, lexical: call_around(r, one), enclosing: .Some(site), is_nested: true } for one in found.sites]
+        steps.push(Step { node: found.node, fits: move fits })
+        if found.is_extra { return true }
+    }
+    false
+}

@@ -7,12 +7,6 @@ fn method_of(call: str) -> str {
     call[from..call.len()].clone()
 }
 
-fn dots_in(call: str) -> u64 {
-    let n: u64 = 0
-    for i in 0..call.len() { if call.byte(i) == 46u8 { n += 1 } }
-    n
-}
-
 fn without_suffix(name: str) -> str {
     for suffix in ["_ctx", "_bytes", "_rev", "_box", "_ix", "_at", "_styled"] {
         if name.len() > suffix.len() && name.ends_with(suffix) {
@@ -22,10 +16,10 @@ fn without_suffix(name: str) -> str {
     name.clone()
 }
 
-/// Whether `call` is one of `ui.View`'s own containers, whose children are written in its block.
-fn is_view_container(call: str) -> bool {
-    if dots_in(call) != 1 { return false }
-    let method = method_of(call)
+/// Whether `site` calls one of `ui.View`'s own containers, whose children are written in its block.
+fn is_container(site: veintap.index.Site) -> bool {
+    if site.component { return false }
+    let method = method_of(site.call)
     let base = without_suffix(if method.starts_with("open_") { method[5..method.len()].clone() } else { method })
     for name in ["row", "col", "stack", "scroll", "grid", "list", "vstack", "hstack", "zstack"] {
         if base == name { return true }
@@ -36,9 +30,10 @@ fn is_view_container(call: str) -> bool {
 fn opens_by_hand(call: str) -> bool { method_of(call).starts_with("open_") }
 
 /// Whether a node of `kind` could come from `call`. Only names that `ui.View` alone uses for a
-/// kind decide; anything else may be a library component and passes.
-fn could_declare(call: str, kind: ui.engine.Kind) -> bool {
-    match without_suffix(method_of(call)) {
+/// kind decide; a component may declare any kind.
+fn could_declare(site: veintap.index.Site, kind: ui.engine.Kind) -> bool {
+    if site.component { return true }
+    match without_suffix(method_of(site.call)) {
         "vstack" | "col" => kind is ui.engine.Kind.Col { .. }
         "hstack" | "row" => kind is ui.engine.Kind.Row { .. }
         "zstack" | "stack" => kind is ui.engine.Kind.Stack
@@ -48,3 +43,6 @@ fn could_declare(call: str, kind: ui.engine.Kind) -> bool {
         _ => true
     }
 }
+
+/// Whether `call` names the function `owner`, with its namespace or a part of it.
+fn is_call_of(call: str, owner: str) -> bool { call == owner || owner.ends_with(".$call") }

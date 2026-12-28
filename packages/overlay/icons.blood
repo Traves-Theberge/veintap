@@ -1,0 +1,86 @@
+/// React Grab's icons, drawn on their grid of 24 units: a `ui` icon needs a font or a file that a
+/// browser doesn't have.
+namespace veintap.overlay
+
+const GRID: f32 = 24.0
+/// One turn of the loader.
+const LOADER_NS: u64 = 700000000
+
+@derive(Copy, Eq)
+enum Icon { Select, Chevron, Check, Loader, Submit, Return, Retry }
+
+/// Places the grid in a box `size` wide, turned by `turn` degrees about its middle. `drawn` is how
+/// much of a check mark is there.
+@derive(Copy)
+struct Pen { size: f32, turn: f32 = 0.0, ink: ui.Color, drawn: f32 = 1.0 }
+
+fn Pen.at(p: Pen, x: f32, y: f32) -> ui.canvas.Pt {
+    let middle = ui.canvas.Pt.new(p.size / 2.0, p.size / 2.0)
+    ui.canvas.Pt.rotate(ui.canvas.Pt.new(x * p.size / GRID, y * p.size / GRID), middle, p.turn * std.f32.PI / 180.0)
+}
+
+fn Pen.stroke(p: Pen, width: f32, ink: ui.Color) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle { width: width * p.size / GRID, ink, caps: ui.CAP_ROUND }
+}
+
+fn Pen.path(p: Pen, mut c: ui.canvas.Ctx, width: f32, points: [(f32, f32)]) {
+    for i in 1..points.len() {
+        let (x0, y0) = points[i - 1]
+        let (x1, y1) = points[i]
+        c.line(p.at(x0, y0), p.at(x1, y1), p.stroke(width, p.ink))
+    }
+}
+
+/// The part of a line that a pen has drawn.
+fn Pen.drawn_path(p: Pen, mut c: ui.canvas.Ctx, width: f32, points: [(f32, f32)]) {
+    let long: f32 = 0.0
+    for i in 1..points.len() { long += ui.canvas.Pt.dist(p.at(points[i - 1].0, points[i - 1].1), p.at(points[i].0, points[i].1)) }
+    let left = long * p.drawn
+    for i in 1..points.len() {
+        if left <= 0.0 { return }
+        let a = p.at(points[i - 1].0, points[i - 1].1)
+        let b = p.at(points[i].0, points[i].1)
+        let own = ui.canvas.Pt.dist(a, b)
+        let share = std.num.min(left / own, 1.0)
+        c.line(a, ui.canvas.Pt.new(mix(a.x, b.x, share), mix(a.y, b.y, share)), p.stroke(width, p.ink))
+        left -= own
+    }
+}
+
+/// `now_ns` turns the loader.
+fn paint_icon(mut c: ui.canvas.Ctx, icon: Icon, p: Pen, now_ns: u64) {
+    match icon {
+        .Select => flood_corners(mut c, [p.at(2.25, 10.5), p.at(21.75, 2.25), p.at(13.5, 21.75), p.at(10.95, 13.05)], { (_y: f32) -> ui.Color => p.ink })
+        .Chevron => p.path(mut c, 2.0, [(10.0, 8.0), (14.0, 12.0), (10.0, 16.0)])
+        .Check => p.drawn_path(mut c, 3.25, [(4.46, 13.03), (9.77, 18.17), (19.54, 6.69)])
+        .Submit => {
+            p.path(mut c, 2.0, [(4.0, 12.0), (12.0, 4.0), (20.0, 12.0)])
+            p.path(mut c, 2.0, [(12.0, 4.0), (12.0, 20.0)])
+        }
+        .Return => {
+            p.path(mut c, 2.0, [(10.0, 8.5), (4.0, 14.5), (10.0, 20.5)])
+            p.path(mut c, 2.0, [(4.0, 14.5), (16.0, 14.5)])
+            c.quad_bezier(p.at(16.0, 14.5), p.at(18.0, 14.5), p.at(18.0, 12.5), p.stroke(2.0, p.ink))
+            p.path(mut c, 2.0, [(18.0, 12.5), (18.0, 3.5)])
+        }
+        .Retry => {
+            let line = p.stroke(2.0, p.ink)
+            p.path(mut c, 2.0, [(8.0, 19.0), (7.0, 19.0)])
+            c.quad_bezier(p.at(7.0, 19.0), p.at(3.0, 19.0), p.at(3.0, 15.0), line)
+            p.path(mut c, 2.0, [(3.0, 15.0), (3.0, 7.0)])
+            c.quad_bezier(p.at(3.0, 7.0), p.at(3.0, 3.0), p.at(7.0, 3.0), line)
+            p.path(mut c, 2.0, [(7.0, 3.0), (17.0, 3.0)])
+            c.quad_bezier(p.at(17.0, 3.0), p.at(21.0, 3.0), p.at(21.0, 7.0), line)
+            p.path(mut c, 2.0, [(21.0, 7.0), (21.0, 15.0)])
+            c.quad_bezier(p.at(21.0, 15.0), p.at(21.0, 19.0), p.at(17.0, 19.0), line)
+            p.path(mut c, 2.0, [(17.0, 19.0), (12.0, 19.0)])
+            p.path(mut c, 2.0, [(15.5, 15.5), (12.0, 19.0), (15.5, 22.5)])
+        }
+        .Loader => {
+            let from = (now_ns % LOADER_NS).to_f32() / LOADER_NS.to_f32() * std.f32.PI * 2.0
+            let radius = 9.0 * p.size / GRID
+            c.arc(p.at(12.0, 12.0), radius, 0.0, std.f32.PI * 2.0, p.stroke(3.0, p.ink.scale_alpha(0.2)))
+            c.arc(p.at(12.0, 12.0), radius, from, from + std.f32.PI / 2.0, p.stroke(3.0, p.ink))
+        }
+    }
+}

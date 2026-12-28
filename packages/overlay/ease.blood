@@ -1,0 +1,89 @@
+/// Motion as values worked out from the host's clock, with React Grab's timings.
+namespace veintap.overlay
+
+const MS: u64 = 1000000
+
+const PRESS_MS: u64 = 60
+const SPRING_MS: u64 = 400
+
+@derive(Copy, Eq)
+enum Curve { Linear, Out, Press, Drawer, Spring, Run, Latch, Pop, Hang, Retract }
+
+/// One coordinate of a CSS `cubic-bezier`, which runs from 0 to 1.
+fn bezier(a: f32, b: f32, t: f32) -> f32 {
+    let u = 1.0 - t
+    3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t
+}
+
+/// A CSS `cubic-bezier` from 0 to 1.
+fn eased(x1: f32, y1: f32, x2: f32, y2: f32, share: f32) -> f32 {
+    if share <= 0.0 { return 0.0 }
+    if share >= 1.0 { return 1.0 }
+    let low: f32 = 0.0
+    let high: f32 = 1.0
+    for _ in 0..14 {
+        let middle = (low + high) / 2.0
+        if bezier(x1, x2, middle) < share { low = middle } else { high = middle }
+    }
+    bezier(y1, y2, (low + high) / 2.0)
+}
+
+fn Curve.at(c: Curve, share: f32) -> f32 {
+    match c {
+        .Linear => ui.clamp01(share)
+        .Out => eased(0.0, 0.0, 0.58, 1.0, share)
+        .Press => eased(0.0, 0.0, 0.2, 1.0, share)
+        .Drawer => eased(0.32, 0.72, 0.0, 1.0, share)
+        .Spring => eased(0.34, 1.56, 0.64, 1.0, share)
+        .Run => eased(0.22, 1.0, 0.36, 1.0, share)
+        .Latch => eased(0.3, 1.35, 0.5, 1.0, share)
+        .Pop => eased(0.3, 1.4, 0.5, 1.0, share)
+        .Hang => eased(0.5, 0.0, 0.2, 1.35, share)
+        .Retract => eased(0.6, 0.0, 0.9, 0.4, share)
+    }
+}
+
+/// Frames are needed from `from_ns` until `to_ns`.
+@derive(Copy)
+struct Span { from_ns: u64, to_ns: u64 }
+
+/// A value on its way to another.
+@derive(Copy)
+struct Tween { from: f32 = 0.0, to: f32 = 0.0, start_ns: u64 = 0, length_ns: u64 = 0, curve: Curve = .Linear }
+
+fn still(at: f32) -> Tween { Tween { from: at, to: at } }
+
+fn Tween.at(t: Tween, now_ns: u64) -> f32 {
+    if now_ns >= t.start_ns + t.length_ns { return t.to }
+    if now_ns <= t.start_ns { return t.from }
+    t.from + (t.to - t.from) * t.curve.at((now_ns - t.start_ns).to_f32() / t.length_ns.to_f32())
+}
+
+/// Heads for `to` from wherever the value is now.
+fn Tween.go(mut t: Tween, to: f32, now_ns: u64, length_ns: u64, curve: Curve) {
+    if t.to == to { return }
+    t.from = t.at(now_ns)
+    t.to = to
+    t.start_ns = now_ns
+    t.length_ns = length_ns
+    t.curve = curve
+}
+
+fn Tween.jump(mut t: Tween, to: f32) { t = still(to) }
+
+fn Tween.span(t: Tween) -> Span { Span { from_ns: t.start_ns, to_ns: t.start_ns + t.length_ns } }
+
+fn mix(a: f32, b: f32, share: f32) -> f32 { a + (b - a) * share }
+
+fn mix_rect(a: ui.Rect, b: ui.Rect, share: f32) -> ui.Rect {
+    ui.Rect { x: mix(a.x, b.x, share), y: mix(a.y, b.y, share), w: mix(a.w, b.w, share), h: mix(a.h, b.h, share) }
+}
+
+/// Between `low` and `high`; `low` when there is no room.
+fn within(at: f32, low: f32, high: f32) -> f32 { std.num.max(low, std.num.min(at, high)) }
+
+/// The share of `ms` that has passed since `start_ns`; 1 when nothing should move.
+fn Grab.since(g: Grab, start_ns: u64, ms: u64) -> f32 {
+    if g.is_reduced { return 1.0 }
+    ui.clamp01(std.u64.saturating_sub(g.now_ns, start_ns).to_f32() / (ms * MS).to_f32())
+}

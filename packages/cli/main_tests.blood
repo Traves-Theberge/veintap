@@ -44,6 +44,20 @@ test "index writes to stdout, or to a file" {
     }
 }
 
+test "index marks what a library draws as the library's" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        make_app()?
+        put("/kit/src/card.blood", "namespace kit fn card(mut v: ui.View<M>) { v.text(\"label\", \"Hi\", st) }")?
+        assert run(["index", "/app", "--library", "kit=/kit"]) == 0
+        let index = veintap.index.decode(std.sys.Stdio.Capture.stdout_text()?)?
+        std.test.assert_eq("sites", index.sites.len(), 3)
+        assert !index.sites[0].library
+        std.test.assert_eq("file", index.sites[2].file, "kit/src/card.blood")
+        assert index.sites[2].library
+        assert refused(["index", "/app", "--library", "kit=/none"], "/none doesn't exist")?
+    }
+}
+
 test "instrument copies the tree and leaves the source alone" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         make_app()?
@@ -101,7 +115,11 @@ test "arguments" {
     assert parse(["help"])? == .Help
     assert parse(["index", "--help"])? == .Help
     assert parse(["instrument", "-o", "b", "a"])? == .Instrument { dir: "a", out: "b", picker: .Some("") }
-    assert parse(["index", "a"])? == .Index { dir: "a", out: .None }
+    assert parse(["index", "a"])? == .Index { dir: "a", out: .None, libraries: [] }
+    assert parse(["index", "a", "--library", "kit=../kit"])? == .Index { dir: "a", out: .None, libraries: [Library { name: "kit", dir: "../kit" }] }
+    std.test.assert_eq("no library", wrong(["index", "a", "--library"]), "--library needs NAME=DIR after it")
+    for bad in ["kit", "=b", "kit="] { std.test.assert_eq(bad, wrong(["index", "a", "--library", bad.clone()]), "--library needs NAME=DIR, not $bad") }
+    std.test.assert_eq("no index", wrong(["instrument", "a", "--library", "k=b"]), "unknown option: --library")
     std.test.assert_eq("none", wrong([]), "no command given")
     std.test.assert_eq("command", wrong(["grab"]), "unknown command: grab")
     std.test.assert_eq("dir", wrong(["index"]), "index needs a directory")

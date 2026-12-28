@@ -7,17 +7,34 @@ namespace veintap
 
 const MAX_SCOPE_DEPTH: u64 = 3
 const MAX_SCOPE_PATHS: u64 = 4096
+/// How far the numbers in keys like `"task_$i"` are tested.
+const HOLE_NUMBERS: u64 = 100
 
 struct KeyGroup { hash: u64, sites: Vec<u32> = [] }
 
 /// A source index prepared for lookups. Build it once.
 pub struct Resolver {
+    /// The app's sites. Those of libraries are kept apart, so that none is taken for the app's.
     pub index: veintap.index.Index
+    /// For the sites of the app and its libraries together, when the index has a library's.
+    priv library: Vec<Resolver> = []
+    /// Nodes that are passed over, though not what is in them.
+    pub hidden: Vec<ui.Id> = []
     priv named: Map<u64, Vec<u32>>
     priv rows: Vec<KeyGroup> = []
     priv scopes: Vec<KeyGroup> = []
+    /// The components, whose key may also be numbered: a backdrop at `key, 0` beside a panel at `key`.
+    priv fronts: Vec<KeyGroup> = []
     priv indexed: Vec<u32> = []
     priv autos: Vec<u32> = []
+    /// For each site, whether it calls a function whose own calls are in the index.
+    priv is_own: Vec<bool> = []
+    /// For each site, whether no `draw` leads to its function. All false when there is no `draw`.
+    priv is_dead: Vec<bool> = []
+    /// Every function in the index, the one that each site is in, and the ones that each one calls.
+    priv owners: Vec<str> = []
+    priv owner_of: Vec<u64> = []
+    priv callees: Vec<Vec<u64>> = []
 }
 
 /// Where an element comes from.
@@ -46,6 +63,8 @@ struct Fit {
     enclosing: Option<u32> = .None
     /// Written inside the enclosing node's own block, not in a function called from it.
     is_nested: bool = false
+    /// The call of the function that `site` is in, when both stand for the same node.
+    origin: Option<u32> = .None
 }
 
 struct Step { node: u64, fits: Vec<Fit> }
@@ -58,18 +77,51 @@ fn add_to_group(mut groups: Vec<KeyGroup>, hash: u64, site: u32) {
 }
 
 pub fn Resolver.new(move index: veintap.index.Index) -> Resolver {
+    let app: Vec<veintap.index.Site> = []
+    let moved: Vec<u32> = []
+    for site in index.sites {
+        moved.push(app.len().to_u32())
+        if site.library { continue }
+        let parent = if site.parent is .Some(at) { Option<u32>.Some(moved[at.to_u64()]) } else { Option<u32>.None }
+        app.push(veintap.index.Site { parent, ..site.clone() })
+    }
+    if app.len() == index.sites.len() { return prepare(move index) }
+    let r = prepare(veintap.index.Index { sites: move app })
+    r.library.push(prepare(move index))
+    r
+}
+
+fn add_named(mut r: Resolver, key: str, site: u32) {
+    let hash = key_hash(key)
+    let sites = r.named.get(hash) ?? []
+    if !sites.contains(site) { sites.push(site) }
+    r.named.insert(hash, move sites)
+}
+
+fn prepare(move index: veintap.index.Index) -> Resolver {
     let r = Resolver { index: move index, named: Map.new<u64, Vec<u32>>() }
+    let owners: Vec<str> = []
+    for site in r.index.sites { if !owners.contains(site.owner) { owners.push(site.owner.clone()) } }
     for i in 0..r.index.sites.len() {
         let site = i.to_u32()
+        let is_own = false
+        if r.index.sites[i].component { for owner in owners { if is_call_of(r.index.sites[i].call, owner) { is_own = true } } }
+        r.is_own.push(is_own)
         let is_unkeyed = r.index.sites[i].kind is .Indexed | .Auto
+        if r.index.sites[i].around_hole.clone() is .Some((before, after)) {
+            for n in 0..HOLE_NUMBERS { add_named(mut r, "$before$n$after", site) }
+        }
         // The source doesn't spell this key out, and "" would match a node that is really keyed "".
         if r.index.sites[i].key.is_empty() && !is_unkeyed { continue }
         let hash = key_hash(r.index.sites[i].key)
         match r.index.sites[i].kind {
             .Named => {
-                let sites = r.named.get(hash) ?? []
-                sites.push(site)
-                r.named.insert(hash, move sites)
+                let key = r.index.sites[i].key.clone()
+                add_named(mut r, key, site)
+                if r.index.sites[i].component {
+                    for text in r.index.sites[i].texts.clone() { add_named(mut r, text, site) }
+                    add_to_group(mut r.fronts, hash, site)
+                }
             }
             .NamedIndexed => add_to_group(mut r.rows, hash, site)
             .Scope => add_to_group(mut r.scopes, hash, site)
@@ -77,7 +129,49 @@ pub fn Resolver.new(move index: veintap.index.Index) -> Resolver {
             .Auto => r.autos.push(site)
         }
     }
+    for _ in owners { r.callees.push([]) }
+    for site in r.index.sites {
+        let from = owners.index_of(site.owner) ?? 0
+        r.owner_of.push(from)
+        if !site.component { continue }
+        for i in 0..owners.len() { if !r.callees[from].contains(i) && may_call(site.call, owners[i]) { r.callees[from].push(i) } }
+    }
+    r.owners = move owners
+    r.is_dead = r.dead_sites()
     r
+}
+
+/// Whether `call` may call the function `owner`. A method is called on a value, so there only its name tells.
+fn may_call(call: str, owner: str) -> bool {
+    if is_call_of(call, owner) { return true }
+    let parts = owner.split(".")
+    if parts.len() < 2 || parts[parts.len() - 2].is_empty() { return false }
+    let first = parts[parts.len() - 2].byte(0)
+    first >= 'A' && first <= 'Z' && call.contains(".") && method_of(call) == parts[parts.len() - 1]
+}
+
+fn Resolver.reached(r: Resolver, from: [u64]) -> Vec<u64> {
+    let out: Vec<u64> = [one for one in from]
+    let at: u64 = 0
+    while at < out.len() {
+        for next in r.callees[out[at]] { if !out.contains(next) { out.push(next) } }
+        at += 1
+    }
+    out
+}
+
+fn Resolver.dead_sites(r: Resolver) -> Vec<bool> {
+    let live = r.reached([i for i in 0..r.owners.len() if method_of(r.owners[i]) == "draw"])
+    [!live.is_empty() && !live.contains(owner) for owner in r.owner_of]
+}
+
+/// Whether a block that `site` gives to a function of the app is drawn in one of `enclosing`.
+fn gives_to(r: Resolver, site: u32, enclosing: [Fit]) -> bool {
+    if !r.is_own[site.to_u64()] { return false }
+    let call = r.index.sites[site.to_u64()].call
+    let inside = r.reached([i for i in 0..r.owners.len() if may_call(call, r.owners[i])])
+    for outer in enclosing { if inside.contains(r.owner_of[outer.site.to_u64()]) { return true } }
+    false
 }
 
 fn parent_id(d: ui.engine.Decl, node: u64) -> ui.Id {
@@ -100,9 +194,9 @@ fn past_scopes(r: Resolver, site: u32, path: [u64]) -> Option<Option<u32>> {
     }
 }
 
-fn push_fits(r: Resolver, sites: [u32], path: [u64], kind: ui.engine.Kind, is_unkeyed: bool, mut fits: Vec<Fit>) {
+fn push_fits(r: Resolver, sites: [u32], path: [u64], kind: ui.engine.Kind, mut fits: Vec<Fit>) {
     for site in sites {
-        if is_unkeyed && !could_declare(r.index.sites[site.to_u64()].call, kind) { continue }
+        if !could_declare(r.index.sites[site.to_u64()], kind) { continue }
         if past_scopes(r, site, path) is .Some(lexical) { fits.push(Fit { site, lexical }) }
     }
 }
@@ -110,15 +204,45 @@ fn push_fits(r: Resolver, sites: [u32], path: [u64], kind: ui.engine.Kind, is_un
 fn fits_under(r: Resolver, base: ui.Id, id: ui.Id, path: [u64], kind: ui.engine.Kind) -> Vec<Fit> {
     let fits: Vec<Fit> = []
     let hash = local_hash(base, id)
-    if r.named.get_view(hash) is .Some(sites) { push_fits(r, sites.view_of(), path, kind, false, mut fits) }
-    if index_of(hash) is .Some(_) { push_fits(r, r.indexed, path, kind, true, mut fits) }
-    if ordinal_of(hash) is .Some(_) { push_fits(r, r.autos, path, kind, true, mut fits) }
+    if r.named.get_view(hash) is .Some(sites) { push_fits(r, sites.view_of(), path, kind, mut fits) }
+    if index_of(hash) is .Some(_) { push_fits(r, r.indexed, path, kind, mut fits) }
+    if ordinal_of(hash) is .Some(_) { push_fits(r, r.autos, path, kind, mut fits) }
     for row in r.rows {
         if index_of(local_hash(descend(base, row.hash), id)) is .Some(_) {
-            push_fits(r, row.sites, path, kind, false, mut fits)
+            push_fits(r, row.sites, path, kind, mut fits)
+        }
+    }
+    if !fits.is_empty() { return move fits }
+    for front in r.fronts {
+        if index_of(local_hash(descend(base, front.hash), id)) is .Some(_) {
+            push_fits(r, front.sites, path, kind, mut fits)
         }
     }
     fits
+}
+
+/// A library may move a popup to the root of the tree, under the key that it was called with and this one.
+const MOVED_KEY: str = "ui.layer"
+
+/// Where a popup at the root was called from, and the calls whose key it has.
+struct Home { node: u64, sites: Vec<u32> }
+
+fn home_of(r: Resolver, d: ui.engine.Decl, node: u64) -> Option<Home> {
+    if d.parent[node] != ui.NO_NODE || node == 0 { return .None }
+    let moved = key_hash(MOVED_KEY)
+    let keys: Vec<(u64, u32)> = []
+    for i in 0..r.index.sites.len() {
+        let site = r.index.sites[i]
+        if !site.component { continue }
+        if !site.key.is_empty() { keys.push((key_hash(site.key), i.to_u32())) }
+        for text in site.texts { keys.push((key_hash(text), i.to_u32())) }
+    }
+    for at in 0..node {
+        let sites: Vec<u32> = []
+        for (hash, site) in keys { if descend(descend(d.id[at], hash), moved) == d.id[node] && !sites.contains(site) { sites.push(site) } }
+        if !sites.is_empty() { return .Some(Home { node: at, sites: move sites }) }
+    }
+    .None
 }
 
 /// Every site whose key yields the node's id, directly under its parent or through scopes.
@@ -144,13 +268,63 @@ fn raw_fits(r: Resolver, d: ui.engine.Decl, node: u64) -> Vec<Fit> {
         }
         from = to
     }
+    if fits.is_empty() && home_of(r, d, node) is .Some(home) { push_fits(r, home.sites, [], kind, mut fits) }
     fits
 }
 
-fn is_component(r: Resolver, site: u32) -> bool { !is_view_container(r.index.sites[site.to_u64()].call) }
+/// The nodes from the root to `node`; for a moved popup, through the place that it was called from.
+fn way_to(r: Resolver, d: ui.engine.Decl, node: u64) -> Vec<u64> {
+    let way = lineage(d, node)
+    if home_of(r, d, way[0]) is .Some(home) && raw_fits(r, d, way[0]).len() > 0 {
+        let out = lineage(d, home.node)
+        out.append_move(move way)
+        return out
+    }
+    way
+}
+
+/// Whether the call may declare nodes that the index doesn't show. A function of the app does only
+/// when one of the calls that stand for the same node does.
+fn hides_nodes(r: Resolver, site: u32, kind: ui.engine.Kind) -> bool {
+    if !r.is_own[site.to_u64()] { return !is_container(r.index.sites[site.to_u64()]) }
+    for one in stand_ins(r, site, kind) { if !r.is_own[one.to_u64()] && !is_container(r.index.sites[one.to_u64()]) { return true } }
+    false
+}
+
+/// The calls in the function that `site` calls which may have declared the node with the key that
+/// `site` gives: those whose key isn't spelled out, at the top of the function.
+fn stand_ins(r: Resolver, site: u32, kind: ui.engine.Kind) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let from: u64 = 0
+    push_stand_ins(r, site, kind, mut out)
+    while from < out.len() {
+        let next = out[from]
+        push_stand_ins(r, next, kind, mut out)
+        from += 1
+    }
+    out
+}
+
+fn push_stand_ins(r: Resolver, site: u32, kind: ui.engine.Kind, mut out: Vec<u32>) {
+    if !r.is_own[site.to_u64()] { return }
+    let call = r.index.sites[site.to_u64()].call.clone()
+    for i in 0..r.index.sites.len() {
+        let inner = r.index.sites[i]
+        let at = i.to_u32()
+        if !inner.key.is_empty() || !(inner.kind is .Named | .NamedIndexed) || !is_call_of(call, inner.owner) { continue }
+        if call_around(r, at) is .None && could_declare(inner, kind) && !out.contains(at) { out.push(at) }
+    }
+}
+
+/// The calls whose blocks a node of `fits` holds.
+fn with_stand_ins(r: Resolver, fits: [Fit], kind: ui.engine.Kind) -> Vec<Fit> {
+    let out: Vec<Fit> = [fit for fit in fits]
+    for fit in fits { for inner in stand_ins(r, fit.site, kind) { out.push(Fit { site: inner, lexical: .None, origin: .Some(fit.site) }) } }
+    out
+}
 
 @derive(Copy)
-enum Climb { Nested { at: u32 }, Called, Elsewhere }
+enum Climb { Nested { at: u32, origin: Option<u32> }, Called, Elsewhere }
 
 /// Follows the calls written around `fit` outwards to one that declared the enclosing node.
 /// `gap` is how many unnamed live nodes lie between, each of which may stand for one of those calls.
@@ -159,10 +333,12 @@ fn climb(r: Resolver, fit: Fit, enclosing: [Fit], gap: u64) -> Climb {
     let around = fit.lexical
     loop {
         let .Some(at) = around else { return .Called }
-        for outer in enclosing { if outer.site == at { return .Nested { at } } }
+        for outer in enclosing { if outer.site == at { return .Nested { at, origin: outer.origin } } }
+        // The block was given to a function, which drew it in the enclosing node.
+        if gives_to(r, at, enclosing) { return .Called }
         let site = r.index.sites[at.to_u64()]
         // A component may declare no node under its own key, so it needs no live counterpart.
-        if !(site.kind is .Scope) && is_view_container(site.call) {
+        if !(site.kind is .Scope) && is_container(site) {
             if left == 0 { return .Elsewhere }
             left -= 1
         }
@@ -170,39 +346,113 @@ fn climb(r: Resolver, fit: Fit, enclosing: [Fit], gap: u64) -> Climb {
     }
 }
 
+/// Whether the function `owner` is written in the index, and calls itself.
+fn is_recursive(r: Resolver, owner: str) -> bool {
+    for site in r.index.sites { if site.component && site.owner == owner && is_call_of(site.call, owner) { return true } }
+    false
+}
+
+/// Whether a function that nothing in the index calls drew `node` from its call `site`. It may be dead,
+/// or be handed on as a value (`shell(mut v, "shell", page)`): then what is written around and beside
+/// `site` is live as well.
+fn is_live(r: Resolver, d: ui.engine.Decl, node: u64, site: u32, steps: [Step]) -> bool {
+    let owner = r.index.sites[site.to_u64()].owner
+    for step in steps { for fit in step.fits { if r.index.sites[fit.site.to_u64()].owner == owner { return true } } }
+    let enclosing: [Fit] = steps[steps.len() - 1].fits
+    if call_around(r, site) is .Some(around) {
+        let call = r.index.sites[around.to_u64()].call
+        for outer in enclosing { if is_call_of(call, r.index.sites[outer.site.to_u64()].owner) { return true } }
+        return false
+    }
+    let keys: Vec<u64> = []
+    for i in 0..r.index.sites.len() {
+        let other = r.index.sites[i]
+        if i.to_u32() == site || other.owner != owner || other.key.is_empty() || !(other.kind is .Named) || call_around(r, i.to_u32()) is .Some(_) { continue }
+        keys.push(key_hash(other.key))
+    }
+    if keys.is_empty() { return true }
+    let base = parent_id(d, node)
+    for i in 0..d.len() { if i != node && d.parent[i] == d.parent[node] && keys.contains(local_hash(base, d.id[i])) { return true } }
+    false
+}
+
+/// Whether the function of `site` may be called from a block of `enclosing`.
+fn can_reach(r: Resolver, d: ui.engine.Decl, node: u64, site: u32, enclosing: [Fit], steps: [Step]) -> bool {
+    if enclosing.is_empty() { return true }
+    if r.is_dead[site.to_u64()] { return is_live(r, d, node, site, steps) }
+    let owner = r.index.sites[site.to_u64()].owner
+    let given = r.index.sites[site.to_u64()].parent
+    while given is .Some(at) { if gives_to(r, at, enclosing) { return true }; given = r.index.sites[at.to_u64()].parent }
+    let owners: Vec<str> = [owner.clone()]
+    let from: u64 = 0
+    while from < owners.len() {
+        let name = method_of(owners[from])
+        for outer in enclosing {
+            let one = r.index.sites[outer.site.to_u64()]
+            if method_of(one.call) == name || (from == 0 && one.owner == owner) { return true }
+        }
+        let is_called = false
+        for i in 0..r.index.sites.len() {
+            let one = r.index.sites[i]
+            if !one.component || method_of(one.call) != name { continue }
+            is_called = true
+            let around = one.parent
+            while around is .Some(at) {
+                for outer in enclosing { if outer.site == at { return true } }
+                if gives_to(r, at, enclosing) { return true }
+                around = r.index.sites[at.to_u64()].parent
+            }
+            if !owners.contains(one.owner) { owners.push(one.owner.clone()) }
+        }
+        if !is_called && from == 0 { return is_live(r, d, node, site, steps) }
+        from += 1
+    }
+    false
+}
+
 /// Without a block in common, the site is in a function called from the enclosing one. A site in
 /// the enclosing function itself would have been written in the block, except where the block is
-/// opened by hand and has no lexical extent, or where the function calls itself.
-fn by_owner(r: Resolver, called: [Fit], enclosing: [Fit]) -> Vec<Fit> {
+/// opened by hand and has no lexical extent, or where the function calls itself. Otherwise its key
+/// only happens to be one that a component uses for a node of its own.
+fn by_owner(r: Resolver, d: ui.engine.Decl, node: u64, called: [Fit], enclosing: [Fit], steps: [Step]) -> Vec<Fit> {
     let same: Vec<Fit> = []
     let other: Vec<Fit> = []
     let is_by_hand = false
     for fit in called {
         let owner = r.index.sites[fit.site.to_u64()].owner
+        if !can_reach(r, d, node, fit.site, enclosing, steps) { continue }
         let is_same = false
         for outer in enclosing {
             let site = r.index.sites[outer.site.to_u64()]
             if site.owner == owner {
                 is_same = true
-                if opens_by_hand(site.call) { is_by_hand = true }
+                if opens_by_hand(site.call) || is_recursive(r, owner) { is_by_hand = true }
             }
         }
         if is_same { same.push(fit) } else { other.push(fit) }
     }
-    if other.is_empty() || (is_by_hand && !same.is_empty()) { same } else { other }
+    if is_by_hand && !same.is_empty() { same } else { other }
 }
 
-fn narrow(r: Resolver, fits: [Fit], enclosing: [Fit], gap: u64) -> Vec<Fit> {
+fn narrow(r: Resolver, d: ui.engine.Decl, node: u64, fits: [Fit], enclosing: [Fit], gap: u64, steps: [Step]) -> Vec<Fit> {
     let nested: Vec<Fit> = []
     let called: Vec<Fit> = []
     for fit in fits {
         match climb(r, fit, enclosing, gap) {
-            .Nested { at } => nested.push(Fit { enclosing: .Some(at), is_nested: true, ..fit })
+            .Nested { at, origin } => nested.push(Fit { enclosing: .Some(origin ?? at), is_nested: true, ..fit })
             .Called => called.push(fit)
             .Elsewhere => ()
         }
     }
-    if !nested.is_empty() { nested } else { by_owner(r, called, enclosing) }
+    let out = if !nested.is_empty() { move nested } else { by_owner(r, d, node, called, enclosing, steps) }
+    let is_any_live = false
+    for fit in out { if !r.is_dead[fit.site.to_u64()] { is_any_live = true } }
+    // With unknown nodes between, the key may be one that a component uses too: then the text decides.
+    if gap > 0 && d.text_len[node] > 0u32 {
+        out.retain({ fit => fit.is_nested || r.index.sites[fit.site.to_u64()].texts.is_empty() || shows_any(r, d, node, fit.site) })
+    }
+    if is_any_live { out.retain({ fit => !r.is_dead[fit.site.to_u64()] }) }
+    out
 }
 
 /// Unkeyed siblings are numbered in the order they are drawn. When a block drew exactly as many
@@ -219,7 +469,7 @@ fn by_order(r: Resolver, d: ui.engine.Decl, node: u64, fits: [Fit]) -> Option<Fi
         if d.parent[i] != d.parent[node] || ordinal_of(local_hash(base, d.id[i])) is .None { continue }
         if drawn >= written.len() { return .None }
         let site = r.index.sites[written[drawn].to_u64()]
-        if site.owner != owner || !could_declare(site.call, d.kind[i]) { return .None }
+        if site.owner != owner || !could_declare(site, d.kind[i]) { return .None }
         if i == node {
             for fit in fits { if fit.site == written[drawn] { found = .Some(fit) } }
         }
@@ -278,23 +528,72 @@ fn push_between(mut around: Vec<Vec<Place>>, r: Resolver, step: Step) {
     }
 }
 
+/// The key that `site` gave to `node`. Any of the strings in a component's call may be it, so it has to
+/// yield the node's id; empty when none does.
+fn live_key(d: ui.engine.Decl, node: u64, site: veintap.index.Site) -> str {
+    if site.around_hole.clone() is .Some((before, after)) {
+        let hash = local_hash(parent_id(d, node), d.id[node])
+        for n in 0..HOLE_NUMBERS { if key_hash("$before$n$after") == hash { return "$before$n$after" } }
+    }
+    if site.texts.is_empty() || !site.component { return site.key.clone() }
+    let base = parent_id(d, node)
+    let id = d.id[node]
+    let keys: Vec<str> = [site.key.clone()]
+    for text in site.texts { keys.push(text.clone()) }
+    for key in keys { if local_hash(base, id) == key_hash(key) || index_of(local_hash(descend(base, key_hash(key)), id)) is .Some(_) { return key.clone() } }
+    ""
+}
+
+/// The way to a node by the keys that are known, and by the kinds of the nodes whose keys aren't.
+fn selector_of(r: Resolver, d: ui.engine.Decl, node: u64, steps: [Step]) -> str {
+    let out = ""
+    for at in lineage(d, node) {
+        let name = kind_tag(d.kind[at])
+        for step in steps {
+            if step.node != at || step.fits.is_empty() { continue }
+            let key = live_key(d, at, r.index.sites[step.fits[0].site.to_u64()])
+            if !key.is_empty() { name = "\"${tidy_to(std.bytes.of_str(key), LABEL_MAX_BYTES)}\"" }
+        }
+        let base = parent_id(d, at)
+        if number_of(d, at) is .Some(n) { name = "$name $n" } else if ordinal_of(local_hash(base, d.id[at])) is .Some(n) { name = "$name ${n + 1}" }
+        if !out.is_empty() { out.push(" > ") }
+        out.push(name)
+    }
+    if out.len() <= SELECTOR_MAX_BYTES { return move out }
+    let from = out.len() - SELECTOR_MAX_BYTES + 6
+    let cut = out.find_from(" > ", from) catch { NotFound => return "..." }
+    "...${out[cut..out.len()]}"
+}
+
+/// What is known about a node, and the live node that its call declared: the node itself, or the
+/// one around it when a component drew it.
+struct Trace { found: Found = Found {}, root: u64, selector: str = "", repeats: Vec<(u64, u32)> = [] }
+
 /// Finds the source of `node`, an index into `d`.
 pub fn Resolver.resolve(r: Resolver, d: ui.engine.Decl, node: u64) -> Found {
-    if node >= d.len() || r.index.sites.is_empty() { return Found {} }
+    let t = trace(r, d, node)
+    move t.found
+}
+
+fn trace(r: Resolver, d: ui.engine.Decl, node: u64) -> Trace {
+    let root = node
+    if node >= d.len() || r.index.sites.is_empty() { return Trace { root } }
     let steps: Vec<Step> = []
     let gap: u64 = 0
-    for at in lineage(d, node) {
+    for at in way_to(r, d, node) {
         let raw = raw_fits(r, d, at)
-        let enclosing: Vec<Fit> = if steps.is_empty() { [] } else { steps[steps.len() - 1].fits.clone() }
-        let fits = narrow(r, raw, enclosing, gap)
+        let enclosing: Vec<Fit> = if steps.is_empty() { [] } else { with_stand_ins(r, steps[steps.len() - 1].fits, d.kind[steps[steps.len() - 1].node]) }
+        let fits = narrow(r, d, at, raw, enclosing, gap, steps)
         if fits.len() > 1 && ordinal_of(local_hash(parent_id(d, at), d.id[at])) is .Some(_) {
             if by_order(r, d, at, fits) is .Some(fit) { fits = [fit] }
         }
+        if fits.len() > 1 { fits = by_text(r, d, at, fits) }
         if fits.is_empty() { gap += 1; continue }
         steps.push(Step { node: at, fits: move fits })
         gap = 0
     }
     narrow_outer(mut steps)
+    let is_extra = fill(r, d, node, mut steps)
 
     let places: Vec<Place> = []
     let outer = steps.len()
@@ -303,14 +602,18 @@ pub fn Resolver.resolve(r: Resolver, d: ui.engine.Decl, node: u64) -> Found {
         outer -= 1
         for fit in steps[outer].fits { if fit.is_nested { is_sure = true } }
         places = places_of(steps[outer].fits)
+        if is_extra { is_sure = true; for i in 0..places.len() { places[i].inside = true } }
     }
     // A component's own nodes are not in the app's index, so they lead to the call of the
     // component. A key that fits only by name may belong to the component as well: keep both.
     if !is_sure && outer > 0 {
         for fit in steps[outer - 1].fits {
-            if is_component(r, fit.site) { places.push(Place { site: fit.site, inside: true }) }
+            if hides_nodes(r, fit.site, d.kind[steps[outer - 1].node]) { places.push(Place { site: fit.site, inside: true }) }
         }
-        if !places.is_empty() && places[places.len() - 1].inside { outer -= 1 }
+        if !places.is_empty() && places[places.len() - 1].inside {
+            outer -= 1
+            root = steps[outer].node
+        }
     }
     let around: Vec<Vec<Place>> = []
     while outer > 0 {
@@ -319,5 +622,14 @@ pub fn Resolver.resolve(r: Resolver, d: ui.engine.Decl, node: u64) -> Found {
         around.push(places_of(steps[outer].fits))
     }
     if !steps.is_empty() { push_between(mut around, r, steps[0]) }
-    Found { places: move places, around: move around }
+    let selector = if places.len() == 1 { "" } else { selector_of(r, d, node, steps) }
+    let repeats: Vec<(u64, u32)> = []
+    for step in steps { if step.fits.len() == 1 && step.node <= root && is_keyed_at_run_time(r.index.sites[step.fits[0].site.to_u64()]) { repeats.push((step.node, step.fits[0].site)) } }
+    for i in 1..steps.len() {
+        if steps[i].fits.len() != 1 || steps[i].node > root { continue }
+        let .Some(around) = steps[i].fits[0].lexical else { continue }
+        let holder = d.parent[steps[i].node].to_u64()
+        if holder != steps[i - 1].node && is_keyed_at_run_time(r.index.sites[around.to_u64()]) { repeats.push((holder, around)) }
+    }
+    Trace { repeats: move repeats, found: Found { places: move places, around: move around }, root, selector: move selector }
 }

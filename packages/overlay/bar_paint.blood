@@ -1,0 +1,92 @@
+/// Draws the toolbar and its tip.
+namespace veintap.overlay
+
+const BAR_BUTTON: f32 = 22.0
+const BAR_BUTTON_RADIUS: f32 = 9.0
+
+/// The light behind a button of the toolbar, around the middle of its icon.
+fn bar_button<Msg>(mut v: ui.View<Msg>, key: str, room: ui.Size, x: f32, y: f32, ink: ui.Color, alpha: f32, scale: f32) {
+    let at = ui.Rect { x: x - BAR_BUTTON / 2.0, y: y - BAR_BUTTON / 2.0, w: BAR_BUTTON, h: BAR_BUTTON }
+    if alpha <= 0.0 || at.x < 0.0 || at.y < 0.0 { return }
+    place(mut v, key, 0, room, at, ui.Style { bg: .Some(ink), radius: BAR_BUTTON_RADIUS, opacity: ui.clamp01(alpha), scale }) { _v => () }
+}
+
+fn Grab.button_ink(g: Grab, spot: Spot) -> ui.Color { if g.pressed == .Some(spot) { rgb(0x1A0607u32).with_alpha(0.33) } else { veil() } }
+
+fn Grab.paint_bar<Msg>(g: Grab, mut v: ui.View<Msg>) {
+    let px = g.px
+    let now = g.now_ns
+    let vp = v.vp()
+    let edge = g.bar.state.edge
+    let is_across = edge.is_across()
+    let rect = g.bar.rect(vp, now)
+    let push = if g.is_reduced { 0.0 } else { g.bar.shake(now) }
+    if is_across { rect.x += push } else { rect.y += push }
+    rect = snap_rect(rect, px)
+    let fold = g.bar.fold.at(now)
+    if now <= g.bar.show_ns && !g.is_reduced { return }
+    let shown = Curve.Out.at(g.since(g.bar.show_ns, FRESH_MS))
+    let grown = Curve.Spring.at(g.since(g.bar.show_ns, SHOW_MS))
+    let inner = mix(BAR_RADIUS, FOLDED_RADIUS, fold)
+    let outer = mix(BAR_RADIUS, 0.0, fold)
+    let radii = match edge {
+        .Top => ui.CornerRadii.new(outer, outer, inner, inner)
+        .Bottom => ui.CornerRadii.new(inner, inner, outer, outer)
+        .Left => ui.CornerRadii.new(outer, inner, inner, outer)
+        .Right => ui.CornerRadii.new(inner, outer, outer, inner)
+    }
+    let down = if g.last_pressed == .Some(.BarFold) { g.press_scale(.BarFold, 0.97) } else { 1.0 }
+    g.paint_drip(mut v, rect)
+    let style = ui.Style { opacity: shown, scale: mix(1.0, DIM_SCALE, g.bar.dim.at(now)) * down * mix(0.6, 1.0, grown), ..cast(radii) }
+    place(mut v, "toolbar", 0, vp, rect, style) { mut v =>
+        let room = ui.Size { w: rect.w, h: rect.h }
+        skin(mut v, room, radii, px)
+        let inside = g.bar.inside.at(now)
+        if inside > 0.0 {
+            let (x, y) = if is_across { (BAR_ICON_MIDDLE, BAR_SHORT / 2.0) } else { (BAR_SHORT / 2.0, BAR_ICON_MIDDLE) }
+            let on = g.bar.on.at(now)
+            if g.spot == .Some(.BarAction) && !g.is_active() { bar_button(mut v, "hover", room, x, y, g.button_ink(.BarAction), inside, 1.0) }
+            bar_button(mut v, "on", room, x, y, fresh(), ui.clamp01(on) * inside, mix(0.4, 1.0, on))
+            let at = ui.Rect { x: x - 7.0, y: y - 7.0, w: 14.0, h: 14.0 }
+            place(mut v, "action", 0, room, at, ui.Style { opacity: inside, scale: g.lively_scale(.BarAction) }) { mut v =>
+                let whole = shown * inside
+                let ink = if whole > 0.0 { bone().scale_alpha(half_layer(whole) / whole) } else { bone() }
+                v.canvas_static("icon", ui.Size { w: 14.0, h: 14.0 }) { mut c => paint_icon(mut c, .Select, Pen { size: 14.0, turn: g.bar.turn.at(now), ink }, 0) }
+            }
+        }
+        let (open_x, open_y) = if is_across { (BAR_CHEVRON_MIDDLE, BAR_SHORT / 2.0) } else { (BAR_SHORT / 2.0, BAR_CHEVRON_MIDDLE) }
+        let middle_x = mix(open_x, rect.w / 2.0, fold)
+        let middle_y = mix(open_y, rect.h / 2.0, fold)
+        let is_lit = g.spot == .Some(.BarFold)
+        if is_lit && fold <= 0.0 { bar_button(mut v, "fold", room, middle_x, middle_y, g.button_ink(.BarFold), 1.0, 1.0) }
+        let x = middle_x - 9.0
+        let y = middle_y - 9.0
+        // The scene has no room for a box that starts outside its parent.
+        let size: f32 = 18.0 + std.num.min(std.num.min(x, y), 0.0) * 2.0
+        draw_icon(mut v, "chevron", room, std.num.max(x, 0.0), std.num.max(y, 0.0), .Chevron, Pen { size, turn: g.bar.chevron.at(now), ink: if is_lit { bone() } else { soft() } }, 0)
+    }
+    if g.bar.tip_ns != 0 && now >= g.bar.tip_ns { g.paint_tip(mut v, rect) }
+}
+
+fn Grab.paint_tip<Msg>(g: Grab, mut v: ui.View<Msg>, bar: ui.Rect) {
+    let text: str = if g.bar.state.action is .Comment { "Comment" } else { "Copy" }
+    let w = text_width(mut v, text, TIP_PT) + 16.0
+    let vp = v.vp()
+    let middle_x = bar.x + BAR_ICON_MIDDLE
+    let middle_y = bar.y + BAR_ICON_MIDDLE
+    let (x, y) = match g.bar.state.edge {
+        .Top => (middle_x - w / 2.0, bar.bottom() + TIP_GAP)
+        .Bottom => (middle_x - w / 2.0, bar.y - TIP_GAP - TIP_H)
+        .Left => (bar.right() + TIP_GAP, middle_y - TIP_H / 2.0)
+        .Right => (bar.x - TIP_GAP - w, middle_y - TIP_H / 2.0)
+    }
+    let share = if g.bar.is_tip_quick { 1.0 } else { Curve.Run.at(g.since(g.bar.tip_ns, TIP_FADE_MS)) }
+    let style = ui.Style { opacity: share, scale: mix(0.9, 1.0, share), ..cast(round(8.0)) }
+    let at = snap_rect(ui.Rect { x: within(x, EDGE, vp.w - w - EDGE), y, w, h: TIP_H }, g.px)
+    place(mut v, "tip", 0, vp, at, style) { mut v =>
+        let room = ui.Size { w: at.w, h: at.h }
+        let line = ui.Style { border: .Some(edge_ink()), border_w: thin(1.0, g.px), radius: 8.0 }
+        place(mut v, "edge", 0, room, ui.Rect { x: 0.0, y: 0.0, w: at.w, h: at.h }, line) { _v => () }
+        write(mut v, "text", room, 0.0, 3.0, at.w, text, TIP_PT, bone(), .Center)
+    }
+}

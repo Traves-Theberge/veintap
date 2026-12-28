@@ -7,237 +7,459 @@ namespace veintap.overlay
 const LAYER_KEY: str = "veintap.overlay"
 
 const EDGE: f32 = 8.0
-const GAP: f32 = 6.0
-const PAD: f32 = 8.0
-const LABEL_H: f32 = 24.0
-const RADIUS: f32 = 6.0
-const NOTE_W: f32 = 280.0
-const NOTE_LINE_H: f32 = 17.0
-const NOTE_FRAME_H: f32 = 62.0
-const NOTE_ROOM: f32 = 256.0
-const MENU_W: f32 = 148.0
-const MENU_ROW_H: f32 = 28.0
+/// Between an element and the arrow of its label.
+const GAP: f32 = 4.0
+/// How much of the element's own colour the outline's fill hides.
+const FILL_ALPHA: f32 = 0.1
+const PAD_X: f32 = 10.0
+const PAD_Y: f32 = 7.0
+const LABEL_RADIUS: f32 = 10.0
+const LABEL_H: f32 = 30.0
+/// A tag over a line, as on the comment.
+const HEAD_H: f32 = 26.0
+const TEXT_MAX_W: f32 = 400.0
+const ARROW_MIN: f32 = 4.0
+const ARROW_MAX: f32 = 8.0
+/// Keeps the arrow off the round corners.
+const ARROW_INSET: f32 = 16.0
+/// Around the buttons under a text.
+const FOOT_PAD: f32 = 7.0
+const FOOT_TOP: f32 = 5.0
+const NOTE_MIN_W: f32 = 200.0
+const NOTE_MAX_W: f32 = 300.0
+const NOTE_LINES_MAX: u64 = 5
+const SUBMIT_SIZE: f32 = 22.0
+const SUBMIT_GAP: f32 = 8.0
+const MENU_MIN_W: f32 = 168.0
+const MENU_RADIUS: f32 = 12.0
+const MENU_HEAD_H: f32 = 30.0
 const MENU_PAD: f32 = 4.0
-const MENU_ROWS: u64 = 2
-const MENU_COPY_PATH: u64 = 1
-const TOOLBAR_W: f32 = 104.0
-const TOOLBAR_H: f32 = 30.0
-const TOOLBAR_MARGIN: f32 = 12.0
-const SOURCE_MAX_BYTES: u64 = 52
+const MENU_ROW_H: f32 = 28.0
+const MENU_ROW_RADIUS: f32 = 8.0
+const MENU_TEXT_X: f32 = 12.0
+const MENU_EDGE: f32 = 4.0
+const ROW_MS: u64 = 280
+const ROW_DELAY_MS: u64 = 30
+const HINT_GAP: f32 = 20.0
+const CHIP_H: f32 = 24.0
+const CHIP_PAD: f32 = 9.0
+const CHIP_GAP: f32 = 6.0
+const TIP_H: f32 = 22.0
+const TIP_GAP: f32 = 8.0
 
-/// A dark panel with a light rim stands out on light and dark apps alike.
-fn blood() -> ui.Color { ui.Color.from_rgb(0xD3132Cu32, 1.0) }
-fn panel() -> ui.Color { ui.Color.from_rgb(0x17181Cu32, 0.97) }
-fn rim() -> ui.Color { ui.Color.from_rgb(0xFFFFFFu32, 0.16) }
-fn ink() -> ui.Color { ui.Color.from_rgb(0xF6F6F7u32, 1.0) }
-fn faint_ink() -> ui.Color { ui.Color.from_rgb(0xB4B7C0u32, 1.0) }
-
-fn strong_font() -> ui.Font { ui.Font.sized(12.0, ui.FACE_SEMIBOLD) }
-fn small_font() -> ui.Font { ui.Font.sized(11.0, ui.FACE_REGULAR) }
-
-/// Browsers estimate widths, and the estimate cuts the last letter of semibold text.
-fn strong_width<Msg>(mut v: ui.View<Msg>, text: str) -> f32 { v.measure_text(text, strong_font()) * 1.08 + 2.0 }
-
-fn within(at: f32, size: f32, room: f32) -> f32 {
-    std.num.max(EDGE, std.num.min(at, room - size - EDGE))
-}
-
-/// Below the element, above it when there is no room, or else inside its lower edge.
-fn beside(rect: ui.Rect, w: f32, h: f32, vp: ui.Size) -> ui.Rect {
-    let y = if rect.bottom() + GAP + h <= vp.h - EDGE {
-        rect.bottom() + GAP
-    } else if rect.y - GAP - h >= EDGE {
-        rect.y - GAP - h
-    } else {
-        rect.bottom() - GAP - h
-    }
-    ui.Rect { x: within(rect.x, w, vp.w), y: within(y, h, vp.h), w, h }
-}
-
-fn toolbar_rect(vp: ui.Size) -> ui.Rect {
-    ui.Rect { x: (vp.w - TOOLBAR_W) / 2.0, y: vp.h - TOOLBAR_H - TOOLBAR_MARGIN, w: TOOLBAR_W, h: TOOLBAR_H }
-}
-
-fn Grab.has_toolbar(g: Grab) -> bool {
-    match g.options.toolbar {
-        .Always => true
-        .WhileActive => g.is_active()
-        .Never => false
-    }
-}
-
-fn menu_rect(x: f32, y: f32, vp: ui.Size) -> ui.Rect {
-    let h = MENU_ROW_H * MENU_ROWS.to_f32() + MENU_PAD * 2.0
-    ui.Rect { x: within(x, MENU_W, vp.w), y: within(y, h, vp.h), w: MENU_W, h }
-}
-
-fn menu_row_at(x: f32, y: f32, vp: ui.Size, px: f32, py: f32) -> Option<u64> {
-    let rect = menu_rect(x, y, vp).inset(MENU_PAD)
-    if rect.contains(px, py) { .Some(((py - rect.y) / MENU_ROW_H).to_u64()) } else { .None }
-}
-
-fn Grab.subject_rect(g: Grab) -> ui.Rect {
-    if !g.picked.is_empty() { return g.picked[g.picked.len() - 1].rect }
-    if g.target is .Some(mark) { mark.rect } else { ui.Rect.zero() }
-}
-
-/// The room is an estimate from the length of the text: the exact wrapping is known only later.
-fn Grab.note_rect(g: Grab, vp: ui.Size) -> ui.Rect {
-    let lines: u64 = 0
-    for line in g.note.text.split("\n") { lines += 1 + line.len() / 36 }
-    beside(g.subject_rect(), NOTE_W, NOTE_FRAME_H + NOTE_LINE_H * lines.to_f32(), vp)
-}
-
-fn text_style(color: ui.Color, font: ui.Font) -> ui.Style { ui.Style { color: .Some(color), font } }
-
-fn panel_style() -> ui.Style {
-    ui.Style {
-        bg: .Some(panel()), border: .Some(rim()), border_w: 1.0, radius: RADIUS
-        shadow_blur: 14.0, shadow_dy: 3.0, shadow_alpha: 0.28
-    }
-}
-
-/// Puts a box at an absolute place.
+/// Puts a box at a place in a parent of size `room`.
 @inline
-fn put<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, style: ui.Style, body: |mut ui.View<Msg>| -> ()) {
-    let vp = v.vp()
-    let place = ui.Box {
-        w: ui.Sizing.fixed(vp.w), h: ui.Sizing.fixed(vp.h)
+fn place<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, room: ui.Size, rect: ui.Rect, style: ui.Style, body: |mut ui.View<Msg>| -> ()) {
+    let area = ui.Box {
+        w: ui.Sizing.fixed(room.w), h: ui.Sizing.fixed(room.h)
         pad: ui.Insets { left: rect.x, top: rect.y, right: 0.0, bottom: 0.0 }
     }
-    v.stack_at(key, ix, place) { mut v =>
+    v.stack_at(key, ix, area) { mut v =>
         let look = v.style(style)
         v.stack("box", ui.Box { w: ui.Sizing.fixed(rect.w), h: ui.Sizing.fixed(rect.h), style: look }) { mut v => body(mut v) }
     }
 }
 
-fn outline<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, fill: f32, alpha: f32) {
-    if !(rect.w > 0.0 && rect.h > 0.0) { return }
-    let style = ui.Style {
-        bg: .Some(blood().with_alpha(fill * alpha)), border: .Some(blood().with_alpha(alpha)), border_w: 1.5, radius: 3.0
+/// One line of text in a box `w` wide.
+fn write<Msg>(mut v: ui.View<Msg>, key: str, room: ui.Size, x: f32, y: f32, w: f32, text: str, size: f32, color: ui.Color, align: ui.TextAlign) {
+    write_in(mut v, key, room, x, y, w, text, text_font(size), color, align)
+}
+
+fn write_in<Msg>(mut v: ui.View<Msg>, key: str, room: ui.Size, x: f32, y: f32, w: f32, text: str, font: ui.Font, color: ui.Color, align: ui.TextAlign) {
+    let area = ui.Box {
+        w: ui.Sizing.fixed(room.w), h: ui.Sizing.fixed(room.h)
+        pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 }
     }
-    put(mut v, key, ix, rect, style) { _v => () }
+    v.stack(key, area) { mut v =>
+        let style = v.style(ui.Style { color: .Some(color), font, text_align: .Some(align) })
+        v.text_box("text", text, ui.Sizing.fixed(w), ui.Sizing.fixed(LINE_H), style)
+    }
 }
 
-/// A path keeps its end, which names the file and the line.
-fn short(source: str) -> str {
-    if source.len() <= SOURCE_MAX_BYTES { return source.clone() }
-    "...${source[source.floor_char_boundary(source.len() - SOURCE_MAX_BYTES + 3)..source.len()]}"
+fn draw_icon<Msg>(mut v: ui.View<Msg>, key: str, room: ui.Size, x: f32, y: f32, icon: Icon, pen: Pen, now_ns: u64) {
+    place(mut v, key, 0, room, ui.Rect { x, y, w: pen.size, h: pen.size }, ui.Style {}) { mut v =>
+        v.canvas_static("icon", ui.Size { w: pen.size, h: pen.size }) { mut c => paint_icon(mut c, icon, pen, now_ns) }
+    }
 }
 
-/// A strong word and a faint one on a panel beside `rect`.
-fn caption<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, strong: str, faint: str, alpha: f32) {
-    if !(rect.w > 0.0 && rect.h > 0.0) { return }
-    let tail = short(faint)
-    let strong_w = strong_width(mut v, strong)
-    let tail_w = v.measure_text(tail, small_font())
-    let gap = if tail.is_empty() { 0.0 } else { PAD }
+fn x_at(rect: ui.Rect, share: f32) -> f32 { rect.x + rect.w * share }
+
+/// Where a panel with an arrow goes. `arrow_x` counts from the panel's left side.
+@derive(Copy)
+struct Callout { panel: ui.Rect, arrow: f32, arrow_x: f32, is_above: bool }
+
+fn Callout.room(c: Callout) -> ui.Size { ui.Size { w: c.panel.w, h: c.panel.h } }
+
+/// Below `rect`, or above it when there is no room, pointing at `anchor_x`.
+fn callout(rect: ui.Rect, anchor_x: Option<f32>, w: f32, h: f32, arrow: f32, edge: f32, vp: ui.Size) -> Callout {
+    let middle = within(anchor_x ?? rect.x + rect.w / 2.0, rect.x, rect.right())
+    let x = within(middle - w / 2.0, edge, vp.w - w - edge)
+    let below = rect.bottom() + GAP + arrow
+    let above = rect.y - GAP - arrow - h
+    let is_above = below + h > vp.h - edge && above >= edge
+    let y = if is_above { above } else { within(below, edge, vp.h - h - edge) }
+    let inset = std.num.min(ARROW_INSET, w / 2.0)
+    Callout { panel: ui.Rect { x, y, w, h }, arrow, arrow_x: within(middle - x, inset, w - inset), is_above }
+}
+
+fn arrow_size(w: f32) -> f32 { std.f32.round(within(w * 0.2, ARROW_MIN, ARROW_MAX)) }
+
+/// Draws the panel of a callout with its arrow. While it grows out of the panel before, its arrow
+/// points at the element from wherever it is.
+@inline
+fn paint_panel<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, spot: Callout, look: Look, radius: f32, alpha: f32, body: |mut ui.View<Msg>| -> ()) {
+    let px = look.px
+    let panel = look.rect
+    let top = if spot.is_above { panel.y } else { std.num.max(panel.y - spot.arrow, 0.0) }
+    let size = ui.Size { w: panel.w, h: panel.h + spot.arrow }
+    let style = ui.Style { opacity: ui.clamp01(alpha * look.alpha), scale: look.scale, anchor_x: look.tip_x / panel.w, anchor_y: if spot.is_above { 1.0 } else { 0.0 } }
     let vp = v.vp()
-    let width = std.num.min(strong_w + gap + tail_w + PAD * 2.0 + 2.0, std.num.max(vp.w - EDGE * 2.0, 0.0))
-    let spot = beside(rect, width, LABEL_H, vp)
-    put(mut v, key, ix, spot, ui.Style { opacity: alpha, clip_children: true, ..panel_style() }) { mut v =>
-        let line = ui.Box { h: .Fill, gap, align: .Center, pad: ui.Insets.xy(PAD, 0.0) }
-        v.row("line", line) { mut v =>
-            v.text_box("strong", strong, ui.Sizing.fixed(strong_w), .Hug, v.style(text_style(ink(), strong_font())))
-            if !tail.is_empty() { v.text_box("faint", tail, .Hug, .Hug, v.style(text_style(faint_ink(), small_font()))) }
+    place(mut v, key, ix, vp, ui.Rect { x: panel.x, y: top, w: size.w, h: size.h }, style) { mut v =>
+        let inner = ui.Rect { x: 0.0, y: if spot.is_above { 0.0 } else { spot.arrow }, w: panel.w, h: panel.h }
+        // A panel that is still small shows no more than fits in it.
+        place(mut v, "panel", 0, size, inner, ui.Style { clip_children: look.is_moving, ..cast(round(radius)) }) { mut v =>
+            skin(mut v, ui.Size { w: inner.w, h: inner.h }, round(radius), px)
+            place(mut v, "in", 0, spot.room(), ui.Rect { x: 0.0, y: 0.0, w: spot.panel.w, h: spot.panel.h }, ui.Style { opacity: look.settled }) { mut v => body(mut v) }
+        }
+        if spot.arrow > 0.0 {
+            // Its base covers the panel's edge, so that both are one piece.
+            let over = thin(1.0, px)
+            let tip = ui.Rect { x: look.tip_x - spot.arrow, y: if spot.is_above { inner.h - over } else { 0.0 }, w: spot.arrow * 2.0, h: spot.arrow + over }
+            let ink = if spot.is_above { if look.is_fresh { fresh_low() } else { surface_low() } } else if look.is_fresh { fresh() } else { surface_top() }
+            place(mut v, "arrow", 0, ui.Size { w: size.w, h: size.h + over }, tip, ui.Style {}) { mut v =>
+                v.canvas_static("tip", ui.Size { w: tip.w, h: tip.h }) { mut ctx => draw_arrow(mut ctx, spot.arrow, over, spot.is_above, ink) }
+            }
         }
     }
 }
 
-fn Grab.paint_toolbar<Msg>(g: Grab, mut v: ui.View<Msg>) {
-    let is_on = g.is_active()
-    put(mut v, "toolbar", 0, toolbar_rect(v.vp()), ui.Style { radius: TOOLBAR_H / 2.0, ..panel_style() }) { mut v =>
-        v.row("line", ui.Box { h: .Fill, gap: PAD, align: .Center, justify: .Center }) { mut v =>
-            let drop = v.style(ui.Style {
-                radius: 5.0, border_w: 1.5, border: .Some(blood())
-                bg: .Some(if is_on { blood() } else { ui.Color.clear() })
-            })
-            v.rect("drop", ui.Box { style: drop, w: ui.Sizing.fixed(10.0), h: ui.Sizing.fixed(10.0) })
-            let name_w = strong_width(mut v, "Veintap")
-            v.text_box("name", "Veintap", ui.Sizing.fixed(name_w), .Hug, v.style(text_style(ink(), strong_font())))
+/// A triangle `long` high with a rounded tip, on a base of `over`.
+fn draw_arrow(mut c: ui.canvas.Ctx, long: f32, over: f32, is_above: bool, ink: ui.Color) {
+    let whole = long + over
+    flood(mut c, 0.0, whole, { (y: f32) -> (f32, f32) =>
+        let down = if is_above { whole - y } else { y }
+        // The tip is a part of a circle with a radius of 1, whose top is where the triangle's is.
+        let half = if down < 0.293 { std.f32.sqrt(down * (2.0 - down)) } else { std.num.min(down + 0.414, long) }
+        (long - half, long + half)
+    }, { (_y: f32) -> ui.Color => ink })
+    let foot = if is_above { over + 0.4 } else { long - 0.4 }
+    let tip = if is_above { whole - 0.3 } else { 0.3 }
+    let line = ui.canvas.StrokeStyle { width: 1.0, ink: edge_ink() }
+    c.line(ui.canvas.Pt.new(0.4, foot), ui.canvas.Pt.new(long - 0.7, tip), line)
+    c.line(ui.canvas.Pt.new(long + 0.7, tip), ui.canvas.Pt.new(long * 2.0 - 0.4, foot), line)
+}
+
+/// `draw.button`: the function, then what it declares.
+struct Tag { first: str = "", rest: str = "" }
+
+fn tag_of(mark: Mark) -> Tag {
+    if mark.component.is_empty() { Tag { first: mark.tag.clone(), rest: "" } } else { Tag { first: mark.component.clone(), rest: ".${mark.tag}" } }
+}
+
+fn count_tag(count: u64) -> Tag { Tag { first: if count == 1 { "1 element" } else { "$count elements" }, rest: "" } }
+
+fn Grab.subject_tag(g: Grab) -> Tag {
+    if g.picked.len() > 1 { return count_tag(g.picked.len()) }
+    if g.picked.len() == 1 { return tag_of(g.picked[0]) }
+    if g.target is .Some(mark) { tag_of(mark) } else { Tag { first: "element", rest: "" } }
+}
+
+fn bold(size: f32) -> ui.Font { ui.Font.sized(size, ui.FACE_SEMIBOLD) }
+/// Semibold letters are a little wider.
+const BOLD_SHARE: f32 = 1.04
+
+fn bold_width<Msg>(mut v: ui.View<Msg>, text: str, size: f32) -> f32 { text_width(mut v, text, size) * BOLD_SHARE }
+
+fn tag_width<Msg>(mut v: ui.View<Msg>, tag: Tag) -> f32 { bold_width(mut v, tag.first, TEXT_PT) + text_width(mut v, tag.rest, TEXT_PT) }
+
+/// A long name loses the middle of its first part; what the element is stays whole.
+fn fit_tag<Msg>(mut v: ui.View<Msg>, tag: Tag, room: f32) -> Tag {
+    if tag_width(mut v, tag) <= room { return tag.clone() }
+    let rest = shorten(mut v, tag.rest, TEXT_PT, room * 0.8)
+    Tag { first: shorten(mut v, tag.first, TEXT_PT, (room - text_width(mut v, rest, TEXT_PT)) / BOLD_SHARE), rest }
+}
+
+fn tag_room(vp: ui.Size) -> f32 { std.num.min(TEXT_MAX_W, std.num.max(vp.w - (EDGE + PAD_X) * 2.0, 0.0)) }
+
+/// The two parts meet where the first one ends, whatever its real width is.
+fn write_tag<Msg>(mut v: ui.View<Msg>, room: ui.Size, tag: Tag) {
+    let first = bold_width(mut v, tag.first, TEXT_PT)
+    if tag.rest.is_empty() {
+        write_in(mut v, "tag", room, PAD_X, PAD_Y, first + PAD_X, tag.first, bold(TEXT_PT), bone(), .Left)
+        return
+    }
+    write_in(mut v, "tag", room, 0.0, PAD_Y, PAD_X + first, tag.first, bold(TEXT_PT), bone(), .Right)
+    write(mut v, "tag-rest", room, PAD_X + first, PAD_Y, room.w - PAD_X - first, tag.rest, TEXT_PT, soft(), .Left)
+}
+
+fn Grab.paint_tag_label<Msg>(g: Grab, mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, anchor_x: Option<f32>, whole: Tag) {
+    if !(rect.w > 0.0 && rect.h > 0.0) { return }
+    let vp = v.vp()
+    let tag = fit_tag(mut v, whole, tag_room(vp))
+    let w = tag_width(mut v, tag) + PAD_X * 2.0
+    let spot = callout(rect, anchor_x, w, LABEL_H, arrow_size(w), EDGE, vp)
+    let room = spot.room()
+    paint_panel(mut v, key, ix, spot, g.panel_look(key, ix, spot), LABEL_RADIUS, 1.0) { mut v => write_tag(mut v, room, tag) }
+}
+
+fn Grab.press_scale(g: Grab, spot: Spot, down: f32) -> f32 {
+    if g.last_pressed == .Some(spot) { 1.0 - (1.0 - down) * g.press.at(g.now_ns) } else { 1.0 }
+}
+
+/// How round buttons react: they grow under the pointer and shrink when pressed.
+fn Grab.lively_scale(g: Grab, spot: Spot) -> f32 {
+    let warm: f32 = if g.warm == .Some(spot) { 0.05 * g.warmth.at(g.now_ns) } else { 0.0 }
+    (1.0 + warm) * g.press_scale(spot, 0.96)
+}
+
+fn Grab.message_place(g: Grab, rect: ui.Rect, w: f32, h: f32, vp: ui.Size) -> Callout {
+    callout(rect, .Some(x_at(rect, g.feedback.anchor)), w, h, arrow_size(w), EDGE, vp)
+}
+
+/// Returns whether the label is above its element.
+fn Grab.paint_message<Msg>(g: Grab, mut v: ui.View<Msg>, ix: u64, rect: ui.Rect, alpha: f32) -> bool {
+    if !(rect.w > 0.0 && rect.h > 0.0) { return false }
+    let text = g.message()
+    let text_w = bold_width(mut v, text, TEXT_PT)
+    let vp = v.vp()
+    if g.feedback.outcome is .Failed {
+        let retry_w = bold_width(mut v, "Retry", TEXT_PT) + CHIP_PAD * 2.0 + 15.0
+        let ok_w = bold_width(mut v, "Ok", TEXT_PT) + CHIP_PAD * 2.0
+        let w = std.num.max(text_w + PAD_X * 2.0, retry_w + CHIP_GAP + ok_w + FOOT_PAD * 2.0)
+        let spot = g.message_place(rect, w, HEAD_H + FOOT_TOP + CHIP_H + FOOT_PAD, vp)
+        let room = spot.room()
+        paint_panel(mut v, "message", ix, spot, g.panel_look("message", ix, spot), LABEL_RADIUS, 1.0) { mut v =>
+            write_in(mut v, "text", room, PAD_X, PAD_Y, w - PAD_X, text, bold(TEXT_PT), bone(), .Left)
+            let y = HEAD_H + FOOT_TOP
+            let ok_x = room.w - FOOT_PAD - ok_w
+            g.paint_chip(mut v, "retry", .Retry, room, ui.Rect { x: ok_x - CHIP_GAP - retry_w, y, w: retry_w, h: CHIP_H }, "Retry", true)
+            g.paint_chip(mut v, "ok", .Ok, room, ui.Rect { x: ok_x, y, w: ok_w, h: CHIP_H }, "Ok", false)
+        }
+        return spot.is_above
+    }
+    let is_copying = g.feedback.outcome is .Copying
+    let icon: f32 = if is_copying { 13.0 } else { 14.0 }
+    let gap: f32 = if is_copying { 7.0 } else { 6.0 }
+    let w = PAD_X * 2.0 + icon + gap + text_w
+    let spot = g.message_place(rect, w, LABEL_H, vp)
+    // Half a turn each way every second stands in for React Grab's moving gradient.
+    let wave = if is_copying && !g.is_reduced { std.f32.abs((g.now_ns % (1000 * MS)).to_f32() / (500 * MS).to_f32() - 1.0) } else { 1.0 }
+    let room = spot.room()
+    paint_panel(mut v, "message", ix, spot, g.panel_look("message", ix, spot), LABEL_RADIUS, alpha) { mut v =>
+        if !is_copying { g.paint_pool(mut v, room, LABEL_RADIUS, spot.arrow_x, spot.is_above) }
+        let drawn = Curve.Drawer.at(g.since(g.copied_ns() + 300 * MS, 340))
+        draw_icon(mut v, "look", room, PAD_X, (LABEL_H - icon) / 2.0, if is_copying { .Loader } else { .Check }, Pen { size: icon, ink: bone(), drawn }, if g.is_reduced { 0 } else { g.now_ns })
+        let ink = if is_copying { ui.Color.mix_srgb(soft(), bone(), wave) } else { bone() }
+        write_in(mut v, "text", room, PAD_X + icon + gap, PAD_Y, text_w + PAD_X, text, bold(TEXT_PT), ink, .Left)
+    }
+    spot.is_above
+}
+
+fn Grab.paint_chip<Msg>(g: Grab, mut v: ui.View<Msg>, key: str, spot: Spot, room: ui.Size, rect: ui.Rect, name: str, has_icon: bool) {
+    let style = ui.Style { bg: .Some(if g.spot == .Some(spot) { veil_lit() } else { veil() }), radius: 7.0, scale: g.press_scale(spot, 0.96) }
+    place(mut v, key, 0, room, rect, style) { mut v =>
+        let own = ui.Size { w: rect.w, h: rect.h }
+        write_in(mut v, "name", own, CHIP_PAD, 4.0, rect.w - CHIP_PAD, name, bold(TEXT_PT), bone(), .Left)
+        if has_icon { draw_icon(mut v, "look", own, rect.w - CHIP_PAD - 10.0, 7.0, .Retry, Pen { size: 10.0, ink: soft() }, 0) }
+    }
+}
+
+fn Grab.hint_text(g: Grab, hint: Hint) -> str {
+    match hint {
+        .Letter { ch } => {
+            let out: str = if g.options.is_mac { "⌘" } else { "Ctrl+" }
+            if std.text.Char.check(ch) is .Some(char) { out.push_char(char) }
+            out
+        }
+        _ => ""
+    }
+}
+
+fn Grab.menu_place(g: Grab, w: f32, h: f32, vp: ui.Size) -> Callout {
+    if g.menu.kind is .Element { return callout(g.subject_rect(), .Some(x_at(g.subject_rect(), g.anchor)), w, h, ARROW_MAX, MENU_EDGE, vp) }
+    let bar = g.bar.rect(vp, g.now_ns)
+    let middle_x = bar.x + (bar.w - w) / 2.0
+    let middle_y = bar.y + (bar.h - h) / 2.0
+    let (x, y) = match g.bar.state.edge {
+        .Top => (middle_x, bar.bottom() + EDGE)
+        .Bottom => (middle_x, bar.y - EDGE - h)
+        .Left => (bar.right() + EDGE, middle_y)
+        .Right => (bar.x - EDGE - w, middle_y)
+    }
+    let panel = ui.Rect { x: within(x, EDGE, vp.w - w - EDGE), y: within(y, EDGE, vp.h - h - EDGE), w, h }
+    Callout { panel, arrow: 0.0, arrow_x: within(bar.x + bar.w / 2.0 - panel.x, 0.0, w), is_above: g.bar.state.edge is .Bottom }
+}
+
+fn Grab.hint_width<Msg>(g: Grab, mut v: ui.View<Msg>, hint: Hint) -> f32 {
+    match hint { .None => 0.0, .Enter => 8.0, .Letter { .. } => text_width(mut v, g.hint_text(hint), HINT_PT) }
+}
+
+fn Grab.paint_menu<Msg>(g: Grab, mut v: ui.View<Msg>) {
+    let is_bar = g.menu.kind is .Bar
+    if !is_bar && !(g.subject_rect().w > 0.0) { return }
+    let vp = v.vp()
+    let count = g.menu.items.len()
+    let head: f32 = if is_bar { MENU_PAD } else { MENU_HEAD_H + MENU_PAD }
+    let tag = if is_bar { Tag {} } else { fit_tag(mut v, g.subject_tag(), tag_room(vp)) }
+    let w = std.num.max(MENU_MIN_W, tag_width(mut v, tag) + MENU_TEXT_X * 2.0)
+    for item in g.menu.items {
+        let hint = g.hint_width(mut v, item.hint)
+        w = std.num.max(w, bold_width(mut v, item.name, TEXT_PT) + (if hint > 0.0 { hint + HINT_GAP } else { 0.0 }) + MENU_TEXT_X * 2.0)
+    }
+    let spot = g.menu_place(w, head + MENU_ROW_H * count.to_f32() + MENU_PAD, vp)
+    let room = spot.room()
+    if !is_bar {
+        paint_panel(mut v, "menu", 0, spot, g.panel_look("menu", 0, spot), MENU_RADIUS, 1.0) { mut v =>
+            write(mut v, "tag", room, MENU_TEXT_X, 9.0, room.w - MENU_TEXT_X, "${tag.first}${tag.rest}", HEAD_PT, soft(), .Left)
+            g.paint_rows(mut v, room, head)
+        }
+        return
+    }
+    let edge = g.bar.state.edge
+    let style = ui.Style {
+        opacity: ui.clamp01(g.menu.grow.at(g.now_ns)), scale: g.menu.size.at(g.now_ns)
+        anchor_x: match edge { .Left => 0.0, .Right => 1.0, _ => spot.arrow_x / room.w }, anchor_y: match edge { .Top => 0.0, .Bottom => 1.0, _ => 0.5 }
+    }
+    let panel = snap_rect(spot.panel, g.px)
+    place(mut v, "menu", 0, vp, panel, style) { mut v =>
+        place(mut v, "panel", 0, room, ui.Rect { x: 0.0, y: 0.0, w: panel.w, h: panel.h }, cast(round(MENU_RADIUS))) { mut v =>
+            skin(mut v, ui.Size { w: panel.w, h: panel.h }, round(MENU_RADIUS), g.px)
+            place(mut v, "in", 0, room, ui.Rect { x: 0.0, y: 0.0, w: room.w, h: room.h }, ui.Style {}) { mut v => g.paint_rows(mut v, room, head) }
         }
     }
 }
 
-fn Grab.paint_menu<Msg>(g: Grab, mut v: ui.View<Msg>, x: f32, y: f32, row: u64) {
-    put(mut v, "menu", 0, menu_rect(x, y, v.vp()), panel_style()) { mut v =>
-        v.col("rows", ui.Box { h: .Fill, pad: ui.Insets.all(MENU_PAD) }) { mut v =>
-            for i in 0..MENU_ROWS {
-                let is_path = i == MENU_COPY_PATH
-                let is_enabled = !is_path || g.can_copy_path()
-                let back = v.style(ui.Style {
-                    radius: 4.0, bg: .Some(if i == row && is_enabled { blood() } else { ui.Color.clear() })
-                })
-                let color = if is_enabled { ink() } else { faint_ink().with_alpha(0.5) }
-                let line = ui.Box { h: ui.Sizing.fixed(MENU_ROW_H), align: .Center, style: back, pad: ui.Insets.xy(PAD, 0.0) }
-                v.row_ix(i, line) { mut v =>
-                    let name = if is_path { "Copy path" } else { "Copy" }
-                    v.text_box("name", name, .Fill, .Hug, v.style(text_style(color, ui.Font.sized(12.0, ui.FACE_REGULAR))))
+/// The rows come in one after the other, over the light that slides between them.
+fn Grab.paint_rows<Msg>(g: Grab, mut v: ui.View<Msg>, room: ui.Size, head: f32) {
+    let wide = room.w - MENU_PAD * 2.0
+    let lit = g.menu.lit.at(g.now_ns)
+    if lit > 0.0 {
+        let at = ui.Rect { x: MENU_PAD, y: head + g.menu.glide.at(g.now_ns) * MENU_ROW_H, w: wide, h: MENU_ROW_H }
+        place(mut v, "light", 0, room, at, ui.Style { bg: .Some(fresh()), opacity: lit, radius: MENU_ROW_RADIUS }) { _v => () }
+    }
+    for i in 0..g.menu.items.len() {
+        let item = g.menu.items[i]
+        let come = Curve.Run.at(g.since(g.menu.open_ns + (i + 1) * ROW_DELAY_MS * MS, ROW_MS))
+        let style = ui.Style { opacity: come * (if item.is_enabled { 1.0 } else { 0.4 }), radius: MENU_ROW_RADIUS }
+        let y = std.num.max(head + MENU_ROW_H * i.to_f32() - 6.0 * (1.0 - come), 0.0)
+        place(mut v, "row", i, room, ui.Rect { x: MENU_PAD, y, w: wide, h: MENU_ROW_H }, style) { mut v =>
+            let own = ui.Size { w: wide, h: MENU_ROW_H }
+            let quiet = if g.menu.row == .Some(i) { bone() } else { soft() }
+            let is_chosen = g.menu.kind is .Bar && item.action == g.bar.state.action
+            let x = MENU_TEXT_X - MENU_PAD
+            write_in(mut v, "name", own, x, 6.0, wide - x, item.name, if is_chosen { bold(TEXT_PT) } else { text_font(TEXT_PT) }, bone(), .Left)
+            match item.hint {
+                .None => ()
+                .Enter => draw_icon(mut v, "look", own, wide - x - 8.0, 10.0, .Return, Pen { size: 8.0, ink: quiet }, 0)
+                .Letter { .. } => {
+                    let hint_w = std.num.min(g.hint_width(mut v, item.hint) + HINT_GAP, wide - x)
+                    write(mut v, "hint", own, wide - x - hint_w, 6.0, hint_w, g.hint_text(item.hint), HINT_PT, quiet, .Right)
                 }
             }
         }
     }
 }
 
+fn Grab.rows_span(g: Grab) -> Span {
+    Span { from_ns: g.menu.open_ns, to_ns: g.menu.open_ns + g.length(ROW_MS + ROW_DELAY_MS * g.menu.items.len()) }
+}
+
+/// The part that can be seen of what a menu or a comment is about; empty while there is none.
+fn Grab.subject_rect(g: Grab) -> ui.Rect {
+    if !g.picked.is_empty() { return union_of(g.picked) }
+    if g.target is .Some(mark) { mark.rect } else { ui.Rect.zero() }
+}
+
 fn Grab.paint_note<Msg>(g: Grab, mut v: ui.View<Msg>) {
-    put(mut v, "note", 0, g.note_rect(v.vp()), ui.Style { clip_children: true, ..panel_style() }) { mut v =>
-        v.col("lines", ui.Box { h: .Fill, gap: 6.0, pad: ui.Insets.xy(12.0, 10.0) }) { mut v =>
-            let count = g.subject().len()
-            let about = if count > 1 {
-                "$count elements"
-            } else if g.target is .Some(mark) {
-                "${mark.tag}  ${short(mark.source)}"
-            } else { "" }
-            v.text_box("about", about, ui.Sizing.fixed(NOTE_ROOM), .Hug, v.style(text_style(faint_ink(), small_font())))
-            let caret = g.note.caret
-            let is_empty = g.note.text.is_empty()
-            let shown = if is_empty {
-                "| What should change?"
-            } else {
-                "${g.note.text[0..caret]}|${g.note.text[caret..g.note.text.len()]}"
+    let rect = g.subject_rect()
+    if !(rect.w > 0.0) { return }
+    let vp = v.vp()
+    let beside = PAD_X + SUBMIT_GAP + SUBMIT_SIZE + FOOT_PAD
+    let tag = fit_tag(mut v, g.subject_tag(), NOTE_MAX_W - PAD_X * 2.0)
+    let is_empty = g.note.text.is_empty()
+    let caret = g.note.caret
+    let shown = if is_empty { "|Add a comment" } else { "${g.note.text[0..caret]}|${g.note.text[caret..g.note.text.len()]}" }
+    let lines = wrap(mut v, shown, NOTE_MAX_W - beside)
+    // A long comment scrolls to keep the caret in sight.
+    let last: u64 = 0
+    for i in 0..lines.len() { if lines[i].0 <= caret { last = i } }
+    let from = if last >= NOTE_LINES_MAX { last + 1 - NOTE_LINES_MAX } else { 0 }
+    let to = std.num.min(from + NOTE_LINES_MAX, lines.len())
+    let text_w: f32 = 0.0
+    for i in from..to {
+        let (a, b) = lines[i]
+        text_w = std.num.max(text_w, text_width(mut v, shown[a..b], TEXT_PT))
+    }
+    let w = within(std.num.max(text_w + beside, tag_width(mut v, tag) + PAD_X * 2.0), NOTE_MIN_W, NOTE_MAX_W)
+    let tall = LINE_H * (to - from).to_f32()
+    let h = HEAD_H + FOOT_TOP + std.num.max(tall + 3.0, SUBMIT_SIZE) + FOOT_PAD
+    let spot = callout(rect, .Some(x_at(rect, g.anchor)), w, h, arrow_size(w), EDGE, vp)
+    let size = spot.room()
+    paint_panel(mut v, "note", 0, spot, g.panel_look("note", 0, spot), LABEL_RADIUS, 1.0) { mut v =>
+        write_tag(mut v, size, tag)
+        v.stack("lines", ui.Box { w: ui.Sizing.fixed(size.w), h: ui.Sizing.fixed(size.h) }) { mut v =>
+            for i in from..to {
+                let (a, b) = lines[i]
+                let line = ui.Rect { x: PAD_X, y: h - FOOT_PAD - 3.0 - tall + LINE_H * (i - from).to_f32(), w: size.w - beside + SUBMIT_GAP, h: LINE_H }
+                place(mut v, "line", i, size, line, ui.Style {}) { mut v =>
+                    write(mut v, "at", ui.Size { w: line.w, h: line.h }, 0.0, 0.0, line.w, shown[a..b], TEXT_PT, if is_empty { soft() } else { bone() }, .Left)
+                }
             }
-            let color = if is_empty { faint_ink() } else { ink() }
-            v.text_box("text", shown, ui.Sizing.fixed(NOTE_ROOM), .Hug, v.style(text_style(color, ui.Font.sized(13.0, ui.FACE_REGULAR))))
-            v.space()
-            v.text_box("hint", "Enter copies, Esc goes back", .Hug, .Hug, v.style(text_style(faint_ink(), small_font())))
+        }
+        let is_quiet = is_empty && !(g.spot is .Some(.Submit))
+        let style = ui.Style { bg: .Some(if is_quiet { veil() } else { bone() }), radius: SUBMIT_SIZE / 2.0, scale: g.lively_scale(.Submit) }
+        let at = ui.Rect { x: size.w - FOOT_PAD - SUBMIT_SIZE, y: size.h - FOOT_PAD - SUBMIT_SIZE, w: SUBMIT_SIZE, h: SUBMIT_SIZE }
+        place(mut v, "submit", 0, size, at, style) { mut v =>
+            draw_icon(mut v, "look", ui.Size { w: SUBMIT_SIZE, h: SUBMIT_SIZE }, 6.0, 6.0, .Submit, Pen { size: 10.0, ink: if is_quiet { soft() } else { clot() } }, 0)
         }
     }
 }
 
-fn Grab.flash_alpha(g: Grab) -> f32 {
+fn Grab.feedback_alpha(g: Grab) -> f32 {
     let from = g.fade_start()
-    if g.now_ns <= from { return 1.0 }
-    if g.now_ns >= g.flash.until_ns { return 0.0 }
-    (g.flash.until_ns - g.now_ns).to_f32() / FADE_NS.to_f32()
+    if !(g.feedback.outcome is .Copied) || g.now_ns <= from { return 1.0 }
+    if g.now_ns >= g.feedback.until_ns { return 0.0 }
+    1.0 - Curve.Out.at((g.now_ns - from).to_f32() / (g.feedback.until_ns - from).to_f32())
 }
 
 /// Adds the overlay to a frame. Call it last in `draw`; it adds no nodes when nothing shows.
 pub fn Grab.paint<Msg>(g: Grab, mut v: ui.View<Msg>) {
     if !g.is_visible() || v.is_probe { return }
-    let vp = ui.Size { w: v.width(), h: v.height() }
+    let vp = v.vp()
     let layer = v.style(ui.Style { overlay: true, blocks_input: false })
     v.stack(LAYER_KEY, ui.Box { style: layer, w: ui.Sizing.fixed(vp.w), h: ui.Sizing.fixed(vp.h) }) { mut v =>
-        let alpha = g.flash_alpha()
-        for i in 0..g.flash.marks.len() {
-            outline(mut v, "copied", i, g.flash.marks[i].rect, 0.1, alpha)
-            caption(mut v, "message", i, g.flash.marks[i].rect, g.flash.message, "", alpha)
-        }
-        for i in 0..g.picked.len() {
-            outline(mut v, "picked", i, g.picked[i].rect, 0.14, 1.0)
-            caption(mut v, "picked-tag", i, g.picked[i].rect, g.picked[i].tag, "", 1.0)
-        }
+        g.paint_feedback(mut v)
+        for i in 0..g.picked.len() { outline(mut v, "picked", i, g.picked[i].rect, g.picked[i].corners, g.px, FILL_ALPHA, 1.0) }
+        let is_picking = !(g.mode is .Comment | .Menu { .. })
         if g.mode is .Drag { x, y } {
-            for i in 0..g.covered.len() { outline(mut v, "covered", i, g.covered[i].rect, 0.1, 0.9) }
-            let area = drag_rect(x, y, g.x, g.y)
-            outline(mut v, "area", 0, area, 0.05, 0.55)
-            let count = g.covered.len()
-            if count > 0 { caption(mut v, "count", 0, area, if count == 1 { "1 element" } else { "$count elements" }, "", 1.0) }
-        } else if g.target is .Some(mark) {
-            outline(mut v, "target", 0, mark.rect, 0.09, 1.0)
-            if !(g.mode is .Comment | .Menu { .. }) { caption(mut v, "source", 0, mark.rect, mark.tag, mark.source, 1.0) }
+            for i in 0..g.covered.len() { outline(mut v, "covered", i, g.covered[i].rect, g.covered[i].corners, g.px, FILL_ALPHA, 1.0) }
+            outline(mut v, "area", 0, drag_rect(x, y, g.x, g.y), round(0.0), g.px, FILL_ALPHA / 2.0, 1.0)
+        } else {
+            if is_picking {
+                for i in 0..g.picked.len() { g.paint_tag_label(mut v, "picked-tag", i, g.picked[i].rect, .None, tag_of(g.picked[i])) }
+            }
+            if g.target is .Some(mark) && (is_picking || g.picked.is_empty()) && !g.is_picked(mark.id) {
+                g.paint_target(mut v, mark)
+                if is_picking { g.paint_tag_label(mut v, "label", 0, mark.rect, if g.is_keyboard { .None } else { .Some(g.x) }, tag_of(mark)) }
+            }
         }
-        if g.has_toolbar() { g.paint_toolbar(mut v) }
-        if g.mode is .Menu { x, y, row } { g.paint_menu(mut v, x, y, row) }
+        if g.has_toolbar() { g.paint_bar(mut v) }
+        if g.menu.is_shown(g.now_ns) { g.paint_menu(mut v) }
         if g.mode is .Comment { g.paint_note(mut v) }
     }
+}
+
+fn Grab.paint_feedback<Msg>(g: Grab, mut v: ui.View<Msg>) {
+    let marks = g.feedback.marks
+    if marks.is_empty() { return }
+    let alpha = g.feedback_alpha()
+    for i in 0..marks.len() { outline(mut v, "copied", i, marks[i].rect, marks[i].corners, g.px, FILL_ALPHA, alpha) }
+    let is_above = false
+    if g.feedback.is_together {
+        is_above = g.paint_message(mut v, 0, union_of(marks), alpha)
+    } else {
+        let count = if g.has_failed() { 1 } else { marks.len() }
+        for i in 0..count { is_above = g.paint_message(mut v, i, marks[i].rect, alpha) }
+    }
+    for i in 0..marks.len() { g.paint_drain(mut v, i, marks[i], is_above) }
 }

@@ -65,6 +65,7 @@ priv struct Found {
     pub kind: KeyKind
     pub is_component: bool = false
     pub texts: Vec<str> = []
+    pub around_hole: Option<(str, str)> = .None
     /// Position in `Walk.owners`.
     pub owner: u64
     pub parent: u64
@@ -335,6 +336,7 @@ priv fn Walk.call(mut w: Walk, i: u64, from: u64) -> u64 {
             if is_keyed { key = w.literal(args[next]) ?? "" } else if !texts.is_empty() { key = texts[0].clone() }
             site = w.declare(from, last, key, .Named)
             w.found[site].is_component = true
+            if key.is_empty() || !is_keyed { for arg in args { if w.hole(arg) is .Some(parts) { w.found[site].around_hole = .Some(parts); break } } }
             texts.retain({ text => text != key })
             w.found[site].texts = move texts
         }
@@ -383,6 +385,7 @@ priv fn Walk.method(mut w: Walk, i: u64, last: u64, flavor: Flavor, has_args: bo
     if is_named && count == 0 { return }
     let key: Option<str> = if is_named { w.literal(args[skip]) } else { .None }
     let site = w.declare(i, last, key ?? "", s.kind)
+    if is_named && key is .None { w.found[site].around_hole = w.hole(args[skip]) }
     let from = std.num.min(if is_named { skip + 1 } else { skip }, args.len())
     w.found[site].texts = w.strings(args[from..args.len()])
     match s.body {
@@ -453,6 +456,27 @@ priv fn Walk.literal(w: Walk, arg: Arg) -> Option<str> {
     let token = w.tokens[arg.from]
     plain_text(w.text[token.lo..token.hi])
 }
+
+/// The text around the only `$name` or `${..}` in a string.
+priv fn Walk.hole(w: Walk, arg: Arg) -> Option<(str, str)> {
+    if !w.is_text(arg) { return .None }
+    let token = w.text[w.tokens[arg.from].lo..w.tokens[arg.from].hi]
+    if token.len() < 3 { return .None }
+    let bytes: [u8] = token
+    let at: u64 = 1
+    while at < bytes.len() && bytes[at] != '$' && bytes[at] != '\\' { at += 1 }
+    if at + 1 >= bytes.len() || bytes[at] != '$' || bytes[at + 1] == '$' { return .None }
+    let end = at + 1
+    if bytes[end] == '{' {
+        while end < bytes.len() && bytes[end] != '}' { if bytes[end] == '"' { return .None }; end += 1 }
+        end += 1
+    } else { while end < bytes.len() && is_name_byte(bytes[end]) { end += 1 } }
+    if end >= bytes.len() { return .None }
+    let after = plain_text("\"${token[end..token.len()]}")?
+    .Some((token[1..at].clone(), move after))
+}
+
+priv fn is_name_byte(b: u8) -> bool { b == '_' || is_digit(b) || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') }
 
 /// Whether one of `blocks` takes something to draw in: `{ mut v => .. }`.
 priv fn Walk.draws(w: Walk, blocks: [u64]) -> bool {

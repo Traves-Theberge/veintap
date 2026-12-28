@@ -6,12 +6,23 @@ const ALTERNATIVES_MAX: u64 = 8
 
 /// Enclosing calls written after an element, unless the caller asks for another number.
 pub const DEFAULT_CONTEXT_LINES: u64 = 3
+/// Calls of library components don't count, up to this many lines in all.
+const CONTEXT_LINES_MAX: u64 = 20
+const SELECTOR_MAX_BYTES: u64 = 120
 
 pub struct Element {
     /// `button`, `text`, `row`, or the call of a library component, such as `hero.button`.
     pub tag: str
     pub label: str
     pub found: Found
+    /// Which of a component's repeated parts it is in: `row 2`.
+    pub position: str = ""
+    /// `key="ship"`, `role="button"`, `disabled`: what tells it from others, then its state.
+    pub attributes: Vec<str> = []
+    /// Where the library draws a part of a component, when its source is in the index.
+    pub drawn: str = ""
+    /// The keys from the root to the element, when its source isn't certain.
+    pub selector: str = ""
 }
 
 fn kind_tag(kind: ui.engine.Kind) -> str {
@@ -30,15 +41,17 @@ fn kind_tag(kind: ui.engine.Kind) -> str {
     }
 }
 
-/// One line, cut at a character boundary, with quotes escaped.
-fn tidy(bytes: [u8]) -> str {
+/// One line, cut at a character boundary, with quotes escaped and without control characters.
+fn tidy(bytes: [u8]) -> str { tidy_to(bytes, LABEL_MAX_BYTES) }
+
+fn tidy_to(bytes: [u8], max: u64) -> str {
     let raw = std.text.from_utf8_lossy(bytes)
     let out = ""
     let is_gap = false
     for c in raw.trim().chars() {
-        if c <= 32u32 { is_gap = true; continue }
-        if out.len() >= LABEL_MAX_BYTES { out.push("..."); break }
-        if is_gap { out.push(" ") }
+        if c <= 32u32 || (c >= 127u32 && c <= 159u32) || c == 0x2028u32 || c == 0x2029u32 { is_gap = true; continue }
+        if out.len() >= max { out.push("..."); break }
+        if is_gap && !out.is_empty() { out.push(" ") }
         is_gap = false
         if c == 34u32 { out.push("\\\"") } else { out.push_char(c) }
     }
@@ -50,30 +63,99 @@ fn is_field<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
     false
 }
 
-/// The node's own text, or that of the only text inside it.
-fn label_of(d: ui.engine.Decl, node: u64) -> str {
-    let from = Option<u64>.None
+/// The node's own text, or that of the only text inside it; all of them for a control. What is typed
+/// in a field is never a label.
+fn label_of<Msg>(w: ui.Scene<Msg>, node: u64) -> str {
+    let d = w.slab.v.decl
+    let out = ""
+    let count: u64 = 0
     for i in node..d.end[node].to_u64() {
-        if d.text_len[i] == 0u32 || d.kind[i] is ui.engine.Kind.Icon { continue }
-        if from is .Some(_) { return "" }
-        from = .Some(i)
+        if d.text_len[i] == 0u32 || d.kind[i] is ui.engine.Kind.Icon || is_field(w, i) { continue }
+        count += 1
+        if count > 1 && !(d.kind[node] is .Button) { return "" }
+        if count > 1 { out.push(" ") }
+        let at = d.text_at[i].to_u64()
+        out.push(std.text.from_utf8_lossy(d.bytes.view_of()[at..at + d.text_len[i].to_u64()]))
         if i == node { break }
     }
-    let .Some(i) = from else { return "" }
-    let at = d.text_at[i].to_u64()
-    tidy(d.bytes.view_of()[at..at + d.text_len[i].to_u64()])
+    tidy(std.bytes.of_str(out))
 }
 
-/// Describes a live node of the last presented frame.
+/// Describes a live node of the last presented frame. A component's own call names the component;
+/// what the component drew inside keeps the name of its kind.
 pub fn Resolver.element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Element {
+    if is_word(node) { return r.word_element(w, node) }
     let d = w.slab.v.decl
-    let found = r.resolve(d, node)
-    let tag = if is_field(w, node) { "field" } else { kind_tag(d.kind[node]) }
-    if found.places.len() == 1 && !found.places[0].inside {
-        let call = r.index.sites[found.places[0].site.to_u64()].call
-        if dots_in(call) > 1 { tag = call.clone() }
+    let t = trace(r, d, node)
+    let e = Element { tag: kind_tag(d.kind[node]), label: label_of(w, node), selector: t.selector.clone(), found: Found {} }
+    let own = w.a11y.node(d.id[node])
+    let call = ""
+    let key = ""
+    let is_whole = false
+    let is_part = false
+    if !t.found.places.is_empty() {
+        let first = t.found.places[0]
+        let site = r.index.sites[first.site.to_u64()]
+        let is_one = true
+        let has_one_key = true
+        for place in t.found.places {
+            let other = r.index.sites[place.site.to_u64()]
+            if other.call != site.call || place.inside != first.inside { is_one = false }
+            if other.key != site.key || place.inside { has_one_key = false }
+        }
+        is_part = first.inside
+        if is_one { call = site.call.clone() }
+        if first.inside { e.position = position(d, node, t.root) } else { e.position = r.item_position(d, node, t.repeats) }
+        if has_one_key && site.kind is .Named | .NamedIndexed { key = tidy_to(std.bytes.of_str(live_key(d, node, site)), ATTRIBUTE_MAX_BYTES) }
+        if is_one && site.component && !first.inside {
+            is_whole = true
+            e.tag = site.call.clone()
+            e.label = component_label(r, w, node, first.site)
+        }
+        if first.inside && t.found.places.len() == 1 && !r.library.is_empty() { e.drawn = r.library[0].drawn_at(d, node) }
     }
-    Element { tag: move tag, label: label_of(d, node), found: move found }
+    e.found = move t.found
+    let sem = own
+    if is_whole && !(if own is .Some(one) { is_control(one) } else { false }) { sem = only_control(w, node) }
+    let word = if sem is .Some(one) { role_word(one, call) } else { "" }
+    let has_role = !word.is_empty()
+    if is_field(w, node) {
+        if !is_whole { e.tag = "field"; has_role = false } else { word = "field"; has_role = true }
+        if own is .Some(one) { e.label = name_bytes_of(w, one.label_at, one.label_len, LABEL_MAX_BYTES) }
+    } else if is_part && d.text_len[node] == 0u32 || d.kind[node] is .Icon {
+        if toggle_over(w, node, t.root, call) is .Some(one) {
+            sem = .Some(one)
+            word = role_word(one, call)
+            e.tag = word.clone()
+            e.label = name_bytes_of(w, one.label_at, one.label_len, LABEL_MAX_BYTES)
+            if e.label.is_empty() { e.label = first_text(w, t.root) }
+            has_role = false
+        }
+    }
+    let attributes: Vec<str> = []
+    if !key.is_empty() && !(is_whole && key == e.label) { attributes.push(attribute("key", key)) }
+    if has_role { attributes.push(attribute("role", word)) }
+    if sem is .Some(one) && one.label_len > 0u32 && !(d.kind[node] is .Text) {
+        let name = name_bytes_of(w, one.label_at, one.label_len, ATTRIBUTE_MAX_BYTES)
+        if e.label.is_empty() { e.label = name } else if name != e.label && !name.starts_with(e.label) { attributes.push(attribute("label", name)) }
+    }
+    let click = click_label(d, node, is_whole)
+    if !click.is_empty() {
+        if !has_role && !(d.kind[node] is .Text) { attributes.push(attribute("role", "button")) }
+        if e.label.is_empty() { e.label = click.clone() } else if e.label != click { attributes.push(attribute("label", click)) }
+    }
+    if is_field(w, node) { attributes.append_move(field_attributes(w, node, key, e.label)) }
+    if sem is .Some(one) { push_states(mut attributes, one, word) }
+    attributes.truncate(ATTRIBUTES_MAX)
+    e.attributes = move attributes
+    e
+}
+
+/// Where the call that declared `node` is, in the source of the library too.
+fn Resolver.drawn_at(r: Resolver, d: ui.engine.Decl, node: u64) -> str {
+    let found = r.resolve(d, node)
+    if found.places.len() != 1 || found.places[0].inside || !r.index.sites[found.places[0].site.to_u64()].library { return "" }
+    r.location(found.places[0].site)
 }
 
 /// `src/main.blood:17:13`.
@@ -87,34 +169,57 @@ fn call_text(r: Resolver, site: u32) -> str {
     if s.key.is_empty() { "${s.owner} ${s.call}" } else { "${s.owner} ${s.call} \"${s.key}\"" }
 }
 
+/// `in app.draw (at ..)`, or for a part of a component `inside <kit.table "users"> in app.draw (at ..)`,
+/// because the line is then the component's, not the part's own.
 fn place_text(r: Resolver, place: Place) -> str {
-    let who = if place.inside { call_text(r, place.site) } else { r.index.sites[place.site.to_u64()].owner.clone() }
-    "$who (at ${r.location(place.site)})"
+    let s = r.index.sites[place.site.to_u64()]
+    let at = "in ${s.owner} (at ${r.location(place.site)})"
+    if !place.inside { return move at }
+    if s.key.is_empty() { "inside <${s.call}> $at" } else { "inside <${s.call} \"${s.key}\"> $at" }
 }
 
 fn push_others(mut out: str, others: [str]) {
     for i in 0..others.len() {
         if i == ALTERNATIVES_MAX { out.push("\n  or ${others.len() - i} more"); break }
-        out.push("\n  or in ${others[i]}")
+        out.push("\n  or ${others[i]}")
+    }
+}
+
+/// The calls around an element. Those of library components are free, and one that repeats is
+/// written once.
+fn push_context(mut out: str, r: Resolver, element: Element, context_lines: u64) {
+    let used: u64 = 0
+    let lines: u64 = 0
+    let last = ""
+    for around in element.found.around {
+        if used >= context_lines || lines >= CONTEXT_LINES_MAX { return }
+        let calls = ["in ${call_text(r, place.site)} (at ${r.location(place.site)})" for place in around]
+        if calls[0] == last { continue }
+        last = calls[0].clone()
+        let first = around[0].site.to_u64()
+        if !r.index.sites[first].component || r.is_own[first] { used += 1 }
+        lines += 1
+        out.push("\n  ${calls[0]}")
+        push_others(mut out, calls[1..calls.len()])
     }
 }
 
 fn push_element(mut out: str, r: Resolver, element: Element, context_lines: u64) {
     out.push("[<${element.tag}")
     if !element.label.is_empty() { out.push(" \"${element.label}\"") }
+    for one in element.attributes { out.push(" $one") }
     out.push(">")
     let texts = [place_text(r, place) for place in element.found.places]
     if texts.is_empty() {
         out.push(" (source unknown)]")
     } else {
-        out.push(" in ${texts[0]}]")
+        if !element.position.is_empty() { out.push(" in ${element.position}") }
+        out.push(" ${texts[0]}]")
         push_others(mut out, texts[1..texts.len()])
     }
-    for i in 0..std.num.min(context_lines, element.found.around.len()) {
-        let calls = ["${call_text(r, place.site)} (at ${r.location(place.site)})" for place in element.found.around[i]]
-        out.push("\n  in ${calls[0]}")
-        push_others(mut out, calls[1..calls.len()])
-    }
+    if !element.drawn.is_empty() { out.push("\n  drawn at ${element.drawn}") }
+    if !element.selector.is_empty() { out.push("\n  selector: ${element.selector}") }
+    push_context(mut out, r, element, context_lines)
 }
 
 /// The copied text: the comment, if any, then one block for each element.

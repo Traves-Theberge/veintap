@@ -36,6 +36,9 @@ pub struct Site {
     /// The other strings in the call. One is often the label that the node shows. For a component any
     /// of them may be the key instead of `key`, because only the called function knows which is.
     pub texts: Vec<str> = []
+    /// For a key with one hole, such as `"task_$i"`: what is written before and after the hole. The hole
+    /// is often a number, so such a key can still be tested.
+    pub around_hole: Option<(str, str)> = .None
     /// Written in a library, not in the app: it can say where a component draws a part, but an
     /// element's own line is always the app's.
     pub library: bool = false

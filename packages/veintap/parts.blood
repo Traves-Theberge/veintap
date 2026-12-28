@@ -1,0 +1,205 @@
+/// Which part of a component is picked, and what it is called.
+namespace veintap
+
+/// Whether the app's source has calls in the block of `site`.
+fn has_app_content(r: Resolver, site: u32) -> bool {
+    for other in r.index.sites { if other.parent == .Some(site) { return true } }
+    false
+}
+
+/// Whether `root` holds a button and shows nothing but `node`: with a bare label or icon, there is
+/// nothing to choose in a control except the control.
+fn is_control_of<Msg>(w: ui.Scene<Msg>, root: u64, node: u64) -> bool {
+    let d = w.slab.v.decl
+    let has_button = d.kind[root] is .Button
+    for i in root + 1..d.end[root].to_u64() {
+        if i == node { continue }
+        if d.kind[i] is .Button && !has_surface(w, i) && d.text_len[i] == 0u32 { has_button = true; continue }
+        if is_painted(w, i) && visible_rect(w, i) is .Some(_) { return false }
+        if d.kind[i] is .Button { has_button = true }
+    }
+    has_button
+}
+
+/// The control that `node` is the bare label or icon of, or `node` itself.
+fn control_of<Msg>(w: ui.Scene<Msg>, node: u64) -> u64 {
+    let d = w.slab.v.decl
+    if !(d.kind[node] is .Text | .Icon) || d.end[node].to_u64() > node + 1 { return node }
+    control_around(w, node)
+}
+
+/// The control that shows nothing but `node`, or `node` itself.
+fn control_around<Msg>(w: ui.Scene<Msg>, node: u64) -> u64 {
+    let d = w.slab.v.decl
+    let at = node
+    while d.parent[at] != ui.NO_NODE {
+        at = d.parent[at].to_u64()
+        if is_control_of(w, at, node) { return at }
+        if has_surface(w, at) { return node }
+    }
+    node
+}
+
+/// A box that only wraps a control, edge on edge, is that control: `hero.button` around its button.
+fn wrapper_of<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> u64 {
+    let d = w.slab.v.decl
+    let t = trace(r, d, node)
+    let .Some(rect) = visible_rect(w, node) else { return node }
+    let at = node
+    while at != t.root && d.parent[at] != ui.NO_NODE {
+        at = d.parent[at].to_u64()
+        let .Some(around) = visible_rect(w, at) else { return node }
+        for off in [around.x - rect.x, around.y - rect.y, around.right() - rect.right(), around.bottom() - rect.bottom()] { if std.f32.abs(off) > 0.5 { return node } }
+    }
+    at
+}
+
+fn chosen<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> u64 {
+    if is_word(node) {
+        // A control may paint its label.
+        let host = host_of(node)
+        let is_label = words_on(w, host).len() == 1 && w.slab.v.decl.end[host].to_u64() == host + 1 && !has_surface(w, host)
+        let control = if w.slab.v.decl.kind[host] is .Button { host } else if is_label { control_around(w, host) } else { host }
+        return if control != host || w.slab.v.decl.kind[host] is .Button { wrapper_of(r, w, control) } else { node }
+    }
+    let control = control_of(w, node)
+    if w.slab.v.decl.kind[node] is .Button || control != node { wrapper_of(r, w, control) } else { node }
+}
+
+/// The innermost visible part at a point, in a component too. The bare label or icon of a control
+/// stands for the control. See `veintap.pick`.
+pub fn Resolver.pick<Msg>(r: Resolver, w: ui.Scene<Msg>, x: f32, y: f32, skip: ui.Id) -> Option<u64> { .Some(chosen(r, w, pick(w, x, y, skip, r.hidden)?)) }
+
+/// The elements that a dragged rectangle covers. See `veintap.pick_rect`.
+pub fn Resolver.pick_rect<Msg>(r: Resolver, w: ui.Scene<Msg>, area: ui.Rect, x: f32, y: f32, skip: ui.Id) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for node in pick_rect(w, area, x, y, skip, r.hidden) {
+        let one = chosen(r, w, node)
+        if !out.contains(one) { out.push(one) }
+    }
+    out
+}
+
+/// Keys that libraries often give to what they repeat. A key can only be tested, not read back.
+const REPEATED: [str; 12] = ["row", "item", "cell", "tab", "option", "col", "line", "step", "entry", "button", "label", "segment"]
+
+fn number_of(d: ui.engine.Decl, node: u64) -> Option<u64> {
+    let base = parent_id(d, node)
+    if index_of(local_hash(base, d.id[node])) is .Some(n) { return .Some(n + 1) }
+    for key in REPEATED { if index_of(local_hash(base.child(key), d.id[node])) is .Some(n) { return .Some(n + 1) } }
+    .None
+}
+
+/// Which of the component's repeated parts `node` is in, outermost first: `row 2, item 3`.
+fn position(d: ui.engine.Decl, node: u64, root: u64) -> str {
+    let out: Vec<str> = []
+    let at = node
+    while at != root && d.parent[at] != ui.NO_NODE {
+        if number_of(d, at) is .Some(n) { out.push("${if d.kind[at] is .Row { .. } { "row" } else { "item" }} $n") }
+        at = d.parent[at].to_u64()
+    }
+    out.reverse()
+    std.text.join(out, ", ")
+}
+
+fn is_keyed_at_run_time(site: veintap.index.Site) -> bool { site.key.is_empty() && site.kind is .Named }
+
+/// The call whose key with a hole `node` has.
+fn hole_site(r: Resolver, d: ui.engine.Decl, node: u64) -> (Option<u32>, bool) {
+    let found = Option<u32>.None
+    let is_spelled = false
+    for fit in raw_fits(r, d, node) { if is_keyed_at_run_time(r.index.sites[fit.site.to_u64()]) { found = .Some(fit.site) } else { is_spelled = true } }
+    (found, is_spelled)
+}
+
+/// The number of `node` among the siblings that the call `site` drew. `.None` when there are no more
+/// of them than calls that could have drawn them.
+fn number_among(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> Option<u64> {
+    let (own, _) = hole_site(r, d, node)
+    let count: u64 = 0
+    let found: u64 = 0
+    for i in 0..d.len() {
+        if d.parent[i] != d.parent[node] || kind_tag(d.kind[i]) != kind_tag(d.kind[node]) { continue }
+        let (other, is_spelled) = hole_site(r, d, i)
+        if other != own || (is_spelled && i != node) { continue }
+        count += 1
+        if i == node { found = count }
+    }
+    let written: u64 = 0
+    let around = call_around(r, site)
+    for i in 0..r.index.sites.len() {
+        let one = r.index.sites[i]
+        if one.owner == r.index.sites[site.to_u64()].owner && is_keyed_at_run_time(one) && one.around_hole is .None && could_declare(one, d.kind[node]) && call_around(r, i.to_u32()) == around { written += 1 }
+    }
+    if count > (if own is .Some(_) { 1 } else { std.num.max(written, 1) }) { .Some(found) } else { .None }
+}
+
+/// Which row of a list that the app draws `node` is in: `row 2`. Its number is in the id, its key isn't.
+/// `repeats` are the nodes whose keys are made at run time, with their calls.
+fn Resolver.item_position(r: Resolver, d: ui.engine.Decl, node: u64, repeats: [(u64, u32)]) -> str {
+    let out: Vec<str> = []
+    for at in lineage(d, node) {
+        let base = parent_id(d, at)
+        let word = if d.kind[at] is .Row { .. } { "row" } else { "item" }
+        if index_of(local_hash(base, d.id[at])) is .Some(n) { out.push("$word ${n + 1}"); continue }
+        for group in r.rows { if index_of(local_hash(descend(base, group.hash), d.id[at])) is .Some(n) { out.push("$word ${n + 1}"); break } }
+        for (one, site) in repeats { if one == at && number_among(r, d, at, site) is .Some(n) { out.push("$word $n") } }
+    }
+    std.text.join(out, ", ")
+}
+
+/// The first text in `node`, without that of popups and fields inside it.
+fn first_text<Msg>(w: ui.Scene<Msg>, node: u64) -> str {
+    let d = w.slab.v.decl
+    let i = node
+    while i < d.end[node].to_u64() {
+        if i != node && d.is_overlay(i) { i = d.end[i].to_u64(); continue }
+        if d.text_len[i] > 0u32 && !(d.kind[i] is .Icon) && !is_field(w, i) { return text_at(d, i) }
+        i += 1
+    }
+    ""
+}
+
+/// What a screen reader calls the first control in `node`.
+fn spoken_name<Msg>(w: ui.Scene<Msg>, node: u64) -> str {
+    let d = w.slab.v.decl
+    for i in node..d.end[node].to_u64() {
+        let .Some(sem) = w.a11y.node(d.id[i]) else { continue }
+        if sem.label_len == 0u32 { continue }
+        let at = sem.label_at.to_u64()
+        return tidy(w.a11y.curr.name_bytes()[at..at + sem.label_len.to_u64()])
+    }
+    ""
+}
+
+fn component_label<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64, site: u32) -> str {
+    if has_app_content(r, site) { return label_of(w, node) }
+    let text = first_text(w, node)
+    if text.is_empty() { spoken_name(w, node) } else { move text }
+}
+
+fn last_part(path: str) -> str {
+    let from: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '.' { from = i + 1 } }
+    path[from..path.len()].clone()
+}
+
+/// The element's name as on its label, in two parts: `header` and `badge` for a component or
+/// `draw` and `button` for a call of the view. The first is empty when the source is unknown.
+pub fn Resolver.name_parts(r: Resolver, element: Element) -> (str, str) {
+    let places = element.found.places
+    if places.is_empty() { return ("", element.tag.clone()) }
+    let site = r.index.sites[places[0].site.to_u64()]
+    let first = last_part(if places[0].inside { site.call } else { site.owner })
+    for place in places {
+        let other = r.index.sites[place.site.to_u64()]
+        if last_part(if place.inside { other.call } else { other.owner }) != first { return ("", element.tag.clone()) }
+    }
+    (move first, last_part(element.tag))
+}
+
+/// `header.badge`.
+pub fn Resolver.name(r: Resolver, element: Element) -> str {
+    let (first, second) = r.name_parts(element)
+    if first.is_empty() { move second } else { "$first.$second" }
+}

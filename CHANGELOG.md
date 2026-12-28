@@ -6,7 +6,15 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- The picker for `ui` apps has the toolbar, menus, comments, keys and look of the web picker.
+- What you copy from a `ui` app says the element's text, key, role and state, and where a library draws it.
+- `veintap index --library NAME=DIR` adds a library's source to the index.
+
+### Fixed
+
+- In a `ui` app, text and numbers inside a component can be picked by themselves.
 
 ## 2026-12-28
 

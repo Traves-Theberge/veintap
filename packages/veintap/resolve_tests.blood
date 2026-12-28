@@ -7,7 +7,7 @@ struct State { count: u64 = 0 }
 
 /// A site at `src/main.blood:line:5`; `parent` counts from zero in the list it is put in.
 fn at(line: u32, owner: str, call: str, key: str, kind: veintap.index.KeyKind, parent: Option<u32>) -> veintap.index.Site {
-    veintap.index.Site { file: "src/main.blood", line, col: 5, call: call.clone(), key: key.clone(), kind, owner: owner.clone(), parent }
+    veintap.index.Site { file: "src/main.blood", line, col: 5, call: call.clone(), key: key.clone(), kind, component: !call.starts_with("v."), owner: owner.clone(), parent }
 }
 
 fn resolver(move sites: Vec<veintap.index.Site>) -> veintap.Resolver {
@@ -57,7 +57,7 @@ test "names every node of an unmodified app" {
     assert lines_of(r, w, 3) == [6u32]
     let add = ui.key("root").child("buttons").child("add")
     assert text_of(r, w, add) == """
-[<button "Add one"> in counter.draw (at src/main.blood:6:5)]
+[<button "Add one" key="add" role="button"> in counter.draw (at src/main.blood:6:5)]
   in counter.draw v.row "buttons" (at src/main.blood:5:5)
   in counter.draw v.col "root" (at src/main.blood:3:5)
 """.trim()
@@ -66,11 +66,12 @@ test "names every node of an unmodified app" {
 test "says so when the source is unknown" {
     let w = scene(counter)
     let add = ui.key("root").child("buttons").child("add")
-    assert text_of(resolver([]), w, add) == "[<button \"Add one\"> (source unknown)]"
+    assert text_of(resolver([]), w, add) == "[<button \"Add one\" role=\"button\"> (source unknown)]"
     let sites = counter_sites()
     let _ = sites.pop()?
     assert text_of(resolver(move sites), w, add) == """
-[<button "Add one"> (source unknown)]
+[<button "Add one" role="button"> (source unknown)]
+  selector: "root" > "buttons" > button
   in counter.draw v.row "buttons" (at src/main.blood:5:5)
   in counter.draw v.col "root" (at src/main.blood:3:5)
 """.trim()
@@ -129,6 +130,7 @@ test "unkeyed calls that can't be told apart are all listed" {
     assert text_of(r, w, w.slab.v.decl.id[1]) == """
 [<text "one"> in a.draw (at src/main.blood:3:5)]
   or in a.draw (at src/main.blood:4:5)
+  selector: "root" > text 1
   in a.draw v.col "root" (at src/main.blood:2:5)
 """.trim()
 }
@@ -189,7 +191,7 @@ test "equal outer calls are decided by what is inside them" {
         at(8, "b.draw", "v.button", "undo", .Named, .Some(2)),
     ])
     assert text_of(r, w, ui.key("bar").child("undo")) == """
-[<button "Undo"> in b.draw (at src/main.blood:8:5)]
+[<button "Undo" key="undo" role="button"> in b.draw (at src/main.blood:8:5)]
   in b.draw v.row "bar" (at src/main.blood:7:5)
 """.trim()
     assert lines_of(r, w, 0) == [2u32, 7u32]
@@ -239,14 +241,14 @@ test "a node inside a library component leads to the app's call" {
     let r = resolver(library_sites())
     let chip_id = ui.key("root").child("new")
     assert text_of(r, w, chip_id.child("label")) == """
-[<text "New"> in a.draw kit.chip "new" (at src/main.blood:3:5)]
+[<text "New"> inside <kit.chip "new"> in a.draw (at src/main.blood:3:5)]
   in a.draw v.col "root" (at src/main.blood:2:5)
 """.trim()
     let card_id = ui.key("root").child("card")
-    assert text_of(r, w, card_id).starts_with("[<ui.kit.card \"Hello\"> in a.draw (at src/main.blood:4:5)]")
-    assert text_of(r, w, card_id.child("body")).starts_with("[<col \"Hello\"> in a.draw ui.kit.card \"card\" (at src/main.blood:4:5)]")
+    assert text_of(r, w, card_id).starts_with("[<ui.kit.card \"Hello\" key=\"card\"> in a.draw (at src/main.blood:4:5)]")
+    assert text_of(r, w, card_id.child("body")).starts_with("[<col \"Hello\"> inside <ui.kit.card \"card\"> in a.draw (at src/main.blood:4:5)]")
     assert text_of(r, w, card_id.child("body").child("title")) == """
-[<text "Hello"> in a.draw (at src/main.blood:5:5)]
+[<text "Hello" key="title"> in a.draw (at src/main.blood:5:5)]
   in a.draw ui.kit.card "card" (at src/main.blood:4:5)
   in a.draw v.col "root" (at src/main.blood:2:5)
 """.trim()
@@ -259,7 +261,8 @@ test "a library's key that an app function also uses lists both" {
     let r = resolver(move sites)
     assert text_of(r, w, ui.key("root").child("new").child("label")) == """
 [<text "New"> in a.other (at src/main.blood:40:5)]
-  or in a.draw kit.chip "new" (at src/main.blood:3:5)
+  or inside <kit.chip "new"> in a.draw (at src/main.blood:3:5)
+  selector: "root" > "new" > "label"
   in a.draw v.col "root" (at src/main.blood:2:5)
 """.trim()
 }
@@ -286,9 +289,9 @@ test "several elements and a comment" {
     assert r.format(both, "  Make these bigger \n", 1) == """
 Make these bigger
 
-[<text "Clicked 2 times"> in counter.draw (at src/main.blood:4:5)]
+[<text "Clicked 2 times" key="count"> in counter.draw (at src/main.blood:4:5)]
   in counter.draw v.col "root" (at src/main.blood:3:5)
-[<button "Add one"> in counter.draw (at src/main.blood:6:5)]
+[<button "Add one" key="add" role="button"> in counter.draw (at src/main.blood:6:5)]
   in counter.draw v.row "buttons" (at src/main.blood:5:5)
 """.trim()
     assert r.paths(both) == "src/main.blood:4:5\nsrc/main.blood:6:5"
@@ -305,21 +308,23 @@ test "labels are one line, short, and escaped" {
     assert r.element(w, 1).label.len() == 103
 }
 
-test "an empty key never matches, whatever the kind of call" {
+test "an empty key is not one that the source spells out" {
     let w = scene({ (_s: State, mut v: ui.View<Msg>) -> () =>
         v.col("root", ui.Box {}) { mut v =>
             v.row_at("", 1, ui.Box {}) { mut v => v.button("a", "A", .Add) }
             v.scope("", { (move m: Msg) -> Msg => m }) { mut v => v.button("b", "B", .Add) }
         }
     })
-    let r = resolver([
+    let sites: Vec<veintap.index.Site> = [
         at(3, "app.draw", "v.col", "root", .Named, .None),
         at(4, "app.draw", "v.row_at", "", .NamedIndexed, .Some(0)),
         at(5, "app.draw", "v.scope", "", .Scope, .Some(0)),
         at(6, "app.draw", "v.button", "b", .Named, .Some(2)),
-        at(7, "app.draw", "v.button", "", .Named, .Some(0)),
-    ])
+        at(7, "app.draw", "v.text", "", .Named, .Some(0)),
+    ]
+    sites[3].texts = ["B"]
+    let r = resolver(move sites)
     let root = ui.key("root")
-    assert text_of(r, w, root.child("").index(1)).contains("(source unknown)")
-    assert text_of(r, w, root.child("").child("b")).contains("(source unknown)")
+    assert text_of(r, w, root.child("").index(1)).starts_with("[<row \"A\"> in app.draw (at src/main.blood:4:5)]")
+    assert text_of(r, w, root.child("").child("b")).starts_with("[<button \"B\" key=\"b\" role=\"button\"> in app.draw (at src/main.blood:6:5)]")
 }

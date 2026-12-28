@@ -1,0 +1,294 @@
+/// Where the outline and the label came from. The exact outline is there from the first frame; what
+/// moves is a second layer, which starts from the element before and runs into this one.
+namespace veintap.overlay
+
+const LATCH_MS: u64 = 340
+/// The first outline closes in from this far.
+const LATCH_PT: f32 = 10.0
+const RUN_MS: u64 = 220
+const WAKE_MS: u64 = 420
+/// How much of its way the wake's back has gone when its front arrives.
+const WAKE_LAG: f32 = 0.3
+const GLIDE_MS: u64 = 260
+const LAND_MS: u64 = 240
+const SETTLE_MS: u64 = 220
+const DRAIN_MS: u64 = 620
+
+/// The panel that belongs to an element: one at a time, each growing out of the one before.
+@derive(Copy, Eq)
+enum Panel { None, Label, Note, Menu, Copying, Copied, Failed }
+
+fn Panel.key(p: Panel) -> str {
+    match p { .None => "", .Label => "label", .Note => "note", .Menu => "menu", .Copying | .Copied | .Failed => "message" }
+}
+
+struct Flow {
+    /// The outlined element.
+    id: ui.Id = ui.Id.none()
+    rect: ui.Rect = ui.Rect.zero()
+    corners: ui.CornerRadii = round(0.0)
+    /// Where the running layer started.
+    from: ui.Rect = ui.Rect.zero()
+    from_corners: ui.CornerRadii = round(0.0)
+    is_latch: bool = false
+    run_ns: u64 = 0
+    panel: Panel = .None
+    /// The panel before this one, counted from the new element so that it moves with the app.
+    /// Empty when there was none.
+    label_from: ui.Rect = ui.Rect.zero()
+    glide_ns: u64 = 0
+    settle_ns: u64 = 0
+}
+
+fn grown(r: ui.Rect, by: f32) -> ui.Rect { ui.Rect { x: r.x - by, y: r.y - by, w: r.w + by * 2.0, h: r.h + by * 2.0 } }
+
+fn mix_radii(a: ui.CornerRadii, b: ui.CornerRadii, share: f32) -> ui.CornerRadii {
+    ui.CornerRadii.new(mix(a.tl, b.tl, share), mix(a.tr, b.tr, share), mix(a.br, b.br, share), mix(a.bl, b.bl, share))
+}
+
+fn Flow.run_ms(f: Flow) -> u64 { if f.is_latch { LATCH_MS } else { RUN_MS } }
+
+/// How far the running layer has come.
+fn Grab.run_share(g: Grab) -> f32 {
+    let share = g.since(g.flow.run_ns, g.flow.run_ms())
+    if g.flow.is_latch { Curve.Latch.at(share) } else { Curve.Run.at(share) }
+}
+
+/// One axis of the wake at its longest: the edge in front has arrived, the one behind has just left.
+fn stretch(a: f32, b: f32, c: f32, d: f32) -> (f32, f32) {
+    (if c < a { c } else { mix(a, c, WAKE_LAG) }, if d > b { d } else { mix(b, d, WAKE_LAG) })
+}
+
+fn stretched(from: ui.Rect, to: ui.Rect) -> ui.Rect {
+    let (left, right) = stretch(from.x, from.right(), to.x, to.right())
+    let (top, bottom) = stretch(from.y, from.bottom(), to.y, to.bottom())
+    ui.Rect { x: left, y: top, w: right - left, h: bottom - top }
+}
+
+/// The wake's place and opacity.
+fn wake_at(from: ui.Rect, to: ui.Rect, share: f32) -> (ui.Rect, f32) {
+    let middle = stretched(from, to)
+    if share < 0.3 {
+        let way = eased(0.2, 0.8, 0.4, 1.0, share / 0.3)
+        return (mix_rect(from, middle, way), mix(0.32, 0.24, way))
+    }
+    let alpha = if share < 0.78 { mix(0.24, 0.1, (share - 0.3) / 0.48) } else { mix(0.1, 0.0, (share - 0.78) / 0.22) }
+    (mix_rect(middle, to, eased(0.5, 0.0, 0.2, 1.0, (share - 0.3) / 0.7)), alpha)
+}
+
+fn Grab.panel_kind(g: Grab) -> Panel {
+    match g.mode {
+        .Menu { .. } => return .Menu
+        .Comment => return .Note
+        .Pick | .Press { .. } => if g.target is .Some(mark) && !g.is_picked(mark.id) { return .Label }
+        _ => ()
+    }
+    if g.feedback.marks.is_empty() || (g.feedback.marks.len() > 1 && !g.feedback.is_together) { return .None }
+    match g.feedback.outcome { .Copying => .Copying, .Copied => .Copied, .Failed => .Failed }
+}
+
+fn Grab.is_picked(g: Grab, id: ui.Id) -> bool {
+    for mark in g.picked { if mark.id == id { return true } }
+    false
+}
+
+/// What the panel stands beside.
+fn Grab.panel_subject(g: Grab) -> ui.Rect {
+    match g.flow.panel {
+        .None => ui.Rect.zero()
+        .Label => if g.target is .Some(mark) { mark.rect } else { ui.Rect.zero() }
+        .Note | .Menu => g.subject_rect()
+        _ => union_of(g.feedback.marks)
+    }
+}
+
+/// Where the panel was on screen last.
+fn Grab.shown_panel<Msg>(g: Grab, w: ui.Scene<Msg>) -> ui.Rect {
+    if g.flow.panel is .None { return ui.Rect.zero() }
+    let .Some(node) = node_of(w, box_in(box_in(layer_id(), g.flow.panel.key(), 0), "panel", 0)) else { return ui.Rect.zero() }
+    veintap.visible_rect(w, node) ?? ui.Rect.zero()
+}
+
+/// Starts the motions that a change of element or panel asks for. An element that moves by itself
+/// starts none.
+fn Grab.settle_flow<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
+    let last_id = g.flow.id
+    let id = ui.Id.none()
+    if g.is_active() && g.target is .Some(mark) {
+        id = mark.id
+        if id != last_id {
+            g.flow.is_latch = last_id == ui.Id.none() || !(g.flow.rect.w > 0.0)
+            let share = g.run_share()
+            g.flow.from = if g.flow.is_latch { grown(mark.rect, LATCH_PT) } else { mix_rect(g.flow.from, g.flow.rect, share) }
+            g.flow.from_corners = if g.flow.is_latch { mix_radii(mark.corners, round(LATCH_PT), 0.5) } else { mix_radii(g.flow.from_corners, g.flow.corners, share) }
+            g.flow.run_ns = g.now_ns
+            g.is_dirty = true
+        }
+        g.flow.rect = mark.rect
+        g.flow.corners = mark.corners
+    }
+    g.flow.id = id
+    let panel = g.panel_kind()
+    if panel == g.flow.panel && (id == last_id || panel is .None) { return }
+    let shown = g.shown_panel(w)
+    if panel != g.flow.panel { g.flow.settle_ns = g.now_ns }
+    g.flow.panel = panel
+    let at = g.panel_subject()
+    g.flow.label_from = ui.Rect { x: shown.x - at.x, y: shown.y - at.y, w: shown.w, h: shown.h }
+    g.flow.glide_ns = g.now_ns
+    g.is_dirty = true
+}
+
+fn Grab.flow_spans(g: Grab, mut out: Vec<Span>) {
+    let f = g.flow.run_ns
+    if g.flow.id != ui.Id.none() { out.push(Span { from_ns: f, to_ns: f + g.length(if g.flow.is_latch { LATCH_MS } else { WAKE_MS }) }) }
+    if g.flow.panel is .None { return }
+    out.push(Span { from_ns: g.flow.glide_ns, to_ns: g.flow.glide_ns + g.length(GLIDE_MS) })
+    out.push(Span { from_ns: g.flow.settle_ns, to_ns: g.flow.settle_ns + g.length(SETTLE_MS) })
+}
+
+/// How a panel is shown while it comes out of the one before, or lands where there was none.
+@derive(Copy)
+struct Look {
+    rect: ui.Rect
+    /// Where the arrow is, counted from the panel's left side.
+    tip_x: f32 = 0.0
+    alpha: f32 = 1.0
+    scale: f32 = 1.0
+    is_moving: bool = false
+    /// The opacity of what is on it.
+    settled: f32 = 1.0
+    /// The arrow is filled as the label is.
+    is_fresh: bool = false
+    px: f32
+}
+
+fn Grab.panel_look(g: Grab, key: str, ix: u64, spot: Callout) -> Look {
+    let look = Look { rect: snap_rect(spot.panel, g.px), px: g.px, is_fresh: key == "message" && g.feedback.outcome is .Copied && g.since(g.copied_ns(), 100) >= 1.0 }
+    if ix == 0 && key == g.flow.panel.key() {
+        look.settled = Curve.Run.at(g.since(g.flow.settle_ns, SETTLE_MS))
+        let from = g.flow.label_from
+        let share = Curve.Run.at(g.since(g.flow.glide_ns, GLIDE_MS))
+        if !(from.w > 0.0) {
+            look.alpha = Curve.Out.at(g.since(g.flow.glide_ns, 160))
+            look.scale = mix(0.92, 1.0, Curve.Latch.at(g.since(g.flow.glide_ns, LAND_MS)))
+        } else if share < 1.0 {
+            let at = g.panel_subject()
+            let now = mix_rect(ui.Rect { x: at.x + from.x, y: at.y + from.y, w: from.w, h: from.h }, spot.panel, share)
+            look.rect = snap_rect(ui.Rect { x: std.num.max(now.x, 0.0), y: std.num.max(now.y, 0.0), w: now.w, h: now.h }, g.px)
+            look.is_moving = true
+        }
+    }
+    let inset = std.num.min(ARROW_INSET, look.rect.w / 2.0)
+    look.tip_x = within(spot.panel.x + spot.arrow_x - look.rect.x, inset, look.rect.w - inset)
+    look
+}
+
+/// Whether the label is on its way from another element.
+fn Grab.is_gliding(g: Grab) -> bool { !(g.flow.panel is .None) && g.flow.label_from.w > 0.0 && g.since(g.flow.glide_ns, GLIDE_MS) < 1.0 }
+
+/// The colours of the outline: red just inside the edge, and a fine light and dark line outside it,
+/// so that one of them shows on any colour. At the window's edge only the red has room.
+fn outline<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, corners: ui.CornerRadii, px: f32, fill: f32, alpha: f32) {
+    if !(rect.w > 0.0 && rect.h > 0.0) { return }
+    let at = snap_rect(rect, px)
+    let fine = thin(1.0, px)
+    let vp = v.vp()
+    ring(mut v, "$key-deep", ix, at, corners, fine * 2.0, ui.Style { border: .Some(deep().with_alpha(0.5 * alpha)), border_w: fine })
+    ring(mut v, "$key-bone", ix, at, corners, fine, ui.Style { border: .Some(bone().with_alpha(0.85 * alpha)), border_w: fine })
+    let style = ui.Style {
+        bg: if fill > 0.0 { .Some(blood().with_alpha(fill * alpha)) } else { .None }
+        border: .Some(blood().with_alpha(alpha)), border_w: thin(1.5, px), radii: .Some(corners)
+    }
+    place(mut v, key, ix, vp, at, style) { _v => () }
+}
+
+/// The scene has no room for a box that starts outside the window.
+fn in_window(r: ui.Rect, vp: ui.Size) -> ui.Rect {
+    let x = within(r.x, 0.0, vp.w)
+    let y = within(r.y, 0.0, vp.h)
+    ui.Rect { x, y, w: std.num.max(std.num.min(r.right(), vp.w) - x, 0.0), h: std.num.max(std.num.min(r.bottom(), vp.h) - y, 0.0) }
+}
+
+fn ring<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, at: ui.Rect, corners: ui.CornerRadii, by: f32, style: ui.Style) {
+    let vp = v.vp()
+    let radii = ui.CornerRadii.new(corners.tl + by, corners.tr + by, corners.br + by, corners.bl + by)
+    place(mut v, key, ix, vp, in_window(grown(at, by), vp), ui.Style { radii: .Some(radii), ..style }) { _v => () }
+}
+
+/// The target's outline in its place, and over it the layer that runs there.
+fn Grab.paint_target<Msg>(g: Grab, mut v: ui.View<Msg>, mark: Mark) {
+    outline(mut v, "target", 0, mark.rect, mark.corners, g.px, FILL_ALPHA, 1.0)
+    if !(mark.rect.w > 0.0) || g.flow.id != mark.id { return }
+    let vp = v.vp()
+    let wake = g.since(g.flow.run_ns, WAKE_MS)
+    if !g.flow.is_latch && wake < 1.0 {
+        let (rect, alpha) = wake_at(g.flow.from, mark.rect, wake)
+        let radii = mix_radii(g.flow.from_corners, mark.corners, wake)
+        place(mut v, "wake", 0, vp, in_window(rect, vp), ui.Style { bg: .Some(rgb(0xC3122Au32).with_alpha(alpha)), radii: .Some(radii) }) { _v => () }
+    }
+    if g.since(g.flow.run_ns, g.flow.run_ms()) >= 1.0 { return }
+    let share = g.run_share()
+    let alpha = if g.flow.is_latch { Curve.Out.at(g.since(g.flow.run_ns, 160)) } else { 1.0 }
+    outline(mut v, "run", 0, in_window(mix_rect(g.flow.from, mark.rect, share), vp), mix_radii(g.flow.from_corners, mark.corners, share), g.px, 0.0, alpha)
+}
+
+/// When the last copy was written.
+fn Grab.copied_ns(g: Grab) -> u64 { std.u64.saturating_sub(g.feedback.until_ns, COPIED_MS * MS) }
+
+/// A copied element drains towards its label.
+fn Grab.paint_drain<Msg>(g: Grab, mut v: ui.View<Msg>, ix: u64, mark: Mark, is_label_above: bool) {
+    if !(g.feedback.outcome is .Copied) || !(mark.rect.w > 0.0) { return }
+    let share = g.since(g.copied_ns(), DRAIN_MS)
+    if share >= 1.0 { return }
+    let alpha = mix(0.2, 0.72, eased(0.55, 0.0, 0.25, 1.0, share / 0.14))
+    let left = 1.0 - eased(0.55, 0.0, 0.25, 1.0, (share - 0.14) / 0.86)
+    let at = snap_rect(mark.rect, g.px)
+    let vp = v.vp()
+    let own = ui.Size { w: at.w, h: at.h }
+    let h = at.h * left
+    place(mut v, "drain", ix, vp, at, ui.Style { radii: .Some(mark.corners), clip_children: true }) { mut v =>
+        let rect = ui.Rect { x: 0.0, y: if is_label_above { 0.0 } else { at.h - h }, w: at.w, h }
+        place(mut v, "blood", 0, own, rect, ui.Style { bg: .Some(rgb(0xD4162Bu32).with_alpha(alpha)) }) { _v => () }
+    }
+}
+
+const POOL_MS: u64 = 960
+const WAVE_H: f32 = 9.0
+
+/// The surface of the blood that rises in a label, as waves that drift past each other so that it is
+/// never level.
+fn wave_at(share: f32, drift: f32) -> f32 {
+    let turn = std.f32.PI * 2.0
+    let at = WAVE_H / 2.0 + 2.7 * std.f32.sin(turn * (share * 1.6 + drift)) + 1.7 * std.f32.sin(turn * (share * 3.1 - drift * 1.4) + 1.0)
+    within(at, 0.0, WAVE_H)
+}
+
+/// Blood that runs in where the arrow is and rises in the label once.
+fn Grab.paint_pool<Msg>(g: Grab, mut v: ui.View<Msg>, room: ui.Size, radius: f32, tip_x: f32, is_above: bool) {
+    let now = std.u64.saturating_sub(g.now_ns, g.copied_ns()).to_f32() / MS.to_f32()
+    let level = if g.is_reduced { 1.0 } else { eased(0.35, 0.1, 0.3, 1.0, (now - 120.0) / 840.0) }
+    let whole = ui.Rect { x: 0.0, y: 0.0, w: room.w, h: room.h }
+    place(mut v, "pool", 0, room, whole, ui.Style { radii: .Some(round(radius)), clip_children: true }) { mut v =>
+        let top = room.h - level * (room.h + WAVE_H)
+        let body = within(top + WAVE_H, 0.0, room.h)
+        if body < room.h { place(mut v, "fill", 0, room, ui.Rect { x: 0.0, y: body, w: room.w, h: room.h - body }, ui.Style { gradient: fade(fresh(), fresh_low()) }) { _v => () } }
+        let stream = if g.is_reduced { 1.0 } else { now / 600.0 }
+        if stream < 1.0 {
+            let long = room.h * eased(0.42, 0.0, 1.0, 1.0, stream / 0.3)
+            let wide = 3.0 * (1.0 - eased(0.42, 0.0, 1.0, 1.0, (stream - 0.65) / 0.35))
+            let at = ui.Rect { x: std.num.max(tip_x - wide / 2.0, 0.0), y: if is_above { room.h - long } else { 0.0 }, w: wide, h: long }
+            place(mut v, "stream", 0, room, at, ui.Style { bg: .Some(fresh()) }) { _v => () }
+        }
+        if level <= 0.0 || top + WAVE_H <= 0.0 { return }
+        v.canvas_static("waves", room) { mut c =>
+            let x: f32 = 0.5
+            let step = std.num.max(room.w / 200.0, 1.0)
+            while x < room.w {
+                let from = top + wave_at(x / room.w, now / 1300.0)
+                if from < room.h && from < body { c.line(ui.canvas.Pt.new(x, std.num.max(from, 0.0)), ui.canvas.Pt.new(x, body + 0.5), ui.canvas.StrokeStyle { width: step * 1.5, ink: fresh() }) }
+                x += step
+            }
+        }
+    }
+}

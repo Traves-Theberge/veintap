@@ -1,0 +1,235 @@
+/// The toolbar: places, dragging, collapsing, its menu and what it remembers.
+namespace veintap.overlay_tests
+
+fn bar_rig(state: veintap.overlay.BarState, is_reduced: bool) -> Rig {
+    let r = Rig {
+        g: veintap.overlay.Grab.new(sites(), veintap.overlay.Options { toolbar: .Always })
+        s: ui.web.Surface.open<Msg>(480.0, 360.0, is_reduced)
+    }
+    r.g.restore_bar(state)
+    r.wait(1000)
+    r
+}
+fn bar() -> Rig { bar_rig(veintap.overlay.BarState {}, false) }
+fn Rig.bar(r: Rig) -> ui.Rect { r.box_of("toolbar") }
+fn Rig.is_at(r: Rig, x: f32, y: f32, w: f32, h: f32) -> bool {
+    let b = r.bar()
+    near(b.x, x) && near(b.y, y) && near(b.w, w) && near(b.h, h)
+}
+/// Drags with a rest at the end, so that nothing is flung.
+fn Rig.drag_bar(mut r: Rig, x: f32, y: f32) {
+    let b = r.bar()
+    r.mouse(ui.engine.EV_DOWN, 0, b.x + 10.0, b.y + 10.0)
+    r.mouse(ui.engine.EV_MOVE, 0, x - 1.0, y)
+    r.mouse(ui.engine.EV_MOVE, 0, x, y)
+    r.wait(1000)
+    r.mouse(ui.engine.EV_MOVE, 0, x, y)
+    r.mouse(ui.engine.EV_UP, 0, x, y)
+    r.wait(320)
+}
+fn Rig.click_chevron(mut r: Rig) {
+    let b = r.bar()
+    let is_long = b.w > b.h
+    r.click(0, b.x + (if is_long { b.w - 6.0 } else { b.w / 2.0 }), b.y + (if is_long { b.h / 2.0 } else { b.h - 6.0 }))
+    r.wait(280)
+}
+
+test "the toolbar sits at the middle of the bottom edge and its button toggles picking" {
+    let r = bar()
+    assert r.is_at(215.0, 318.0, 50.0, 26.0)
+    let b = r.bar()
+    r.click(0, b.x + 10.0, b.y + 10.0)
+    assert r.g.is_active()
+    r.click(0, b.x + 10.0, b.y + 10.0)
+    assert !r.g.is_active()
+    assert r.copied() == ""
+    r.click_on(0, add())
+    assert r.m.count == 1
+}
+
+test "a dragged toolbar goes to the nearest edge and says so once" {
+    let r = bar()
+    assert r.g.take_bar_state() is .None
+    r.drag_bar(30.0, 190.0)
+    assert r.g.bar_state().edge == .Left
+    assert near(r.bar().x, 16.0) && near(r.bar().w, 26.0) && near(r.bar().h, 50.0)
+    assert !r.g.is_active()
+    assert r.g.take_bar_state() is .Some(_)
+    assert r.g.take_bar_state() is .None
+    r.drag_bar(465.0, 100.0)
+    assert r.g.bar_state().edge == .Right
+    assert near(r.bar().right(), 464.0)
+    r.drag_bar(100.0, 12.0)
+    assert r.g.bar_state().edge == .Top
+    assert near(r.bar().y, 16.0)
+    assert r.m.count == 0
+}
+
+test "a fling carries the toolbar further than it was dragged" {
+    let r = bar()
+    let b = r.bar()
+    r.send(ui.engine.EV_DOWN, 0, ((b.x + 10.0) * 16.0).to_i32(), ((b.y + 10.0) * 16.0).to_i32())
+    for i in 1..6 { r.send(ui.engine.EV_MOVE, 0, ((b.x + 10.0) * 16.0).to_i32(), ((b.y + 10.0 - 24.0 * i.to_f32()) * 16.0).to_i32()) }
+    r.send(ui.engine.EV_UP, 0, ((b.x + 10.0) * 16.0).to_i32(), ((b.y - 110.0) * 16.0).to_i32())
+    assert r.g.bar_state().edge == .Top
+}
+
+test "a small slip is still a click" {
+    let r = bar()
+    let b = r.bar()
+    r.mouse(ui.engine.EV_DOWN, 0, b.x + 10.0, b.y + 10.0)
+    r.mouse(ui.engine.EV_MOVE, 0, b.x + 13.0, b.y + 12.0)
+    r.mouse(ui.engine.EV_UP, 0, b.x + 13.0, b.y + 12.0)
+    assert r.g.is_active()
+    assert r.is_at(215.0, 318.0, 50.0, 26.0)
+}
+
+test "collapsed, the toolbar is a tab on each edge that turns the shortcut off" {
+    let tabs: Vec<(veintap.overlay.Edge, f32, f32, f32, f32)> = [
+        (.Bottom, 225.0, 344.0, 30.0, 16.0), (.Top, 225.0, 0.0, 30.0, 16.0), (.Left, 0.0, 165.0, 16.0, 30.0), (.Right, 464.0, 165.0, 16.0, 30.0),
+    ]
+    for (edge, x, y, w, h) in tabs {
+        let r = bar_rig(veintap.overlay.BarState { edge }, false)
+        let open = r.bar()
+        r.click_chevron()
+        assert r.is_at(x, y, w, h)
+        assert r.g.bar_state().is_collapsed && !r.g.is_enabled()
+        r.chord()
+        assert !r.g.is_active()
+        r.click(0, x + w / 2.0, y + h / 2.0)
+        r.wait(280)
+        assert r.is_at(open.x, open.y, open.w, open.h)
+        r.chord()
+        assert r.g.is_active()
+    }
+}
+
+test "collapsing stops picking, and the tab stays when the toolbar shows only while picking" {
+    let r = rig_with(sites(), veintap.overlay.Options { toolbar: .WhileActive }, false)
+    r.chord()
+    r.wait(600)
+    r.click_chevron()
+    assert !r.g.is_active()
+    assert r.g.bar_state().is_collapsed
+    assert r.has(layer())
+    r.click_chevron()
+    assert !r.g.bar_state().is_collapsed
+    assert !r.has(layer())
+}
+
+test "the shortcut shakes a collapsed toolbar" {
+    let r = bar_rig(veintap.overlay.BarState { is_collapsed: true }, false)
+    let still = r.bar().x
+    let is_moved = false
+    r.send(ui.engine.EV_KEY, CMD, 99, 0)
+    for _ in 0..20 {
+        r.send(0, 0, 0, 0)
+        if !near(r.bar().x, still) { is_moved = true }
+    }
+    assert is_moved
+    assert near(r.bar().x, still)
+}
+
+test "the toolbar's menu chooses what a click does" {
+    let r = bar()
+    let b = r.bar()
+    r.mouse(ui.engine.EV_DOWN, RIGHT, b.x + 10.0, b.y + 10.0)
+    r.mouse(ui.engine.EV_UP, RIGHT, b.x + 10.0, b.y + 10.0)
+    r.wait(400)
+    let menu = r.rect(panel("menu", 0))
+    assert near(menu.bottom(), b.y - 8.0) && near(menu.x + menu.w / 2.0, b.x + b.w / 2.0)
+    assert near(menu.h, 8.0 + 28.0 * 2.0) && menu.w >= 100.0
+    let row = r.rect(on_panel("menu", "row", 1))
+    r.click(0, row.x + 20.0, row.y + 12.0)
+    assert r.g.bar_state().action == .Comment
+    assert r.g.take_bar_state() is .Some(_)
+    r.click(0, b.x + 10.0, b.y + 10.0)
+    r.click_on(0, add())
+    assert r.g.mode == .Comment
+    r.type_text("hi")
+    r.key(13, 0)
+    assert r.copied() == "hi\n\n${add_text()}"
+    r.wait(1700)
+    r.chord()
+    r.click_on(0, add())
+    assert r.copied() == add_text()
+}
+
+test "the toolbar's menu works from the keyboard and closes outside" {
+    let r = bar()
+    let b = r.bar()
+    r.mouse(ui.engine.EV_DOWN, RIGHT, b.x + 10.0, b.y + 10.0)
+    r.mouse(ui.engine.EV_UP, RIGHT, b.x + 10.0, b.y + 10.0)
+    r.key(63232, 0)
+    r.key(32, 0)
+    assert r.g.bar_state().action == .Comment
+    r.mouse(ui.engine.EV_DOWN, RIGHT, b.x + 10.0, b.y + 10.0)
+    r.mouse(ui.engine.EV_UP, RIGHT, b.x + 10.0, b.y + 10.0)
+    r.click_on(0, add())
+    assert r.m.count == 0
+    r.wait(140)
+    assert !r.has(panel("menu", 0))
+    r.click_on(0, add())
+    assert r.m.count == 1
+}
+
+test "a tip names the button after a while" {
+    let r = bar()
+    let b = r.bar()
+    r.move_to(b.x + 10.0, b.y + 10.0)
+    r.wait(200)
+    assert !r.has(part(layer(), "tip", 0))
+    r.wait(320)
+    let tip = r.box_of("tip")
+    assert near(tip.bottom(), b.y - 8.0) && near(tip.h, 22.0)
+    r.move_to(100.0, 200.0)
+    assert !r.has(part(layer(), "tip", 0))
+    r.move_to(b.x + 10.0, b.y + 10.0)
+    assert r.has(part(layer(), "tip", 0))
+}
+
+test "the toolbar's state survives as text, and bad text gives the defaults" {
+    let state = veintap.overlay.BarState { edge: .Right, ratio: 0.25, is_collapsed: true, action: .Comment }
+    std.test.assert_eq("text", state.text(), "right 2500 folded comment")
+    assert veintap.overlay.BarState.parse(state.text()) == state
+    for bad in ["", "left", "a b c d e", "x -1 y z"] { assert veintap.overlay.BarState.parse(bad) == veintap.overlay.BarState {} }
+    assert veintap.overlay.BarState.parse("top 99999 open copy").ratio == 1.0
+    let r = bar_rig(state, false)
+    assert r.is_at(464.0, 95.5, 16.0, 30.0)
+}
+
+test "the toolbar stays on its edge when the window changes, and inside a tiny one" {
+    let r = bar()
+    r.send(ui.engine.EV_RESIZE, 0, 300 * 16, 200 * 16)
+    r.settle()
+    assert r.bar().x == 125.0
+    assert r.bar().y == 158.0
+    assert r.bar().w == 50.0
+    r.send(ui.engine.EV_RESIZE, 0, 40 * 16, 30 * 16)
+    r.settle()
+    assert r.bar().x >= 0.0
+}
+
+test "reduced motion moves the toolbar at once" {
+    let r = bar_rig(veintap.overlay.BarState {}, true)
+    let b = r.bar()
+    r.send(ui.engine.EV_DOWN, 0, ((b.x + 44.0) * 16.0).to_i32(), ((b.y + 13.0) * 16.0).to_i32())
+    r.send(ui.engine.EV_UP, 0, ((b.x + 44.0) * 16.0).to_i32(), ((b.y + 13.0) * 16.0).to_i32())
+    assert r.is_at(225.0, 344.0, 30.0, 16.0)
+}
+
+test "a drip hangs from the toolbar while picking is on, inside the window, and rests when motion is unwanted" {
+    let r = rig_with(sites(), veintap.overlay.Options {}, false)
+    r.wait(900)
+    assert !r.has(part(layer(), "drip", 0)) && r.wakeup is .Idle
+    r.chord()
+    r.wait(900)
+    assert r.box_of("drip").bottom() <= 360.0 && r.wakeup == .Now
+    r.key(27, 0)
+    r.wait(900)
+    assert !r.has(part(layer(), "drip", 0)) && r.wakeup is .Idle
+    let still = rig_with(sites(), veintap.overlay.Options {}, true)
+    still.chord()
+    still.wait(100)
+    assert still.has(part(layer(), "drip", 0)) && still.wakeup is .Idle
+}

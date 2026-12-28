@@ -2,23 +2,6 @@
 namespace veintap.overlay
 
 const DRAG_START_PT: f32 = 2.0
-const KEY_C: u32 = 99
-const KEY_SHIFT_C: u32 = 67
-
-fn is_copy_chord(key: ui.KeyIn, mods: ui.Mods) -> bool {
-    (mods.cmd || mods.ctrl) && !mods.opt && !mods.shift
-        && (key == .Char { ch: KEY_C } || key == .Char { ch: KEY_SHIFT_C })
-}
-
-/// Whether the focused field has text selected, so that the copy shortcut is an ordinary copy.
-fn has_selected_text<Msg>(w: ui.Scene<Msg>) -> bool {
-    for field in w.slab.v.fields {
-        if field.id != w.eph.focus { continue }
-        let selection = ui.engine.input_selection(w, field.id, field)
-        return selection.anchor != selection.caret
-    }
-    false
-}
 
 /// Offers an event to the overlay before the app sees it. When this returns `true`, the overlay
 /// used it and the app must not get it.
@@ -32,10 +15,11 @@ pub fn Grab.input<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, ev: ui.engine.HostEven
             let last_y = g.y
             g.x = ev.a.to_f32() / 16.0
             g.y = ev.b.to_f32() / 16.0
+            g.find_spot(w)
             match ev.kind {
                 ui.engine.EV_DOWN => g.press(w, ui.engine.button_from_mods(ev.mods), mods)
                 ui.engine.EV_UP => g.release(w, mods)
-                _ => g.hover(w, last_x != g.x || last_y != g.y)
+                _ => g.hover(mut w, last_x != g.x || last_y != g.y)
             }
         }
         ui.engine.EV_KEY | ui.engine.EV_TEXT => {
@@ -45,6 +29,8 @@ pub fn Grab.input<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, ev: ui.engine.HostEven
         }
         ui.engine.EV_KEY_UP | ui.engine.EV_MODS => {
             g.commit_without_shift(w, ev.kind, mods)
+            let up: Option<ui.KeyIn> = if ev.kind == ui.engine.EV_KEY_UP { key_of(ev, g.x, g.y) } else { .None }
+            g.release_keys(w, up, mods)
             ev.kind == ui.engine.EV_KEY_UP && g.is_active()
         }
         ui.engine.EV_SCROLL => {
@@ -53,7 +39,7 @@ pub fn Grab.input<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, ev: ui.engine.HostEven
                 w.eph.pointer_x = g.x
                 w.eph.pointer_y = g.y
             }
-            g.mode is .Comment | .Menu { .. }
+            g.mode is .Comment || g.has_open_menu()
         }
         ui.engine.EV_BLUR => {
             if g.mode is .Press { .. } | .Drag { .. } { g.set_mode(.Pick) }
@@ -61,6 +47,10 @@ pub fn Grab.input<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, ev: ui.engine.HostEven
             g.covered.clear()
             g.app_holds_pointer = false
             g.ignores_release = false
+            g.drop_bar(w.vp())
+            let _ = g.let_go()
+            // The keys may go up where no one sees it.
+            g.end_hold()
             if g.is_active() { g.is_dirty = true }
             false
         }
@@ -69,21 +59,110 @@ pub fn Grab.input<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, ev: ui.engine.HostEven
     }
 }
 
+/// The key of a release, read as if it had been pressed.
+fn key_of(ev: ui.engine.HostEvent, x: f32, y: f32) -> Option<ui.KeyIn> {
+    let press = ui.engine.HostEvent { kind: ui.engine.EV_KEY, ..ev }
+    if press.input(x, y) is .Some(input) && input is .Key { key, mods: _ } { .Some(key) } else { .None }
+}
+
 /// Drops the elements chosen with Shift: Shift may be up by now, and they would be copied at once.
 fn Grab.back_to_pick(mut g: Grab) {
-    g.picked.clear()
     g.set_mode(.Pick)
+    g.picked.clear()
 }
 
 /// Letting go of Shift copies what was chosen with it.
 fn Grab.commit_without_shift<Msg>(mut g: Grab, w: ui.Scene<Msg>, kind: u32, mods: ui.Mods) {
-    if mods.shift || g.picked.is_empty() || !(g.mode is .Pick) || kind == ui.engine.EV_DOWN { return }
-    g.copy_picked(w)
+    if mods.shift || g.picked.is_empty() || !(g.mode is .Pick) || kind == ui.engine.EV_DOWN || g.has_open_menu() { return }
+    g.finish_choice(w, false)
 }
 
-fn Grab.hover<Msg>(mut g: Grab, w: ui.Scene<Msg>, did_move: bool) -> bool {
+fn box_in(base: ui.Id, key: str, ix: u64) -> ui.Id { base.child(key).index(ix).child("box") }
+
+fn Grab.is_on<Msg>(g: Grab, w: ui.Scene<Msg>, id: ui.Id) -> bool {
+    let .Some(node) = node_of(w, id) else { return false }
+    let .Some(rect) = veintap.visible_rect(w, node) else { return false }
+    rect.contains(g.x, g.y)
+}
+
+/// The part of the overlay under the pointer, as the last frame showed it.
+fn Grab.spot_at<Msg>(g: Grab, w: ui.Scene<Msg>) -> Option<Spot> {
+    let layer = layer_id()
+    if g.has_open_menu() {
+        let menu = box_in(layer, "menu", 0)
+        let panel = box_in(menu, "panel", 0)
+        for i in 0..g.menu.items.len() { if g.is_on(w, box_in(box_in(panel, "in", 0), "row", i)) { return .Some(.Row { at: i }) } }
+        if g.is_on(w, panel) { return .Some(.Menu) }
+    }
+    if g.has_failed() {
+        let panel = box_in(box_in(layer, "message", 0), "panel", 0)
+        if g.is_on(w, box_in(box_in(panel, "in", 0), "retry", 0)) { return .Some(.Retry) }
+        if g.is_on(w, box_in(box_in(panel, "in", 0), "ok", 0)) { return .Some(.Ok) }
+        if g.is_on(w, panel) { return .Some(.Label) }
+    }
+    if g.mode is .Comment {
+        let panel = box_in(box_in(layer, "note", 0), "panel", 0)
+        if g.is_on(w, box_in(box_in(panel, "in", 0), "submit", 0)) { return .Some(.Submit) }
+        if g.is_on(w, panel) { return .Some(.Note) }
+    }
+    if !g.is_over_bar(w.vp()) { return .None }
+    let rect = g.bar.rect(w.vp(), g.now_ns)
+    let at = if g.bar.state.edge.is_across() { g.x - rect.x } else { g.y - rect.y }
+    .Some(if g.bar.state.is_collapsed || at >= BAR_SPLIT { .BarFold } else { .BarAction })
+}
+
+fn Grab.find_spot<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
+    let spot = g.spot_at(w)
+    if spot == g.spot { return }
+    g.spot = spot
+    g.is_dirty = true
+    if spot is .Some(.BarAction | .Submit) {
+        g.warm = spot
+        g.warmth.jump(0.0)
+        g.warmth.go(1.0, g.now_ns, g.length(SPRING_MS), .Spring)
+    } else { g.warmth.go(0.0, g.now_ns, g.length(SPRING_MS), .Spring) }
+}
+
+fn Grab.push(mut g: Grab) {
+    g.pressed = g.spot
+    g.last_pressed = g.spot
+    if g.spot is .None { return }
+    g.press.jump(0.0)
+    g.press.go(1.0, g.now_ns, g.length(PRESS_MS), .Press)
+    g.is_dirty = true
+}
+
+/// Ends a press on the overlay, and returns what it was on.
+fn Grab.let_go(mut g: Grab) -> Option<Spot> {
+    let spot = g.pressed
+    if spot is .None { return .None }
+    // A quick click still shows its press.
+    if g.press.at(g.now_ns) < 1.0 { g.press.jump(1.0) }
+    g.press.go(0.0, g.now_ns, g.length(SPRING_MS), .Spring)
+    g.pressed = .None
+    g.is_dirty = true
+    spot
+}
+
+fn Grab.hover<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, did_move: bool) -> bool {
+    if !(g.bar.phase is .Still) {
+        g.pull_bar()
+        return true
+    }
+    if did_move { g.hover_bar(w.vp()) }
+    if g.has_open_menu() {
+        if g.spot is .Some(.Row { at }) {
+            if did_move && g.menu.items[at].is_enabled { g.light_row(.Some(at)) }
+        } else if did_move && g.menu.kind is .Bar { g.light_row(.None) }
+        return true
+    }
     match g.mode {
-        .Off => return false
+        .Off => {
+            if g.app_holds_pointer { return false }
+            // The app's pointer stays where it was, so what is under the overlay isn't lit up.
+            if g.spot is .Some(_) { w.eph.pointer_x = -1.0; w.eph.pointer_y = -1.0; return true }
+            return false
+        }
         .Pick => if did_move || g.target is .None { g.follow_pointer(w) }
         .Press { x, y } => {
             let dx = g.x - x
@@ -93,11 +172,8 @@ fn Grab.hover<Msg>(mut g: Grab, w: ui.Scene<Msg>, did_move: bool) -> bool {
                 g.cover(w, x, y)
             }
         }
-        .Drag { x, y } => g.cover(w, x, y)
-        .Menu { x, y, row: _ } => {
-            if menu_row_at(x, y, w.vp(), g.x, g.y) is .Some(row) { g.set_mode(.Menu { x, y, row }) }
-        }
-        .Comment => ()
+        .Drag { x, y } => { g.cover(w, x, y); g.is_dirty = true }
+        .Menu { .. } | .Comment => ()
     }
     true
 }
@@ -106,9 +182,29 @@ fn Grab.press<Msg>(mut g: Grab, w: ui.Scene<Msg>, button: ui.Button, mods: ui.Mo
     // A host may lose a release, as when the button goes up outside the window.
     g.ignores_release = false
     g.app_holds_pointer = false
+    g.pressed = .None
+    g.bar.phase = .Still
     let is_left = button is .Left
-    if is_left && g.has_toolbar() && toolbar_rect(w.vp()).contains(g.x, g.y) {
-        g.toggle(w)
+    let is_on_bar = g.spot is .Some(.BarAction | .BarFold)
+    if g.has_open_menu() && !(g.spot is .Some(.Row { .. } | .Menu)) {
+        let was_bar_menu = g.menu.kind is .Bar
+        g.dismiss_menu()
+        // The press that closes a menu does nothing else, except on the toolbar.
+        if !is_on_bar || (was_bar_menu && !is_left) { g.ignores_release = true; return true }
+    }
+    if is_on_bar && !is_left {
+        if button is .Right && !g.bar.state.is_collapsed {
+            if g.mode is .Comment { g.back_to_pick() }
+            g.open_menu(.Bar)
+        }
+        g.ignores_release = true
+        return true
+    }
+    if g.spot is .Some(_) {
+        if is_left {
+            g.push()
+            if is_on_bar { g.hide_tip(); g.grab_bar(w.vp()) }
+        }
         g.ignores_release = true
         return true
     }
@@ -120,7 +216,11 @@ fn Grab.press<Msg>(mut g: Grab, w: ui.Scene<Msg>, button: ui.Button, mods: ui.Mo
         .Pick => {
             if !g.is_keyboard { g.follow_pointer(w) }
             if button is .Right {
-                if g.target is .Some(_) { g.set_mode(.Menu { x: g.x, y: g.y, row: 0 }) }
+                if g.target is .Some(_) {
+                    g.anchor = g.pointer_share(g.subject_rect())
+                    g.set_mode(.Menu { x: g.x, y: g.y })
+                    g.open_menu(.Element)
+                }
                 g.ignores_release = true
             } else if is_left {
                 if !mods.shift && !g.picked.is_empty() { g.picked.clear(); g.is_dirty = true }
@@ -128,20 +228,36 @@ fn Grab.press<Msg>(mut g: Grab, w: ui.Scene<Msg>, button: ui.Button, mods: ui.Mo
             }
         }
         .Comment => {
-            if !g.note_rect(w.vp()).contains(g.x, g.y) { g.back_to_pick() }
+            g.back_to_pick()
             g.ignores_release = true
         }
-        .Menu { x, y, row: _ } => {
-            let row = menu_row_at(x, y, w.vp(), g.x, g.y)
-            if row is .Some(at) { g.run_menu(w, at) } else { g.back_to_pick() }
-            g.ignores_release = true
-        }
-        .Press { .. } | .Drag { .. } => ()
+        .Menu { .. } | .Press { .. } | .Drag { .. } => ()
     }
     true
 }
 
+/// Runs what the pointer went down and up on.
+fn Grab.click<Msg>(mut g: Grab, w: ui.Scene<Msg>, spot: Spot) {
+    match spot {
+        .BarAction => {
+            g.toggle(w)
+            if g.is_active() { g.armed = g.bar.state.action; g.is_from_bar = true }
+            g.hover_bar(w.vp())
+        }
+        .BarFold => g.collapse_bar(!g.bar.state.is_collapsed)
+        .Row { at } => g.run_item(w, at)
+        .Retry => g.retry_copy()
+        .Ok => g.drop_feedback()
+        .Submit => g.submit_comment(w)
+        .Menu | .Label | .Note => ()
+    }
+}
+
 fn Grab.release<Msg>(mut g: Grab, w: ui.Scene<Msg>, mods: ui.Mods) -> bool {
+    let was_dragging = g.bar.phase is .Dragging
+    if !(g.bar.phase is .Still) { g.drop_bar(w.vp()); g.find_spot(w) }
+    if g.let_go() is .Some(spot) && !was_dragging && g.spot == .Some(spot) { g.click(w, spot) }
+    if was_dragging { g.hover_bar(w.vp()) }
     if g.ignores_release {
         g.ignores_release = false
         return true
@@ -158,33 +274,41 @@ fn Grab.release<Msg>(mut g: Grab, w: ui.Scene<Msg>, mods: ui.Mods) -> bool {
                 if mods.shift || !g.picked.is_empty() {
                     let chosen = mark.clone()
                     g.choose(chosen)
-                    if !mods.shift { g.copy_picked(w) }
-                } else {
-                    let id = mark.id
-                    g.take(w, [id], "", false)
-                }
+                    if !mods.shift { g.finish_choice(w, false) }
+                } else { g.finish_choice(w, false) }
             }
         }
         .Drag { x, y } => {
             g.cover(w, x, y)
             g.set_mode(.Pick)
+            let had_picked = !g.picked.is_empty()
             let covered = std.mem.replace(mut g.covered, [])
             for mark in covered {
                 if !([other.id for other in g.picked]).contains(mark.id) { g.picked.push(mark.clone()) }
             }
-            if !mods.shift { g.copy_picked(w) }
+            if !mods.shift && !g.picked.is_empty() { g.finish_choice(w, !had_picked) }
         }
         _ => ()
     }
     true
 }
 
+/// An empty comment copies the elements alone, as in React Grab.
+fn Grab.submit_comment<Msg>(mut g: Grab, w: ui.Scene<Msg>) { g.take(w, g.subject(), g.comment(), .Copy, true) }
+
 fn Grab.key<Msg>(mut g: Grab, w: ui.Scene<Msg>, key: ui.KeyIn, mods: ui.Mods, is_repeat: bool) -> bool {
-    let is_chord = is_copy_chord(key, mods)
+    if g.has_open_menu() { g.menu_key(w, key, mods, is_repeat); return true }
+    if g.has_failed() && key is .Enter | .Escape && !is_repeat {
+        if key is .Enter { g.retry_copy() } else { g.drop_feedback() }
+        return true
+    }
+    let is_shortcut = g.shortcut().is(key, mods)
     match g.mode {
         .Off => {
-            if !is_chord || is_repeat || has_selected_text(w) { return false }
-            g.activate(w)
+            if is_shortcut { return if is_repeat { g.hold.is_waiting } else { g.start_hold(w) } }
+            // Another key makes it a different combination.
+            if g.hold.is_waiting { g.end_hold() }
+            return false
         }
         .Pick => match key {
             .Escape => g.deactivate()
@@ -194,8 +318,11 @@ fn Grab.key<Msg>(mut g: Grab, w: ui.Scene<Msg>, key: ui.KeyIn, mods: ui.Mods, is
             .Left => g.walk(w, .Previous)
             .Right => g.walk(w, .Next)
             .Tab => g.walk(w, if mods.shift { .Previous } else { .Next })
-            .Space => ()
-            _ => ()
+            _ => {
+                if g.hold.is_holding && !is_shortcut && (mods.cmd || mods.ctrl) { g.end_hold(); return false }
+                // The shortcut again copies what is outlined.
+                if is_shortcut && !is_repeat && !g.hold.is_holding { g.take(w, g.subject(), "", .Copy, false) }
+            }
         }
         .Press { .. } | .Drag { .. } => if key is .Escape {
             g.covered.clear()
@@ -205,32 +332,19 @@ fn Grab.key<Msg>(mut g: Grab, w: ui.Scene<Msg>, key: ui.KeyIn, mods: ui.Mods, is
         }
         .Comment => match key {
             .Escape => g.back_to_pick()
-            .Enter if !mods.shift => {
-                let comment = g.comment()
-                if comment.trim().is_empty() { g.back_to_pick() } else { g.take(w, g.subject(), comment, false) }
-            }
+            .Enter if !mods.shift => if !is_repeat { g.submit_comment(w) }
             _ => {
                 g.note.key(key, mods)
                 g.is_dirty = true
             }
         }
-        .Menu { x, y, row } => match key {
-            .Escape => g.back_to_pick()
-            .Up | .Down | .Tab => g.set_mode(.Menu { x, y, row: (row + 1) % MENU_ROWS })
-            .Enter | .Space => g.run_menu(w, row)
-            _ => ()
-        }
+        .Menu { .. } => ()
     }
     true
 }
 
-fn Grab.can_copy_path(g: Grab) -> bool {
-    for mark in g.picked { if mark.is_known { return true } }
-    g.picked.is_empty() && (if g.target is .Some(mark) { mark.is_known } else { false })
-}
-
-fn Grab.run_menu<Msg>(mut g: Grab, w: ui.Scene<Msg>, row: u64) {
-    let is_path = row == MENU_COPY_PATH
-    if is_path && !g.can_copy_path() { return }
-    g.take(w, g.subject(), "", is_path)
+/// A drag of the toolbar isn't a click on it.
+fn Grab.lift(mut g: Grab) {
+    g.pressed = .None
+    g.press.go(0.0, g.now_ns, g.length(SPRING_MS), .Spring)
 }

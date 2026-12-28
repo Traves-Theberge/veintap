@@ -64,33 +64,33 @@ fn root() -> ui.Id { ui.key("root") }
 
 test "the scanner's index names the nodes of the scene its source draws" {
     std.test.assert_eq("title", text_at(root().child("title")), """
-[<text "Title"> in app.draw (at src/main.blood:5:9)]
+[<text "Title" key="title"> in app.draw (at src/main.blood:5:9)]
   in app.draw v.col "root" (at src/main.blood:4:5)
 """.trim())
     std.test.assert_eq("open", text_at(root().child("bar").child("open")), """
-[<button "Open"> in app.draw (at src/main.blood:11:9)]
+[<button "Open" key="open" role="button"> in app.draw (at src/main.blood:11:9)]
   in app.draw v.row "bar" (at src/main.blood:10:19)
   in app.draw v.col "root" (at src/main.blood:4:5)
 """.trim().replace("v.row \"bar\"", "v.open_row \"bar\""))
-    assert text_at(root().child("item").index(1)).starts_with("[<row \"Item\"> in app.draw (at src/main.blood:14:13)]")
+    assert text_at(root().child("item").index(1)).starts_with("[<row \"Item\" key=\"item\"> in row 2 in app.draw (at src/main.blood:14:13)]")
     std.test.assert_eq("note", text_at(root().child("note")), """
-[<text "Some text"> in app.note (at src/main.blood:19:43)]
+[<text "Some text" key="note"> in app.note (at src/main.blood:19:43)]
   in app.draw v.col "root" (at src/main.blood:4:5)
 """.trim())
 }
 
-test "a key that the source doesn't spell out is context, never a match" {
+test "a call whose key isn't spelled out is found by what is written in its block" {
     std.test.assert_eq("inside", text_at(root().child("row-2").child("save")), """
-[<button "Save"> in app.draw (at src/main.blood:7:13)]
+[<button "Save" key="save" role="button"> in app.draw (at src/main.blood:7:13)]
   in app.draw v.row (at src/main.blood:6:9)
   in app.draw v.col "root" (at src/main.blood:4:5)
 """.trim())
     std.test.assert_eq("itself", text_at(root().child("row-2")), """
-[<row "Save"> (source unknown)]
+[<row "Save"> in app.draw (at src/main.blood:6:9)]
   in app.draw v.col "root" (at src/main.blood:4:5)
 """.trim())
     std.test.assert_eq("keyed with nothing", text_at(root().child("")), """
-[<row "Odd"> (source unknown)]
+[<row "Odd"> in app.draw (at src/main.blood:9:9)]
   in app.draw v.col "root" (at src/main.blood:4:5)
 """.trim())
 }

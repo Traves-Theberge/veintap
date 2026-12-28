@@ -1,0 +1,231 @@
+/// What a copy tells the agent, row by row as in docs/audit/copy-benchmark.md, on parts of `ui.kit`
+/// and of a library built like SerumUI, whose source is in the index too.
+namespace veintap.copy_tests
+
+const APP: str = """
+namespace app
+fn draw(mut v: ui.View<u32>) {
+    v.col("root", b) { mut v =>
+        ui.kit.button(mut v, "ship", "Ship it", .{ disabled: true }, .Dark, 1)
+        ui.kit.checkbox(mut v, "remind", "Send reminders", .Checked, 2, .Dark)
+        ui.kit.switch_compact(mut v, "wake", "Wake me", false, 3, .Dark)
+        ui.kit.radio_row(mut v, "daily", "Every day", true, 4, .Dark)
+        lib.data_table(mut v, "builds", ["Slower search", "Faster search"])
+        lib.switch_toggle(mut v, "pause", "Pause releases", false)
+        lib.tab(mut v, "log", "Log")
+        lib.frame(mut v, "outer") { mut v => lib.frame(mut v, "inner") { mut v => v.text("deep", "Deep", s) } }
+        v.text_field("email", "Email", s.email, spec, { c => 5 })
+        v.text_field("search", "Search", s.search, spec, { c => 5 })
+        v.text_field("password", "Password", s.password, spec, { c => 5 })
+        v.text_field("code", "Code", s.masked, spec, { c => 5 })
+        for i in 0..2 { v.row_at("queue", i, b) { mut v => v.text("name", s.names[i], s) } }
+    }
+}
+"""
+
+const LIBRARY: str = """
+namespace lib
+pub fn data_table(mut v: ui.View<u32>, key: str, cells: [str]) {
+    v.col(key, b) { mut v =>
+        for i in 0..cells.len() {
+            v.row_at("row", i, b) { mut v => v.text("cell", cells[i], s) }
+        }
+    }
+}
+"""
+
+fn data_table(mut v: ui.View<u32>, key: str, cells: [str]) {
+    v.col(key, ui.Box { h: .Hug }) { mut v =>
+        for i in 0..cells.len() {
+            v.row_at("row", i, ui.Box { h: .Hug }) { mut v => v.text("cell", cells[i], ui.StyleId.none()) }
+        }
+    }
+}
+/// As SerumUI's: a box that can be selected, and no role that says switch.
+fn switch_toggle(mut v: ui.View<u32>, key: str, label: str, is_on: bool) {
+    v.stack(key, ui.Box { h: .Hug }) { mut v =>
+        v.button("action", label, 6)
+        v.describe(if is_on { ui.SELECTABLE | ui.SELECTED } else { ui.SELECTABLE }, "")
+    }
+}
+fn tab(mut v: ui.View<u32>, key: str, label: str) {
+    v.button(key, label, 7)
+    v.describe(ui.SELECTABLE | ui.SELECTED | ui.EXPANDED, "")
+}
+fn frame(mut v: ui.View<u32>, key: str, body: |mut ui.View<u32>| -> ()) { v.col(key, ui.Box { h: .Hug }) { mut v => body(mut v) } }
+
+fn typed(value: str) -> ui.TextField {
+    let f = ui.TextField {}
+    f.set(value.clone())
+    f
+}
+
+fn draw(_m: u32, mut v: ui.View<u32>) {
+    let spec = ui.FieldSpec { h: ui.Sizing.fixed(24.0) }
+    v.col("root", ui.Box { h: .Fill, gap: 4.0 }) { mut v =>
+        ui.kit.button(mut v, "ship", "Ship it", ui.kit.ButtonStyle { disabled: true }, .Dark, 1)
+        ui.kit.checkbox(mut v, "remind", "Send reminders", .Checked, 2, .Dark)
+        ui.kit.switch_compact(mut v, "wake", "Wake me", false, 3, .Dark)
+        ui.kit.radio_row(mut v, "daily", "Every day", true, 4, .Dark)
+        data_table(mut v, "builds", ["Slower search", "Faster search"])
+        switch_toggle(mut v, "pause", "Pause releases", false)
+        tab(mut v, "log", "Log")
+        frame(mut v, "outer") { mut v => frame(mut v, "inner") { mut v => v.text("deep", "Deep", ui.StyleId.none()) } }
+        v.text_field("email", "Email", typed("ada@example.com"), spec, { move _c => 5 })
+        v.text_field("search", "Search", typed(""), spec, { move _c => 5 })
+        v.text_field("password", "Password", typed("hunter2"), spec, { move _c => 5 })
+        v.text_field("code", "Code", typed("••••"), spec, { move _c => 5 })
+        for i in 0..2 { v.row_at("queue", i, ui.Box { h: .Hug }) { mut v => v.text("name", if i == 0 { "First" } else { "Second" }, ui.StyleId.none()) } }
+    }
+}
+
+fn scene() -> ui.Scene<u32> {
+    let w = ui.Scene.open<u32>(256, 400.0, 900.0)
+    w.prefer(.Reduced)
+    let sh = ui.Window.headless(.Dark)
+    for _ in 0..4 {
+        w.invalidate()
+        let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw)
+    }
+    move w
+}
+
+fn resolver() -> veintap.Resolver {
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", APP, mut index)
+    veintap.index.scan_library("lib/table.blood", LIBRARY, mut index)
+    veintap.Resolver.new(move index)
+}
+
+fn at(key: str) -> ui.Id { ui.key("root").child(key) }
+
+fn copied(id: ui.Id, context_lines: u64) -> str {
+    let w = scene()
+    let r = resolver()
+    let .Some(node) = w.slab.v.decl.find(id) else { return "no such node" }
+    r.format([r.element(w, node.to_u64())], "", context_lines)
+}
+
+fn expect(id: ui.Id, text: str) needs { std.test.Asserts } {
+    let got = copied(id, 0)
+    std.test.assert_eq("\n$got\n", got, text)
+}
+
+test "rows 1, 2, 3 and 4: a control says its kind, its text, its key and its state" {
+    expect(at("ship"), "[<ui.kit.button \"Ship it\" key=\"ship\" role=\"button\" disabled> in app.draw (at app.blood:4:9)]")
+    expect(at("remind"), "[<ui.kit.checkbox \"Send reminders\" key=\"remind\" role=\"checkbox\" checked> in app.draw (at app.blood:5:9)]")
+    expect(at("wake"), "[<ui.kit.switch_compact \"Wake me\" key=\"wake\" role=\"switch\" off> in app.draw (at app.blood:6:9)]")
+    expect(at("daily"), "[<ui.kit.radio_row \"Every day\" key=\"daily\" role=\"radio\" checked> in app.draw (at app.blood:7:9)]")
+    expect(at("pause"), "[<lib.switch_toggle \"Pause releases\" key=\"pause\" role=\"switch\" off> in app.draw (at app.blood:9:9)]")
+    expect(at("log"), "[<lib.tab \"Log\" key=\"log\" role=\"button\" selected expanded> in app.draw (at app.blood:10:9)]")
+}
+
+test "row 3: a field says its hint or its value, and never a password's" {
+    expect(at("email"), "[<field \"Email\" key=\"email\" value=\"ada@example.com\"> in app.draw (at app.blood:12:9)]")
+    expect(at("search"), "[<field \"Search\" key=\"search\"> in app.draw (at app.blood:13:9)]")
+    expect(at("password"), "[<field \"Password\" key=\"password\"> in app.draw (at app.blood:14:9)]")
+    expect(at("code"), "[<field \"Code\" key=\"code\"> in app.draw (at app.blood:15:9)]")
+    assert !copied(ui.key("root"), 3).contains("hunter2")
+}
+
+test "rows 5, 6, 7 and 8: a table's cell says its row, its component, and where the library draws it" {
+    let cell = at("builds").child("row").index(1).child("cell")
+    let got = copied(cell, 3)
+    std.test.assert_eq("\n$got\n", got, """
+[<text "Faster search"> in row 2 inside <lib.data_table "builds"> in app.draw (at app.blood:8:9)]
+  drawn at lib/table.blood:5:46
+  in app.draw v.col "root" (at app.blood:3:5)
+""".trim())
+}
+
+test "row 7: components of a library don't use up the lines" {
+    let got = copied(at("outer").child("inner").child("deep"), 1)
+    std.test.assert_eq("\n$got\n", got, """
+[<text "Deep" key="deep"> in app.draw (at app.blood:11:83)]
+  in app.draw lib.frame "inner" (at app.blood:11:46)
+  in app.draw lib.frame "outer" (at app.blood:11:9)
+  in app.draw v.col "root" (at app.blood:3:5)
+""".trim())
+}
+
+test "row 8: an item of the app's own list says its number" {
+    expect(at("queue").index(1).child("name"), "[<text \"Second\" key=\"name\"> in row 2 in app.draw (at app.blood:16:60)]")
+}
+
+test "row 8: an item with a key made at run time says its key or its number" {
+    let w = ui.Scene.open<u32>(64, 400.0, 400.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, { (_m: u32, mut v: ui.View<u32>) -> () =>
+        v.col("root", ui.Box { h: .Fill }) { mut v =>
+            v.text("title", "Tasks", ui.StyleId.none())
+            for i in 1..4 { v.row("task$i", ui.Box { h: .Hug }) { mut v => v.text("name", "Task $i", ui.StyleId.none()) } }
+            for id in ["INV-1", "INV-2"] { v.row(id, ui.Box { h: .Hug }) { mut v => v.text("number", id, ui.StyleId.none()) } }
+        }
+    })
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", """
+namespace app
+fn draw(mut v: ui.View<u32>) {
+    v.col("root", b) { mut v =>
+        v.text("title", "Tasks", s)
+        for i in 1..4 { v.row("task$$i", b) { mut v => v.text("name", names[i], s) } }
+        for id in ids { v.row(id, b) { mut v => v.text("number", id, s) } }
+    }
+}
+""", mut index)
+    let r = veintap.Resolver.new(move index)
+    let root = ui.key("root")
+    let said = ""
+    for id in [root.child("task2"), root.child("task2").child("name"), root.child("INV-2").child("number")] {
+        said.push("${r.format([r.element(w, (w.slab.v.decl.find(id) ?? 0).to_u64())], "", 0)}\n")
+    }
+    std.test.assert_eq("\n$said", said.trim(), """
+[<row "Task 2" key="task2"> in row 2 in app.draw (at app.blood:5:25)]
+[<text "Task 2" key="name"> in row 2 in app.draw (at app.blood:5:55)]
+[<text "INV-2" key="number"> in row 2 in app.draw (at app.blood:6:49)]
+""".trim())
+}
+
+test "rows 9 and 10: without a source it says so, and gives the way there, at most 120 characters long" {
+    let w = scene()
+    let index = veintap.index.Index {}
+    veintap.index.scan("other.blood", "namespace other\nfn draw(mut v: ui.View<u32>) { v.text(\"nothing\", \"Nothing\", s) }", mut index)
+    let r = veintap.Resolver.new(move index)
+    let node = (w.slab.v.decl.find(at("builds").child("row").index(1).child("cell")) ?? 0).to_u64()
+    let got = r.format([r.element(w, node)], "", 3)
+    std.test.assert_eq("\n$got\n", got, "[<text \"Faster search\"> (source unknown)]\n  selector: col > col > row 2 > text")
+
+    let deep = ui.Scene.open<u32>(64, 400.0, 400.0)
+    let sh = ui.FakeShell {}
+    let _ = deep.step_with(0u32, mut sh, ui.OutlineText {}, nested)
+    let long = r.element(deep, deep.slab.v.decl.len() - 1).selector
+    std.test.assert_eq("$long", long.len() <= 120 && long.starts_with("... > ") && long.ends_with("> text"), true)
+}
+
+fn nested(_m: u32, mut v: ui.View<u32>) { nest(mut v, 30) }
+fn nest(mut v: ui.View<u32>, left: u64) {
+    if left == 0 { v.text("end", "End", ui.StyleId.none()); return }
+    v.stack("level", ui.Box { h: .Hug }) { mut v => nest(mut v, left - 1) }
+}
+
+test "a shape without a text says what a click on it does" {
+    let w = ui.Scene.open<u32>(16, 400.0, 400.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, { (_m: u32, mut v: ui.View<u32>) -> () =>
+        v.stack("save", ui.Box.fixed(40.0, 40.0)) { mut v => v.spacer("shape", .Fill, .Fill) }
+        v.on_click(1)
+        v.describe_click_label("Save")
+    })
+    let r = veintap.Resolver.new(veintap.index.Index {})
+    let got = r.format([r.element(w, 0)], "", 3)
+    std.test.assert_eq("$got", got, "[<stack \"Save\" role=\"button\"> (source unknown)]")
+}
+
+test "quotes, line breaks and terminal codes don't get into the text" {
+    let w = ui.Scene.open<u32>(16, 400.0, 400.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, { (_m: u32, mut v: ui.View<u32>) -> () => v.text("bad", "red \u{1b}[31m\"now\"\r\nor\u{7} later", ui.StyleId.none()) })
+    let r = veintap.Resolver.new(veintap.index.Index {})
+    let got = r.format([r.element(w, 0)], "", 3)
+    std.test.assert_eq("$got", got, "[<text \"red [31m\\\"now\\\" or later\"> (source unknown)]")
+}

@@ -1,0 +1,160 @@
+/// Turning picking on and off with keys.
+namespace veintap.overlay_tests
+
+fn keyed(options: veintap.overlay.Options) -> Rig { rig_with(sites(), options, false) }
+fn Rig.key_up(mut r: Rig, code: i32, mods: u32) { r.send(ui.engine.EV_KEY_UP, mods, code, 0) }
+fn Rig.mods(mut r: Rig, mods: u32) { r.send(ui.engine.EV_MODS, mods, 0, 0) }
+
+test "the shortcut has to be held" {
+    let r = rig()
+    r.send(ui.engine.EV_KEY, CMD, 99, 0)
+    assert r.wakeup == .At { deadline_ns: r.now + 100000000 }
+    r.wait(80)
+    assert !r.g.is_active()
+    r.wait(32)
+    assert r.g.is_active()
+}
+
+test "a tap doesn't activate" {
+    let r = rig()
+    r.send(ui.engine.EV_KEY, CMD, 99, 0)
+    r.key_up(99, CMD)
+    r.wait(300)
+    assert !r.g.is_active()
+    r.send(ui.engine.EV_KEY, CMD, 99, 0)
+    r.mods(0)
+    r.wait(300)
+    assert !r.g.is_active()
+}
+
+test "another key makes it a different shortcut" {
+    let r = rig()
+    r.send(ui.engine.EV_KEY, CMD, 99, 0)
+    r.send(ui.engine.EV_KEY, CMD, 118, 0)
+    r.wait(300)
+    assert !r.g.is_active()
+}
+
+test "toggled on, picking outlives the keys" {
+    let r = active()
+    r.key_up(99, CMD)
+    r.mods(0)
+    r.wait(100)
+    assert r.g.is_active()
+}
+
+test "held on, picking lasts as long as the keys" {
+    let r = keyed(veintap.overlay.Options { activation: .Hold })
+    r.chord()
+    assert r.g.is_active()
+    r.click_on(0, add())
+    assert r.copied() == add_text()
+    assert r.g.is_active()
+    r.click_on(0, reset())
+    assert r.copied().starts_with("[<button \"Reset\" key=\"reset\" role=\"button\">")
+    r.key_up(99, CMD)
+    assert !r.g.is_active()
+    r.chord()
+    r.mods(0)
+    assert !r.g.is_active()
+    r.chord()
+    r.send(ui.engine.EV_BLUR, 0, 0, 0)
+    assert !r.g.is_active()
+}
+
+test "a comment begun with held keys is finished without them" {
+    let r = keyed(veintap.overlay.Options { activation: .Hold })
+    r.chord()
+    r.hover(add())
+    r.key(13, CMD)
+    r.key_up(99, 0)
+    r.mods(0)
+    assert r.g.mode == .Comment
+    r.type_text("b")
+    r.key(13, 0)
+    assert r.copied().starts_with("b\n\n")
+    assert !r.g.is_active()
+}
+
+test "the keys can be chosen" {
+    let r = keyed(veintap.overlay.Options { shortcut: veintap.overlay.Shortcut.parse("Ctrl+Shift+K") })
+    r.chord()
+    assert !r.g.is_active()
+    r.key(75, CMD | SHIFT)
+    r.wait(100)
+    assert r.g.is_active()
+    let alone = keyed(veintap.overlay.Options { shortcut: veintap.overlay.Shortcut.parse("alt"), hold_ms: 0 })
+    alone.mods(4)
+    assert alone.g.is_active()
+}
+
+test "shortcuts are read from text" {
+    let k = veintap.overlay.Shortcut { cmd: true, key: .Some(.Char { ch: 107u32 }) }
+    for text in ["Meta+K", "cmd + k", "CTRL+k"] { assert veintap.overlay.Shortcut.parse(text) == .Some(k) }
+    assert veintap.overlay.Shortcut.parse("Space") == .Some(veintap.overlay.Shortcut { key: .Some(.Space) })
+    assert veintap.overlay.Shortcut.parse("Alt+Shift") == .Some(veintap.overlay.Shortcut { shift: true, opt: true })
+    for text in ["", "+", "a+b", "ctrl+", "hyper+k", "F13"] { assert veintap.overlay.Shortcut.parse(text) is .None }
+}
+
+test "motion follows React Grab's curves" {
+    let t = veintap.overlay.still(0.0)
+    t.go(1.0, 100, 1000, .Spring)
+    assert t.at(100) == 0.0
+    assert t.at(1100) == 1.0
+    assert t.at(700) > 1.0
+    t.go(0.0, 600, 0, .Drawer)
+    assert t.at(600) == 0.0
+}
+
+test "the shortcut again copies what is outlined" {
+    let r = active()
+    r.hover(add())
+    r.send(ui.engine.EV_KEY, CMD | 16, 99, 0)
+    assert r.copied() == ""
+    r.key(99, CMD)
+    assert r.copied() == add_text()
+}
+
+fn Rig.call(mut r: Rig, call: u32, mods: u32, code: i32, text: str) -> str {
+    let out: [u8; 256] = [0u8; 256]
+    let n = r.g.host_call(call, mods, code, std.bytes.of_str(text), mut out[0..256])
+    if call == 4 || call == 8 { std.text.from_utf8_lossy(out[0..n.to_u64()]) } else { "$n" }
+}
+
+test "the browser file learns which keys to forward" {
+    let r = rig()
+    assert r.call(1, 0, 97, "") == "0" && r.call(1, CMD, 118, "") == "0"
+    assert r.call(1, CMD, 99, "") == "1"
+    assert r.call(1, CMD, 0, "") == "0"
+    r.send(ui.engine.EV_KEY, CMD, 99, 0)
+    assert r.call(1, 0, 0, "") == "1"
+    r.wait(120)
+    assert r.call(1, 0, 97, "") == "2"
+    assert r.call(2, 0, 0, "") == "1" && r.call(3, 0, 0, "") == "1"
+}
+
+test "the browser file takes a copy once, and only into enough room" {
+    let r = active()
+    r.hover(add())
+    r.key(13, 0)
+    assert r.call(7, 0, 0, "é") == "1"
+    r.key(13, 0)
+    let none: Vec<u8> = []
+    let short: [u8; 2] = [0u8; 2]
+    let size = r.g.host_call(4, 0, 0, none, mut short[0..2])
+    assert size.to_u64() > 100
+    assert r.call(4, 0, 0, "") == "é\n\n${add_text()}"
+    assert r.call(4, 0, 0, "") == ""
+    assert r.call(99, 0, 0, "") == "0"
+}
+
+test "the browser file stores the toolbar" {
+    let r = rig_with(sites(), veintap.overlay.Options {}, false)
+    assert r.call(8, 0, 0, "") == ""
+    let _ = r.call(9, 0, 0, "left 100 folded copy")
+    assert r.g.bar_state().edge == .Left && !r.g.is_enabled()
+    assert r.call(8, 0, 0, "") == ""
+    r.g.collapse_bar(false)
+    assert r.call(8, 0, 0, "") == "left 100 open copy"
+    assert r.call(8, 0, 0, "") == ""
+}
