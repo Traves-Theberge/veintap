@@ -57,7 +57,9 @@ fn flood(mut c: ui.canvas.Ctx, top: f32, bottom: f32, sides: |f32| -> (f32, f32)
     let y = top + FLOOD_STEP / 2.0
     while y < bottom {
         let (x0, x1) = sides(y)
-        if x1 - x0 > 0.05 { c.line(ui.canvas.Pt.new(x0, y), ui.canvas.Pt.new(x1, y), ui.canvas.StrokeStyle { width: FLOOD_STEP * 2.0, ink: ink(y) }) }
+        // A line is wider than a step, and must not reach past the shape: half a pixel of it shows as an edge.
+        let at = within(y, top + FLOOD_STEP, bottom - FLOOD_STEP)
+        if x1 - x0 > 0.05 { c.line(ui.canvas.Pt.new(x0, at), ui.canvas.Pt.new(x1, at), ui.canvas.StrokeStyle { width: FLOOD_STEP * 2.0, ink: ink(y) }) }
         y += FLOOD_STEP
     }
 }

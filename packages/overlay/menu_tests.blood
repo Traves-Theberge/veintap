@@ -131,3 +131,21 @@ test "a popup goes below its element, or above it, or else where it fits" {
     let nowhere = veintap.overlay.callout(ui.Rect { x: 0.0, y: 0.0, w: 300.0, h: 200.0 }, .None, 100.0, 90.0, 8.0, 4.0, vp)
     assert nowhere.panel.y == 106.0
 }
+
+test "the labels of elements that are close go to both sides of them, or beside each other" {
+    let vp = ui.Size { w: 400.0, h: 300.0 }
+    let taken: Vec<ui.Rect> = []
+    let sides = ""
+    for rect in [ui.Rect { x: 100.0, y: 100.0, w: 60.0, h: 20.0 }, ui.Rect { x: 170.0, y: 100.0, w: 60.0, h: 20.0 }, ui.Rect { x: 240.0, y: 100.0, w: 60.0, h: 20.0 }] {
+        let .Some(spot) = veintap.overlay.free_callout(rect, 100.0, 8.0, vp, taken) else { sides.push("none "); continue }
+        assert veintap.overlay.is_free(spot.panel, taken)
+        let tip = spot.panel.x + spot.arrow_x
+        assert tip >= rect.x && tip <= rect.right()
+        assert spot.arrow_x >= 16.0 && spot.arrow_x <= 84.0
+        taken.push(spot.panel)
+        sides.push(if spot.is_above { "above " } else { "below " })
+    }
+    std.test.assert_eq("$sides", sides.trim(), "below above below")
+    let crowded = [ui.Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 }]
+    assert veintap.overlay.free_callout(ui.Rect { x: 100.0, y: 100.0, w: 60.0, h: 20.0 }, 100.0, 8.0, vp, crowded) is .None
+}

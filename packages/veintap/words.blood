@@ -52,11 +52,19 @@ fn painted_text(d: ui.engine.Decl, item: ui.engine.PaintTextAt) -> str {
 /// How far apart, in letter sizes, two letters of one word or two words of one text can stand.
 const LETTER_REACH: f32 = 2.2
 
+/// How far apart, in letter sizes, two letters can stand without a space between them.
+const LETTER_STEP: f32 = 1.1
+
+fn is_digit(text: str) -> bool { text.len() == 1 && text.byte(0) >= '0' && text.byte(0) <= '9' }
+
 /// Whether `next` goes on with the text of `item`: a library may paint a text letter by letter.
 fn goes_on(d: ui.engine.Decl, item: ui.engine.PaintTextAt, next: ui.engine.PaintTextAt) -> bool {
     let step = next.x - item.x
     if next.node != item.node || next.flags != item.flags || !(step > 0.0 && step < LETTER_REACH * item.size_pt) { return false }
     if std.f32.abs(next.y - item.y) > 0.5 || next.size_pt != item.size_pt { return false }
+    // Two numbers on one line, as on a scale, are two texts. So are a name and its value in another colour.
+    let is_apart = step > LETTER_STEP * item.size_pt
+    if is_apart && (next.rgb != item.rgb || (is_digit(painted_text(d, item)) && is_digit(painted_text(d, next)))) { return false }
     letter_count(painted_text(d, item)) == 1 && letter_count(painted_text(d, next)) == 1
 }
 
@@ -155,7 +163,16 @@ fn Resolver.word_element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Eleme
     let e = r.element(w, host_of(node))
     e.tag = "text"
     e.label = word_text(w.slab.v.decl, node)
+    let t = trace(r, w.slab.v.decl, host_of(node))
     e.attributes = []
+    if t.found.places.len() == 1 {
+        let call = r.index.sites[t.found.places[0].site.to_u64()].call
+        if toggle_over(w, node, t.root, call, true) is .Some(one) {
+            let word = role_word(one, call)
+            if !word.is_empty() { e.attributes.push(attribute("role", word)) }
+            push_states(mut e.attributes, one, word)
+        }
+    }
     e.drawn = ""
     for i in 0..e.found.places.len() { e.found.places[i].inside = true }
     if !e.selector.is_empty() { e.selector.push(" > text") }

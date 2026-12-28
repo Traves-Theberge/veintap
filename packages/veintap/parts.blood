@@ -7,6 +7,22 @@ fn has_app_content(r: Resolver, site: u32) -> bool {
     false
 }
 
+/// Whether the button `at` lies under the bare icon `node`, and shows no text of its own.
+fn is_button_under<Msg>(w: ui.Scene<Msg>, at: u64, node: u64) -> bool {
+    if !(w.slab.v.decl.kind[at] is .Button) || is_text_seen(w, at) { return false }
+    let .Some(icon) = visible_rect(w, node) else { return false }
+    let .Some(rect) = visible_rect(w, at) else { return false }
+    rect.contains(icon.x, icon.y) && rect.contains(icon.right() - 0.5, icon.bottom() - 0.5)
+}
+
+/// A drawing without anything in it, which a library may use for an icon.
+fn is_drawing(d: ui.engine.Decl, node: u64) -> bool {
+    let at = node.to_u32()
+    for item in d.canvases { if item.node == at { return true } }
+    for item in d.images { if item.node == at { return true } }
+    false
+}
+
 /// Whether `root` holds a button and shows nothing but `node`: with a bare label or icon, there is
 /// nothing to choose in a control except the control.
 fn is_control_of<Msg>(w: ui.Scene<Msg>, root: u64, node: u64) -> bool {
@@ -15,7 +31,7 @@ fn is_control_of<Msg>(w: ui.Scene<Msg>, root: u64, node: u64) -> bool {
     let has_button = d.kind[root] is .Button || (if w.a11y.node(d.id[root]) is .Some(sem) { is_control(sem) } else { false })
     for i in root + 1..d.end[root].to_u64() {
         if i >= node && i < d.end[node].to_u64() { continue }
-        if d.kind[i] is .Button && !has_surface(w, i) && d.text_len[i] == 0u32 { has_button = true; continue }
+        if is_button_under(w, i, node) || (d.kind[i] is .Button && !has_surface(w, i) && d.text_len[i] == 0u32) { has_button = true; continue }
         if is_painted(w, i) && visible_rect(w, i) is .Some(_) { return false }
         if d.kind[i] is .Button { has_button = true }
     }
@@ -37,6 +53,37 @@ fn letters_around<Msg>(w: ui.Scene<Msg>, node: u64) -> u64 {
     if letters_in(w, around).is_empty() { node } else { around }
 }
 
+/// How far apart two letters of a word can stand, in heights of its line.
+const LETTER_GAP: f32 = 0.7
+
+/// Where the ink of a text is, from its left end to its right.
+fn ink_span<Msg>(w: ui.Scene<Msg>, node: u64) -> (f32, f32) {
+    let d = w.slab.v.decl
+    let rect = w.slab.shown.presented[node]
+    let scale = w.slab.shown.scale_at(node)
+    let ink = if node < w.slab.laid.line.len() { w.slab.laid.line[node] * scale } else { 0.0 }
+    if !(ink > 0.0) || ink >= rect.w { return (rect.x, rect.right()) }
+    let from = match d.style_of(node).text_align ?? d.font[node].align {
+        .Left => rect.x + d.pad_of(node).left * scale
+        .Right => rect.right() - d.pad_of(node).right * scale - ink
+        _ => rect.x + (rect.w - ink) / 2.0
+    }
+    (from, from + ink)
+}
+
+/// Whether the text `next` can be the letter after `node` in a word: set alike, on its line and close to it.
+/// A line's number isn't, beside the line.
+fn is_beside<Msg>(w: ui.Scene<Msg>, node: u64, next: u64) -> bool {
+    if next >= live_count(w) { return false }
+    let fonts = w.slab.v.decl.font
+    let line = w.slab.shown.presented[node].h
+    if fonts[next].size_pt != fonts[node].size_pt || fonts[next].face != fonts[node].face { return false }
+    if std.f32.abs(w.slab.shown.presented[next].y - w.slab.shown.presented[node].y) > line / 2.0 { return false }
+    let (_, end) = ink_span(w, node)
+    let (start, _) = ink_span(w, next)
+    start - end < line * LETTER_GAP
+}
+
 /// The word that the single letters right in `node` spell; empty when there is other text too.
 fn letters_in<Msg>(w: ui.Scene<Msg>, node: u64) -> str {
     let d = w.slab.v.decl
@@ -47,7 +94,7 @@ fn letters_in<Msg>(w: ui.Scene<Msg>, node: u64) -> str {
         if !(d.kind[i] is .Text) || d.end[i].to_u64() != i + 1 { return "" }
         let at = d.text_at[i].to_u64()
         let text = std.text.from_utf8_lossy(d.bytes.view_of()[at..at + d.text_len[i].to_u64()])
-        if letter_count(text) > 1 { return "" }
+        if letter_count(text) > 1 || (i > node + 1 && !is_beside(w, i - 1, i)) { return "" }
         if !tidy(std.bytes.of_str(text)).is_empty() { count += 1 }
         out.push(text)
         i += 1
@@ -58,8 +105,11 @@ fn letters_in<Msg>(w: ui.Scene<Msg>, node: u64) -> str {
 /// The control that `node` is the bare label or icon of, or `node` itself.
 fn control_of<Msg>(w: ui.Scene<Msg>, node: u64) -> u64 {
     let d = w.slab.v.decl
-    if !(d.kind[node] is .Text | .Icon) || d.end[node].to_u64() > node + 1 { return node }
-    control_around(w, node)
+    if d.end[node].to_u64() > node + 1 || !(d.kind[node] is .Text | .Icon || is_drawing(d, node)) { return node }
+    let control = control_around(w, node)
+    // The box around a button and its icon is there for the library: the button is what is meant.
+    for i in control + 1..d.end[control].to_u64() { if i != node && is_button_under(w, i, node) { return i } }
+    control
 }
 
 /// The control that shows nothing but `node`, or `node` itself.
@@ -129,12 +179,19 @@ fn number_of(d: ui.engine.Decl, node: u64) -> Option<u64> {
     .None
 }
 
+/// What a numbered node is called. In a grid or beside others it isn't a row, and a box around a row is one.
+fn item_word(d: ui.engine.Decl, node: u64) -> str {
+    let is_across = if d.parent[node] == ui.NO_NODE { false } else { d.kind[d.parent[node].to_u64()] is .Row { .. } | .Grid { .. } }
+    let is_row = d.kind[node] is .Row { .. } | .Grid { .. } || (d.kind[node] is .Col { .. } && d.end[node].to_u64() > node + 1 && d.kind[node + 1] is .Grid { .. })
+    if is_row && !is_across { "row" } else { "item" }
+}
+
 /// Which of the component's repeated parts `node` is in, outermost first: `row 2, item 3`.
 fn position(d: ui.engine.Decl, node: u64, root: u64) -> str {
     let out: Vec<str> = []
     let at = node
     while at != root && d.parent[at] != ui.NO_NODE {
-        if number_of(d, at) is .Some(n) { out.push("${if d.kind[at] is .Row { .. } { "row" } else { "item" }} $n") }
+        if number_of(d, at) is .Some(n) { out.push("${item_word(d, at)} $n") }
         at = d.parent[at].to_u64()
     }
     out.reverse()
@@ -198,7 +255,7 @@ fn Resolver.item_position(r: Resolver, d: ui.engine.Decl, node: u64, repeats: [(
     let out: Vec<str> = []
     for at in lineage(d, node) {
         let base = parent_id(d, at)
-        let word = if d.kind[at] is .Row { .. } { "row" } else { "item" }
+        let word = item_word(d, at)
         if index_of(local_hash(base, d.id[at])) is .Some(_) { out.push("$word ${place_among(d, at, base)}"); continue }
         for group in r.rows {
             let around = descend(base, group.hash)

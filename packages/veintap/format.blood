@@ -110,7 +110,9 @@ pub fn Resolver.element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Elemen
         }
         is_part = first.inside
         if is_one { call = site.call.clone() }
-        if first.inside { e.position = position(d, node, t.root) } else { e.position = r.item_position(d, node, t.repeats) }
+        e.position = r.item_position(d, t.root, t.repeats)
+        let part = position(d, node, t.root)
+        if !part.is_empty() { e.position = if e.position.is_empty() { move part } else { "${e.position}, $part" } }
         if has_one_key && site.kind is .Named | .NamedIndexed { key = tidy_to(std.bytes.of_str(live_key(d, node, site)), ATTRIBUTE_MAX_BYTES) }
         if is_one && site.component && !first.inside {
             is_whole = true
