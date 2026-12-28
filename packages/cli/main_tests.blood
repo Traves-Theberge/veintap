@@ -31,7 +31,7 @@ fn files(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
 }
 
 test "index writes to stdout, or to a file" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         make_app()?
         assert run(["index", "/app"]) == 0
         let text = std.sys.Stdio.Capture.stdout_text()?
@@ -45,7 +45,7 @@ test "index writes to stdout, or to a file" {
 }
 
 test "index marks what a library draws as the library's" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         make_app()?
         put("/kit/src/card.blood", "namespace kit fn card(mut v: ui.View<M>) { v.text(\"label\", \"Hi\", st) }")?
         assert run(["index", "/app", "--library", "kit=/kit"]) == 0
@@ -59,7 +59,7 @@ test "index marks what a library draws as the library's" {
 }
 
 test "instrument copies the tree and leaves the source alone" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         make_app()?
         let before = files("/app")?
         assert run(["instrument", "/app", "-o", "/copy"]) == 0
@@ -73,7 +73,7 @@ test "instrument copies the tree and leaves the source alone" {
 }
 
 test "dev makes the copy beside the source" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         make_app()?
         for dir in ["/app", "/app/", "/app/."] {
             assert run(["dev", dir.clone()]) == 0
@@ -86,7 +86,7 @@ test "dev makes the copy beside the source" {
 }
 
 test "instrument refuses to write where it could do harm" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         make_app()?
         put("/mine/notes.txt", "keep")?
         for out in ["/app", "/app/out", "/app/../app/src", "/", "/mine", "/app/style.css", "/mine/notes.txt"] {
@@ -104,13 +104,13 @@ test "instrument refuses to write where it could do harm" {
     }
 }
 
-fn refused(args: [str], message: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
+fn refused(args: [str], message: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
     std.sys.Stdio.Capture.clear_stderr()
     run(args) == 1 && std.sys.Stdio.Capture.stderr_text()?.contains(message)
 }
 
 test "failures say what is wrong and set the exit status" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         put("/a/file", "x")?
         put("/bad/x.blood", "ok")?
         std.sys.Fs.write("/bad/x.blood", [0xff])?
@@ -146,10 +146,22 @@ test "arguments" {
 }
 
 test "usage errors exit with 2 and help with 0" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         assert run([]) == 2
         assert std.sys.Stdio.Capture.stderr_text()?.contains("veintap help")
         assert run(["help"]) == 0
         assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage:")
     }
+}
+
+test "paths of Windows, and of systems where case doesn't count" {
+    for dir in ["my-app", "my-app\\", "C:\\work\\my-app", ".\\my-app/"] { assert has_name(.Windows, dir) }
+    for dir in [".", ".\\", "..", "..\\", "C:\\", "C:\\work\\.."] { assert !has_name(.Windows, dir) }
+    for dir in ["/app/", "a\\"] { assert has_name(.Posix, dir) }
+    for dir in ["", "/", ".", "../", "/app/."] { assert !has_name(.Posix, dir) }
+    assert overlap_in(.Windows, true, "C:\\Work\\App", "c:\\work\\app")
+    assert overlap_in(.Windows, true, "C:\\Work\\App", "c:/work/app/out")
+    assert !overlap_in(.Windows, true, "C:\\Work\\App", "C:\\Work\\App-dev")
+    assert overlap_in(.Posix, true, "/Users/me/App", "/users/me/app/out")
+    assert !overlap_in(.Posix, false, "/home/me/App", "/home/me/app")
 }

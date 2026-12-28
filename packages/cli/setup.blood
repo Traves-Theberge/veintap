@@ -117,10 +117,10 @@ fn note_unused(settings: Vec<Setting>, targets: Targets) needs { std.sys.Stdio }
 }
 
 /// The folder of the running program, where `scripts/install.sh` puts what a copy needs.
-fn program_folder() -> str needs { std.sys.Fs } { std.path.parent(std.sys.Fs.resolve("/proc/self/exe") ?? "") ?? "" }
+fn program_folder() -> str needs { std.sys.Process } { std.path.parent_in(std.path.host_flavor(), std.sys.Process.self_path() ?? "") ?? "" }
 
 /// Adds the picker to the pages of `target`, the copy of `files`, but not to those of `others`. Returns whether there were any.
-fn add_picker(target: str, files: Vec<str>, settings: Vec<Setting>, others: Vec<str>) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+fn add_picker(target: str, files: Vec<str>, settings: Vec<Setting>, others: Vec<str>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let attributes = page_attributes(settings)
     let blood: Vec<str> = []
     let pages: Vec<str> = []
