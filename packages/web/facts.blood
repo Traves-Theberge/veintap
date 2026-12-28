@@ -81,6 +81,11 @@ pub enum Fact {
     Activate(Action)
     Deactivate
     Reset
+    /// A script's own calls.
+    Enable(bool)
+    SetBar(str)
+    Options(str)
+    Ask { id: u32, question: Question, elements: Vec<Element> }
     Timer(u32)
     Unknown
 }
@@ -112,6 +117,8 @@ pub enum Effect {
     /// Keep the toolbar's drag going over frames.
     Capture
     Save(str)
+    /// The answer to a script's question.
+    Answer { id: u32, text: str }
     Timer { id: u32, ms: u32 }
 }
 
@@ -171,6 +178,18 @@ priv fn frames(s: str) -> Vec<Frame> {
     out
 }
 
+priv fn elements(data: str) -> Vec<Element> {
+    let out: Vec<Element> = []
+    if data.is_empty() { return out }
+    for record in cut(data, RECORD) {
+        let p = cut(record, FIELD)
+        let e = Element { id: u32_at(p, 0), alive: text_at(p, 5) == "1", rect: Rect {}, chain: frames(text_at(p, 7)) }
+        e.place(rect_at(p, 1), int_at(p, 6))
+        out.push(move e)
+    }
+    out
+}
+
 /// Decodes `name\nfields`. Missing or malformed numbers read as 0, which never makes an element pickable.
 pub fn Fact.decode(message: str) -> Fact {
     let nl = message.find("\n") catch { NotFound { .. } => return Fact.Unknown }
@@ -214,17 +233,17 @@ pub fn Fact.decode(message: str) -> Fact {
             }
             Fact.Candidates(move out)
         }
-        "elements" => {
-            let out: Vec<Element> = []
-            if !data.is_empty() {
-                for record in cut(data, RECORD) {
-                    let p = cut(record, FIELD)
-                    let e = Element { id: u32_at(p, 0), alive: text_at(p, 5) == "1", rect: Rect {}, chain: frames(text_at(p, 7)) }
-                    e.place(rect_at(p, 1), int_at(p, 6))
-                    out.push(move e)
-                }
+        "elements" => Fact.Elements(elements(data)),
+        "enable" => Fact.Enable(data == "1"),
+        "bar" => Fact.SetBar(data),
+        "options" => Fact.Options(data),
+        "text" | "source" => {
+            let at = data.find("\n") catch { NotFound { .. } => return Fact.Unknown }
+            Fact.Ask {
+                id: u32_at([data[0..at].clone()], 0),
+                question: if name == "text" { .Text } else { .Source },
+                elements: elements(data[(at + 1)..data.len()].clone()),
             }
-            Fact.Elements(move out)
         }
         "boxes" => {
             let out: Vec<Moved> = []
@@ -274,6 +293,7 @@ pub fn Effect.encode(e: Effect) -> Option<str> {
         .Focus(selector) => .Some("focus $selector"),
         .Restore => .Some("restore "),
         .Capture => .Some("capture "),
+        .Answer { id, text } => .Some("answer $id $text"),
         .Save(_) | .Timer { .. } => .None,
     }
 }

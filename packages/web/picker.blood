@@ -109,6 +109,8 @@ pub struct Picker {
     pub allows_fields: bool = true
     /// The page stands still while picking.
     pub freezes: bool = true
+    /// Turned off by a script while there is no toolbar to fold.
+    pub is_off: bool = false
     /// A demo leaves nothing behind in the visitor's storage.
     pub is_demo: bool = false
     pub bar: Bar = Bar {}
@@ -159,9 +161,14 @@ pub fn point_in(r: Rect, share: Point) -> Point {
 
 /// Reads the adapter's start options, one per line; anything odd keeps the default.
 pub fn Picker.from_options(options: str) -> Picker {
-    let lines = options.split("\n")
     let p = Picker {}
-    if text_at(lines, 0) == "off" { p.has_toolbar = false }
+    p.read_options(options)
+    p
+}
+
+pub fn Picker.read_options(mut p: Picker, options: str) {
+    let lines = options.split("\n")
+    p.has_toolbar = !is_no(text_at(lines, 0))
     p.context_lines = std.num.min(std.num.parse_u64(text_at(lines, 1)) ?? CONTEXT_LINES.to_u64(), 20).to_u32()
     p.is_hold_mode = text_at(lines, 2) == "hold"
     p.hold_ms = std.num.min(std.num.parse_u64(text_at(lines, 3)) ?? HOLD_MS.to_u64(), 60_000).to_u32()
@@ -169,9 +176,10 @@ pub fn Picker.from_options(options: str) -> Picker {
     p.is_mac = text_at(lines, 5) == "mac"
     p.is_demo = text_at(lines, 6) == "demo"
     p.editor_url = text_at(lines, 7)
-    p.freezes = !p.is_demo && text_at(lines, 8) != "false"
-    p
+    p.freezes = !p.is_demo && !is_no(text_at(lines, 8))
 }
+
+priv fn is_no(value: str) -> bool { value == "off" || value == "false" }
 
 pub fn Picker.is_active(p: Picker) -> bool { p.mode != .Idle }
 
@@ -921,7 +929,15 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
             p.let_go(mut out)
         }
         .OpenFailed => p.show_open_failure(mut out),
-        .Activate(action) => if p.is_enabled() { p.activate(mut out); p.armed = action },
+        .Activate(action) => {
+            // A second call to comment stops.
+            if action == .Comment && p.is_active() && p.armed == .Comment { p.deactivate(mut out); return }
+            if p.is_enabled() { p.activate(mut out); p.armed = action }
+        }
+        .Enable(is_on) => p.enable(is_on, mut out),
+        .SetBar(saved) => p.set_bar(saved, mut out),
+        .Options(text) => p.change_options(text, mut out),
+        .Ask { id, question, elements } => out.push(.Answer { id, text: p.answer(question, elements) }),
         .Deactivate => p.deactivate(mut out),
         .Reset => { p.deactivate(mut out); p.notice = .None; p.asked = .None },
         .Timer(id) => {

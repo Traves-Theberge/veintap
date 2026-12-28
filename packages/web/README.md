@@ -79,7 +79,32 @@ Timers, videos and answers from a server go on, and so do the changes that an is
 
 Only these addresses are opened: `http:`, `https:`, a path on the page's own server, and links to VS Code, VSCodium, Cursor, Windsurf, Zed, JetBrains editors, Sublime Text, TextMate, MacVim, Emacs and Nova. Nothing in the page can change the address: the file is escaped. A page can't tell whether an editor answered a link, so "Couldn't open" shows only when the page's own server refuses.
 
-The module exports `ready`, a promise of `{ close() }`, or of `null` if the picker did not start.
+## From your own script
+
+The picker is `window.__VEINTAP__`. The module's `ready` is a promise of the same object, or of `null` if the picker did not start. With `window.__VEINTAP_DISABLED__ = true` before the module loads, there is none.
+
+| Call | Does |
+|---|---|
+| `activate()`, `deactivate()`, `toggle()`, `isActive()` | Starts and stops picking |
+| `comment()` | Starts picking an element to comment on; a second call stops |
+| `setEnabled(isOn)`, `isEnabled()` | Turns the keys off and on. Off, the toolbar is folded |
+| `copyElement(elements)` | Copies one element or a list of them without showing anything; a promise of whether it worked |
+| `getText(elements)` | A promise of the text that a copy would give |
+| `getSource(element)` | A promise of `{ filePath, lineNumber, columnNumber, componentName }`, from the element or the nearest one around it that has a source, or of `null` |
+| `getState()` | `isActive`, `isDragging`, `isCopying`, `isCommenting`, `isMenuOpen`, `targetElement`, `elements` (what a copy would take), `dragBounds`, `toolbarState` |
+| `setOptions(options)` | Changes options, also while picking. They are named as in the table above without `data-`: `{ contextLines: 0, freezes: false }` |
+| `getToolbarState()`, `setToolbarState(state)` | `edge`, `ratio` (0 to 1), `collapsed`, `enabled`, `defaultAction` (`copy` or `comment`) |
+| `onToolbarStateChange(callback)` | Calls back after each change; returns the function that ends this |
+| `reset()` | Stops, and takes away what a copy left on the screen |
+| `dispose()`, `close()` | Removes the picker. The module's `start(options)` makes a new one |
+
+`setOptions({ getContent })` takes a function that writes the copied text: it gets the elements and the usual text, and returns the text or a promise of it. `undefined` keeps the usual text; an empty text copies nothing.
+
+```js
+window.addEventListener("veintap:copied", ({ detail }) => console.log(detail.elements[0].filePath, detail.text));
+```
+
+Events on `window`: `veintap:init` (its `detail` is the object), `activated`, `deactivated`, `hovered`, `drag-started`, `drag-ended`, `menu-opened`, `comment-started`, `comment-ended`, `element-selected`, `copied`, `copy-failed`, `open-failed` and `toolbar-changed`, each with `veintap:` before it. `detail.elements` lists `{ element, tagName, id, className, textContent, filePath, lineNumber, columnNumber, componentName }`; without a source the last four are missing.
 
 `js/demo.js` exports `createGrabDemo({ container, scopeContainer, onCopy, wasm, runtime })`, a scripted demo for a website: the real picker, limited to `scopeContainer` and driven by made-up events. It writes nothing to the clipboard or to storage.
 
@@ -87,7 +112,7 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 
 ## How it is built
 
-`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `island.blood` the wasm exports. `js/veintap.js` does only what wasm without host imports cannot:
+`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `api.blood` tells a page's script what happens, `island.blood` the wasm exports. `js/veintap.js` does only what wasm without host imports cannot:
 
 | The JS | Why |
 |---|---|

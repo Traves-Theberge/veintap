@@ -289,6 +289,15 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     close();
     console.error("veintap: the picker stopped", error ?? "");
   };
+  // A script's questions. The answer comes at once, or after the call into Blood that is under way.
+  const questions = new Map();
+  let lastQuestion = 0;
+  const ask = (name, list) =>
+    new Promise((done) => {
+      questions.set(++lastQuestion, done);
+      send(name, `${lastQuestion}\n${list.map((el) => describe(idOf(el))).join(RECORD)}`);
+      if (!app) done("");
+    });
   const sendFields = (name, ...fields) => send(name, fields.join(FIELD));
 
   const candidate = (el) => {
@@ -440,6 +449,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     }
   };
 
+  const contentOf = async (list, text) => String((await options.getContent(list, text)) ?? text);
+
   // An island may replace its nodes. The new one is found by its mark, or by its place below a mark.
   const isMarked = (el) => el.hasAttribute("data-veintap");
   const marksLike = (el) => {
@@ -518,7 +529,43 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     requestAnimationFrame(next);
   };
 
+  let state = [];
+  let texts = 0;
+  let lastText = "";
+  const elementsOf = (list) => (list ? list.split(",").map((id) => elementOf(Number(id))).filter(Boolean) : []);
+  const toolbarState = () => {
+    const [edge, ratio, fold, defaultAction] = state[6].split(" ");
+    return { edge, ratio: ratio / 10000, collapsed: fold === "folded", enabled: state[2] === "1", defaultAction };
+  };
+  const sourceOf = ([, filePath, line, column, owner]) =>
+    filePath ? { filePath, lineNumber: Number(line), columnNumber: Number(column), componentName: owner || null } : null;
+  const detailOf = (record) => {
+    const parts = record.split(PART);
+    const element = elementOf(Number(parts[0]));
+    if (!element) return [];
+    const [id, className] = ["id", "class"].map((name) => element.getAttribute(name) || undefined);
+    return [{ element, tagName: element.localName, id, className, textContent: (element.innerText ?? element.textContent).slice(0, 100), ...sourceOf(parts) }];
+  };
+  const tell = (name, detail) => window.dispatchEvent(new CustomEvent(`veintap:${name}`, { detail }));
+
   const requests = {
+    state(line) {
+      state = line.split(FIELD);
+    },
+    // Listeners may call the picker, so they run once Blood is done.
+    news(item) {
+      if (isDemo) return;
+      const [name, ...records] = item.split(RECORD);
+      const detail = name === "toolbar-changed" ? toolbarState() : { elements: records.flatMap(detailOf) };
+      if (name === "copied" || name === "copy-failed") detail.text = lastText;
+      queueMicrotask(() => tell(name, detail));
+    },
+    answer(text) {
+      const at = text.indexOf(" ");
+      const id = Number(text.slice(0, at));
+      questions.get(id)?.(text.slice(at + 1));
+      questions.delete(id);
+    },
     style(css) {
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(css);
@@ -539,12 +586,13 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
         }
         return;
       }
+      texts++;
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== pageSheet && sheet !== frameSheet);
       // The rest stays known: the "Copied" label can still open the menu of what was copied.
       for (const [id, ref] of elements) if (!ref.deref()?.isConnected && !anchors.has(String(id))) elements.delete(id);
     },
     loops() {
-      loops = watchLoops();
+      loops ??= watchLoops();
     },
     freeze(value) {
       letGo?.();
@@ -587,7 +635,19 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       }
     },
     async copy(text) {
-      const isWritten = await writeClipboard(text).catch(() => false);
+      const mine = ++texts;
+      lastText = text;
+      let isWritten = false;
+      try {
+        if (options.getContent) {
+          lastText = await contentOf(elementsOf(state[4]), text);
+          // Picking ended meanwhile, so nothing may be written any more.
+          if (mine !== texts) return;
+        }
+        isWritten = lastText !== "" && (await writeClipboard(lastText));
+      } catch (error) {
+        console.warn("veintap: getContent failed", error);
+      }
       send("copied", isWritten ? "1" : "0");
     },
     // An address on this server is its own "open in editor" request; any other is a link to an editor.
@@ -786,6 +846,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   };
 
   const close = () => {
+    if (window.__VEINTAP__ === api) delete window.__VEINTAP__;
     listening.abort();
     cancelAnimationFrame(frame);
     requests.hold("0");
@@ -797,6 +858,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     try {
       closing?.close();
     } catch {}
+    for (const done of questions.values()) done("");
+    questions.clear();
     host.remove();
   };
 
@@ -806,7 +869,84 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     return new URL(options.runtime || own?.src || "blood-dom.min.js", options.runtime ? document.baseURI : base).href;
   };
 
-  if (document.querySelector(host.localName)) return null;
+  const optionLines = () =>
+    [
+      options.toolbar,
+      options.contextLines,
+      options.activationMode,
+      options.keyHoldDuration,
+      options.allowActivationInsideInput,
+      /mac|iphone|ipad/i.test(navigator.platform) ? "mac" : "",
+      isDemo ? "demo" : "",
+      options.editorUrl,
+      options.freezes,
+    ].map((option) => String(option ?? "").replaceAll("\n", "")).join("\n");
+
+  const listed = (elements) => (elements?.nodeType ? [elements] : [...(elements ?? [])]).filter((el) => el?.nodeType === 1 && isInPage(el));
+  const api = {
+    host,
+    close,
+    dispose: close,
+    activate: () => send("activate"),
+    comment: () => send("activate", "comment"),
+    deactivate: () => send("deactivate"),
+    toggle: () => send(isHolding ? "deactivate" : "activate"),
+    reset: () => send("reset"),
+    isActive: () => isHolding,
+    isEnabled: () => state[2] === "1",
+    setEnabled: (isOn) => send("enable", isOn ? "1" : "0"),
+    /** Copies one element or several without showing anything, and tells whether it worked. */
+    async copyElement(elements) {
+      const list = listed(elements);
+      if (!list.length) return false;
+      const text = await ask("text", list);
+      const content = options.getContent && text ? await contentOf(list, text) : text;
+      return content !== "" && Boolean(app) && writeClipboard(content);
+    },
+    /** What a copy of these elements would put on the clipboard. */
+    getText: async (elements) => {
+      const list = listed(elements);
+      return list.length ? ask("text", list) : "";
+    },
+    getSource: async (element) => {
+      const list = listed(element);
+      return list.length ? sourceOf((await ask("source", list.slice(0, 1))).split(PART)) : null;
+    },
+    getState: () => {
+      const [mode, isCopying, , target, group, drag] = state;
+      const [x, y, width, height] = drag.split(",").map(Number);
+      return {
+        isActive: isHolding,
+        isDragging: mode === "dragging",
+        isCopying: isCopying === "1",
+        isCommenting: mode === "commenting",
+        isMenuOpen: mode === "menu",
+        targetElement: target === "0" ? null : (elementOf(Number(target)) ?? null),
+        elements: elementsOf(group),
+        dragBounds: mode === "dragging" ? { x, y, width, height } : null,
+        toolbarState: toolbarState(),
+      };
+    },
+    getToolbarState: toolbarState,
+    setToolbarState(change) {
+      const next = { ...toolbarState(), ...change };
+      const isFolded = change.collapsed ?? (change.enabled === undefined ? next.collapsed : !change.enabled);
+      send("bar", [next.edge, Math.round(next.ratio * 10000), isFolded ? "folded" : "open", next.defaultAction].join(" "));
+    },
+    /** Calls back after each change; returns the function that ends this. */
+    onToolbarStateChange(callback) {
+      const listener = ({ detail }) => callback(detail);
+      window.addEventListener("veintap:toolbar-changed", listener);
+      return () => window.removeEventListener("veintap:toolbar-changed", listener);
+    },
+    setOptions(change) {
+      Object.assign(options, change);
+      send("options", optionLines());
+    },
+  };
+
+  // A second start gets the first one's picker.
+  if (document.querySelector(host.localName)) return isDemo ? null : (window.__VEINTAP__ ?? null);
   if (isDemo) {
     // Out of reach for the visitor's pointer, keyboard and screen reader; scripts still reach it.
     host.setAttribute("inert", "");
@@ -816,29 +956,15 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   try {
     const { mountWasm } = await import(runtime());
     app = await mountWasm(new URL(options.wasm || "veintap.wasm", options.wasm ? document.baseURI : base).href, root, {
-      state: [
-        options.toolbar,
-        options.contextLines,
-        options.activationMode,
-        options.keyHoldDuration,
-        options.allowActivationInsideInput,
-        /mac|iphone|ipad/i.test(navigator.platform) ? "mac" : "",
-        isDemo ? "demo" : "",
-        options.editorUrl,
-        options.freezes,
-      ].map((option) => (option ?? "").replaceAll("\n", "")).join("\n"),
+      state: optionLines(),
     });
     raise();
     listenToPage();
-    return {
-      host,
-      close,
-      activate: () => send("activate"),
-      comment: () => send("activate", "comment"),
-      deactivate: () => send("deactivate"),
-      reset: () => send("reset"),
-      isActive: () => isHolding,
-    };
+    if (!isDemo) {
+      window.__VEINTAP__ = api;
+      tell("init", api);
+    }
+    return api;
   } catch (error) {
     host.remove();
     console.error("veintap: the picker did not start", error);
@@ -847,4 +973,4 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
 };
 
 // Loaded for a demo, the module waits for `start`.
-export const ready = new URL(base).searchParams.has("demo") ? null : start({ ...options });
+export const ready = new URL(base).searchParams.has("demo") || window.__VEINTAP_DISABLED__ ? null : start({ ...options });
