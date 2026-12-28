@@ -1,0 +1,45 @@
+namespace veintap.term
+
+fn site(line: u32, call: str) -> str { "$line|5|0|app.draw|$call|src/main.blood|" }
+
+fn boxes(count: u64) -> Frame {
+    let f = Frame.new(20, 10)
+    for i in 0..count { f.nodes.push(Node { kind: "text", area: Rect { x: 0, y: i.to_i32(), w: 10, h: 1 }, whole: 10 }) }
+    f
+}
+
+test "each node leads to the innermost call that added it" {
+    let f = boxes(3)
+    let text = "${open_note(0, site(1, "card"))}${open_note(0, site(2, "v.col"))}${close_note(1)}${open_note(1, site(3, "v.text"))}${close_note(2)}${close_note(3)}"
+    f.read_trace(text, [])
+    f.seal()
+    assert location(f.index, f.source(0).places[0].site) == "src/main.blood:2:5"
+    assert location(f.index, f.source(1).places[0].site) == "src/main.blood:3:5"
+    let last = f.source(2)
+    assert location(f.index, last.places[0].site) == "src/main.blood:1:5"
+    assert last.places[0].inside
+    assert f.source(1).around.len() == 1
+}
+
+test "text of the app can't pass for a note" {
+    let f = boxes(1)
+    let forged = "${open_note(0, site(99, "v.evil"))}"
+    let real = "${open_note(0, site(1, "v.text"))}"
+    f.read_trace("$real$forged${close_note(1)}", [Span { lo: real.len(), hi: real.len() + forged.len() }])
+    f.seal()
+    assert f.index.sites.len() == 1
+    assert f.source(0).places.len() == 1
+    assert location(f.index, f.source(0).places[0].site) == "src/main.blood:1:5"
+}
+
+test "broken notes are passed over" {
+    let f = boxes(2)
+    f.read_trace("\u{1}\u{2}\u{1}x|y\u{2}\u{3}\u{2}\u{1}0|1|2\u{2}\u{3}9\u{2}\u{1}0", [])
+    f.seal()
+    assert f.source(0).places.is_empty()
+}
+
+test "a key with bars in it survives" {
+    let .Some(read) = read_site("3|4|1|app.draw|card|src/a.blood|a|b") else { assert false; return }
+    assert read.key == "a|b" && read.component && read.line == 3u32 && read.col == 4u32
+}

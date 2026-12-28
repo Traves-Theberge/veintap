@@ -1,0 +1,57 @@
+/// The comment being typed.
+namespace veintap.term
+
+struct Note { text: str = "", caret: u64 = 0 }
+
+fn Note.insert(mut n: Note, text: str) {
+    let after = n.text[n.caret..n.text.len()].clone()
+    n.text = n.text[0..n.caret].clone()
+    n.text.push(text)
+    n.caret = n.text.len()
+    n.text.push(after)
+}
+
+fn Note.before(n: Note) -> u64 { if n.caret == 0 { 0 } else { std.text.prev_grapheme(n.text, n.caret) } }
+fn Note.after(n: Note) -> u64 { if n.caret >= n.text.len() { n.text.len() } else { std.text.next_grapheme(n.text, n.caret) } }
+
+fn Note.cut(mut n: Note, from: u64, to: u64) {
+    let rest = n.text[to..n.text.len()].clone()
+    n.text = n.text[0..from].clone()
+    n.text.push(rest)
+    n.caret = from
+}
+
+fn Note.line_start(n: Note) -> u64 {
+    let at = n.caret
+    while at > 0 && n.text.byte(at - 1) != '\n' { at -= 1 }
+    at
+}
+
+fn Note.line_end(n: Note) -> u64 {
+    let at = n.caret
+    while at < n.text.len() && n.text.byte(at) != '\n' { at += 1 }
+    at
+}
+
+/// Applies an editing key; other keys do nothing.
+fn Note.key(mut n: Note, code: u32, is_chord: bool) {
+    match code {
+        ui.tokens.KEY_BACKSPACE | 8u32 => n.cut(n.before(), n.caret)
+        ui.tokens.KEY_DELETE => n.cut(n.caret, n.after())
+        ui.tokens.KEY_LEFT => n.caret = n.before()
+        ui.tokens.KEY_RIGHT => n.caret = n.after()
+        ui.tokens.KEY_HOME => n.caret = n.line_start()
+        ui.tokens.KEY_END => n.caret = n.line_end()
+        ui.tokens.KEY_UP => n.caret = 0
+        ui.tokens.KEY_DOWN => n.caret = n.text.len()
+        _ => {
+            let is_named = code >= 57344u32 && code < 63744u32
+            if is_chord || is_named || code < 32u32 { return }
+            if std.text.Char.check(code) is .Some(char) {
+                let typed = ""
+                typed.push_char(char)
+                n.insert(typed)
+            }
+        }
+    }
+}

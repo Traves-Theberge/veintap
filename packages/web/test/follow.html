@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Moving things</title>
+    <link rel="stylesheet" href="/follow.css" />
+    <script type="module" src="/assets/blood-dom.min.js"></script>
+    <script type="module" src="/veintap/veintap.js"></script>
+  </head>
+  <body>
+    <div id="page" data-veintap="src/a.blood:1:1|a.page">
+      <div id="before"></div>
+      <div id="outer">
+        <div id="holder" data-veintap="src/a.blood:2:1|a.page">
+          <h1 id="one" data-veintap="src/a.blood:3:1|a.page">Target</h1>
+          <p id="two" data-veintap="src/a.blood:4:1|a.page">Another one</p>
+        </div>
+      </div>
+      <div id="after"></div>
+    </div>
+    <script src="/follow.js"></script>
+  </body>
+</html>

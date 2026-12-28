@@ -1,0 +1,77 @@
+namespace veintap.term
+
+/// A widget that drew `lines`, over the whole frame. `*` stands for a cell of another look, `#` for a block.
+fn widget(lines: [str]) -> Frame {
+    let f = Frame.new(24, lines.len().to_i32())
+    for line in lines {
+        let w: i32 = 0
+        let i: u64 = 0
+        while i < line.len() {
+            let end = std.text.next_grapheme(line, i)
+            let text = line[i..end].clone()
+            i = end
+            let is_wide = ui.tokens.str_width_with(text, .Unicode) == 2
+            if text == "#" { text = "█" }
+            f.cells.push(Glyph { text: text.clone(), look: if text == "*" { 1 } else { 0 }, width: if is_wide { 2 } else { 1 } })
+            if is_wide { f.cells.push(Glyph { text: "", width: 0 }) }
+            w += if is_wide { 2 } else { 1 }
+        }
+        while w < 24 { f.cells.push(Glyph { text: " " }); w += 1 }
+    }
+    f.nodes.push(Node { kind: "cells", area: Rect { w: 24, h: f.rows }, whole: 24, has_parts: true })
+    f.read_trace("${open_note(0, "3|5|1|app.draw|t.draw|a.blood|")}${close_note(1)}", [])
+    f.seal()
+    f
+}
+
+/// Every part as `text@x,y,w`, without the rows.
+fn listed(f: Frame) -> str {
+    let out: Vec<str> = []
+    for i in 1..f.nodes.len() {
+        let n = f.nodes[i]
+        if n.kind != "row" { out.push("${n.text}@${n.area.x},${n.area.y},${n.area.w}") }
+    }
+    std.text.join(out, " ")
+}
+
+test "the cells of a table, each with its row" {
+    let f = widget(["Task       Owner", "Review it  Kim", "日本語     Ana"])
+    std.test.assert_eq("parts", listed(f), "Task@0,0,4 Owner@11,0,5 Review it@0,1,9 Kim@11,1,3 日本語@0,2,6 Ana@11,2,3")
+    let at = f.pick(12, 1) ?? NONE
+    let e = f.element(at)
+    std.test.assert_eq("copied", format(f.index, [e], "", 3), "[<text \"Kim\"> in row 2 inside <t.draw> in app.draw (at a.blood:3:5)]")
+    let row = f.neighbour(at, .Out) ?? NONE
+    assert f.nodes[row.to_u64()].kind == "row" && f.nodes[row.to_u64()].area == Rect { y: 1, w: 24, h: 1 }
+    assert f.neighbour(row, .Out) == .Some(0u32)
+    // Between two cells of a row the row itself is the innermost thing.
+    assert f.pick(10, 1) == .Some(row)
+}
+
+test "a column that is full keeps its one blank" {
+    std.test.assert_eq("parts", listed(widget(["Name  City", "Kim   Oslo", "Marie Rome"])), "Name@0,0,4 City@6,0,4 Kim@0,1,3 Oslo@6,1,4 Marie@0,2,5 Rome@6,2,4")
+}
+
+test "tabs between lines, and another look, end a part" {
+    std.test.assert_eq("tabs", listed(widget([" One │ Two │ Three "])), "One@1,0,3 Two@7,0,3 Three@13,0,5")
+    std.test.assert_eq("a box in ASCII", listed(widget(["| A   |  a|b"])), "A@2,0,1 a|b@9,0,3")
+    std.test.assert_eq("look", listed(widget(["* on air"])), "*@0,0,1 on air@2,0,6")
+}
+
+test "bars are parts, and what isn't a rectangle is not" {
+    std.test.assert_eq("bars", listed(widget(["   ##", "## ##", "a  b"])), "@3,0,2 @0,1,2 a@0,2,1 b@3,2,1")
+    std.test.assert_eq("odd", listed(widget(["###", "#", "ab  c"])), "ab@0,2,2 c@4,2,1")
+}
+
+test "one text alone is its widget, and in a frame it is a part" {
+    assert widget(["Hello there"]).nodes.len() == 1
+    std.test.assert_eq("title", listed(widget(["┌Orders──┐", "└────────┘"])), "Orders@1,0,6")
+}
+
+test "what lies over a widget is no part of it" {
+    let f = widget(["Review  Kim", "Ship    Ana"])
+    f.nodes.truncate(1)
+    f.nodes.push(Node { kind: "text", area: Rect { x: 8, y: 0, w: 3, h: 2 }, whole: 6, text: "over" })
+    f.seal()
+    std.test.assert_eq("parts", listed(f), "over@8,0,3 Review@0,0,6 Ship@0,1,4")
+    assert f.pick(9, 0) == .Some(1u32)
+}

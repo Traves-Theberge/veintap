@@ -1,0 +1,45 @@
+# Contributing
+
+Bugs, ideas and missing libraries go in [the issues](https://github.com/Traves-Theberge/veintap/issues/new/choose). For a larger change, please open an issue before you write it.
+
+## Set up
+
+You need Linux or WSL, [Blood](https://github.com/anomalyco/blood) 0.0.25, Clang, `wasm-ld` and rsync. The browser tests also need Node.js, Chrome and [Playwright](https://playwright.dev).
+
+## Check a change
+
+From the repo's folder:
+
+```bash
+blood test
+blood check
+blood lint
+```
+
+Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scripts/blood.sh`, which works on a copy on the Linux disk. It looks for Blood in `~/toolchains/blood-0.0.25`:
+
+```bash
+./scripts/blood.sh test
+./scripts/blood.sh check
+./scripts/blood.sh lint
+```
+
+The picker's browser tests need the picker built first. `PLAYWRIGHT` is the folder of `playwright-core`:
+
+```bash
+./scripts/blood.sh build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
+PLAYWRIGHT=/path/to/playwright-core node packages/web/test/browser.mjs
+```
+
+The site builds to `dist/site`:
+
+```bash
+bash site/build.sh
+```
+
+## Before you open a pull request
+
+- Add a test that fails without your change.
+- If people will notice the change, add a line to [the changelog](CHANGELOG.md) under "Unreleased".
+- Write it in Blood where Blood can do it.
+- Don't copy code from a library that has no licence.

@@ -1,0 +1,316 @@
+/// The 3D scene: three shapes drawn with WebGL2, each published to the page as a button of the same
+/// outline. The button is what a pointer, the keyboard and Veintap's picker find.
+///
+/// blood-web's WebGL2 context has no depth buffer and can't cull, so both are done here: triangles that
+/// face away are left out, and the rest are drawn from the farthest to the nearest.
+namespace veintap.demo
+
+pub struct Scene {
+    pub is_drawn: bool = false
+    pub active: [bool; 3] = [false; 3]
+    priv solids: Vec<Solid> = []
+    priv w: f32 = 0.0
+    priv h: f32 = 0.0
+    priv dpr: f32 = 1.0
+    /// Seconds of motion so far. The still frame of a visitor who wants less motion is the first one.
+    priv time: f32 = 1.0
+    priv is_seen: bool = false
+    priv is_hidden: bool = false
+    priv is_still: bool = false
+    priv is_lost: bool = false
+    /// The programs and the texture exist, at the present size.
+    priv is_built: bool = false
+    priv has_frame: bool = false
+}
+
+priv const SCENE_FRAME: u32 = 80
+priv const SCENE_VIEW: u32 = 81
+
+/// Drawn at twice the size, then averaged: the context has no antialiasing either.
+priv const FINER: f32 = 2.0
+priv const DPR_MAX: f32 = 1.5
+
+priv const EYE: V3 = V3 { x: 0.0, y: 0.25, z: 7.0 }
+priv const SUN: V3 = V3 { x: 3.0, y: 4.0, z: 5.0 }
+priv const LAMP: V3 = V3 { x: -4.0, y: -1.0, z: 3.0 }
+/// The tangent of half the camera's 38 degrees, and half the width that the shapes need at its distance.
+priv const HALF_VIEW: f32 = 0.344_327_6
+priv const HALF_WIDTH: f32 = 0.5
+
+pub fn Scene.start(mut s: Scene, mut cmds: web.Cmds<Msg>) {
+    s.solids = [knot(0.68, 0.22, 96, 14), drop(1.05), cell(0.98)]
+    cmds.observe_viewport(SCENE_VIEW, "#scene-canvas", "")
+}
+
+pub fn Scene.turn(mut s: Scene, i: u64, mut cmds: web.Cmds<Msg>) -> bool {
+    s.active[i] = !s.active[i]
+    s.paint(mut cmds)
+    true
+}
+
+priv fn Scene.runs(s: Scene) -> bool { s.is_seen && !s.is_hidden && !s.is_still && !s.is_lost }
+
+pub fn Scene.on_host(mut s: Scene, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    let was_drawn = s.is_drawn
+    match ev {
+        .Resize(_, size) => {
+            s.w = size.width.to_f32()
+            s.h = size.height.to_f32()
+            s.dpr = std.f32.clamp(size.dpr.to_f32(), 1.0, DPR_MAX)
+            s.is_built = false
+            s.paint(mut cmds)
+        }
+        .Visible(_, seen) => s.is_seen = seen.visible,
+        .Visibility(is_shown) => s.is_hidden = !is_shown,
+        .Media(_, is_still) => s.is_still = is_still,
+        .GpuContextLost(_, is_lost) => {
+            s.is_lost = is_lost
+            s.is_built = false
+            s.paint(mut cmds)
+        }
+        .Frame(_, frame) => {
+            s.has_frame = false
+            if s.runs() {
+                s.time += std.f64.min(frame.dt_ms, 100.0).to_f32() / 1000.0
+                s.paint(mut cmds)
+            }
+        }
+        _ => return false,
+    }
+    if s.runs() && !s.has_frame {
+        s.has_frame = true
+        cmds.raf(SCENE_FRAME)
+    }
+    s.is_drawn != was_drawn
+}
+
+/// The scene as the camera sees it, looking at its middle.
+priv fn camera() -> Frame {
+    let far = EYE.length()
+    let (up, ahead) = (EYE.y / far, EYE.z / far)
+    Frame { x: v3(1.0, 0.0, 0.0), y: v3(0.0, ahead, up), z: v3(0.0, -up, ahead), at: v3(0.0, 0.0, -far) }
+}
+
+/// Where shape `i` is, seen from the camera.
+priv fn Scene.pose(s: Scene, i: u64) -> Frame {
+    let group = posed(v3(0.0, 0.0, 0.0), v3(0.0, std.f32.sin(s.time * 0.2) * 0.08, 0.0), 1.0)
+    let bob = s.time * 1.1
+    let is_active = s.active[i]
+    let (rest, own) = match i {
+        0 => (
+            posed(v3(-2.05, -0.05, 0.0), v3(0.0, 0.0, 0.0), 1.0),
+            posed(v3(0.0, std.f32.sin(bob) * 0.12, 0.0), v3(s.time * 0.42, s.time * 0.42, 0.0), if is_active { 1.16 } else { 1.0 }),
+        ),
+        1 => (
+            posed(v3(0.0, 0.15, 0.2), v3(0.0, 0.0, 0.0), 1.0),
+            posed(v3(0.0, std.f32.sin(bob) * -0.12, 0.0), v3(std.f32.sin(s.time * 0.6) * 0.22, s.time * 0.34, std.f32.sin(s.time * 0.8) * 0.2), if is_active { 1.12 } else { 1.0 }),
+        ),
+        _ => (
+            posed(v3(2.05, -0.15, 0.0), v3(0.35, 0.55, 0.0), 1.0),
+            posed(v3(0.0, std.f32.cos(bob) * 0.12, 0.0), v3(s.time * 0.48, 0.0, s.time * -0.48), if is_active { 1.18 } else { 1.0 }),
+        ),
+    }
+    camera().of(group).of(rest).of(own)
+}
+
+/// Colour, and how much of a metal it is.
+priv fn Scene.material(s: Scene, i: u64) -> (u32, f32) {
+    match i {
+        0 => if s.active[0] { (0xe0303a, 0.7) } else { (0x9a0f1e, 0.35) },
+        1 => if s.active[1] { (0xd8202c, 0.65) } else { (0x86081a, 0.2) },
+        _ => if s.active[2] { (0xff5a52, 0.5) } else { (0xb81626, 0.15) },
+    }
+}
+
+priv fn channel(colour: u32, shift: u32) -> f32 { ((colour >> shift) & 255).to_f32() / 255.0 }
+
+priv fn uniform_v3(mut gpu: web.GpuBuf, name: str, p: V3) { gpu.uniform_3f(name, p.x, p.y, p.z) }
+
+priv fn Scene.paint(mut s: Scene, mut cmds: web.Cmds<Msg>) {
+    if s.w < 1.0 || s.h < 1.0 || s.is_lost || s.solids.is_empty() { return }
+    let gpu = web.GpuBuf.new()
+    let (w, h) = (std.f32.round(s.w * s.dpr).to_u32(), std.f32.round(s.h * s.dpr).to_u32())
+    let (fine_w, fine_h) = (w * FINER.to_u32(), h * FINER.to_u32())
+    if !s.is_built {
+        s.is_built = true
+        gpu.resize(s.w, s.h, s.dpr)
+        gpu.create_program(1, SOLID_VERT, SOLID_FRAG)
+        gpu.create_frag_program(2, SMOOTH_FRAG)
+        gpu.create_texture_rgba(1, fine_w, fine_h, [], true, false)
+        gpu.create_fbo(1, 1)
+        gpu.set_blend(web.GPU_BLEND_NONE)
+    }
+    gpu.bind_fbo(1)
+    gpu.viewport(0, 0, fine_w, fine_h)
+    gpu.clear_color(20.0 / 255.0, 4.0 / 255.0, 5.0 / 255.0, 1.0)
+    gpu.use_program(1)
+    let view = half_view(s.w, s.h)
+    gpu.uniform_2f("zoom", s.h / s.w / view, 1.0 / view)
+    uniform_v3(mut gpu, "sun", camera().turn(SUN.unit()))
+    uniform_v3(mut gpu, "lamp", camera().place(LAMP))
+    for i in 0..s.solids.len() {
+        let pose = s.pose(i)
+        let bytes = facing(s.solids[i], pose)
+        let (colour, metal) = s.material(i)
+        let id = i.to_u32() + 1
+        gpu.uniform_3f("paint", channel(colour, 16), channel(colour, 8), channel(colour, 0))
+        gpu.uniform_1f("metal", metal)
+        gpu.create_buffer(id, bytes.view_of(), true)
+        gpu.bind_attrib(id, 0, 3, 24, 0)
+        gpu.bind_attrib(id, 1, 3, 24, 12)
+        gpu.draw_arrays(web.GPU_TRIANGLES, 0, (bytes.len() / 24).to_u32())
+        s.follow(i, pose, mut cmds)
+    }
+    gpu.bind_fbo(0)
+    gpu.viewport(0, 0, w, h)
+    gpu.use_program(2)
+    gpu.bind_texture(0, 1, "fine")
+    gpu.draw_fullscreen()
+    cmds.gpu_owned("#scene-canvas", gpu.to_vec())
+    s.is_drawn = true
+}
+
+/// The position and normal of each corner of the triangles that face the camera, farthest first.
+pub fn facing(solid: Solid, pose: Frame) -> std.bytes.Bytes {
+    let points: Vec<V3> = Vec.with_capacity<V3>(solid.points.len())
+    for p in solid.points { points.push(pose.place(p)) }
+    let order: Vec<u64> = []
+    for t in 0..solid.corners.len() / 3 {
+        let a = points[solid.corners[t * 3].to_u64()]
+        let b = points[solid.corners[t * 3 + 1].to_u64()]
+        let c = points[solid.corners[t * 3 + 2].to_u64()]
+        if b.minus(a).cross(c.minus(a)).dot(a) >= 0.0 { continue }
+        // Everything is between 0 and 16 in front of the camera.
+        let depth = std.f32.clamp(16.0 + (a.z + b.z + c.z) / 3.0, 0.0, 16.0)
+        order.push((depth * 65536.0).to_u64() << 32 | t)
+    }
+    order.sort()
+    let out = std.bytes.Bytes.with_capacity(order.len() * 72)
+    for key in order {
+        let t = key & 0xffff_ffff
+        for k in 0..3 {
+            let at = solid.corners[t * 3 + k].to_u64()
+            let p = points[at]
+            let n = pose.turn(solid.normals[at])
+            for value in [p.x, p.y, p.z, n.x, n.y, n.z] { out.push_u32_le(std.f32.to_bits(value)) }
+        }
+    }
+    out
+}
+
+/// The tangent of half the view's height: wider on a narrow canvas, so that all shapes fit.
+priv fn half_view(w: f32, h: f32) -> f32 { std.f32.max(HALF_VIEW, HALF_WIDTH * h / w) }
+
+/// Where a point seen from the camera is on the canvas, in CSS pixels.
+pub fn project(p: V3, w: f32, h: f32) -> Dot {
+    let zoom = h / 2.0 / half_view(w, h) / -p.z
+    Dot { x: w / 2.0 + p.x * zoom, y: h / 2.0 - p.y * zoom }
+}
+
+/// The outline of a solid on the canvas: one closed line, or many that overlap.
+pub fn outline(solid: Solid, pose: Frame, w: f32, h: f32) -> Vec<Vec<Dot>> {
+    let out: Vec<Vec<Dot>> = []
+    if solid.spine.is_empty() {
+        let dots: Vec<Dot> = []
+        for p in solid.points { dots.push(project(pose.place(p), w, h)) }
+        out.push(hull(dots))
+        return out
+    }
+    for i in 0..solid.spine.len() {
+        let here = pose.place(solid.spine[i])
+        let girth = solid.girths[i] * pose.x.length()
+        let middle = project(here, w, h)
+        let r = girth * h / 2.0 / half_view(w, h) / -here.z
+        let ring: Vec<Dot> = []
+        for k in 0..8 {
+            let (sin, cos) = std.f32.sin_cos(k.to_f32() * std.f32.TAU / 8.0)
+            ring.push(Dot { x: middle.x + cos * r, y: middle.y + sin * r })
+        }
+        out.push(move ring)
+    }
+    out
+}
+
+/// Moves the button of shape `i` to the shape, and cuts it to the shape's outline.
+priv fn Scene.follow(s: Scene, i: u64, pose: Frame, mut cmds: web.Cmds<Msg>) {
+    let lines = outline(s.solids[i], pose, s.w, s.h)
+    let (left, top, right, bottom) = (s.w, s.h, 0.0f32, 0.0f32)
+    for line in lines {
+        for dot in line {
+            left = std.f32.min(left, dot.x)
+            top = std.f32.min(top, dot.y)
+            right = std.f32.max(right, dot.x)
+            bottom = std.f32.max(bottom, dot.y)
+        }
+    }
+    left = std.f32.floor(left)
+    top = std.f32.floor(top)
+    let path = "path(\""
+    for line in lines {
+        let is_first = true
+        for dot in line {
+            path.push(if is_first { "M" } else { "L" })
+            is_first = false
+            path.push("${std.f32.round(dot.x - left).to_i64()} ${std.f32.round(dot.y - top).to_i64()}")
+        }
+        path.push("Z")
+    }
+    path.push("\")")
+    let name = "#shape-$i"
+    cmds.set_style_sel(name, "inset", "${top.to_i64()}px ${std.f32.floor(s.w - right).to_i64()}px ${std.f32.floor(s.h - bottom).to_i64()}px ${left.to_i64()}px")
+    cmds.set_style_sel(name, "clip-path", path)
+}
+
+pub fn draw_scene(s: Scene, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class(if s.is_drawn { "scene is-drawn" } else { "scene" })
+        v.canvas { v =>
+            v.id("scene-canvas")
+            v.class("scene__canvas")
+            v.role("img")
+            v.aria_label("Three floating shapes: a knot, a drop of blood and a red blood cell")
+        }
+        floating_knot(s, mut v)
+        floating_drop(s, mut v)
+        floating_cell(s, mut v)
+        v.div { v =>
+            v.class("scene__top")
+            v.span { v => v.text("Blood and WebGL2") }
+            v.span { v => v.class("scene__live"); v.span { v => v.class("scene__dot") }; v.text("Live scene") }
+        }
+        v.p { v => v.class("scene__say"); v.text("Pick a shape to copy where it is written, or click one to change its material.") }
+        v.p { v => v.class("scene__none scene__none--gpu"); v.text("This scene needs WebGL2, which this browser does not offer.") }
+        v.p { v => v.class("scene__none scene__none--start"); v.text("This scene needs JavaScript and WebAssembly. It has not started.") }
+    }
+}
+
+// One function for each shape, so that each has a line of its own to be found at.
+
+priv fn floating_knot(s: Scene, mut v: web.View<Msg>) {
+    v.button { v =>
+        shape_button(s, 0, mut v)
+        v.aria_label("Knot")
+    }
+}
+
+priv fn floating_drop(s: Scene, mut v: web.View<Msg>) {
+    v.button { v =>
+        shape_button(s, 1, mut v)
+        v.aria_label("Blood drop")
+    }
+}
+
+priv fn floating_cell(s: Scene, mut v: web.View<Msg>) {
+    v.button { v =>
+        shape_button(s, 2, mut v)
+        v.aria_label("Red blood cell")
+    }
+}
+
+priv fn shape_button(s: Scene, i: u64, mut v: web.View<Msg>) {
+    v.type_attr("button")
+    v.id("shape-$i")
+    v.class("shape")
+    v.aria("pressed", if s.active[i] { "true" } else { "false" })
+    v.on_click(.Turn(i))
+}

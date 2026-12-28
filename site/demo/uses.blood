@@ -1,0 +1,281 @@
+/// What Veintap is for, each shown on a small app by the scripted hand and the real picker. As in
+/// story.blood, the picking and the copied text are real; the agent's edit is acted.
+namespace veintap.demo
+
+@derive(Copy, Eq, Show)
+pub enum Case { Point, Comment, Several }
+
+pub struct Use {
+    pub case: Case = .Point
+    pub cue: Cue = Cue {}
+    pub copied: str = ""
+    pub has_pasted: bool = false
+    pub typed: u64 = 0
+    pub is_working: bool = false
+    pub is_done: bool = false
+    priv at: u64 = 0
+    priv ms: f64 = 0.0
+    priv has_frame: bool = false
+    /// With less motion the story is told once, at a stroke, and its end stays.
+    priv is_told: bool = false
+}
+
+/// What to do, and how long it takes. The first word is for `Use.enter`; what that doesn't know is for the
+/// hand, in page.js.
+priv struct Step { act: str, ms: f64 }
+
+priv const USE_FRAME: u32 = 95
+priv const USE_VIEW: u32 = 96
+priv const TYPE_MS: f64 = 45.0
+
+pub fn Case.id(c: Case) -> str { match c { .Point => "point", .Comment => "comment", .Several => "several" } }
+
+/// What the visitor's agent is asked. A comment is typed into the picker, and comes with the copy.
+pub fn Case.ask(c: Case) -> str {
+    match c { .Point => "say Admit", .Comment => "make this wider", .Several => "fill these with blood" }
+}
+
+pub fn Case.steps(c: Case) -> Vec<Step> {
+    let id = c.id()
+    let all: Vec<Step> = [Step { act: "place rest", ms: 300.0 }]
+    match c {
+        .Point => {
+            all.push(Step { act: "go #$id-target 900", ms: 950.0 })
+            all.push(Step { act: "pick", ms: 450.0 })
+            all.push(Step { act: "click #$id-target", ms: 950.0 })
+        }
+        .Comment => {
+            all.push(Step { act: "go #$id-target 900", ms: 950.0 })
+            all.push(Step { act: "comment", ms: 450.0 })
+            all.push(Step { act: "click #$id-target", ms: 750.0 })
+            all.push(Step { act: "write ${c.ask()}", ms: 1500.0 })
+            all.push(Step { act: "key Enter", ms: 900.0 })
+        }
+        .Several => {
+            all.push(Step { act: "corner #$id-first 900", ms: 950.0 })
+            all.push(Step { act: "comment", ms: 450.0 })
+            all.push(Step { act: "drag #$id-last 1300", ms: 1900.0 })
+            all.push(Step { act: "write ${c.ask()}", ms: 1800.0 })
+            all.push(Step { act: "key Enter", ms: 900.0 })
+        }
+    }
+    all.push(Step { act: "clear", ms: 0.0 })
+    all.push(Step { act: "go #$id-prompt 800", ms: 850.0 })
+    all.push(Step { act: "press", ms: 220.0 })
+    all.push(Step { act: "paste", ms: 500.0 })
+    if c == .Point { all.push(Step { act: "type", ms: c.ask().len().to_f64() * TYPE_MS + 400.0 }) }
+    all.push(Step { act: "go rest 850", ms: 200.0 })
+    all.push(Step { act: "work", ms: 1300.0 })
+    all.push(Step { act: "done", ms: 3200.0 })
+    all
+}
+
+pub fn Use.start(mut u: Use, mut cmds: web.Cmds<Msg>) { u.cue.start("${u.case.id()}-stage", USE_VIEW, mut cmds) }
+
+pub fn Use.told(mut u: Use, text: str, mut cmds: web.Cmds<Msg>) -> bool {
+    if text.starts_with("copied\n") {
+        u.copied = text[7..text.len()].clone()
+        return false
+    }
+    match u.cue.told(text, mut cmds) {
+        .Play => u.play(mut cmds),
+        .Stop => cmds.port(u.cue.id, "stop"),
+        .Nothing => {}
+    }
+    true
+}
+
+priv fn Use.play(mut u: Use, mut cmds: web.Cmds<Msg>) {
+    u.copied = ""
+    u.has_pasted = false
+    u.typed = 0
+    u.is_working = false
+    u.is_done = false
+    if !u.cue.is_still { cmds.port(u.cue.id, "show") }
+    u.enter(0, mut cmds)
+    u.wake(mut cmds)
+}
+
+priv fn Use.wake(mut u: Use, mut cmds: web.Cmds<Msg>) {
+    if u.has_frame || !u.cue.is_playing { return }
+    u.has_frame = true
+    cmds.raf(USE_FRAME)
+}
+
+priv fn Use.enter(mut u: Use, at: u64, mut cmds: web.Cmds<Msg>) {
+    u.at = at
+    u.ms = 0.0
+    let act = u.case.steps()[at].act.clone()
+    match act {
+        "paste" => {
+            // Never act out a copy that did not happen.
+            if u.copied.is_empty() { u.end(mut cmds) } else { u.has_pasted = true }
+        }
+        "type" => {}
+        "work" => u.is_working = true,
+        "done" => {
+            u.is_working = false
+            u.is_done = true
+        }
+        _ => cmds.port(u.cue.id, if u.cue.is_still { "$act now" } else { act }),
+    }
+}
+
+priv fn Use.end(mut u: Use, mut cmds: web.Cmds<Msg>) {
+    cmds.port(u.cue.id, "stop")
+    u.cue.rest(mut cmds)
+}
+
+pub fn Use.on_host(mut u: Use, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    match ev {
+        .Visible(id, seen) if id == USE_VIEW => {
+            if u.cue.is_still && u.is_told { return false }
+            if u.cue.on_seen(seen.visible && seen.ratio >= 0.5, mut cmds) == .Stop { cmds.port(u.cue.id, "stop") }
+            true
+        }
+        .Media(id, is_still) if id == USE_VIEW => {
+            u.cue.on_media(is_still, mut cmds)
+            false
+        }
+        .Frame(_, frame) => {
+            u.has_frame = false
+            if !u.cue.is_playing { return false }
+            let is_changed = u.advance(std.f64.min(frame.dt_ms, 100.0), mut cmds)
+            u.wake(mut cmds)
+            is_changed
+        }
+        _ => false,
+    }
+}
+
+pub fn Use.advance(mut u: Use, ms: f64, mut cmds: web.Cmds<Msg>) -> bool {
+    u.ms += ms
+    let steps = u.case.steps()
+    let step = steps[u.at]
+    // Without motion too, a click and each letter take the hand a moment, and the picker a few frames.
+    let is_slow = step.act.starts_with("click") || step.act.starts_with("write")
+    let lasts = if !u.cue.is_still { step.ms } else if is_slow { 600.0 } else { 120.0 }
+    let is_changed = false
+    if step.act == "type" {
+        let ask = u.case.ask()
+        let typed = if u.cue.is_still { ask.len() } else { std.num.min((u.ms / TYPE_MS).to_u64(), ask.len()) }
+        is_changed = typed != u.typed
+        u.typed = typed
+    }
+    if u.ms < lasts { return is_changed }
+    if u.at + 1 < steps.len() {
+        u.enter(u.at + 1, mut cmds)
+        return true
+    }
+    if u.cue.is_still {
+        u.is_told = true
+        u.end(mut cmds)
+        return true
+    }
+    // Its last picture stays until its next turn.
+    u.ms = 0.0
+    u.at = 0
+    u.cue.is_playing = false
+    u.cue.pass(mut cmds)
+    true
+}
+
+pub fn Use.toggle(mut u: Use, mut cmds: web.Cmds<Msg>) -> bool {
+    if u.cue.toggle(mut cmds) == .Stop { cmds.port(u.cue.id, "stop") }
+    true
+}
+
+pub fn draw_use(u: Use, mut v: web.View<Msg>) {
+    let id = u.case.id()
+    v.div { v =>
+        v.id("$id-stage")
+        v.class(if u.is_done { "use is-done" } else { "use" })
+        v.role("group")
+        v.aria_label(match u.case {
+            .Point => "Scripted demo: a button is copied and pasted into a coding agent, and the agent changes it",
+            .Comment => "Scripted demo: a comment is written on a button, and the coding agent does what it says",
+            .Several => "Scripted demo: three tiles are copied with one drag, and the coding agent changes them all",
+        })
+        v.div { v =>
+            v.class("window use__window")
+            v.div { v =>
+                v.class("use__app")
+                if u.case == .Several { draw_stock(u, mut v) } else { draw_visits(u, mut v) }
+            }
+            v.button { v =>
+                v.type_attr("button")
+                v.class("round round--right")
+                v.aria_label(if u.cue.is_playing { "Pause" } else { "Play" })
+                v.disabled(!u.cue.is_ready)
+                v.on_click(.ToggleUse)
+                icon_as(if u.cue.is_playing { PAUSE } else { PLAY }, "icon icon--solid", mut v)
+            }
+        }
+        v.div { v =>
+            v.class("terminal use__terminal")
+            v.aria_hidden()
+            v.div { v => v.class("terminal__body"); v.div { v => v.class("terminal__lines"); draw_chat(u, mut v) } }
+        }
+        draw_inbox("$id-told", .ToldUse, mut v)
+    }
+}
+
+/// What was pasted: the words of a comment, and the first line of each element.
+priv fn draw_chat(u: Use, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.id("${u.case.id()}-prompt")
+        v.class("line use__prompt")
+        v.span { v => v.class("dim"); v.text("> ") }
+        if !u.has_pasted { v.span { v => v.class("dim"); v.text("Paste here.") } }
+        if u.has_pasted {
+            for line in u.copied.lines() {
+                if line.starts_with("[<") { v.span { v => v.class("chip"); v.text(line) } }
+                else if !line.starts_with(" ") && !line.is_empty() { v.span { v => v.text("$line ") } }
+            }
+        }
+        if u.typed > 0 { v.span { v => v.text(" ${u.case.ask()[0..u.typed]}") } }
+    }
+    if u.is_working { v.p { v => v.class("line is-new"); v.span { v => v.class("spark caret"); v.text("✻") }; v.text(" Editing…") } }
+    if u.is_done { v.p { v => v.class("line is-new"); v.text("✅ Done.") } }
+}
+
+// The app in the window. Each part has a function of its own, so that the label names it.
+
+priv fn draw_visits(u: Use, mut v: web.View<Msg>) {
+    v.p { v => v.class("use__title"); v.text("Donors today") }
+    visit_row(u, "O−", "Mina Harker", "", mut v)
+    visit_row(u, "A+", "John Seward", "${u.case.id()}-target", mut v)
+    visit_row(u, "B+", "Lucy Westenra", "", mut v)
+}
+
+priv fn visit_row(u: Use, group: str, name: str, target: str, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("visit")
+        v.span { v => v.class("visit__group"); v.text(group) }
+        v.span { v => v.class("visit__name"); v.text(name) }
+        v.span { v =>
+            v.class(if u.case == .Comment && u.is_done { "visit__act is-wide" } else { "visit__act" })
+            if !target.is_empty() { v.id(target) }
+            v.text(if u.case == .Point && u.is_done { "Admit" } else { "Check in" })
+        }
+    }
+}
+
+priv fn draw_stock(u: Use, mut v: web.View<Msg>) {
+    v.p { v => v.class("use__title"); v.text("Units in stock") }
+    v.div { v =>
+        v.class("stock")
+        stock_tile("O−", "12", "is-low", "several-first", mut v)
+        stock_tile("A+", "31", "is-high", "", mut v)
+        stock_tile("B+", "20", "is-half", "several-last", mut v)
+    }
+}
+
+priv fn stock_tile(group: str, units: str, level: str, id: str, mut v: web.View<Msg>) {
+    v.div { v =>
+        if !id.is_empty() { v.id(id) }
+        v.class("stock__tile $level")
+        v.span { v => v.class("stock__units"); v.text(units) }
+        v.span { v => v.class("stock__group"); v.text(group) }
+    }
+}

@@ -1,0 +1,210 @@
+/// The site's blood: the GLSL that shapes and lights it, for the headline (bleed.blood) and for the pages
+/// (flood.blood), and the outlines of the headline's letters.
+///
+/// Its surface is kept as the square of its height over the page. That is a parabola across a round edge,
+/// so two bodies of it can be joined smoothly by adding a little where they meet.
+namespace veintap.demo
+
+/// The outlines of Anton's capitals, from the font in public/fonts: for each a letter, its advance and its
+/// loops, in units of 1/2048 em. The blood needs their shape as numbers; the page's text is real text.
+priv const LETTERS: str = """
+W 1458 216,0 27,1760 371,1760 468,649 567,1760 895,1760 989,649 1083,1760 1431,1760 1239,0 817,0 729,847 645,0
+R 976 78,0 78,1760 618,1760 701,1753 769,1733 822,1698 863,1652 894,1595 914,1526 928,1449 935,1362 938,1267 934,1177 922,1101 902,1037 870,986 824,946 764,918 814,901 853,874 880,836 899,788 910,731 914,666 914,0 567,0 567,689 564,734 553,766 536,784 510,795 476,801 434,803 434,0 / 436,1108 521,1108 562,1126 586,1179 594,1267 592,1328 587,1373 578,1402 564,1420 544,1430 518,1434 436,1434
+I 464 62,0 62,1760 402,1760 402,0
+T 810 229,0 229,1422 20,1422 20,1760 790,1760 790,1422 581,1422 581,0
+E 843 78,0 78,1760 782,1760 782,1420 436,1420 436,1077 768,1077 768,746 436,746 436,343 805,343 805,0
+N 1020 78,0 78,1760 440,1760 602,917 602,1760 942,1760 942,0 598,0 422,880 422,0
+B 980 78,0 78,1760 555,1760 671,1750 765,1718 834,1666 883,1591 912,1488 922,1358 922,1281 917,1204 902,1137 878,1080 843,1035 798,1001 742,979 813,950 866,903 902,838 924,759 938,670 942,569 938,460 928,360 910,270 883,191 844,125 794,71 730,32 650,8 555,0 / 422,1097 494,1097 523,1101 544,1114 557,1135 565,1162 569,1192 571,1226 571,1403 563,1450 538,1479 496,1488 422,1488 / 457,310 533,324 579,368 594,440 594,660 592,706 584,746 572,778 552,803 524,817 487,822 422,822 422,312 436,311 447,310 457,310
+F 817 78,0 78,1760 782,1760 782,1417 432,1417 432,1137 764,1137 764,798 432,798 432,0
+U 970 485,-16 351,-2 243,39 161,108 103,203 69,324 57,471 57,1760 399,1760 399,485 400,456 401,428 404,400 409,375 416,353 427,334 441,320 461,311 485,308 510,311 529,319 544,334 555,352 562,374 566,400 569,428 570,456 571,485 571,1760 913,1760 913,471 901,324 867,203 809,108 727,39 619,-2
+L 814 78,0 78,1760 430,1760 430,300 792,300 792,0
+O 996 498,-16 368,-2 261,41 176,112 114,209 76,332 64,480 64,1316 76,1455 113,1569 174,1659 260,1724 367,1763 498,1776 629,1763 736,1724 822,1659 883,1569 920,1455 932,1316 932,480 920,332 882,209 820,112 735,41 628,-2 498,-16 / 501,308 545,325 572,377 581,463 581,1322 572,1394 546,1438 503,1452 454,1437 425,1393 415,1319 415,461 417,412 424,372 435,344 451,324 473,312 501,308
+D 1010 78,0 78,1760 562,1760 678,1748 774,1713 848,1654 901,1573 933,1470 944,1346 944,522 934,368 905,239 856,136 784,60 681,15 550,0 / 432,311 493,311 547,321 579,353 590,405 590,1313 587,1365 580,1403 566,1426 545,1441 514,1449 471,1452 432,1452
+"""
+
+/// The start of both shaders.
+priv const WET: str = """
+#version 300 es
+precision highp float;
+// Three points are worked out at once, a place and its neighbours to the right and below: that gives the
+// slope too, and a browser compiles one copy of this code much faster than several.
+vec3 join(vec3 a, vec3 b, float k) {
+  vec3 h = max(k - abs(a - b), 0.0) / k;
+  return max(a, b) + h * h * k * 0.25;
+}
+// A drip from a = (x, top, tip, sway) and b = (the widths of its bead, thread and foot, flare). `top` is
+// where the film ends at each point.
+vec3 drip(vec3 x, vec3 y, vec4 a, vec4 b, vec3 top) {
+  float reach = a.z - a.y;
+  float middle = a.z - b.x;
+  vec3 up = max(middle - y, 0.0) / (b.x * 2.1);
+  vec3 down = max(y - top, 0.0) / b.z;
+  // One that still hangs is a low dome; one that runs is a bead on a thread, with a wide foot.
+  float runs = smoothstep(0.24, 2.0, reach / b.z);
+  vec3 dome = b.z * sqrt(max(1.0 - down * b.z / reach, 0.0));
+  vec3 thread = b.y + (b.x - b.y) * exp(-up * up);
+  // b.w widens its foot into a wide edge that it hangs from, so that there is no corner.
+  vec3 flare = exp(-down * down * 0.9 - down * 0.9) + b.w * exp(-down * 7.0);
+  thread = max(thread, b.y + (b.z - b.y) * flare);
+  vec3 w = mix(dome, thread, runs);
+  vec3 below = max(y - middle, 0.0) * runs;
+  vec3 over = max(y - a.z, 0.0);
+  vec3 above = max(top - y, 0.0);
+  vec3 dx = x - a.x - a.w * (sin(y * 1.7 + a.x * 9.0) - sin(a.y * 1.7 + a.x * 9.0));
+  return w * w - dx * dx - below * below - above * above * 2.0 - over * over;
+}
+// Keeps a wide foot from standing higher than the film it comes from.
+vec3 low(vec3 q, float most) { return mix(q, most * (1.0 - exp(-max(q, 0.0) / most)), step(0.0, q)); }
+float softbox(vec2 r, vec2 at, vec2 size, float soft) {
+  vec2 d = abs(r - at) - size;
+  return smoothstep(soft, -soft, max(d.x, d.y));
+}
+// The colour of blood with this height over the page, leaning this way. The edges of the lamps it
+// mirrors are this soft, and this much of them is seen.
+vec3 wet(float h, vec2 lean, float soft, float gloss) {
+  vec3 n = normalize(vec3(-lean, 1.0));
+  vec3 r = reflect(vec3(0.0, 0.0, -1.0), n);
+  float fresnel = 0.035 + 0.965 * pow(1.0 - n.z, 5.0);
+  float key = softbox(r.xy, vec2(-0.30, -0.56), vec2(0.34, 0.13) - 0.6 * (soft - 0.04), soft);
+  float strip = softbox(r.xy, vec2(0.72, 0.0), vec2(0.045, 0.55), soft);
+  float low_lamp = softbox(r.xy, vec2(-0.05, 0.74), vec2(0.42, 0.045), soft);
+  float sky = smoothstep(0.3, -1.0, r.y);
+  float thick = 1.0 - exp(-h / 0.045);
+  vec3 thin = vec3(0.753, 0.012, 0.027);
+  vec3 deep = vec3(0.155, 0.0, 0.005);
+  float shade = 0.72 + 0.5 * dot(n, normalize(vec3(-0.35, -0.75, 0.55)));
+  vec3 colour = mix(thin, deep, thick) * shade;
+  // Light that went in at the top comes out at the lower edge.
+  colour += thin * 0.35 * pow(max(n.y, 0.0), 2.0);
+  // A weak light keeps the colour of the blood it comes through.
+  colour += mix(vec3(1.0, 0.36, 0.34), vec3(1.0, 0.93, 0.9), gloss) * (gloss * (key * 0.8 + strip * 0.18 * smoothstep(0.02, 0.06, h) + low_lamp * 0.22) + sky * fresnel * mix(0.05, 0.22, gloss));
+  colour = colour / (1.0 + 0.12 * colour);
+  return pow(clamp(colour, 0.0, 1.0), vec3(1.0 / 2.2));
+}
+
+"""
+
+priv const BLEED_MAIN: str = """
+in vec2 v_uv;
+uniform sampler2D film;
+uniform vec4 room;     // the canvas, in em: left, top, width, height
+uniform vec4 letters;  // the texture, likewise
+uniform float pixel_em;
+uniform float front;
+uniform vec4 drips[20]; // two for each: see `drip`
+out vec4 pixel;
+
+// The film is not even: it runs down in slow folds, and hangs thicker towards the feet of the letters.
+vec2 folds(vec2 p) {
+  float a = p.x * 17.0 + 1.3 * sin(p.y * 3.1 + p.x * 2.0);
+  float b = p.y * 7.0 + 1.7 * sin(p.x * 4.3);
+  return vec2(0.10 * cos(a) + 0.05 * cos(p.x * 41.0 + p.y * 5.0), 0.09 * cos(b));
+}
+float film_at(vec2 p) {
+  vec4 t = texture(film, (p - letters.xy) / letters.zw);
+  return (t.r * 65280.0 + t.g * 255.0) / 65535.0 * 0.08 - 0.04;
+}
+// The square of the blood's height over the page, in em; below zero there is none.
+vec3 depth(vec3 x, vec3 y) {
+  vec3 q = vec3(film_at(vec2(x.x, y.x)), film_at(vec2(x.y, y.y)), film_at(vec2(x.z, y.z)));
+  vec3 lead = front + 0.07 * sin(x * 5.3 + 1.0) + 0.06 * sin(x * 12.7) + 0.03 * sin(x * 23.0 + 2.0) - y;
+  q = -join(-q, -lead * 0.05, 0.004);
+  vec3 lip = (lead - 0.06) / 0.06;
+  q *= 1.0 + 0.7 * step(0.0, q) * exp(-lip * lip);
+  for (int i = 0; i < 20; i += 2) {
+    if (drips[i + 1].x > 0.0) q = join(q, low(drip(x, y, drips[i], drips[i + 1], vec3(drips[i].y)), 0.012), 0.0025);
+  }
+  return q;
+}
+void main() {
+  vec2 p = room.xy + vec2(v_uv.x, 1.0 - v_uv.y) * room.zw;
+  float e = max(pixel_em, 0.006);
+  vec3 near = depth(p.x + vec3(0.0, e, 0.0), p.y + vec3(0.0, 0.0, e));
+  float q = near.x;
+  vec2 slope = (near.yz - q) / e;
+  float cover = clamp(0.9 + q / max(length(slope), 0.004) / pixel_em, 0.0, 1.0);
+  if (cover <= 0.0) { pixel = vec4(0.0); return; }
+  float feet = fract((p.y - 0.034) / 0.94);
+  vec2 lean = slope * 0.85 / (2.0 * sqrt(max(q, 0.0) + 0.0003));
+  lean += (folds(p) + vec2(0.0, 0.10 - 0.16 * feet)) * smoothstep(0.0, 0.004, q);
+  pixel = vec4(wet(sqrt(max(q, 0.0)), lean, 0.04, 1.0) * cover, cover);
+}
+
+"""
+
+priv const TILE_VERT: str = """
+#version 300 es
+layout(location = 0) in vec2 at;
+void main() { gl_Position = vec4(at, 0.0, 1.0); }
+"""
+
+priv const FLOOD_MAIN: str = """
+uniform vec2 view;      // in units of 100 CSS pixels
+uniform float pixel;
+uniform float time;
+uniform float lift;     // how far the page is scrolled
+uniform vec2 column;    // where the text is
+uniform vec4 pool;      // surface, tilt, swell, phase
+uniform vec4 drips[28]; // two for each: see `drip`
+out vec4 colour;
+
+vec3 edge(vec3 x) {
+  float slope = clamp(column.x * 0.45, 0.55, 2.2);
+  vec3 gutter = 1.0 - smoothstep(column.x - slope, column.x, x) * (1.0 - smoothstep(column.y, column.y + slope, x));
+  return 0.25 + 0.36 * gutter + 0.09 * sin(x * 1.9 + 0.6) + 0.06 * sin(x * 4.3 + 2.0) + 0.025 * sin(x * 9.1) - lift * (1.0 - gutter);
+}
+vec3 surface(vec3 x) {
+  return pool.x + pool.y * (x / view.x - 0.5) + pool.z * (sin(x * 1.3 + pool.w) + 0.5 * sin(x * 2.9 - pool.w * 1.3)) + 0.05 * sin(x * 0.7 + 1.0);
+}
+// A sheet with a round edge: s is how far inside it a point is.
+vec3 sheet(vec3 s) {
+  vec3 near = min(s, 0.15);
+  return (0.30 * near - near * near) * (0.62 + 0.38 * exp(-max(s - 0.15, 0.0) / 0.22));
+}
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, view.y / pixel - gl_FragCoord.y) * pixel;
+  float e = max(pixel, 0.007);
+  vec3 x = p.x + vec3(0.0, e, 0.0);
+  vec3 y = p.y + vec3(0.0, 0.0, e);
+  vec3 end = edge(x);
+  float bend = (end.y - end.x) / e;
+  vec3 near = sheet((end - y) / sqrt(1.0 + bend * bend));
+  for (int i = 0; i < 28; i += 2) {
+    if (drips[i + 1].x > 0.0 && abs(p.x - drips[i].x) < drips[i + 1].z * 1.6 + 0.1) near = join(near, low(drip(x, y, drips[i], drips[i + 1], end), 0.016), 0.018);
+  }
+  vec3 deep = y - surface(x);
+  near = max(near, sheet(deep));
+  float q = near.x;
+  if (q < -0.02) { colour = vec4(0.0); return; }
+  vec2 slope = (near.yz - q) / e;
+  float cover = clamp(0.5 + q / max(length(slope), 0.004) / pixel, 0.0, 1.0);
+  if (cover <= 0.0) { colour = vec4(0.0); return; }
+  vec2 lean = slope * 0.85 / (2.0 * sqrt(max(q, 0.0) + 0.0003));
+  // Slow folds: down the sheet, and along the pool.
+  float inside = deep.x;
+  float ran = p.y - time * 0.03;
+  vec2 fold = inside > 0.0
+    ? vec2(0.05 * cos(p.x * 1.7 + pool.w) + 0.03 * cos(p.x * 4.1 - p.y * 3.0), 0.09 * cos(inside * 5.0 + 0.8 * sin(p.x * 0.9 + pool.w)) - 0.05)
+    : vec2(0.16 * cos(p.x * 6.0 + 1.3 * sin(ran * 2.1 + p.x)) + 0.05 * cos(p.x * 17.0 + ran * 3.0),
+           0.30 * cos(ran * 7.5 + 2.2 * sin(p.x * 1.3) + 0.9 * sin(p.x * 3.7)) - 0.10);
+  lean += fold * smoothstep(0.0, 0.006, q);
+  // On so wide a sheet the lamps would be blocks, cut off by the window's edge. They stay on the beads;
+  // the sheet and the pool get one thin line of light along their edge instead.
+  float height = sqrt(max(q, 0.0));
+  float hangs = smoothstep(0.1, 0.5, p.y - end.x);
+  vec3 blood = wet(height, lean, 0.14, inside > 0.0 ? 0.0 : 0.8 * hangs);
+  float line = inside > 0.0 ? (inside - 0.075) / 0.022 : (height - 0.078) / max(0.012, 0.7 * length(slope) * pixel / max(height, 0.01));
+  // Slow bands of light run down the sheet with its folds.
+  float band = 1.0 - cos(ran * 9.0 + 1.5 * sin(p.x * 1.3) + 0.7 * sin(p.x * 3.1));
+  float room = smoothstep(0.08, 0.34, end.x - p.y) * step(inside, 0.0);
+  blood += (vec3(0.26, 0.07, 0.07) * exp(-band / 0.16) + vec3(0.22, 0.13, 0.12) * exp(-band / 0.012)) * room * (0.6 + 0.4 * sin(p.x * 2.3 + 1.0));
+  blood += vec3(0.55, 0.24, 0.22) * exp(-line * line) * (0.7 + 0.3 * sin(p.x * 0.9 + pool.w)) * (inside > 0.0 ? 1.0 : 0.75 * (1.0 - hangs));
+  // Each drip has one along its lit side.
+  float side = (lean.x - 0.5) / 0.16;
+  blood += vec3(0.42, 0.17, 0.16) * exp(-side * side) * hangs * step(inside, 0.0);
+  // The pool is deep: the light is lost in it, and text on it stays clear.
+  if (inside > 0.0) blood = mix(blood, vec3(0.17, 0.004, 0.020), smoothstep(0.1, 0.75, inside) * 0.93);
+  colour = vec4(blood * cover, cover);
+}
+
+"""

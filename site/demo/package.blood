@@ -1,0 +1,20 @@
+/// The islands of the site, in one wasm module: the staged demo and the parts of the demo page that move or react.
+Package {
+    name: "veintap.demo"
+    version: "0.1.0"
+    entry: "veintap.demo.root"
+    caps: []
+    test_caps: []
+    deps: [
+        Dep {
+            name: "web"
+            source: .Git {
+                url: "https://github.com/anomalyco/blood-web.git"
+                rev: "0cad9e775519704e4b986a0b8c9a15ffa6078bd4"
+                path: "pkg/web"
+            }
+            caps: []
+        }
+    ]
+    ffi: Ffi { symbols: ["bw_*"] }
+}

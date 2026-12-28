@@ -1,0 +1,408 @@
+/// The picker's state, and what it does with keys and the pointer. It never touches a terminal: an
+/// adapter hands it each frame and event, and gets back what to restyle and what to copy.
+namespace veintap.term
+
+const COPIED_NS: u64 = 1_500_000_000
+/// A chord this soon after the window gets the focus was meant for the window manager.
+const FOCUS_NS: u64 = 200_000_000
+
+/// A key with its modifiers.
+@derive(Copy, Eq, Show)
+pub struct Chord {
+    /// What the key types, in lower case, or a `ui.tokens.KEY_*` code.
+    pub code: u32
+    pub ctrl: bool = false
+    pub alt: bool = false
+    pub shift: bool = false
+}
+
+@derive(Copy)
+pub struct Options {
+    /// Turns picking on and off. Ctrl+C quits terminal programs, so it can't be React Grab's Ctrl+C.
+    pub chord: Chord = Chord { code: 'g', ctrl: true }
+    /// Enclosing calls written after each element.
+    pub context_lines: u64 = DEFAULT_CONTEXT_LINES
+    pub is_enabled: bool = true
+}
+
+@derive(Copy, Eq, Show)
+pub enum Button { Left, Middle, Right }
+
+/// What an adapter passes on, in cells and `ui.tokens` key codes.
+pub enum Input {
+    Key { code: u32, ctrl: bool = false, alt: bool = false, shift: bool = false }
+    KeyUp { code: u32 }
+    Paste { text: str }
+    Press { button: Button, x: i32, y: i32, shift: bool = false }
+    /// The pointer moved, with a button down or without.
+    Move { x: i32, y: i32 }
+    Release { x: i32, y: i32 }
+    Leave
+    Focus { gained: bool }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    Off
+    /// Following the pointer or the arrow keys.
+    Pick
+    /// The button is down but hasn't left its cell.
+    Press { x: i32, y: i32, shift: bool }
+    /// `held` is the cell the pointer was in when Space began to move the rectangle.
+    Drag { x: i32, y: i32, held: Option<(i32, i32)> }
+    Comment
+    Menu { row: Option<u64> }
+}
+
+@derive(Copy, Eq, Show)
+enum Action { Copy, Comment, CopyPath }
+
+const MENU: [(Action, str); 3] = [(.Copy, " Copy       c "), (.Comment, " Comment    Enter "), (.CopyPath, " Copy path  p ")]
+
+pub struct Picker {
+    pub options: Options
+    pub mode: Mode = .Off
+    /// The `Node.ident` of the element under the pointer or reached with the keys, or 0.
+    pub target: u64 = 0
+    /// Those chosen one by one.
+    pub chosen: Vec<u64> = []
+    /// Those in the dragged rectangle.
+    pub covered: Vec<u64> = []
+    pub frame: Frame
+    priv note: Note = Note {}
+    priv asks_discard: bool = false
+    priv trail: Vec<u64> = []
+    priv is_keyboard: bool = false
+    priv x: i32 = -1
+    priv y: i32 = -1
+    priv copied: Vec<u64> = []
+    priv copied_until: u64 = 0
+    priv outbox: Option<str> = .None
+    priv focused_at: Option<u64> = .None
+    /// The key or button that ended picking: the app must not see it go up.
+    priv swallows_key: u32 = 0
+    priv swallows_release: bool = false
+    priv is_dirty: bool = false
+}
+
+pub fn Picker.new(options: Options) -> Picker { Picker { options, frame: Frame.new(0, 0) } }
+
+pub fn Picker.is_active(p: Picker) -> bool { !(p.mode is .Off) }
+
+/// Whether it draws anything, so that the app's frames have to be read.
+pub fn Picker.is_shown(p: Picker) -> bool { p.is_active() || !p.copied.is_empty() }
+
+/// The text for the clipboard, once.
+pub fn Picker.take_copy(mut p: Picker) -> Option<str> { std.mem.replace(mut p.outbox, .None) }
+
+/// Whether the screen has to be painted again; asking clears it.
+pub fn Picker.take_dirty(mut p: Picker) -> bool { std.mem.replace(mut p.is_dirty, false) }
+
+/// The comment typed so far.
+pub fn Picker.comment(p: Picker) -> str { p.note.text.clone() }
+
+/// When "Copied" has to go, or 0.
+pub fn Picker.deadline(p: Picker) -> u64 { if p.copied.is_empty() { 0 } else { p.copied_until } }
+
+/// Drops what is over by now.
+pub fn Picker.tick(mut p: Picker, now_ns: u64) {
+    if !p.copied.is_empty() && now_ns >= p.copied_until {
+        p.copied.clear()
+        p.is_dirty = true
+    }
+}
+
+/// Takes the frame that is about to be shown. What is gone from it is no longer pointed at.
+pub fn Picker.show(mut p: Picker, move frame: Frame) {
+    p.frame = move frame
+    let f = p.frame
+    p.chosen.retain({ ident => f.find(ident) is .Some(_) })
+    p.covered.retain({ ident => f.find(ident) is .Some(_) })
+    p.copied.retain({ ident => f.find(ident) is .Some(_) })
+    if !p.is_active() { return }
+    if p.frame.find(p.target) is .None { p.target = 0 }
+    match p.mode {
+        .Pick => if !p.is_keyboard || p.target == 0 { p.follow_pointer() }
+        .Drag { x, y, held: _ } => p.cover(x, y)
+        .Comment | .Menu { .. } => if p.subject().is_empty() { p.set_mode(.Pick); p.follow_pointer() }
+        _ => ()
+    }
+}
+
+/// Turns picking on. The frame has to be known, or be shown next.
+pub fn Picker.activate(mut p: Picker) {
+    if p.is_active() || !p.options.is_enabled { return }
+    p.copied.clear()
+    p.set_mode(.Pick)
+    p.follow_pointer()
+}
+
+pub fn Picker.deactivate(mut p: Picker) {
+    if !p.is_active() { return }
+    p.set_mode(.Off)
+    p.target = 0
+    p.chosen.clear()
+    p.covered.clear()
+    p.trail.clear()
+    p.note = Note {}
+    p.asks_discard = false
+    p.is_keyboard = false
+}
+
+fn Picker.set_mode(mut p: Picker, mode: Mode) { p.mode = mode; p.is_dirty = true }
+
+fn Picker.aim(mut p: Picker, node: Option<u32>) {
+    let ident: u64 = if node is .Some(at) { p.frame.nodes[at.to_u64()].ident } else { 0 }
+    if ident != p.target { p.target = ident; p.is_dirty = true }
+}
+
+fn Picker.follow_pointer(mut p: Picker) {
+    p.trail.clear()
+    p.is_keyboard = p.x < 0
+    p.aim(if p.x < 0 { p.frame.first() } else { p.frame.pick(p.x, p.y) })
+}
+
+fn Picker.cover(mut p: Picker, x: i32, y: i32) {
+    let nodes = p.frame.pick_rect(between(x, y, p.x, p.y), p.x, p.y)
+    p.covered = [p.frame.nodes[at.to_u64()].ident for at in nodes]
+    p.is_dirty = true
+}
+
+/// What a comment, the menu and Enter act on: the chosen elements, or else the target.
+fn Picker.subject(p: Picker) -> Vec<u64> {
+    if !p.chosen.is_empty() { p.chosen.clone() } else if p.target != 0 { [p.target] } else { [] }
+}
+
+/// Copies the elements that are still there and stops picking. With none left it changes nothing.
+fn Picker.take(mut p: Picker, idents: [u64], comment: str, action: Action, now_ns: u64) {
+    let elements: Vec<Element> = []
+    let kept: Vec<u64> = []
+    for ident in idents {
+        let .Some(node) = p.frame.find(ident) else { continue }
+        elements.push(p.frame.element(node))
+        kept.push(ident)
+    }
+    let text = if action is .CopyPath { paths(p.frame.index, elements) } else { format(p.frame.index, elements, comment, p.options.context_lines) }
+    if elements.is_empty() || text.is_empty() { p.set_mode(.Pick); return }
+    p.deactivate()
+    p.outbox = .Some(move text)
+    p.copied = move kept
+    p.copied_until = now_ns + COPIED_NS
+}
+
+fn Picker.choose(mut p: Picker, ident: u64) {
+    if ident == 0 { return }
+    let count = p.chosen.len()
+    p.chosen.retain({ other => other != ident })
+    if p.chosen.len() == count { p.chosen.push(ident) }
+    p.is_dirty = true
+}
+
+/// Out remembers the way back: In returns to where Out came from.
+fn Picker.walk(mut p: Picker, way: Way) {
+    let .Some(node) = p.frame.find(p.target) else { p.aim(p.frame.first()); p.is_keyboard = true; return }
+    let from = p.target
+    if way is .In && !p.trail.is_empty() {
+        let back = p.trail[p.trail.len() - 1]
+        p.trail.truncate(p.trail.len() - 1)
+        if p.frame.find(back) is .Some(at) { p.aim(.Some(at)); return }
+    }
+    let .Some(next) = p.frame.neighbour(node, way) else { return }
+    match way {
+        .Out => p.trail.push(from)
+        .Next | .Previous => p.trail.clear()
+        .In => ()
+    }
+    p.is_keyboard = true
+    p.aim(.Some(next))
+}
+
+fn Picker.start_comment(mut p: Picker) {
+    if p.subject().is_empty() { return }
+    p.note = Note {}
+    p.asks_discard = false
+    p.set_mode(.Comment)
+}
+
+fn Picker.run_item(mut p: Picker, action: Action, now_ns: u64) {
+    if action is .Comment { p.start_comment() } else { p.take(p.subject(), "", action, now_ns) }
+}
+
+fn is_letter(code: u32, letter: u32) -> bool { code == letter || code + 32u32 == letter }
+
+fn Chord.is(c: Chord, pressed: Chord) -> bool {
+    let code = pressed.code
+    // A terminal without the newer key reports sends Ctrl+G as the bare control character.
+    let is_bare = c.ctrl && !c.alt && !c.shift && code < 27u32 && code > 0u32 && code + 96u32 == c.code && code != 9u32 && code != 13u32
+    is_bare || ((code == c.code || (code >= 65u32 && code <= 90u32 && code + 32u32 == c.code)) && pressed.ctrl == c.ctrl && pressed.alt == c.alt && pressed.shift == c.shift)
+}
+
+/// Handles one event. `false` means that it is the app's.
+pub fn Picker.input(mut p: Picker, input: Input, now_ns: u64) -> bool {
+    match input {
+        .Key { code, ctrl, alt, shift } => p.key(Chord { code, ctrl, alt, shift }, now_ns)
+        .KeyUp { code } => {
+            let is_ours = p.is_active() || (code != 0u32 && code == p.swallows_key)
+            p.swallows_key = 0
+            is_ours
+        }
+        .Paste { text } => {
+            if p.mode is .Comment { p.note.insert(text.replace("\r\n", "\n").replace("\r", "\n")); p.is_dirty = true }
+            p.is_active()
+        }
+        .Press { button, x, y, shift } => p.press(button, x, y, shift, now_ns)
+        .Move { x, y } => p.move_to(x, y)
+        .Release { x, y } => p.release(x, y, now_ns)
+        .Leave => {
+            p.x = -1
+            if p.mode is .Pick && !p.is_keyboard { p.aim(.None) }
+            p.is_active()
+        }
+        .Focus { gained } => {
+            if gained { p.focused_at = .Some(now_ns) } else if p.is_active() {
+                if p.mode is .Press { .. } | .Drag { .. } { p.covered.clear(); p.set_mode(.Pick); p.swallows_release = true }
+                if p.mode is .Pick && !p.chosen.is_empty() { p.chosen.clear(); p.is_dirty = true }
+            }
+            // The app may dim itself without the focus, so it hears of it either way.
+            false
+        }
+    }
+}
+
+fn Picker.key(mut p: Picker, pressed: Chord, now_ns: u64) -> bool {
+    let code = pressed.code
+    if p.options.is_enabled && p.options.chord.is(pressed) {
+        if p.focused_at is .Some(at) && now_ns < at + FOCUS_NS { return true }
+        p.swallows_key = code
+        if p.mode is .Comment && !p.asks_discard { p.asks_discard = true; p.is_dirty = true }
+        else if p.is_active() { p.deactivate() } else { p.activate() }
+        return true
+    }
+    if !p.is_active() { return false }
+    // Quitting has to work at any time.
+    if (pressed.ctrl && is_letter(code, 'c')) || code == 3u32 { return false }
+    p.swallows_key = code
+    match p.mode {
+        .Off => return false
+        .Comment => p.comment_key(pressed, now_ns)
+        .Menu { row } => p.menu_key(row, code, pressed.shift, now_ns)
+        .Press { .. } => if code == ui.tokens.KEY_ESCAPE { p.covered.clear(); p.set_mode(.Pick); p.swallows_release = true }
+        .Drag { x, y, held } => {
+            if code == ui.tokens.KEY_ESCAPE { p.covered.clear(); p.set_mode(.Pick); p.swallows_release = true }
+            // Few terminals say when Space goes up, so it takes hold and lets go in turn.
+            if code == 32u32 { p.set_mode(.Drag { x, y, held: if held is .None { .Some((p.x, p.y)) } else { .None } }) }
+        }
+        .Pick => p.pick_key(pressed, now_ns)
+    }
+    true
+}
+
+fn Picker.pick_key(mut p: Picker, pressed: Chord, now_ns: u64) {
+    let code = pressed.code
+    match code {
+        ui.tokens.KEY_ESCAPE => p.deactivate()
+        // A terminal seldom says when Shift goes up, so Enter ends the choosing.
+        ui.tokens.KEY_ENTER => if p.chosen.is_empty() { p.start_comment() } else { p.take(p.subject(), "", .Copy, now_ns) }
+        32u32 => p.choose(p.target)
+        ui.tokens.KEY_UP => p.walk(.Out)
+        ui.tokens.KEY_DOWN => p.walk(.In)
+        ui.tokens.KEY_LEFT => p.walk(.Previous)
+        ui.tokens.KEY_RIGHT => p.walk(.Next)
+        ui.tokens.KEY_TAB => p.walk(if pressed.shift { .Previous } else { .Next })
+        ui.tokens.KEY_MENU => p.open_menu()
+        _ => {
+            if pressed.shift && code == ui.tokens.KEY_F1 + 9u32 { p.open_menu(); return }
+            if pressed.ctrl || pressed.alt { return }
+            if is_letter(code, 'm') { p.open_menu() }
+            if is_letter(code, 'c') { p.take(p.subject(), "", .Copy, now_ns) }
+        }
+    }
+}
+
+fn Picker.open_menu(mut p: Picker) { if !p.subject().is_empty() { p.set_mode(.Menu { row: .None }) } }
+
+fn Picker.menu_key(mut p: Picker, row: Option<u64>, code: u32, shift: bool, now_ns: u64) {
+    let last = MENU.len() - 1
+    let is_back = code == ui.tokens.KEY_UP || (code == ui.tokens.KEY_TAB && shift)
+    if is_back {
+        p.set_mode(.Menu { row: .Some(if row is .Some(at) && at > 0 { at - 1 } else { last }) })
+    } else if code == ui.tokens.KEY_DOWN || code == ui.tokens.KEY_TAB {
+        p.set_mode(.Menu { row: .Some(if row is .Some(at) && at < last { at + 1 } else { 0 }) })
+    } else if code == ui.tokens.KEY_ESCAPE { p.set_mode(.Pick) }
+    else if code == ui.tokens.KEY_ENTER || code == 32u32 {
+        if row is .Some(at) { p.run_item(MENU[at].0, now_ns) } else if code != 32u32 { p.start_comment() }
+    } else if is_letter(code, 'c') { p.run_item(.Copy, now_ns) }
+    else if is_letter(code, 'p') { p.run_item(.CopyPath, now_ns) }
+}
+
+fn Picker.comment_key(mut p: Picker, pressed: Chord, now_ns: u64) {
+    let code = pressed.code
+    if code == ui.tokens.KEY_ESCAPE || (p.asks_discard && code == ui.tokens.KEY_ENTER) { p.deactivate(); return }
+    p.asks_discard = false
+    p.is_dirty = true
+    if code == ui.tokens.KEY_ENTER {
+        if pressed.alt || pressed.shift { p.note.insert("\n") } else { p.take(p.subject(), p.note.text.clone(), .Copy, now_ns) }
+        return
+    }
+    p.note.key(code, pressed.ctrl || pressed.alt)
+}
+
+fn Picker.press(mut p: Picker, button: Button, x: i32, y: i32, shift: bool, now_ns: u64) -> bool {
+    p.x = x
+    p.y = y
+    p.swallows_release = p.is_active()
+    match p.mode {
+        .Off => return false
+        .Menu { .. } => {
+            if p.menu_row(x, y) is .Some(at) { p.run_item(MENU[at].0, now_ns) } else { p.set_mode(.Pick); p.follow_pointer() }
+        }
+        .Pick => {
+            p.follow_pointer()
+            if button is .Left { p.set_mode(.Press { x, y, shift }) }
+            if button is .Right { p.open_menu() }
+        }
+        _ => ()
+    }
+    true
+}
+
+fn Picker.move_to(mut p: Picker, x: i32, y: i32) -> bool {
+    if x == p.x && y == p.y { return p.is_active() }
+    p.x = x
+    p.y = y
+    match p.mode {
+        .Off => return p.swallows_release
+        .Pick => p.follow_pointer()
+        .Press { x: x0, y: y0, shift: _ } => if x != x0 || y != y0 { p.set_mode(.Drag { x: x0, y: y0, held: .None }); p.cover(x0, y0) }
+        .Drag { x: x0, y: y0, held } => {
+            let (from_x, from_y) = if held is .Some(at) { (x0 + x - at.0, y0 + y - at.1) } else { (x0, y0) }
+            p.set_mode(.Drag { x: from_x, y: from_y, held: if held is .Some(_) { .Some((x, y)) } else { .None } })
+            p.cover(from_x, from_y)
+        }
+        .Menu { row } => { let now = p.menu_row(x, y); if now is .Some(_) && now != row { p.set_mode(.Menu { row: now }) } }
+        .Comment => ()
+    }
+    true
+}
+
+fn Picker.release(mut p: Picker, x: i32, y: i32, now_ns: u64) -> bool {
+    let is_ours = p.is_active() || p.swallows_release
+    p.swallows_release = false
+    match p.mode {
+        .Press { x: _, y: _, shift } => {
+            p.set_mode(.Pick)
+            if shift { p.choose(p.target) } else if p.chosen.is_empty() { p.take(p.subject(), "", .Copy, now_ns) } else {
+                if p.target != 0 && !p.chosen.contains(p.target) { p.chosen.push(p.target) }
+                p.take(p.subject(), "", .Copy, now_ns)
+            }
+        }
+        .Drag { .. } => {
+            let covered = std.mem.take(mut p.covered)
+            p.set_mode(.Pick)
+            for ident in covered { if !p.chosen.contains(ident) { p.chosen.push(ident) } }
+            p.take(p.subject(), "", .Copy, now_ns)
+        }
+        _ => ()
+    }
+    is_ours
+}

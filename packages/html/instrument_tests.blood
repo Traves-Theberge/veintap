@@ -1,0 +1,111 @@
+namespace veintap.html
+
+/// `text` as a page, with each `~` replaced by the attribute of the place given, in order.
+fn page(expected: str, places: [str]) -> str { filled(expected, places, "p/index.html", "index") }
+
+fn filled(expected: str, places: [str], file: str, owner: str) -> str {
+    let parts = expected.split("~")
+    let out = parts[0].clone()
+    for i in 0..places.len() { out.push(" data-veintap=\"$file:${places[i]}|$owner\"${parts[i + 1]}") }
+    out
+}
+
+fn marked(text: str) -> str { instrument("p/index.html", text, .None) }
+
+const BOARD: str = "/// pub struct Not {}\nnamespace board\n\npub struct Board {\n    pub on: web.Signal<bool>,\n}\npub struct Other {}\n"
+
+fn template(text: str) -> str { instrument("board/board.html", text, .Some(BOARD)) }
+fn template_of(expected: str, places: [str]) -> str { filled(expected, places, "board/board.html", "board.Board") }
+
+test "each element of a page says where it is written" {
+    std.test.assert_eq("page", marked("<!doctype html>\n<html>\n<body>\n  <main class=\"a\">\n    <p>Hi <b>é</b><i>x</i></p>\r\n    <br/><input value=x>\n  </main>\n</body>"),
+        page("<!doctype html>\n<html>\n<body>\n  <main~ class=\"a\">\n    <p~>Hi <b~>é</b><i~>x</i></p>\r\n    <br~/><input~ value=x>\n  </main>\n</body>", ["4:3", "5:5", "5:11", "5:19", "6:5", "6:10"]))
+}
+
+test "scripts, styles, comments and other text are not touched" {
+    for text in [
+        "<script type=\"module\">if (a <b) x = \"<p>\"</script>"
+        "<SCRIPT>\"<p></scripty>\"</SCRIPT >"
+        "<script><!-- <script> \"</script><p>\" --></script>"
+        "<script><!--> '<p>'</script>"
+        "<style>a::before { content: \"<p>\" }</style>"
+        "<head><title><p></title><meta charset=\"utf-8\"><link href=\"x\"></head>"
+        "<!-- <p> -->"
+        "<!--><!-- > <p> --!>"
+        "<!doctype html [<p]><?xml <p?></ <p>"
+        "<noscript><p>x</p></noscript>"
+        "1 < 2 <3 <- <"
+        "<p"
+        "<p title=\"a> <b>"
+        "</p title=\"<b>\">"
+        "<plain"
+        "<!"
+        "</"
+        ""
+    ] { std.test.assert_eq(text, marked(text), text) }
+    std.test.assert_eq("after", marked("<script>\"<p>\"</script><p>"), page("<script>\"<p>\"</script><p~>", ["1:23"]))
+    std.test.assert_eq("textarea", marked("<textarea><p></textarea><p>"), page("<textarea~><p></textarea><p~>", ["1:1", "1:25"]))
+}
+
+test "a script's text can't end its element early, or hide what follows" {
+    std.test.assert_eq("nested", marked("<script><!-- <script> </script> '<p>' </script><p>"), page("<script><!-- <script> </script> '<p>' </script><p~>", ["1:48"]))
+    std.test.assert_eq("not nested", marked("<script><!-- </script><p>"), page("<script><!-- </script><p~>", ["1:23"]))
+}
+
+test "attribute values are not touched, whatever is in them" {
+    std.test.assert_eq("quotes", marked("<a title=\"<b>\" href='>' x = \"<i>\" y=<u>z</a>"), page("<a~ title=\"<b>\" href='>' x = \"<i>\" y=<u>z</a>", ["1:1"]))
+    std.test.assert_eq("lines", marked("<a\n  title=\"\n<b>\"\n><b>"), page("<a~\n  title=\"\n<b>\"\n><b~>", ["1:1", "4:2"]))
+    std.test.assert_eq("slash", marked("<a href=x/><b>"), page("<a~ href=x/><b~>", ["1:1", "1:12"]))
+}
+
+test "a template expression is plain text in a page" {
+    std.test.assert_eq("braces", marked("{{ <b> }} @if (<i>)"), page("{{ <b~> }} @if (<i~>)", ["1:4", "1:16"]))
+}
+
+test "elements of a <template> belong to its id" {
+    let out = marked("<ul></ul><template id=\"row\"><li><template><b></b></template></li></template><p></p>")
+    assert out.contains("<li data-veintap=\"p/index.html:1:29|row\">")
+    assert out.contains("<b data-veintap=\"p/index.html:1:43|row\">")
+    assert out.contains("<p data-veintap=\"p/index.html:1:77|index\">")
+    assert out.contains("<template id=\"row\">")
+    assert marked("<template id=\"a|b\"><p>").contains("|index\"")
+}
+
+test "SVG has its own empty elements and CDATA" {
+    std.test.assert_eq("svg", marked("<svg><style/><path d=\"M0\"/><![CDATA[<p>]]></svg><b>"), page("<svg~><style/><path~ d=\"M0\"/><![CDATA[<p>]]></svg><b~>", ["1:1", "1:14", "1:49"]))
+    std.test.assert_eq("html", marked("<svg/><style/><p></style><b>"), page("<svg~/><style/><p></style><b~>", ["1:1", "1:26"]))
+}
+
+test "instrumenting twice changes nothing" {
+    let once = marked("<main><p>x</p><template id=\"t\"><li></template></main>")
+    assert once.count("data-veintap=") == 3
+    std.test.assert_eq("twice", marked(once), once)
+    std.test.assert_eq("own", marked("<p DATA-veintap>"), "<p DATA-veintap>")
+}
+
+test "a file's name is written as an attribute value" {
+    assert instrument("a&amp;\"b.html", "<p>", .None).contains("=\"a&amp;amp;&quot;b.html:1:1|a&amp;amp;&quot;b\"")
+}
+
+test "a blood-clot template keeps its bindings and expressions" {
+    let source = "<section>\n  <p [class.on]=\"on.get() > 0\">{{ if a <b { \"<i>\" } else { \"\" } }}</p>\n  @if (count.get() <b && x == \")<u>\") {\n    <b(click)=\"go()\">x</b>\n  } @else @if (y) { <hr/> }\n  @iffy (<i></i>) @if-x <u></u>\n</section>"
+    std.test.assert_eq("template", template(source),
+        template_of("<section~>\n  <p~ [class.on]=\"on.get() > 0\">{{ if a <b { \"<i>\" } else { \"\" } }}</p>\n  @if (count.get() <b && x == \")<u>\") {\n    <b~(click)=\"go()\">x</b>\n  } @else @if (y) { <hr~/> }\n  @iffy (<i~></i>) @if-x <u~></u>\n</section>", ["1:1", "2:3", "4:5", "5:21", "6:10", "6:25"]))
+}
+
+test "a template's file name is quoted as its compiler reads it" {
+    assert instrument("a\"&/a\"&.html", "<p>", .Some(BOARD)) == "<p data-veintap='a\"&/a\"&.html:1:1|board.Board'>"
+    assert instrument("a'\"/a'\".html", "<p>", .Some(BOARD)) == "<p>"
+}
+
+test "only a folder's own page can be a component" {
+    assert component_file("ui/board/board.html") == .Some("ui/board/board.blood")
+    assert component_file("board/index.html").is_none() && component_file("board.html").is_none()
+    assert is_html("a/b.html") && !is_html("a/b.html.blood")
+    assert instrument("a/a.html", "{{ <b> }}", .Some("namespace a\nfn a() {}")).contains("|a\"")
+}
+
+test "line numbers stay the same" {
+    let source = "<div\r\n  id=\"a\"\r\n>\r\n<p>\r\n</p>\n</div>"
+    assert marked(source).count("\n") == source.count("\n")
+}

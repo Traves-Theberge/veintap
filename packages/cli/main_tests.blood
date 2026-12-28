@@ -35,7 +35,7 @@ test "index writes to stdout, or to a file" {
         make_app()?
         assert run(["index", "/app"]) == 0
         let text = std.sys.Stdio.Capture.stdout_text()?
-        std.test.assert_eq("text", text, "veintap-index 1 2\nfsrc/page.blood\noapp.draw\nA3:5\t-\tv.div\nA4:9\t0\tv.br\n")
+        std.test.assert_eq("text", text, "veintap-index 2 2\nfsrc/page.blood\noapp.draw\nA3:5\t-\tv.div\nA4:9\t0\tv.br\n")
         assert std.sys.Stdio.Capture.stderr_text()?.contains("2 calls in 2 files")
         std.sys.Stdio.Capture.clear_stdout()
         assert run(["index", "/app", "-o", "/out.txt"]) == 0
@@ -100,7 +100,7 @@ fn wrong(args: [str]) -> str { try { "${parse(args)?}" } catch { Usage { message
 test "arguments" {
     assert parse(["help"])? == .Help
     assert parse(["index", "--help"])? == .Help
-    assert parse(["instrument", "-o", "b", "a"])? == .Instrument { dir: "a", out: "b" }
+    assert parse(["instrument", "-o", "b", "a"])? == .Instrument { dir: "a", out: "b", picker: .Some("") }
     assert parse(["index", "a"])? == .Index { dir: "a", out: .None }
     std.test.assert_eq("none", wrong([]), "no command given")
     std.test.assert_eq("command", wrong(["grab"]), "unknown command: grab")

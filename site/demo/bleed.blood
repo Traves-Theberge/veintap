@@ -1,0 +1,356 @@
+/// Blood on the headline of the staged demo, drawn over real text with WebGL2. It comes down from the
+/// top of the letters, gathers at their lower edges, and runs from there in a few slow drips.
+///
+/// Lengths are in em, from the top left of the headline's box, so the drawing fits text of any size.
+namespace veintap.demo
+
+pub struct Bleed {
+    /// Whether the blood is on its way out or on its way back.
+    pub is_on: bool = false
+    /// Milliseconds since the blood came out.
+    pub now: f64 = 0.0
+    priv film: Vec<u8> = []
+    priv forming: Forming = Forming {}
+    /// For each step of time and each drip: how low it is, and the half width of its bead.
+    priv falls: Vec<f32> = []
+    priv w: f32 = 0.0
+    priv h: f32 = 0.0
+    priv dpr: f32 = 1.0
+    priv is_lost: bool = false
+    priv is_built: bool = false
+}
+
+/// Where a drip starts, when, how much blood feeds it, and how wide its foot is.
+@derive(Copy)
+priv struct Drip { x: f32, top: f32, at: f32, feed: f32, foot: f32 }
+
+priv const BLOOD_VIEW: u32 = 62
+
+/// The end of the last drip's movement, and how long all of it takes to go back.
+pub const BLED_MS: f64 = 9900.0
+priv const BACK_MS: f64 = 700.0
+/// The blood has reached the feet of the letters.
+pub const FILLED_MS: f64 = 2400.0
+
+/// The canvas over the headline, as in styles.css.
+priv const CANVAS_LEFT: f32 = -0.15
+priv const CANVAS_TOP: f32 = -0.1
+priv const CANVAS_W: f32 = 3.6
+priv const CANVAS_H: f32 = 3.7
+
+priv const UNITS: f32 = 2048.0
+/// The lines' baselines, for a line height of 0.94, and where the first line starts: it is centred.
+priv const FIRST_LINE: f32 = 0.894
+priv const SECOND_LINE: f32 = 1.834
+priv const INDENT: f32 = 0.0925
+/// The third line is smaller, so that it is as wide as the second: 6760 units against 9979.
+priv const THIRD_LINE: f32 = 2.497
+priv const THIRD_SIZE: f32 = 0.677_42
+priv const FILM_PER_EM: f32 = 72.0
+priv const FILM_W: u64 = 259
+priv const FILM_H: u64 = 199
+/// Distances from the letters' edge are kept up to this many texels.
+priv const NEAR: f32 = 12.0
+/// The film goes a little over the letters' edge, so that no ink shows round it.
+priv const SWELL: f32 = 0.8
+
+priv const STEP_S: f32 = 0.016_666_667
+priv const DRIPS: u64 = 9
+
+priv fn drips() -> [Drip; 9] {
+    [
+        Drip { x: 0.085, top: 2.491, at: 2.35, feed: 0.95, foot: 0.055 },
+        Drip { x: 0.684, top: 2.491, at: 2.9, feed: 0.55, foot: 0.055 },
+        Drip { x: 1.186, top: 2.491, at: 2.5, feed: 0.8, foot: 0.07 },
+        Drip { x: 1.839, top: 2.5, at: 2.25, feed: 1.05, foot: 0.075 },
+        Drip { x: 2.438, top: 2.491, at: 3.05, feed: 0.6, foot: 0.07 },
+        Drip { x: 2.987, top: 2.5, at: 3.3, feed: 0.45, foot: 0.06 },
+        Drip { x: 3.224, top: 2.491, at: 2.6, feed: 0.88, foot: 0.055 },
+        Drip { x: 1.71, top: 0.888, at: 1.1, feed: 0.45, foot: 0.07 },
+        Drip { x: 3.08, top: 0.888, at: 1.35, feed: 0.4, foot: 0.06 },
+    ]
+}
+
+/// Every drip at every step. A drip gathers blood until its weight is more than what holds it; then it
+/// runs, leaves some of itself on the way, and stops when it is too light again. Kept as a table, so
+/// that the same moment always looks the same and time can run backwards.
+pub fn falls() -> Vec<f32> {
+    let steps = (BLED_MS / 1000.0).to_f32() / STEP_S
+    let out: Vec<f32> = []
+    let tips: Vec<f32> = []
+    let speeds = Vec.filled<f32>(DRIPS, 0.0)
+    let fills = Vec.filled<f32>(DRIPS, 0.0)
+    for d in drips() { tips.push(d.top) }
+    for step in 0..steps.to_u64() + 2 {
+        for i in 0..DRIPS {
+            let d = drips()[i]
+            let age = step.to_f32() * STEP_S - d.at
+            let bead: f32 = 0.0
+            if age >= 0.0 {
+                fills[i] = std.f32.max(fills[i] + STEP_S * d.feed * 0.0052 * std.f32.exp(-age / 1.5), 0.0)
+                bead = std.f32.min(std.f32.sqrt(fills[i] * 0.5), 0.062)
+                let pull = std.f32.max(bead * bead - 0.0009, 0.0) * 95.0
+                speeds[i] = speeds[i] + (pull - speeds[i]) * STEP_S * 3.0
+                tips[i] = tips[i] + speeds[i] * STEP_S
+                fills[i] = fills[i] - speeds[i] * STEP_S * 0.0072
+            }
+            out.push(tips[i])
+            out.push(bead)
+        }
+    }
+    out
+}
+
+/// The outlines of the headline's letters as straight pieces, in texels: x and y of both ends.
+priv fn pieces() -> Vec<[f32; 4]> {
+    let out: Vec<[f32; 4]> = []
+    let all = LETTERS.lines()
+    for (text, start, base, size) in [("WRITTEN", INDENT, FIRST_LINE, 1.0f32), ("IN BLOOD", 0.0f32, SECOND_LINE, 1.0f32), ("FOR BLOOD UI", 0.0f32, THIRD_LINE, THIRD_SIZE)] {
+        let left = start
+        for i in 0..text.len() {
+            let letter = text[i..i + 1]
+            if letter == " " {
+                left += 480.0 / UNITS * size
+                continue
+            }
+            for line in all {
+                if !line.starts_with(letter) { continue }
+                let loops = line.split(" / ")
+                let head = loops[0].split(" ")
+                for k in 0..loops.len() {
+                    let words = loops[k].split(" ")
+                    let from: u64 = if k == 0 { 2 } else { 0 }
+                    let dots: Vec<Dot> = []
+                    for w in from..words.len() {
+                        let xy = words[w].split(",")
+                        dots.push(Dot {
+                            x: (left + number(xy[0]) / UNITS * size - CANVAS_LEFT) * FILM_PER_EM - 0.5,
+                            y: (base - number(xy[1]) / UNITS * size - CANVAS_TOP) * FILM_PER_EM - 0.5,
+                        })
+                    }
+                    for w in 0..dots.len() {
+                        let (a, b) = (dots[w], dots[(w + 1) % dots.len()])
+                        out.push([a.x, a.y, b.x, b.y])
+                    }
+                }
+                left += number(head[1]) / UNITS * size
+            }
+        }
+    }
+    out
+}
+
+priv fn number(text: str) -> f32 { std.num.parse_f32(text) ?? 0.0 }
+
+priv fn texel(at: f32, end: u64) -> u64 { std.f32.clamp(at, 0.0, end.to_f32()).to_u64() }
+
+/// The film on its way: first how far each texel is inside the letters, then the shape of the blood on them.
+/// It is much work for a phone, so it is done a little in each frame, long before the blood comes.
+pub struct Forming {
+    pieces: Vec<[f32; 4]> = []
+    priv next: u64 = 0
+    /// How far inside the letters; outside, it is negative.
+    deep: Vec<f32> = []
+    is_in: Vec<bool> = []
+    skin: Vec<f32> = []
+    priv round: u64 = 0
+}
+
+priv const PIECES_A_STEP: u64 = 12
+priv const ROUNDS_A_STEP: u64 = 2
+priv const ROUNDS: u64 = 120
+
+pub fn forming() -> Forming {
+    Forming {
+        pieces: pieces(),
+        deep: Vec.filled<f32>(FILM_W * FILM_H, NEAR),
+        is_in: Vec.filled<bool>(FILM_W * FILM_H, false),
+        skin: Vec.filled<f32>(FILM_W * FILM_H, 0.0),
+    }
+}
+
+/// Goes a little further. Returns whether it is done.
+pub fn Forming.step(mut f: Forming) -> bool {
+    if f.next < f.pieces.len() {
+        for _ in 0..PIECES_A_STEP {
+            if f.next == f.pieces.len() { break }
+            f.measure(f.pieces[f.next])
+            f.next += 1
+        }
+        if f.next == f.pieces.len() {
+            for i in 0..f.deep.len() { f.deep[i] = if f.is_in[i] { f.deep[i] + SWELL } else { SWELL - f.deep[i] } }
+        }
+        return false
+    }
+    for _ in 0..ROUNDS_A_STEP { f.settle() }
+    f.round >= ROUNDS
+}
+
+priv fn Forming.measure(mut f: Forming, piece: [f32; 4]) {
+    let (ax, ay, bx, by) = (piece[0], piece[1], piece[2], piece[3])
+    let (dx, dy) = (bx - ax, by - ay)
+    let long = dx * dx + dy * dy
+    if long == 0.0 { return }
+    for y in texel(std.f32.min(ay, by) - NEAR, FILM_H)..texel(std.f32.max(ay, by) + NEAR + 1.0, FILM_H) {
+        for x in texel(std.f32.min(ax, bx) - NEAR, FILM_W)..texel(std.f32.max(ax, bx) + NEAR + 1.0, FILM_W) {
+            let (px, py) = (x.to_f32() - ax, y.to_f32() - ay)
+            let t = std.f32.clamp((px * dx + py * dy) / long, 0.0, 1.0)
+            let d = std.f32.hypot(px - t * dx, py - t * dy)
+            if d < f.deep[y * FILM_W + x] { f.deep[y * FILM_W + x] = d }
+        }
+    }
+    for y in 0..FILM_H {
+        let at = y.to_f32()
+        if (ay <= at) == (by <= at) { continue }
+        for x in texel(std.f32.ceil(ax + (at - ay) / dy * dx), FILM_W)..FILM_W { f.is_in[y * FILM_W + x] = !f.is_in[y * FILM_W + x] }
+    }
+}
+
+/// A liquid held at an edge has the shape of a stretched skin with weight on it, so its height comes from
+/// Poisson's equation inside the letters.
+priv fn Forming.settle(mut f: Forming) {
+    for y in 1..FILM_H - 1 {
+        let x: u64 = 1 + (y + f.round) % 2
+        while x < FILM_W - 1 {
+            let i = y * FILM_W + x
+            x += 2
+            if f.deep[i] <= 0.0 { continue }
+            let (weight, sum) = (0.0f32, 1.0f32)
+            for next in [i - 1, i + 1, i - FILM_W, i + FILM_W] {
+                if f.deep[next] > 0.0 {
+                    weight += 1.0
+                    sum += f.skin[next]
+                } else {
+                    // The edge is nearer than the next texel.
+                    weight += 1.0 / std.f32.max(f.deep[i] / (f.deep[i] - f.deep[next]), 0.15)
+                }
+            }
+            f.skin[i] = f.skin[i] + (sum / weight - f.skin[i]) * 1.8
+        }
+    }
+    f.round += 1
+}
+
+/// The film as a texture. Each texel has the square of the height in 16 bits, red and green, because eight
+/// would show as steps in the reflections.
+priv fn Forming.texture(f: Forming) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(f.deep.len() * 4)
+    for i in 0..f.deep.len() {
+        let square = if f.deep[i] > 0.0 { f.skin[i] * 2.0 / (FILM_PER_EM * FILM_PER_EM) } else { f.deep[i] / FILM_PER_EM * 0.14 }
+        let bits = (std.f32.clamp((square + 0.04) / 0.08, 0.0, 1.0) * 65535.0).to_u32()
+        out.push((bits >> 8).to_u8())
+        out.push((bits & 255).to_u8())
+        out.push(0)
+        out.push(255)
+    }
+    out
+}
+
+/// All of it at once.
+pub fn film() -> Vec<u8> {
+    let f = forming()
+    while !f.step() {}
+    f.texture()
+}
+
+pub fn Bleed.start(mut b: Bleed, mut cmds: web.Cmds<Msg>) {
+    b.falls = falls()
+    cmds.observe_viewport(BLOOD_VIEW, "#blood", "")
+}
+
+/// Goes on with the film; for every frame until it is there.
+pub fn Bleed.form(mut b: Bleed, mut cmds: web.Cmds<Msg>) {
+    if !b.film.is_empty() { return }
+    if b.forming.pieces.is_empty() {
+        b.forming = forming()
+        return
+    }
+    if !b.forming.step() { return }
+    b.film = b.forming.texture()
+    b.forming = Forming {}
+    // Before it is needed: the shader takes a moment too.
+    b.paint(mut cmds)
+}
+
+/// Turns the flow round. The colour under the blood is what shows if there is no WebGL2.
+pub fn Bleed.turn(mut b: Bleed, is_on: bool, mut cmds: web.Cmds<Msg>) {
+    b.is_on = is_on
+    let parts = (if is_on { AFTER } else { BEFORE }).split(":")
+    cmds.set_style_sel("#sample", parts[0], parts[1])
+}
+
+/// Everything at once, for a visitor who wants less motion.
+pub fn Bleed.finish(mut b: Bleed, mut cmds: web.Cmds<Msg>) {
+    b.now = if b.is_on { BLED_MS } else { 0.0 }
+    b.paint(mut cmds)
+}
+
+pub fn Bleed.advance(mut b: Bleed, ms: f64, mut cmds: web.Cmds<Msg>) {
+    let next = if b.is_on { b.now + ms } else { b.now - ms * BLED_MS / BACK_MS }
+    next = std.f64.clamp(next, 0.0, BLED_MS)
+    if next == b.now { return }
+    b.now = next
+    b.paint(mut cmds)
+}
+
+pub fn Bleed.on_host(mut b: Bleed, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) {
+    match ev {
+        .Resize(_, size) => {
+            b.w = size.width.to_f32()
+            b.h = size.height.to_f32()
+            b.dpr = std.f32.clamp(size.dpr.to_f32(), 1.0, 2.0)
+        }
+        .GpuContextLost(_, is_lost) => {
+            b.is_lost = is_lost
+            b.is_built = false
+        }
+        _ => return,
+    }
+    b.paint(mut cmds)
+}
+
+priv fn Bleed.paint(mut b: Bleed, mut cmds: web.Cmds<Msg>) {
+    if b.w < 1.0 || b.h < 1.0 || b.is_lost { return }
+    if b.film.is_empty() {
+        if b.now == 0.0 { return }
+        b.film = film()
+    }
+    let gpu = web.GpuBuf.new()
+    gpu.resize(b.w, b.h, b.dpr)
+    if !b.is_built {
+        b.is_built = true
+        gpu.create_frag_program(1, "$WET$BLEED_MAIN")
+        gpu.create_texture_rgba(1, FILM_W.to_u32(), FILM_H.to_u32(), b.film, true, false)
+        gpu.set_blend(web.GPU_BLEND_NONE)
+    }
+    gpu.clear_color(0.0, 0.0, 0.0, 0.0)
+    if b.now > 0.0 {
+        let seconds = (b.now / 1000.0).to_f32()
+        gpu.use_program(1)
+        gpu.bind_texture(0, 1, "film")
+        gpu.uniform_4f("room", CANVAS_LEFT, CANVAS_TOP, CANVAS_W, CANVAS_H)
+        gpu.uniform_4f("letters", CANVAS_LEFT, CANVAS_TOP, FILM_W.to_f32() / FILM_PER_EM, FILM_H.to_f32() / FILM_PER_EM)
+        gpu.uniform_1f("pixel_em", CANVAS_W / (b.w * b.dpr))
+        gpu.uniform_1f("front", if b.now < FILLED_MS { 2.5 * std.f32.pow(seconds / 2.2, 1.35) - 0.15 } else { 9.0 })
+        gpu.uniform_4fv("drips", b.shapes(seconds))
+        gpu.draw_fullscreen()
+    }
+    cmds.gpu_owned("#blood", gpu.to_vec())
+}
+
+/// What the shader needs of each drip at a moment: eight numbers, all 0 before it starts.
+priv fn Bleed.shapes(b: Bleed, seconds: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let step = seconds / STEP_S
+    let part = step - std.f32.floor(step)
+    let at = step.to_u64() * DRIPS * 2
+    for i in 0..DRIPS {
+        let (a, z) = (at + i * 2, at + (DRIPS + i) * 2)
+        let d = drips()[i]
+        let tip = b.falls[a] + (b.falls[z] - b.falls[a]) * part
+        let bead = b.falls[a + 1] + (b.falls[z + 1] - b.falls[a + 1]) * part
+        let thread = std.f32.max(std.f32.min(bead * 0.85, 0.05 * std.f32.exp((d.top - tip) * 2.2)), 0.013)
+        for value in [d.x, d.top, tip + bead * 0.75, 0.0, bead, thread, d.foot, 0.0] { out.push(value) }
+    }
+    out
+}

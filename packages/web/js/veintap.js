@@ -3,9 +3,11 @@
 // that: it reports facts, and applies the requests that come back. Every decision is in ../picker.blood.
 // Development only: do not ship it.
 const HOST_PORT = 20;
-const [FIELD, RECORD, FRAME, PART] = ["\x1f", "\x1e", "\x1d", "\x1c"];
+const [FIELD, RECORD, FRAME, PART, ATTR] = ["\x1f", "\x1e", "\x1d", "\x1c", "\x1b"];
+const XHTML = "http://www.w3.org/1999/xhtml";
 const TEXT_MAX = 400;
 const NODES_MAX = 2000;
+const ATTRS_MAX = 100;
 const CHAIN_MAX = 32;
 const CANDIDATES_MAX = 2000;
 // Checkboxes and buttons have no text to copy, so the shortcut still works on them.
@@ -13,472 +15,587 @@ const FIELDS =
   "input:not([type=button],[type=checkbox],[type=color],[type=file],[type=image],[type=radio],[type=range],[type=reset],[type=submit]),textarea,select,[role=textbox],[role=searchbox],[role=combobox]";
 const PRESSES =
   "pointerdown pointerup mousedown mouseup click dblclick auxclick contextmenu touchstart touchend dragstart".split(" ");
-// Where frameworks declare a page's theme; ../theme.blood reads the values.
-const THEME_VALUES = ["data-theme", "data-mode", "data-color-scheme", "data-bs-theme", "data-mui-color-scheme", "data-mantine-color-scheme"];
-const THEME_FLAGS = ["data-dark", "data-light"];
-// Frames would take the pointer and send its clicks to their own page.
-const PAGE_STYLE =
-  "*{cursor:crosshair!important;touch-action:none!important}iframe,frame,object,embed{pointer-events:none!important}";
+const PAGE_STYLE = "*{cursor:crosshair!important;touch-action:none!important}";
+// Frames would take the pointer and send its clicks to their own page. Off while we look what is there.
+const FRAME_STYLE = "iframe,frame,object,embed{pointer-events:none!important}";
 
 const base = import.meta.url;
-const options = [...document.scripts].find((script) => script.src === base)?.dataset || {};
+const options = [...document.scripts].find((script) => script.src === base)?.dataset;
 
-const host = document.createElement("veintap-picker");
-const shadow = host.attachShadow({ mode: "open" });
-const root = shadow.appendChild(document.createElement("div"));
+/**
+ * Starts one picker. The page's own takes what a person does, and the whole window. A demo takes only
+ * what a script does, stays inside `scope`, and gives the text to `onCopy` instead of the clipboard.
+ */
+export const start = async ({ scope = null, isDemo = false, onCopy, ...options }) => {
+  const host = document.createElement(isDemo ? "veintap-demo" : "veintap-picker");
+  const shadow = host.attachShadow({ mode: "open" });
+  const root = shadow.appendChild(document.createElement("div"));
 
-let app = null;
-let isHolding = false;
-let isPressHeld = false;
-let pressTimer = 0;
-let current = null;
-let pointer = null;
-let priorFocus = null;
-let barPointer = null;
-let barAt = null;
-let pageSheet = null;
-let frame = 0;
-let hasMoved = false;
-let hasScrolled = false;
+  let app = null;
+  let isHolding = false;
+  let isPressHeld = false;
+  let pressTimer = 0;
+  let current = null;
+  let pointer = null;
+  let priorFocus = null;
+  let barPointer = null;
+  let barAt = null;
+  let pageSheet = null;
+  const frameSheet = new CSSStyleSheet();
+  frameSheet.replaceSync(FRAME_STYLE);
+  let frame = 0;
+  let hasMoved = false;
+  let hasScrolled = false;
 
-// Blood names elements by number; weak references let the page free what it removes.
-let lastId = 0;
-const ids = new WeakMap();
-const elements = new Map();
-const idOf = (el) => {
-  let id = ids.get(el);
-  if (!id) {
-    ids.set(el, (id = ++lastId));
-  }
-  if (!elements.has(id)) elements.set(id, new WeakRef(el));
-  return id;
-};
-const elementOf = (id) => (id ? elements.get(id)?.deref() : document.body);
-
-const clean = (s) => String(s ?? "").slice(0, TEXT_MAX * 4).replace(/[\x1c-\x1f]/g, " ");
-const parentOf = (el) => el.parentElement || el.getRootNode().host || null;
-const tagOf = (el) => clean(el.localName);
-const rectOf = (el) => {
-  const r = el.getBoundingClientRect();
-  const x = Math.round(r.left);
-  const y = Math.round(r.top);
-  return [x, y, Math.round(r.right) - x, Math.round(r.bottom) - y];
-};
-const isUi = (event) => event.composedPath().includes(host);
-const isIn = (event, selector) => event.composedPath().some((el) => el.matches?.(selector) && el.getRootNode() === shadow);
-
-const send = (name, data = "") => {
-  if (!app) return;
-  try {
-    app.notify(HOST_PORT, 0, `${name}\n${data}`);
-  } catch (error) {
-    return stop(error);
-  }
-  // Every answer has a header, so an empty one means that an earlier call trapped.
-  if (app?.lastBytes === 0) stop();
-};
-// A broken picker must never leave the page unusable.
-const stop = (error) => {
-  close();
-  console.error("veintap: the picker stopped", error ?? "");
-};
-const sendFields = (name, ...fields) => send(name, fields.join(FIELD));
-
-const candidate = (el) => {
-  let flags = el === host ? "u" : "";
-  let depth = 0;
-  for (let up = el; up; up = parentOf(up)) {
-    depth++;
-    if (!flags && up.hasAttribute("data-veintap-ignore")) flags = "i";
-  }
-  if (el === document.documentElement || el === document.body) flags += "r";
-  if (!el.checkVisibility({ visibilityProperty: true })) flags += "h";
-  return [idOf(el), ...rectOf(el), depth, flags].join(FIELD);
-};
-const sendCandidates = (list) => send("candidates", list.slice(0, CANDIDATES_MAX).map(candidate).join(RECORD));
-
-const under = (tree, x, y, found = new Set()) => {
-  for (const el of tree.elementsFromPoint(x, y)) {
-    if (found.has(el)) continue;
-    if (el !== host && el.shadowRoot && el.shadowRoot !== tree) under(el.shadowRoot, x, y, found);
-    found.add(el);
-  }
-  return found;
-};
-
-const everything = function* (tree) {
-  for (const el of tree.children) {
-    if (el === host) continue;
-    yield el;
-    if (el.shadowRoot) yield* everything(el.shadowRoot);
-    yield* everything(el);
-  }
-};
-
-const SKIPPED_TEXT = "script,style,noscript,template,[hidden],[aria-hidden=true]";
-const deepText = (el) => {
-  let text = "";
-  if (el.matches(SKIPPED_TEXT)) return text;
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (node) =>
-    node.nodeType === 1 && node.matches(SKIPPED_TEXT) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-  );
-  for (let i = 0; i < NODES_MAX && text.length < TEXT_MAX && walker.nextNode(); i++) {
-    if (walker.currentNode.nodeType === 3) text += `${walker.currentNode.data.slice(0, TEXT_MAX)} `;
-  }
-  return text;
-};
-const ownText = (el) => {
-  let text = "";
-  for (let node = el.firstChild, i = 0; node && i < NODES_MAX && text.length < TEXT_MAX; node = node.nextSibling, i++) {
-    if (node.nodeType === 3) text += `${node.data.slice(0, TEXT_MAX)} `;
-  }
-  return text;
-};
-const labelOf = (el) => {
-  for (const name of ["aria-label", "alt", "placeholder", "title"]) {
-    const value = el.getAttribute(name);
-    if (value?.trim()) return value;
-  }
-  return "";
-};
-const frameOf = (el) =>
-  [tagOf(el), ownText(el), deepText(el), labelOf(el), el.getAttribute("data-veintap")].map(clean).join(PART);
-const describe = (id) => {
-  const el = elementOf(id);
-  if (!el?.isConnected) return [id, 0, 0, 0, 0, 0, ""].join(FIELD);
-  const chain = [frameOf(el)];
-  for (let up = parentOf(el); up && chain.length < CHAIN_MAX; up = parentOf(up)) {
-    if (up.hasAttribute("data-veintap")) chain.push(frameOf(up));
-  }
-  return [id, ...rectOf(el), 1, chain.join(FRAME)].join(FIELD);
-};
-
-const beside = (el, way) => {
-  const list = [];
-  if (way === "down") return [...(el.shadowRoot?.children || []), ...el.children];
-  const next = { up: parentOf, left: (at) => at.previousElementSibling, right: (at) => at.nextElementSibling }[way];
-  for (let at = next(el); at && list.length < CANDIDATES_MAX; at = next(at)) list.push(at);
-  return list;
-};
-
-// `copy` events reach us first (window, capture), so the page can neither read nor change the text.
-// This path is synchronous and also works on plain http; the async API needs a secure context.
-const writeClipboard = async (text) => {
-  let isWritten = false;
-  const onCopy = (event) => {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    event.clipboardData.setData("text/plain", text);
-    isWritten = true;
+  // Blood names elements by number; weak references let the page free what it removes.
+  let lastId = 0;
+  const ids = new WeakMap();
+  const elements = new Map();
+  const idOf = (el) => {
+    let id = ids.get(el);
+    if (!id) {
+      ids.set(el, (id = ++lastId));
+    }
+    if (!elements.has(id)) elements.set(id, new WeakRef(el));
+    return id;
   };
-  window.addEventListener("copy", onCopy, true);
-  try {
-    if (!document.execCommand("copy")) isWritten = false;
-  } catch {
-    isWritten = false;
-  }
-  window.removeEventListener("copy", onCopy, true);
-  if (isWritten) return true;
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-};
+  const top = scope ?? document.body;
+  const elementOf = (id) => (id ? elements.get(id)?.deref() : top);
+  const frameOf = (doc) => (doc === document ? null : doc.defaultView?.frameElement);
+  const isInPage = (el) => el.isConnected && (el.ownerDocument === document || Boolean(frameOf(el.ownerDocument)?.isConnected));
 
-// The browser converts any CSS colour to sRGB; Blood only sees numbers.
-const colours = new Map();
-let brush = null;
-const rgba = (colour) => {
-  if (!colours.has(colour)) {
-    brush ??= new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
-    brush.clearRect(0, 0, 1, 1);
-    brush.fillStyle = "#0000";
-    brush.fillStyle = colour;
-    brush.fillRect(0, 0, 1, 1);
-    if (colours.size > 99) colours.clear();
-    colours.set(colour, brush.getImageData(0, 0, 1, 1).data.join());
-  }
-  return colours.get(colour);
-};
-const marksOf = (el) => {
-  const style = getComputedStyle(el);
-  return [
-    clean([...el.classList].join(" ")),
-    THEME_VALUES.map((name) => clean(el.getAttribute(name))).join(PART),
-    ...THEME_FLAGS.map((name) => (el.hasAttribute(name) ? 1 : 0)),
-    clean(style.colorScheme),
-    rgba(style.backgroundColor),
-  ].join(FIELD);
-};
-const canvasColour = () => {
-  const probe = document.createElement("div");
-  for (const [name, value] of [["display", "none"], ["background-color", "Canvas"]]) probe.style.setProperty(name, value, "important");
-  document.documentElement.append(probe);
-  const colour = rgba(getComputedStyle(probe).backgroundColor);
-  probe.remove();
-  return colour;
-};
-let lastLook = "";
-const look = () => {
-  const html = document.documentElement;
-  const now = [marksOf(html), marksOf(document.body), rgba(getComputedStyle(html).color), canvasColour()].join(RECORD);
-  if (now !== lastLook) send("look", (lastLook = now));
-};
+  const clean = (s) => String(s ?? "").slice(0, TEXT_MAX * 4).replace(/[\x1b-\x1f]/g, " ");
+  const parentOf = (el) => {
+    if (el.parentElement) return el.parentElement;
+    const tree = el.getRootNode();
+    return tree.host || frameOf(tree) || null;
+  };
+  const tagOf = (el) => clean(el.localName);
+  // Blood counts from the top left of the window, or of the scope, and so does the host.
+  let origin = [0, 0];
+  // Where a frame's document begins in the document around it, and how much larger it is drawn.
+  const insideOf = (frame) => {
+    const r = frame.getBoundingClientRect();
+    const style = getComputedStyle(frame);
+    const px = (...names) => names.reduce((sum, name) => sum + parseFloat(style[name]), 0);
+    const isWhole = style.boxSizing === "border-box";
+    const wide = px("width") + (isWhole ? 0 : px("paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"));
+    const high = px("height") + (isWhole ? 0 : px("paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"));
+    const [scaleX, scaleY] = [r.width / wide || 1, r.height / high || 1];
+    return [r.left + px("borderLeftWidth", "paddingLeft") * scaleX, r.top + px("borderTopWidth", "paddingTop") * scaleY, scaleX, scaleY];
+  };
+  /** Left, top, right and bottom in this window, for elements in frames too. */
+  const edgesOf = (el) => {
+    const r = el.getBoundingClientRect();
+    let edges = [r.left, r.top, r.right, r.bottom];
+    for (let frame = frameOf(el.ownerDocument); frame; frame = frameOf(frame.ownerDocument)) {
+      const [x, y, scaleX, scaleY] = insideOf(frame);
+      edges = edges.map((n, i) => (i % 2 ? y + n * scaleY : x + n * scaleX));
+    }
+    return edges;
+  };
+  const sizesOf = (el, unit) => {
+    const [left, top, right, bottom] = edgesOf(el).map((n, i) => Math.round((n - origin[i % 2]) * unit));
+    return [left, top, right - left, bottom - top];
+  };
+  const rectOf = (el) => sizesOf(el, 1);
+  // The box to draw at, in hundredths of a pixel: x, y, width, height, whether it is in the page, and its corners.
+  const boxOf = (el) => {
+    if (!el || !isInPage(el)) return [0, 0, 0, 0, 0, 0];
+    if (!el.checkVisibility({ visibilityProperty: true })) return [0, 0, 0, 0, 1, 0];
+    const box = sizesOf(el, 100);
+    const radius = getComputedStyle(el).borderTopLeftRadius;
+    const corner = radius.includes("%") ? (parseFloat(radius) / 100) * Math.min(box[2], box[3]) : parseFloat(radius) * 100;
+    return [...box, 1, Math.round(corner)];
+  };
+  const placeSheet = new CSSStyleSheet();
+  let zoom = 1;
+  const place = () => {
+    const r = scope?.getBoundingClientRect();
+    const [x, y] = r ? [r.left, r.top] : [0, 0];
+    // A zoom on the page's root would enlarge everything that is drawn a second time.
+    const now = document.documentElement.currentCSSZoom ?? 1;
+    if (x === origin[0] && y === origin[1] && now === zoom) return;
+    origin = [x, y];
+    zoom = now;
+    placeSheet.replaceSync(`:host{transform:translate(${x}px,${y}px)!important;zoom:${1 / zoom}!important}`);
+  };
+  const isUi = (event) => event.composedPath().includes(host);
+  const isIn = (event, selector) => event.composedPath().some((el) => el.matches?.(selector) && el.getRootNode() === shadow);
 
-const requests = {
-  style(css) {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    shadow.adoptedStyleSheets = [sheet];
-  },
-  hold(value) {
-    isHolding = value === "1";
+  const send = (name, data = "") => {
+    if (!app) return;
+    try {
+      app.notify(HOST_PORT, 0, `${name}\n${data}`);
+    } catch (error) {
+      return stop(error);
+    }
+    // Every answer has a header, so an empty one means that an earlier call trapped.
+    if (app?.lastBytes === 0) stop();
+  };
+  // A broken picker must never leave the page unusable.
+  const stop = (error) => {
+    close();
+    console.error("veintap: the picker stopped", error ?? "");
+  };
+  const sendFields = (name, ...fields) => send(name, fields.join(FIELD));
+
+  const candidate = (el) => {
+    let flags = el === host ? "u" : "";
+    let depth = 0;
+    let up = el;
+    for (; up && up !== scope; up = parentOf(up)) {
+      depth++;
+      if (!flags && up.hasAttribute("data-veintap-ignore")) flags = "i";
+    }
+    if (scope && !up) flags ||= "i";
+    if (el === el.ownerDocument.documentElement || el === el.ownerDocument.body) flags += "r";
+    if (!el.checkVisibility({ visibilityProperty: true })) flags += "h";
+    return [idOf(el), ...rectOf(el), depth, flags].join(FIELD);
+  };
+  const sendCandidates = (list) => send("candidates", list.slice(0, CANDIDATES_MAX).map(candidate).join(RECORD));
+
+  const under = (tree, x, y, found = new Set()) => {
+    // A shadow tree also reports what is outside it, so two of them could lead to each other for ever.
+    found.add(tree);
+    for (const el of tree.elementsFromPoint(x, y)) {
+      if (found.has(el)) continue;
+      if (el !== host && el.shadowRoot && !found.has(el.shadowRoot)) under(el.shadowRoot, x, y, found);
+      const inner = el.localName === "iframe" && el.contentDocument;
+      if (inner) {
+        const [left, top, scaleX, scaleY] = insideOf(el);
+        under(inner, (x - left) / scaleX, (y - top) / scaleY, found);
+      }
+      found.add(el);
+    }
+    return found;
+  };
+
+  const everything = function* (tree) {
+    for (const el of tree.children) {
+      if (el === host) continue;
+      yield el;
+      if (el.shadowRoot) yield* everything(el.shadowRoot);
+      if (el.localName === "iframe" && el.contentDocument) yield* everything(el.contentDocument);
+      yield* everything(el);
+    }
+  };
+
+  const SKIPPED_TEXT = "script,style,noscript,template,[hidden],[aria-hidden=true]";
+  const deepText = (el) => {
+    let text = "";
+    if (el.matches(SKIPPED_TEXT)) return text;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (node) =>
+      node.nodeType === 1 && node.matches(SKIPPED_TEXT) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    );
+    for (let i = 0; i < NODES_MAX && text.length < TEXT_MAX && walker.nextNode(); i++) {
+      if (walker.currentNode.nodeType === 3) text += `${walker.currentNode.data.slice(0, TEXT_MAX)} `;
+    }
+    return clean(text);
+  };
+  const ownText = (el) => {
+    let text = "";
+    if (el.matches(SKIPPED_TEXT)) return text;
+    for (let node = el.firstChild, i = 0; node && i < NODES_MAX && text.length < TEXT_MAX; node = node.nextSibling, i++) {
+      if (node.nodeType === 3) text += `${node.data.slice(0, TEXT_MAX)} `;
+    }
+    return clean(text);
+  };
+  // Long values are cut in Blood; this only keeps a page's data URLs from being copied around.
+  const attrsOf = (el) => [...el.attributes].slice(0, ATTRS_MAX).map(({ name, value }) => `${clean(name)}=${clean(value.slice(0, TEXT_MAX))}`).join(ATTR);
+  const lineOf = (el) =>
+    [tagOf(el), ownText(el), deepText(el), attrsOf(el), clean(el.getAttribute("data-veintap")), el.namespaceURI === XHTML ? 0 : 1].join(PART);
+  const describe = (id) => {
+    const el = elementOf(id);
+    if (!el || !isInPage(el)) return [id, ...boxOf(null), ""].join(FIELD);
+    const chain = [lineOf(el)];
+    for (let up = parentOf(el); up && chain.length < CHAIN_MAX; up = parentOf(up)) {
+      if (up.hasAttribute("data-veintap")) chain.push(lineOf(up));
+    }
+    return [id, ...boxOf(el), chain.join(FRAME)].join(FIELD);
+  };
+
+  const beside = (el, way) => {
+    const list = [];
+    if (way === "down") return [...(el.shadowRoot?.children || []), ...el.children];
+    const next = { up: parentOf, left: (at) => at.previousElementSibling, right: (at) => at.nextElementSibling }[way];
+    for (let at = next(el); at && list.length < CANDIDATES_MAX; at = next(at)) list.push(at);
+    return list;
+  };
+
+  // `copy` events reach us first (window, capture), so the page can neither read nor change the text.
+  // This path is synchronous and also works on plain http; the async API needs a secure context.
+  const writeClipboard = async (text) => {
+    if (isDemo) return onCopy?.(text) !== false;
+    let isWritten = false;
+    const fill = (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      event.clipboardData.setData("text/plain", text);
+      isWritten = true;
+    };
+    window.addEventListener("copy", fill, true);
+    try {
+      if (!document.execCommand("copy")) isWritten = false;
+    } catch {
+      isWritten = false;
+    }
+    window.removeEventListener("copy", fill, true);
+    if (isWritten) return true;
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // An island may replace its nodes. The new one is found by its mark, or by its place below a mark.
+  const isMarked = (el) => el.hasAttribute("data-veintap");
+  const marksLike = (el) => {
+    const mark = el.getAttribute("data-veintap");
+    return [...el.ownerDocument.querySelectorAll(el.localName)].filter((other) => other.getAttribute("data-veintap") === mark);
+  };
+  const anchorOf = (el) => {
+    const steps = [];
+    let marked = el;
+    while (marked && !isMarked(marked)) {
+      steps.unshift([marked.localName, [...(marked.parentElement?.children ?? [])].indexOf(marked)]);
+      marked = marked.parentElement;
+    }
+    if (!marked) return null;
+    const twins = marksLike(marked);
+    return { marked, steps, place: twins.indexOf(marked), count: twins.length };
+  };
+  const replacementOf = (anchor) => {
+    if (!anchor) return null;
+    let { marked } = anchor;
+    if (!isInPage(marked)) {
+      const twins = marksLike(marked);
+      if (twins.length !== anchor.count) return null;
+      marked = twins[anchor.place];
+    }
+    for (const [name, index] of anchor.steps) {
+      marked = marked?.children[index];
+      if (marked?.localName !== name) return null;
+    }
+    return marked;
+  };
+  const followed = (id) => {
+    const el = elementOf(Number(id));
+    if (el && isInPage(el)) return el;
+    const next = replacementOf(anchors.get(id));
+    if (!next) return null;
+    elements.set(Number(id), new WeakRef(next));
+    ids.set(next, Number(id));
+    anchors.set(id, anchorOf(next));
+    return next;
+  };
+
+  // While something is drawn, every frame measures last: after the page's frame callbacks and layout,
+  // and just before the browser paints. Only a resize observer runs there, so a box of ours changes its
+  // size in each frame. The deeper box gives a second look, after resize observers of the page.
+  const anchors = new Map();
+  let tracked = "";
+  let lastBoxes = "";
+  let isWatching = false;
+  const probe = shadow.appendChild(document.createElement("div"));
+  const deepProbe = probe.appendChild(document.createElement("div")).appendChild(document.createElement("div"));
+  probe.className = "probe";
+  const flip = (el) => el.style.setProperty("width", el.style.width === "1px" ? "2px" : "1px");
+  const follow = () => {
+    if (!tracked) return;
+    place();
+    const boxes = tracked.split(",").map((id) => [id, ...boxOf(followed(id))].join(FIELD)).join(RECORD);
+    if (boxes !== lastBoxes) send("boxes", (lastBoxes = boxes));
+  };
+  const probes = new ResizeObserver((entries) => {
+    follow();
+    if (entries.some((entry) => entry.target === probe)) flip(deepProbe);
+  });
+  const watchFrames = () => {
+    if (isWatching) return;
+    isWatching = true;
+    probes.observe(probe);
+    probes.observe(deepProbe);
+    requestAnimationFrame(function next() {
+      isWatching = Boolean(tracked && app);
+      if (!isWatching) return probes.disconnect();
+      flip(probe);
+      requestAnimationFrame(next);
+    });
+  };
+
+  const requests = {
+    style(css) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      shadow.adoptedStyleSheets = [sheet, placeSheet];
+    },
+    hold(value) {
+      isHolding = value === "1";
+      if (isHolding) {
+        if (!isDemo) {
+          pageSheet ??= new CSSStyleSheet();
+          pageSheet.replaceSync(PAGE_STYLE);
+          if (!document.adoptedStyleSheets.includes(pageSheet)) document.adoptedStyleSheets.push(pageSheet, frameSheet);
+        }
+        raise();
+        if (pointer) {
+          hasMoved = true;
+          schedule();
+        }
+        return;
+      }
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== pageSheet && sheet !== frameSheet);
+      // The rest stays known: the "Copied" label can still open the menu of what was copied.
+      for (const [id, ref] of elements) if (!ref.deref()?.isConnected && !anchors.has(String(id))) elements.delete(id);
+    },
+    eat() {
+      current?.preventDefault();
+      current?.stopImmediatePropagation();
+    },
+    hit(point) {
+      frameSheet.disabled = true;
+      const [x, y] = point.split(",").map(Number);
+      const found = [...under(document, x + origin[0], y + origin[1])].filter((node) => node.nodeType === 1);
+      frameSheet.disabled = false;
+      sendCandidates(found);
+    },
+    walk(request) {
+      const [id, way] = request.split(",");
+      const el = elementOf(Number(id));
+      sendCandidates(el ? beside(el, way) : []);
+    },
+    scan(request) {
+      const [x, y, w, h] = request.split(",").map(Number);
+      const list = [];
+      for (const el of everything(top)) {
+        const [left, top, width, height] = rectOf(el);
+        if (left < x + w && left + width > x && top < y + h && top + height > y) list.push(el);
+      }
+      sendCandidates(list);
+    },
+    inspect(list) {
+      send("elements", list.split(",").map((id) => describe(Number(id))).join(RECORD));
+    },
+    track(list) {
+      if (list === tracked) return;
+      tracked = list;
+      lastBoxes = "";
+      for (const id of anchors.keys()) if (!list.split(",").includes(id)) anchors.delete(id);
+      if (list) {
+        for (const id of list.split(",")) if (!anchors.has(id)) anchors.set(id, anchorOf(elementOf(Number(id))));
+        watchFrames();
+      }
+    },
+    async copy(text) {
+      const isWritten = await writeClipboard(text).catch(() => false);
+      send("copied", isWritten ? "1" : "0");
+    },
+    focus(selector) {
+      if (isDemo) return;
+      priorFocus ??= document.activeElement === host ? shadow.activeElement : document.activeElement;
+      shadow.querySelector(selector)?.focus({ preventScroll: true });
+    },
+    restore() {
+      if (document.activeElement === host || document.activeElement === document.body) {
+        priorFocus?.focus?.({ preventScroll: true });
+      }
+      priorFocus = null;
+    },
+    size(known) {
+      const [id] = known.split(",");
+      const el = shadow.getElementById(id);
+      if (!el) return;
+      const now = [id, el.offsetWidth, el.offsetHeight];
+      if (String(now) !== known) sendFields("size", ...now);
+    },
+    capture() {
+      try {
+        shadow.getElementById("bar").setPointerCapture(barPointer);
+      } catch {}
+    },
+  };
+  root.addEventListener("bw-port", ({ detail }) => {
+    const space = detail.indexOf(" ");
+    requests[detail.slice(0, space)]?.(detail.slice(space + 1));
+  });
+
+  // The top layer puts the picker above the page's dialogs and popovers; the last one shown is on top.
+  const raise = () => {
+    if (!host.isConnected) document.documentElement.append(host);
+    place();
+    if (isDemo) return;
+    try {
+      if (host.matches(":popover-open")) host.hidePopover();
+      host.showPopover();
+    } catch {}
+  };
+
+  const pullBar = () => {
+    if (barAt) sendFields("pull", ...barAt);
+    barAt = null;
+  };
+
+  // Pointer moves and scrolls arrive faster than frames; only the newest matters.
+  const schedule = () => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      pullBar();
+      if (!isHolding) return;
+      if (hasMoved) sendFields("move", ...pointer);
+      if (hasScrolled) send("scroll");
+      hasMoved = hasScrolled = false;
+    });
+  };
+
+  const listening = new AbortController();
+  const listen = (type, handler) =>
+    window.addEventListener(type, (event) => event.isTrusted !== isDemo && handler(event), {
+      capture: true,
+      passive: false,
+      signal: listening.signal,
+    });
+
+  const at = (event) => [Math.round(event.clientX - origin[0]), Math.round(event.clientY - origin[1])];
+  const dropBar = (event) => {
+    if (event.pointerId !== barPointer) return;
+    pullBar();
+    barPointer = null;
+    send("drop");
+  };
+  const press = (event) => {
+    const isOurs = isUi(event);
+    if (event.type === "pointerdown") {
+      clearTimeout(pressTimer);
+      isPressHeld = isHolding && !isOurs;
+    }
+    // A press that began while picking is kept from the page to its end, even if it ended the picking.
+    // A click with no count comes from the keyboard, not from that press.
+    const isFromPress = isPressHeld && !(event.type === "click" && event.detail === 0);
+    const isKept = isFromPress || (isHolding && !isOurs);
+    if (event.type === "pointerdown" && event.isPrimary) {
+      sendFields("down", ...at(event), event.button, isOurs ? 1 : 0);
+      if (isIn(event, "#bar")) {
+        barPointer = event.pointerId;
+        sendFields("grab", ...at(event), event.button, Math.round(event.timeStamp));
+      }
+    }
+    if (event.type === "pointerup") dropBar(event);
+    if (event.type === "contextmenu" && isOurs) {
+      event.preventDefault();
+      if (isIn(event, "#toggle")) send("barcontext");
+    }
     if (isHolding) {
-      pageSheet ??= new CSSStyleSheet();
-      pageSheet.replaceSync(PAGE_STYLE);
-      if (!document.adoptedStyleSheets.includes(pageSheet)) document.adoptedStyleSheets.push(pageSheet);
-      raise();
-      if (pointer) {
-        hasMoved = true;
+      if (event.type === "pointerup" && event.isPrimary) sendFields("up", ...at(event), event.shiftKey ? 1 : 0);
+      if (event.type === "contextmenu") sendFields("context", ...at(event), isOurs ? 1 : 0);
+    }
+    if (event.type === "pointerup") pressTimer = setTimeout(() => (isPressHeld = false), 50);
+    if (isKept) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  };
+
+  const placeOf = (event) => {
+    const el = event.composedPath()[0];
+    if (isUi(event)) return "ui";
+    const isField = document.designMode === "on" || el?.isContentEditable || el?.matches?.(FIELDS);
+    return isField ? "field" : "page";
+  };
+
+  const hasSelection = (event) => {
+    const el = event.composedPath()[0];
+    try {
+      if (el.selectionStart !== el.selectionEnd) return true;
+    } catch {}
+    return String(getSelection()) !== "";
+  };
+
+  const listenToPage = () => {
+    for (const type of PRESSES) listen(type, press);
+    listen("pointermove", (event) => {
+      if (!event.isPrimary) return;
+      pointer = at(event);
+      if (event.pointerId === barPointer) {
+        barAt = [...pointer, Math.round(event.timeStamp)];
         schedule();
       }
-      return;
-    }
-    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== pageSheet);
-    // The rest stays known: the "Copied" label can still open the menu of what was copied.
-    for (const [id, ref] of elements) if (!ref.deref()?.isConnected) elements.delete(id);
-  },
-  eat() {
-    current?.preventDefault();
-    current?.stopImmediatePropagation();
-  },
-  hit(point) {
-    sendCandidates([...under(document, ...point.split(",").map(Number))]);
-  },
-  walk(request) {
-    const [id, way] = request.split(",");
-    const el = elementOf(Number(id));
-    sendCandidates(el ? beside(el, way) : []);
-  },
-  scan(request) {
-    const [x, y, w, h] = request.split(",").map(Number);
-    const list = [];
-    for (const el of everything(document.body)) {
-      const r = el.getBoundingClientRect();
-      if (r.left < x + w && r.right > x && r.top < y + h && r.bottom > y) list.push(el);
-    }
-    sendCandidates(list);
-  },
-  inspect(list) {
-    send("elements", list.split(",").map((id) => describe(Number(id))).join(RECORD));
-  },
-  measure(list) {
-    const box = (id) => {
-      const el = elementOf(Number(id));
-      return [id, ...(el?.isConnected ? [...rectOf(el), 1] : [0, 0, 0, 0, 0])].join(FIELD);
-    };
-    send("boxes", list.split(",").map(box).join(RECORD));
-  },
-  async copy(text) {
-    send("copied", (await writeClipboard(text)) ? "1" : "0");
-  },
-  focus(selector) {
-    priorFocus ??= document.activeElement === host ? shadow.activeElement : document.activeElement;
-    shadow.querySelector(selector)?.focus({ preventScroll: true });
-  },
-  restore() {
-    if (document.activeElement === host || document.activeElement === document.body) {
-      priorFocus?.focus?.({ preventScroll: true });
-    }
-    priorFocus = null;
-  },
-  size(known) {
-    const [id] = known.split(",");
-    const el = shadow.getElementById(id);
-    if (!el) return;
-    const now = [id, el.offsetWidth, el.offsetHeight];
-    if (String(now) !== known) sendFields("size", ...now);
-  },
-  dark(value) {
-    host.dataset.theme = value === "1" ? "dark" : "light";
-  },
-  capture() {
-    try {
-      shadow.getElementById("bar").setPointerCapture(barPointer);
-    } catch {}
-  },
-};
-root.addEventListener("bw-port", ({ detail }) => {
-  const space = detail.indexOf(" ");
-  requests[detail.slice(0, space)]?.(detail.slice(space + 1));
-});
-
-// The top layer puts the picker above the page's dialogs and popovers; the last one shown is on top.
-const raise = () => {
-  if (!host.isConnected) document.documentElement.append(host);
-  try {
-    if (host.matches(":popover-open")) host.hidePopover();
-    host.showPopover();
-  } catch {}
-};
-
-const pullBar = () => {
-  if (barAt) sendFields("pull", ...barAt);
-  barAt = null;
-};
-
-// Pointer moves and scrolls arrive faster than frames; only the newest matters.
-const schedule = () => {
-  frame ||= requestAnimationFrame(() => {
-    frame = 0;
-    pullBar();
-    if (!isHolding) return;
-    if (hasMoved) sendFields("move", ...pointer);
-    if (hasScrolled) send("scroll");
-    hasMoved = hasScrolled = false;
-  });
-};
-
-const themeWatch = new MutationObserver(look);
-const THEME_WATCHED = { attributeFilter: ["class", "style", ...THEME_VALUES, ...THEME_FLAGS] };
-const listening = new AbortController();
-const listen = (type, handler) =>
-  window.addEventListener(type, (event) => event.isTrusted && handler(event), {
-    capture: true,
-    passive: false,
-    signal: listening.signal,
-  });
-
-const at = (event) => [Math.round(event.clientX), Math.round(event.clientY)];
-const dropBar = (event) => {
-  if (event.pointerId !== barPointer) return;
-  pullBar();
-  barPointer = null;
-  send("drop");
-};
-const press = (event) => {
-  const isOurs = isUi(event);
-  if (event.type === "pointerdown") {
-    clearTimeout(pressTimer);
-    isPressHeld = isHolding && !isOurs;
-  }
-  // A press that began while picking is kept from the page to its end, even if it ended the picking.
-  // A click with no count comes from the keyboard, not from that press.
-  const isFromPress = isPressHeld && !(event.type === "click" && event.detail === 0);
-  const isKept = isFromPress || (isHolding && !isOurs);
-  if (event.type === "pointerdown" && event.isPrimary) {
-    sendFields("down", ...at(event), event.button, isOurs ? 1 : 0);
-    if (isIn(event, "#bar")) {
-      barPointer = event.pointerId;
-      sendFields("grab", ...at(event), event.button, Math.round(event.timeStamp));
-    }
-  }
-  if (event.type === "pointerup") dropBar(event);
-  if (event.type === "contextmenu" && isOurs) {
-    event.preventDefault();
-    if (isIn(event, "#toggle")) send("barcontext");
-  }
-  if (isHolding) {
-    if (event.type === "pointerup" && event.isPrimary) sendFields("up", ...at(event), event.shiftKey ? 1 : 0);
-    if (event.type === "contextmenu") sendFields("context", ...at(event), isOurs ? 1 : 0);
-  }
-  if (event.type === "pointerup") pressTimer = setTimeout(() => (isPressHeld = false), 50);
-  if (isKept) {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }
-};
-
-const placeOf = (event) => {
-  const el = event.composedPath()[0];
-  if (isUi(event)) return "ui";
-  const isField = document.designMode === "on" || el?.isContentEditable || el?.matches?.(FIELDS);
-  return isField ? "field" : "page";
-};
-
-const hasSelection = (event) => {
-  const el = event.composedPath()[0];
-  try {
-    if (el.selectionStart !== el.selectionEnd) return true;
-  } catch {}
-  return String(getSelection()) !== "";
-};
-
-const start = () => {
-  for (const type of PRESSES) listen(type, press);
-  listen("pointermove", (event) => {
-    if (!event.isPrimary) return;
-    pointer = at(event);
-    if (event.pointerId === barPointer) {
-      barAt = [...pointer, Math.round(event.timeStamp)];
+      if (!isHolding) return;
+      hasMoved = true;
       schedule();
+    });
+    listen("pointercancel", (event) => {
+      dropBar(event);
+      if (isHolding) send("cancel");
+    });
+    listen("keydown", (event) => {
+      if (event.isComposing || (isDemo && !isHolding)) return;
+      current = event;
+      const mods = event.shiftKey | (event.ctrlKey << 1) | (event.altKey << 2) | (event.metaKey << 3);
+      sendFields("key", clean(event.key), clean(event.code), mods, event.repeat ? 1 : 0, placeOf(event), hasSelection(event) ? 1 : 0);
+      current = null;
+    });
+    listen("keyup", (event) => {
+      if (event.key === "Shift" && isHolding) send("shiftup");
+      sendFields("keyup", clean(event.key), clean(event.code));
+    });
+    const watch = (target, type, handler) => target.addEventListener(type, handler, { capture: true, passive: true, signal: listening.signal });
+    if (!isDemo) {
+      watch(window, "blur", (event) => event.target === window && send("blur"));
+      watch(window, "focus", (event) => event.target === window && send("focus"));
+      document.addEventListener("copy", () => send("pagecopy"), { signal: listening.signal });
+      watch(document, "visibilitychange", () => document.hidden && send("hidden"));
     }
-    if (!isHolding) return;
-    hasMoved = true;
-    schedule();
-  });
-  listen("pointercancel", (event) => {
-    dropBar(event);
-    if (isHolding) send("cancel");
-  });
-  listen("keydown", (event) => {
-    if (event.isComposing) return;
-    current = event;
-    const mods = event.shiftKey | (event.ctrlKey << 1) | (event.altKey << 2) | (event.metaKey << 3);
-    sendFields("key", clean(event.key), clean(event.code), mods, event.repeat ? 1 : 0, placeOf(event), hasSelection(event) ? 1 : 0);
-    current = null;
-  });
-  listen("keyup", (event) => {
-    if (event.key === "Shift" && isHolding) send("shiftup");
-    sendFields("keyup", clean(event.key), clean(event.code));
-  });
-  listen("blur", (event) => event.target === window && send("blur"));
-  listen("focus", (event) => event.target === window && send("focus"));
-  document.addEventListener("copy", () => send("pagecopy"), { signal: listening.signal });
-  document.addEventListener("visibilitychange", () => document.hidden && send("hidden"), { signal: listening.signal });
-  listen("scroll", () => {
-    if (!isHolding) return;
-    hasScrolled = true;
-    schedule();
-  });
-  const view = () => sendFields("view", document.documentElement.clientWidth, window.innerHeight);
-  listen("resize", view);
-  view();
-  themeWatch.observe(document.documentElement, THEME_WATCHED);
-  themeWatch.observe(document.body, THEME_WATCHED);
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", look, { signal: listening.signal });
-  look();
-  // Typing a comment or using the toolbar is not input for the page's own shortcuts and handlers.
-  for (const type of [...PRESSES, "keydown", "keyup", "keypress", "input", "beforeinput", "paste", "focusin", "focusout"]) {
-    host.addEventListener(type, (event) => event.stopPropagation());
-  }
-};
+    watch(window, "scroll", () => {
+      place();
+      if (!isHolding) return;
+      hasScrolled = true;
+      schedule();
+    });
+    const view = () => {
+      place();
+      sendFields("view", ...(scope ? rectOf(scope).slice(2) : [document.documentElement.clientWidth, window.innerHeight]));
+    };
+    watch(window, "resize", view);
+    if (scope) {
+      const sizes = new ResizeObserver(view);
+      sizes.observe(scope);
+      listening.signal.addEventListener("abort", () => sizes.disconnect());
+    }
+    view();
+    // Typing a comment or using the toolbar is not input for the page's own shortcuts and handlers.
+    for (const type of [...PRESSES, "keydown", "keyup", "keypress", "input", "beforeinput", "paste", "focusin", "focusout"]) {
+      host.addEventListener(type, (event) => event.stopPropagation());
+    }
+  };
 
-const close = () => {
-  listening.abort();
-  themeWatch.disconnect();
-  cancelAnimationFrame(frame);
-  requests.hold("0");
-  isPressHeld = false;
-  const closing = app;
-  app = null;
-  try {
-    closing?.close();
-  } catch {}
-  host.remove();
-};
+  const close = () => {
+    listening.abort();
+    cancelAnimationFrame(frame);
+    requests.hold("0");
+    isPressHeld = false;
+    const closing = app;
+    app = null;
+    try {
+      closing?.close();
+    } catch {}
+    host.remove();
+  };
 
-// Loading a second copy of blood-dom would mount the page's islands twice, so use the page's own.
-const runtime = () => {
-  const own = document.querySelector('script[type="module"][src*="blood-dom"]');
-  return new URL(options.runtime || own?.src || "blood-dom.min.js", options.runtime ? document.baseURI : base).href;
-};
+  // Loading a second copy of blood-dom would mount the page's islands twice, so use the page's own.
+  const runtime = () => {
+    const own = document.querySelector('script[type="module"][src*="blood-dom"]');
+    return new URL(options.runtime || own?.src || "blood-dom.min.js", options.runtime ? document.baseURI : base).href;
+  };
 
-export const ready = (async () => {
-  if (document.querySelector("veintap-picker")) return null;
-  host.setAttribute("popover", "manual");
+  if (document.querySelector(host.localName)) return null;
+  if (isDemo) {
+    // Out of reach for the visitor's pointer, keyboard and screen reader; scripts still reach it.
+    host.setAttribute("inert", "");
+    host.setAttribute("data-veintap-ignore", "");
+  } else host.setAttribute("popover", "manual");
   document.documentElement.append(host);
   try {
     const { mountWasm } = await import(runtime());
@@ -490,14 +607,26 @@ export const ready = (async () => {
         options.keyHoldDuration,
         options.allowActivationInsideInput,
         /mac|iphone|ipad/i.test(navigator.platform) ? "mac" : "",
+        isDemo ? "demo" : "",
       ].map((option) => option ?? "").join("\n"),
     });
     raise();
-    start();
-    return { close };
+    listenToPage();
+    return {
+      host,
+      close,
+      activate: () => send("activate"),
+      comment: () => send("activate", "comment"),
+      deactivate: () => send("deactivate"),
+      reset: () => send("reset"),
+      isActive: () => isHolding,
+    };
   } catch (error) {
     host.remove();
     console.error("veintap: the picker did not start", error);
     return null;
   }
-})();
+};
+
+// Loaded for a demo, the module waits for `start`.
+export const ready = new URL(base).searchParams.has("demo") ? null : start({ ...options });

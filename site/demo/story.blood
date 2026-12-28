@@ -1,0 +1,388 @@
+/// The staged demo of the home page: a scripted hand picks a headline with the real picker, asks for a change
+/// in its comment box, pastes what
+/// was copied into a terminal, and an acted agent makes it bleed. packages/web/js/demo.js gives the hand
+/// its own picker, so nothing here reaches the visitor's pointer, keys or clipboard.
+namespace veintap.demo
+
+/// The steps of the story, in order. Everything the agent says is acted; the picking and copying is not.
+@derive(Copy, Eq, Show)
+pub enum Beat { Travel, Pick, Cross, Hover, Menu, Reach, Choose, Write, Copy, Reveal, Carry, Press, Paste, Submit, Retreat, Work, Dismiss, Diff, Reply, Hold, Reload, Rest }
+
+pub struct Story {
+    pub cue: Cue = Cue {}
+    pub beat: Beat = .Travel
+    pub beat_ms: f64 = 0.0
+    /// On a narrow page the terminal covers part of the browser window.
+    pub is_over: bool = false
+    pub reference: str = ""
+    pub has_terminal: bool = false
+    pub has_pasted: bool = false
+    pub has_diff: bool = false
+    pub replied: u64 = 0
+    pub work_ms: f64 = 0.0
+    pub bleed: Bleed = Bleed {}
+    priv ticks: u64 = 0
+    priv has_frame: bool = false
+}
+
+pub const PROMPT: str = "make this bleed"
+pub const REPLY: str = "It bleeds now."
+/// The attribute in sample_page that the story changes, before and after. The site's tests compare them.
+pub const BEFORE: str = "--blood:0"
+pub const AFTER: str = "--blood:1"
+priv const LETTER_MS: f64 = 14.0
+/// As in the picker's demo driver.
+priv const TYPED_MS: f64 = 55.0
+/// In the picker's menu, after Copy.
+priv const COMMENT_ROW: u64 = 1
+priv const TICK_MS: f64 = 120.0
+priv const SPINNER: [str; 10] = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"]
+
+priv const STORY_FRAME: u32 = 60
+priv const STORY_VIEW: u32 = 61
+priv const STORY_WIDE: u32 = 63
+/// A step of the hand, in page.js, is as long as its beat.
+priv const PULSE_MS: f64 = 220.0
+
+pub fn Beat.ms(b: Beat) -> f64 {
+    match b {
+        .Carry | .Retreat => 850.0,
+        .Travel | .Cross => 700.0,
+        .Pick | .Hover => 550.0,
+        .Menu => 650.0,
+        .Reach => 800.0,
+        .Choose => 450.0,
+        .Write => PROMPT.len().to_f64() * TYPED_MS + 250.0,
+        .Dismiss => 350.0,
+        // The picker fills its label with blood, and then says that it has copied.
+        .Copy => 1300.0,
+        .Reload | .Rest => 700.0,
+        .Reveal | .Paste => 450.0,
+        .Press => PULSE_MS,
+        .Submit => 550.0,
+        .Work => 1600.0,
+        .Diff => FILLED_MS,
+        // Long enough for the drips to come to rest.
+        .Hold => BLED_MS - FILLED_MS,
+        .Reply => REPLY.len().to_f64() * LETTER_MS,
+    }
+}
+
+pub fn Story.after(s: Story) -> Beat {
+    match s.beat {
+        .Travel => .Pick,
+        .Pick => .Cross,
+        .Cross => .Hover,
+        .Hover => .Menu,
+        .Menu => .Reach,
+        .Reach => .Choose,
+        .Choose => .Write,
+        .Write => .Copy,
+        .Copy => if s.has_terminal { .Carry } else { .Reveal },
+        .Reveal => .Carry,
+        .Carry => .Press,
+        .Press => .Paste,
+        .Paste => .Submit,
+        .Submit => .Retreat,
+        .Retreat => .Work,
+        .Work => if s.is_over { .Dismiss } else { .Diff },
+        .Dismiss => .Diff,
+        .Diff => .Reply,
+        .Reply => .Hold,
+        .Hold => .Reload,
+        .Reload | .Rest => .Rest,
+    }
+}
+
+pub fn Story.start(mut s: Story, mut cmds: web.Cmds<Msg>) {
+    cmds.match_media(STORY_WIDE, "(min-width: 48rem)")
+    s.bleed.start(mut cmds)
+    s.cue.start("stage", STORY_VIEW, mut cmds)
+}
+
+/// What page.js says: `copied` and the text, or what `Cue.told` knows.
+pub fn Story.told(mut s: Story, text: str, mut cmds: web.Cmds<Msg>) -> bool {
+    if text.starts_with("copied\n") {
+        // Only the element's own line, as in a prompt. The comment is before it, and what is around it after.
+        for line in text.lines() { if line.starts_with("[<") { s.reference = line.clone(); break } }
+        return false
+    }
+    match s.cue.told(text, mut cmds) {
+        .Play => s.play(mut cmds),
+        .Stop => cmds.port("stage", "stop"),
+        .Nothing => {}
+    }
+    true
+}
+
+priv fn Story.clear(mut s: Story, mut cmds: web.Cmds<Msg>) {
+    s.has_pasted = false
+    s.has_diff = false
+    s.replied = 0
+    s.work_ms = 0.0
+    s.reference = ""
+    s.bleed.turn(false, mut cmds)
+}
+
+priv fn Story.want_frame(mut s: Story, mut cmds: web.Cmds<Msg>) {
+    if s.has_frame { return }
+    s.has_frame = true
+    cmds.raf(STORY_FRAME)
+}
+
+/// Always from the grab: a story stopped after the edit would pick a headline that is already changed.
+priv fn Story.play(mut s: Story, mut cmds: web.Cmds<Msg>) {
+    if s.has_terminal && s.is_over { s.has_terminal = false }
+    cmds.port("stage", "place rest")
+    cmds.port("stage", "show")
+    s.clear(mut cmds)
+    s.enter(.Travel, mut cmds)
+    s.want_frame(mut cmds)
+}
+
+priv fn Story.stop(mut s: Story, mut cmds: web.Cmds<Msg>) {
+    cmds.port("stage", "stop")
+    s.cue.rest(mut cmds)
+}
+
+pub fn Story.toggle(mut s: Story, mut cmds: web.Cmds<Msg>) -> bool {
+    if s.cue.toggle(mut cmds) == .Stop { cmds.port("stage", "stop") }
+    true
+}
+
+pub fn Story.reset(mut s: Story, mut cmds: web.Cmds<Msg>) -> bool {
+    if !s.cue.is_ready { return false }
+    cmds.port("stage", "stop")
+    s.has_terminal = false
+    s.clear(mut cmds)
+    cmds.port("stage", "take")
+    true
+}
+
+pub fn Story.on_host(mut s: Story, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    match ev {
+        .Visible(id, seen) if id == STORY_VIEW => {
+            let is_seen = seen.visible && seen.ratio >= 0.2
+            if s.cue.on_seen(is_seen && !s.cue.is_still, mut cmds) == .Stop { cmds.port("stage", "stop") }
+            true
+        }
+        .Media(id, is_wide) if id == STORY_WIDE => {
+            s.is_over = !is_wide
+            false
+        }
+        .Media(id, is_still) if id == STORY_VIEW => {
+            s.cue.on_media(is_still, mut cmds)
+            if is_still {
+                if s.cue.is_playing { s.stop(mut cmds) }
+                s.bleed.turn(true, mut cmds)
+                s.bleed.finish(mut cmds)
+            }
+            true
+        }
+        .Frame(_, frame) => {
+            s.has_frame = false
+            if !s.cue.is_playing { return false }
+            s.want_frame(mut cmds)
+            let ms = std.f64.min(frame.dt_ms, 100.0)
+            s.bleed.form(mut cmds)
+            if s.cue.is_still { s.bleed.finish(mut cmds) } else { s.bleed.advance(ms, mut cmds) }
+            s.advance(ms, mut cmds)
+        }
+        _ => {
+            s.bleed.on_host(ev, mut cmds)
+            false
+        }
+    }
+}
+
+/// Moves the story on by `ms`, and returns whether what is drawn changed.
+pub fn Story.advance(mut s: Story, ms: f64, mut cmds: web.Cmds<Msg>) -> bool {
+    s.beat_ms += ms
+    let part = std.f64.min(s.beat_ms / s.beat.ms(), 1.0)
+    let is_changed = false
+    match s.beat {
+        .Reply => {
+            let replied = (part * REPLY.len().to_f64()).to_u64()
+            is_changed = replied != s.replied
+            s.replied = replied
+        }
+        _ => {}
+    }
+    if s.is_working() {
+        s.work_ms += ms
+        let ticks = (s.work_ms / TICK_MS).to_u64()
+        is_changed = is_changed || ticks != s.ticks
+        s.ticks = ticks
+    }
+    if part < 1.0 { return is_changed }
+    if s.beat == .Rest {
+        s.cue.is_playing = false
+        s.cue.pass(mut cmds)
+        return true
+    }
+    s.enter(s.after(), mut cmds)
+    true
+}
+
+pub fn Story.is_working(s: Story) -> bool { s.beat is .Retreat | .Work | .Dismiss | .Diff }
+
+priv fn Story.enter(mut s: Story, beat: Beat, mut cmds: web.Cmds<Msg>) {
+    s.beat = beat
+    s.beat_ms = 0.0
+    match beat {
+        .Travel => cmds.port("stage", "go .window__address ${beat.ms()}"),
+        .Pick => cmds.port("stage", "pick"),
+        .Cross => cmds.port("stage", "go #sample ${beat.ms()}"),
+        .Menu => cmds.port("stage", "menu #sample"),
+        .Reach => cmds.port("stage", "row $COMMENT_ROW 400"),
+        .Choose => cmds.port("stage", "choose $COMMENT_ROW"),
+        .Write => cmds.port("stage", "write $PROMPT"),
+        .Copy => cmds.port("stage", "key Enter"),
+        .Reveal => {
+            s.has_terminal = true
+            cmds.port("stage", "clear")
+        }
+        .Carry => {
+            cmds.port("stage", "clear")
+            cmds.port("stage", "go #prompt ${beat.ms()}")
+        }
+        .Press => cmds.port("stage", "press"),
+        .Retreat => cmds.port("stage", "go rest ${beat.ms()}"),
+        .Paste => {
+            // Never act out a copy that did not happen.
+            if s.reference.is_empty() { s.stop(mut cmds) } else { s.has_pasted = true }
+        }
+        .Dismiss => s.has_terminal = false,
+        .Diff => {
+            s.has_diff = true
+            s.bleed.turn(true, mut cmds)
+        }
+        .Reload => s.clear(mut cmds),
+        _ => {}
+    }
+}
+
+pub fn draw_story(s: Story, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.id("stage")
+        v.class("stage")
+        v.role("group")
+        v.aria_label("Scripted demo: a comment is written on a headline with Veintap and copied with its source, pasted into a coding agent, and the agent makes it bleed")
+        v.div { v =>
+            v.class("window")
+            v.div { v =>
+                v.class("window__bar")
+                v.aria_hidden()
+                lights(mut v)
+                v.span { v => v.class("window__address"); v.text("localhost:3000") }
+                if s.beat == .Reload { v.span { v => v.class("window__load") } }
+            }
+            sample_page(mut v)
+            v.button { v =>
+                v.type_attr("button")
+                v.class("round round--left")
+                v.aria_label("Reset")
+                v.disabled(!s.cue.is_ready)
+                v.on_click(.ResetStory)
+                icon(RESET, mut v)
+            }
+            v.button { v =>
+                v.type_attr("button")
+                v.class("round round--right")
+                v.aria_label(if s.cue.is_playing { "Pause" } else { "Play" })
+                v.disabled(!s.cue.is_ready)
+                v.on_click(.ToggleStory)
+                icon_as(if s.cue.is_playing { PAUSE } else { PLAY }, "icon icon--solid", mut v)
+            }
+        }
+        v.div { v =>
+            v.class(if s.has_terminal { "beside is-shown" } else { "beside" })
+            v.aria_hidden()
+            v.div { v => v.class("beside__inner"); draw_terminal(s, mut v) }
+        }
+        draw_inbox("told", .Told, mut v)
+    }
+}
+
+/// The page in the browser window. The story's edit is to the line under `v.h2`.
+priv fn sample_page(mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("window__page")
+        v.div { v =>
+            v.class("headline")
+            v.h2 { v =>
+                v.style_attr("--blood:0")
+                v.id("sample")
+                v.class("headline__text")
+                v.text("WRITTEN\nIN BLOOD\n")
+                v.span { v => v.class("headline__small"); v.text("FOR BLOOD UI") }
+            }
+            v.canvas { v =>
+                v.id("blood")
+                v.class("headline__blood")
+                v.aria_hidden()
+                v.attr("data-veintap-ignore", "")
+            }
+        }
+    }
+}
+
+priv fn lights(mut v: web.View<Msg>) {
+    for colour in ["red", "yellow", "gray"] { v.span { v => v.class("light light--$colour") } }
+}
+
+priv fn draw_terminal(s: Story, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("terminal")
+        v.div { v =>
+            v.class("terminal__bar")
+            v.span { v => v.class("terminal__lights"); lights(mut v) }
+            v.text("Terminal")
+        }
+        v.div { v =>
+            v.class("terminal__body")
+            v.div { v =>
+                v.class("terminal__lines")
+                v.div { v =>
+                    v.class("agent")
+                    v.span { v => v.class("agent__name"); v.text("Coding agent") }
+                    v.span { v => v.class("agent__what"); v.text("Scripted for this demo") }
+                    v.span { v => v.class("agent__where"); v.text("~/veintap") }
+                }
+                v.div { v =>
+                    v.id("prompt")
+                    v.class("line")
+                    v.span { v => v.class("dim"); v.text("> ") }
+                    if s.has_pasted {
+                        v.span { v => v.class("chip"); v.text(s.reference) }
+                        v.span { v => v.text(" $PROMPT") }
+                        if s.beat != .Hold { v.span { v => v.class("caret"); v.text("▌") } }
+                    } else {
+                        v.span { v => v.class("dim"); v.text("Pick an element and paste it here.") }
+                    }
+                }
+                if s.is_working() {
+                    v.p { v =>
+                        v.class("line is-new")
+                        v.span { v => v.class("spark"); v.text(SPINNER[s.ticks % SPINNER.len()]) }
+                        v.text(" Editing… ")
+                        v.span { v => v.class("dim"); v.text("(${(s.work_ms / 1000.0).to_u64()}s)") }
+                    }
+                }
+                if s.has_diff { draw_diff(s.reference, mut v) }
+                if s.replied > 0 { v.p { v => v.class("line"); v.text("✅ ${REPLY[0..s.replied]}") } }
+            }
+        }
+    }
+}
+
+/// The edited line is the one after the headline's.
+priv fn draw_diff(reference: str, mut v: web.View<Msg>) {
+    let found = places(reference)
+    v.div { v =>
+        v.class("diff is-new")
+        if found.len() > 0 { v.div { v => v.class("diff__file"); v.text("${found[0].file}:${found[0].line + 1}") } }
+        v.div { v => v.class("diff__line diff__line--old"); v.text("- v.style_attr(\"$BEFORE\")") }
+        v.div { v => v.class("diff__line diff__line--new"); v.text("+ v.style_attr(\"$AFTER\")") }
+    }
+}

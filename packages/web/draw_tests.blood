@@ -39,22 +39,25 @@ test "shortcuts name the platform's key" {
 
 test "each label state has its own content" {
     let p = Picker { mode: .Picking, target: .Some(plain()), is_copying: true }
-    assert html(p).contains("Grabbing…")
+    assert html(p).contains("Copying…")
     p.is_copying = false
     p.mode = .Commenting
-    assert html(p).contains("Add context") && !html(p).contains("Discard?")
+    assert html(p).contains("Add a comment") && !html(p).contains("Discard?")
     p.is_discarding = true
     assert html(p).contains("Discard?") && html(p).contains("id=\"comment\"")
 }
 
-test "the label says where the element is written" {
-    let own = Element { id: 1, rect: Rect {}, chain: [Frame { tag: "b", raw: "a.blood:1:2|p" }] }
-    assert label_text(own) == "a.blood:1:2"
-    let inner = Element { id: 1, rect: Rect {}, chain: [Frame { tag: "b" }, Frame { tag: "p", raw: "a.blood:1:2|p" }] }
-    assert label_text(inner) == "in <p> a.blood:1:2"
-    let none = Element { id: 1, rect: Rect {}, chain: [Frame { tag: "b" }] }
-    assert label_text(none) == "no known source"
-    assert short_path("packages/very/long/directory/name/that/goes/on/src/main.blood:17:13").ends_with("src/main.blood:17:13")
+test "the label names the function and the element, or counts them" {
+    let own = Element { id: 1, rect: Rect {}, chain: [Frame { tag: "button", raw: "a.blood:1:2|shop.draw_row" }] }
+    let p = Picker { mode: .Picking, target: .Some(own.clone()) }
+    assert html(p).contains(">draw_row</span><span class=\"tag\">.button</span>")
+    assert !html(p).contains("a.blood")
+    p.selected = [own, plain()]
+    p.selected[1].id = 2
+    assert html(p).contains("2 elements")
+    p.selected.clear()
+    p.target = .Some(plain())
+    assert html(p).contains("<span class=\"owner\">b</span>")
 }
 
 test "page text is escaped in the picker's own UI" {

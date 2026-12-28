@@ -1,0 +1,56 @@
+# Changelog
+
+What changed in Veintap, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+There is no numbered release yet, so entries are grouped by the day they reached `main`.
+
+## [Unreleased]
+
+### Added
+
+- A website, written in Blood, with a demo of the picker that you can use. It is built and published by GitHub Actions.
+- `scripts/install.sh`, which builds Veintap and installs the `veintap` command.
+- `veintap instrument` adds the picker to the pages of the copy by itself. `--no-picker` leaves it out, and `--option` sets the picker's options.
+- Plain `.html` pages are marked too, with the new package `veintap.html`.
+- A guide to using Veintap in a Blood website.
+- This changelog, a contributing guide, a security policy, and checks on every push and pull request.
+
+### Changed
+
+- The picker has a new look, and its label, menus and toolbar move from one state to the next.
+- The picker's words are the same everywhere: you pick an element, it is copied, and you paste it.
+- Every visible part of a blood-web page can be picked, text and numbers inside a component included.
+- The README tells first how to install and use Veintap.
+
+### Removed
+
+- The web picker's old theme file, which nothing used.
+
+## 2026-12-28
+
+### Added
+
+- A list of every UI library for Blood that we know of, with its status.
+- Forms for reporting a bug and for asking for a library.
+
+### Changed
+
+- **The project is now called Veintap.** It was Hemostat. The command, the packages, the `data-veintap` attribute and the browser's storage keys have the new name, and the old ones no longer work.
+
+### Fixed
+
+- The first build on a new computer failed when the cache folder didn't exist.
+
+## 2026-12-27
+
+The first public version, as Hemostat.
+
+### Added
+
+- `index`, which lists where a Blood app's UI calls are written.
+- `instrument`, which makes a copy of a blood-web site with the source of each element on it.
+- The picker for blood-web pages: point at an element, click, and its source is copied.
+- React Grab's toolbar, menus, label and ways to start picking.
+- The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
+
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/6eccbe1...main

@@ -1,0 +1,7 @@
+body { margin: 0; font: 16px/1.4 sans-serif; }
+#before { height: 120.3px; }
+#outer { margin-left: 200.6px; width: 420px; }
+#one { width: fit-content; margin: 0 0 9.4px; font-size: 39px; }
+#two { width: fit-content; margin: 0; }
+#after { height: 2000px; }
+@font-face { font-family: Late; src: url("/late.woff2"); }

@@ -8,10 +8,11 @@ priv fn send(effects: Vec<Effect>, p: Picker, mut cmds: web.Cmds<Msg>) {
     for (selector, property, value) in styles(p) { cmds.set_style_sel(selector, property, value) }
     // The adapter answers only if a size differs, so this ends as soon as the sizes are right.
     for (name, size) in floats(p) { cmds.port("", "size $name,${size.w},${size.h}") }
+    cmds.port("", "track ${ids(p.followed())}")
     for e in effects {
         match e {
             .Timer { id, ms } => cmds.timeout(id, ms),
-            .Save(text) => cmds.storage_set(SAVED_KEY, text),
+            .Save(text) => if !p.is_demo { cmds.storage_set(SAVED_KEY, text) },
             _ => if e.encode() is .Some(request) { cmds.port("", request) },
         }
     }
@@ -19,7 +20,9 @@ priv fn send(effects: Vec<Effect>, p: Picker, mut cmds: web.Cmds<Msg>) {
 
 priv fn on(mut p: Picker, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
     let effects: Vec<Effect> = []
+    let before = p.shape()
     p.on_msg(msg, ev.value, mut effects)
+    p.flow_from(before)
     send(effects, p, mut cmds)
     msg != .Typed
 }
@@ -38,7 +41,7 @@ pub fn bw_close(handle: u64) -> u32 {
 pub fn bw_mount(handle: u64, mut out: [u8]) -> u32 {
     let .Some(h) = std.hot.try_box_take<web.IslandHost<Picker, Msg>>(handle) else { return 0 }
     h.cmds.port("", "style $STYLE")
-    h.cmds.storage_get(0, SAVED_KEY)
+    if !h.state.is_demo { h.cmds.storage_get(0, SAVED_KEY) }
     let effects: Vec<Effect> = []
     h.state.start(mut effects)
     send(effects, h.state, mut h.cmds)
@@ -71,7 +74,9 @@ pub fn bw_notify(handle: u64, kind: u32, req_id: u32, payload: [u8], mut out: [u
     }
     h.cmds.clear()
     let effects: Vec<Effect> = []
+    let before = h.state.shape()
     h.state.on_fact(move fact, mut effects)
+    h.state.flow_from(before)
     send(effects, h.state, mut h.cmds)
     let n = h.settle(true, on, draw, mut out)
     let _ = std.hot.try_box_put<web.IslandHost<Picker, Msg>>(handle, move h)

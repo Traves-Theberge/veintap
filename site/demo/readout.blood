@@ -1,0 +1,85 @@
+/// Shows the text the picker copied, and links each picked place to its line on GitHub.
+namespace veintap.demo
+
+pub struct Readout {
+    pub text: str
+    /// Where the source can be read: a URL that a path in the repository can follow.
+    pub base: str
+    pub times: u64 = 0
+}
+
+@derive(Eq, Show)
+pub struct Place {
+    pub file: str
+    pub line: u64
+}
+
+/// The places picked: the last `at` of each `[..]` line, or a line that is a bare path.
+/// The lines that name enclosing elements are left out.
+pub fn places(text: str) -> Vec<Place> {
+    let out: Vec<Place> = []
+    for line in text.lines() {
+        let spot = picked_part(line)
+        if parse_place(spot) is .Some(place) {
+            if !out.contains(place) { out.push(move place) }
+        }
+    }
+    out
+}
+
+/// What may be a place in `line`.
+priv fn picked_part(line: str) -> str {
+    if !line.starts_with("[<") || !line.ends_with(")]") { return line.clone() }
+    let inside = line[0..line.len() - 2].clone()
+    let parts = inside.split("at ")
+    parts[parts.len() - 1].clone()
+}
+
+/// Only this site's own files, so that quoted page text can never become a link elsewhere.
+priv fn parse_place(spot: str) -> Option<Place> {
+    let parts = spot.split(":")
+    if parts.len() != 3 || !parts[0].starts_with("site/") || !parts[0].ends_with(".blood") { return .None }
+    for i in 0..parts[0].len() {
+        let b = parts[0].byte(i)
+        let is_plain = (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '/' || b == '_' || b == '.' || b == '-'
+        if !is_plain { return .None }
+    }
+    let line = std.num.parse_u64(parts[1]) ?? 0
+    if line == 0 { return .None }
+    .Some(Place { file: parts[0].clone(), line })
+}
+
+pub fn draw_readout(r: Readout, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("readout")
+        if !r.text.is_empty() {
+            v.h3 { v => v.class("readout__title"); v.text("You just copied") }
+            v.pre { v => v.class("readout__text"); v.id("copied"); v.text(r.text) }
+            v.ul { v =>
+                v.class("readout__links")
+                let found = places(r.text)
+                for i in 0..found.len() {
+                    let place = found[i]
+                    v.li { v =>
+                        v.a("${r.base}${place.file}#L${place.line}") { v =>
+                            v.class("link")
+                            v.target_blank()
+                            v.text("${place.file} line ${place.line} on GitHub")
+                        }
+                    }
+                }
+            }
+        }
+        draw_inbox("copied-in", .Copied, mut v)
+    }
+}
+
+/// page.js writes text here: an input event is how a page can hand an island a string.
+pub fn draw_inbox(id: str, msg: Msg, mut v: web.View<Msg>) {
+    v.textarea { v =>
+        v.id(id)
+        v.hidden(true)
+        v.aria_hidden()
+        v.on_input(msg)
+    }
+}

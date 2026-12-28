@@ -1,0 +1,17 @@
+/// Stands for a server that writes its own pages, without `web_build`.
+namespace served
+
+fn page() -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    v.main_el { v =>
+        v.h1 { v => v.id("title"); v.text("Served") }
+    }
+    web.Document.from_view(web.Head.new("Served"), v)
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        std.sys.Fs.make_dir_all("dist")?
+        std.sys.write_text("dist/index.html", page().render())?
+    }
+}

@@ -1,0 +1,80 @@
+/// Where the outline and the label came from. Everything is drawn in its exact place at once; what moves
+/// is a second layer, which starts from the place before and runs into the new one.
+namespace veintap.web
+
+/// The first outline closes in from this far, in hundredths of a pixel.
+pub const LATCH_REACH: i64 = 1_000
+priv const LAG_PERCENT: i64 = 30
+
+@derive(Eq, Show)
+pub struct Shape {
+    pub id: u32 = 0
+    /// Which panel is shown; 0 for none.
+    pub panel: u32 = 0
+    /// In hundredths of a pixel.
+    pub outline: Rect = Rect {}
+    pub corner: i64 = 0
+    pub label: Rect = Rect {}
+}
+
+@derive(Eq, Show)
+pub struct Flow {
+    pub outline: Rect = Rect {}
+    pub corner: i64 = 0
+    /// There was no outline before this one.
+    pub is_latch: bool = false
+    /// Empty when there was no panel before this one.
+    pub label: Rect = Rect {}
+    /// These change with each move, because only a new animation name starts an animation again.
+    pub outline_turn: bool = false
+    pub label_turn: bool = false
+}
+
+priv fn panel_number(p: Picker) -> u32 {
+    if p.mode == .Menu { return 1 }
+    match p.label_kind() {
+        .None => 0,
+        .Some(kind) => match kind { .Pick => 2, .Copying => 3, .Copied => 4, .Note => 5, .Failed => 6, .Comment => 7, .Discard => 8 },
+    }
+}
+
+pub fn Picker.shape(p: Picker) -> Shape {
+    let s = Shape { panel: panel_number(p) }
+    let e = p.anchor()
+    if p.notice is .Some(n) && !n.picked.is_empty() { e = .Some(n.picked[n.picked.len() - 1].clone()) }
+    if e is .Some(at) { s.id = at.id; s.outline = at.exact; s.corner = at.corner }
+    if s.panel != 0 { s.label = p.panel_rect() }
+    s
+}
+
+/// From `(start, end)` to `(start, end)` along one axis: the edge in front has arrived, the one behind has just left.
+priv fn stretch(from: (i64, i64), to: (i64, i64)) -> (i64, i64) {
+    let (a, b) = from
+    let (c, d) = to
+    (if c < a { c } else { a + (c - a) * LAG_PERCENT / 100 }, if d > b { d } else { b + (d - b) * LAG_PERCENT / 100 })
+}
+
+/// The wake's shape halfway: like a drop, it is long while it runs and draws together where it stops.
+pub fn stretched(from: Rect, to: Rect) -> Rect {
+    let (left, right) = stretch((from.x, from.x + from.w), (to.x, to.x + to.w))
+    let (top, bottom) = stretch((from.y, from.y + from.h), (to.y, to.y + to.h))
+    Rect { x: left, y: top, w: right - left, h: bottom - top }
+}
+
+/// Call it after every change, with the shape from before.
+pub fn Picker.flow_from(mut p: Picker, before: Shape) {
+    let now = p.shape()
+    if now.id != 0 && now.id != before.id {
+        p.flow.outline_turn = !p.flow.outline_turn
+        p.flow.is_latch = before.id == 0 || before.outline.w == 0
+        let r = now.outline
+        p.flow.outline = if p.flow.is_latch {
+            Rect { x: r.x - LATCH_REACH, y: r.y - LATCH_REACH, w: r.w + LATCH_REACH * 2, h: r.h + LATCH_REACH * 2 }
+        } else { before.outline }
+        p.flow.corner = if p.flow.is_latch { now.corner + LATCH_REACH } else { before.corner }
+    }
+    if now.panel != 0 && (now.id != before.id || now.panel != before.panel) {
+        p.flow.label_turn = !p.flow.label_turn
+        p.flow.label = before.label
+    }
+}

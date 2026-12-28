@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Builds Veintap and installs it for this user: the program and the picker's files in
+# ~/.local/share/veintap, and the command in ~/.local/bin. PREFIX names another place than ~/.local.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+prefix="${PREFIX:-$HOME/.local}"
+share="$prefix/share/veintap"
+
+die() { echo "install.sh: $1" >&2; exit 1; }
+case "$PWD" in /mnt/?/*) die "Blood can't build on a Windows disk: clone Veintap into your Linux home folder" ;; esac
+for tool in blood clang wasm-ld curl sha256sum; do command -v "$tool" >/dev/null || die "$tool is not on your PATH"; done
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# Only the packages that the program and the picker need: the others have large dependencies.
+used=()
+use() {
+  [[ " ${used[*]-} " == *" packages/$1 "* ]] && return
+  used+=("packages/$1")
+  local name
+  for name in $(sed -n 's/.*Dep { name: "veintap\.\([a-z-]*\)".*/\1/p' "packages/$1/package.blood"); do use "$name"; done
+}
+use cli
+use web
+mkdir "$work/packages" "$work/built"
+cp -r "${used[@]}" "$work/packages/"
+members=$(printf '"%s", ' "${used[@]}")
+printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n}\n' "${members%, }" > "$work/workspace.blood"
+if [ -f package.lock ]; then cp package.lock "$work/"; fi
+
+# blood-web's browser file, from the revision that the picker is built with.
+rev=$(sed -n 's/.*rev: "\([0-9a-f]*\)".*/\1/p' packages/web/package.blood)
+sum=ee7a888f44edfa51099a4505876afb41029f27dbbcd28f45e6d875e64fe4b393
+dom="$work/built/blood-dom.min.js"
+if [ -f target/blood-dom.min.js ]; then cp target/blood-dom.min.js "$dom"; fi
+if ! echo "$sum  $dom" | sha256sum --check --status 2>/dev/null; then
+  curl -fsSL --retry 3 -o "$dom" "https://raw.githubusercontent.com/anomalyco/blood-web/$rev/js/blood-dom.min.js"
+  echo "$sum  $dom" | sha256sum --check --quiet
+fi
+cp packages/web/js/veintap.js LICENSE "$work/built/"
+
+(
+  cd "$work"
+  blood pkg lock
+  blood build veintap.cli.main -o built/veintap
+  blood build veintap.web.root -o built/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
+)
+
+mkdir -p "$share" "$prefix/bin"
+# A running program can't be written over, but it can be replaced.
+rm -f "$share/veintap"
+cp "$work/built/"* "$share/"
+ln -sfn "$share/veintap" "$prefix/bin/veintap"
+echo "Installed veintap in $prefix/bin."
+case ":$PATH:" in *":$prefix/bin:"*) ;; *) echo "Add it to your PATH: export PATH=\"$prefix/bin:\$PATH\"" ;; esac

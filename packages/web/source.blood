@@ -42,6 +42,11 @@ pub fn Source.parse(raw: str) -> Option<Source> {
     .Some(Source { file, line, col, owner })
 }
 
+/// `draw` for `counter.draw`: the function without its namespace.
+pub fn Source.short_owner(s: Source) -> str {
+    match rfind(s.owner, '.') { .Some(dot) => s.owner[(dot + 1)..s.owner.len()].clone(), .None => s.owner.clone() }
+}
+
 /// `src/main.blood:17:13`
 pub fn Source.path(s: Source) -> str { "${s.file}:${s.line}:${s.col}" }
 

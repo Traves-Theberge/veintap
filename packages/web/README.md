@@ -2,10 +2,12 @@
 
 Point at an element of a page drawn with [blood-web](https://github.com/anomalyco/blood-web) and copy where it is written:
 
-    [<button "Add one"> in counter.draw (at src/main.blood:17:13)]
+    [<button id="add">Add one</button> in counter.draw (at src/main.blood:17:13)]
       in counter.draw <div> (at src/main.blood:16:9)
 
 It reads the `data-veintap="file:line:col|owner"` attributes that `veintap instrument` adds to a development copy of the app.
+
+The first line shows the element with its own text and up to 8 attributes: first `id`, `class`, `aria-label`, `data-testid`, `role`, `name` and `title`, then those that say what it does, such as `href` and `type`, then the rest. Long values are cut. Attributes that blood-web, blood-clot or Veintap add (`data-b`, `data-bw-…`, `data-c`, `data-veintap`, …) are left out. An element without a source of its own is shown inside the nearest one that has it: `[<em id="inner">one</em> inside <button id="add"> in counter.draw (ancestor's source, at …)]`.
 
 ## Use
 
@@ -21,7 +23,7 @@ It reads the `data-veintap="file:line:col|owner"` attributes that `veintap instr
 | Right-click, Shift+F10 | Copy, Comment, Copy path |
 | Escape | Off |
 
-The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `veintap-toolbar`. The picker is dark on light pages and light on dark ones.
+The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `veintap-toolbar`. The picker looks the same on every page: each panel and outline has a light and a dark edge, so that it shows on any background.
 
 Put `data-veintap-ignore` on anything that must not be picked.
 
@@ -57,11 +59,13 @@ If the page loads `blood-dom` in another way, `data-runtime` must name that same
 
 The module exports `ready`, a promise of `{ close() }`, or of `null` if the picker did not start.
 
+`js/demo.js` exports `createGrabDemo({ container, scopeContainer, onCopy, wasm, runtime })`, a scripted demo for a website: the real picker, limited to `scopeContainer` and driven by made-up events. It writes nothing to the clipboard or to storage.
+
 A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` is enough, and no inline script or style is used.
 
 ## How it is built
 
-`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `theme.blood` reads the page's theme, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `island.blood` the wasm exports. `js/veintap.js` does only what wasm without host imports cannot:
+`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `island.blood` the wasm exports. `js/veintap.js` does only what wasm without host imports cannot:
 
 | The JS | Why |
 |---|---|
@@ -70,7 +74,7 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 | Writes the clipboard and reports whether it worked | blood-web's clipboard command drops failures |
 | Makes the shadow root, puts it in the top layer, adopts the stylesheet | Isolation, and staying above dialogs under a strict CSP |
 | Reports the sizes of the label and menus, and toolbar presses with their times | Panels are placed by their size, and a drag must continue outside our root |
-| Reports theme attributes, `color-scheme` and colours as sRGB numbers | Only the browser can compute them |
+| Measures the picked elements in every frame while something is drawn, after the page's own callbacks and before paint | The outline, label and arrow stay on an element that moves |
 | Moves focus in and gives it back | blood-web can focus, but not restore |
 | Removes everything if the wasm traps | A broken picker must not block the page |
 
@@ -84,17 +88,19 @@ From the repository root, in WSL:
 ./scripts/blood.sh exec bash -c 'mkdir -p target && blood build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z'
 ```
 
-The browser test also needs `js/blood-dom.min.js` from the pinned blood-web commit in `target/`, and Playwright with its Chromium. `target/counter.wasm`, blood-web's counter example, is optional. `TARGET` names another folder for these files, and `SHOTS` one for screenshots:
+The browser tests, in `test/browser/`, run side by side. They also need `js/blood-dom.min.js` from the pinned blood-web commit in `target/`, and Playwright with its Chromium. `target/counter.wasm`, blood-web's counter example, is optional. `TARGET` names another folder for these files, and `SHOTS` one for screenshots:
 
 ```sh
-PLAYWRIGHT=/path/to/node_modules/playwright-core node --test packages/web/test/browser.mjs
+PLAYWRIGHT=/path/to/node_modules/playwright-core node packages/web/test/browser.mjs
 ```
+
+`test/kinds.html` is made from `test/kinds.blood.in`: `./scripts/blood.sh exec bash packages/web/test/kinds.sh packages/web/test/kinds.html`.
 
 ## Limits
 
-- Frames cannot be entered; a frame can be picked only with the arrow keys or a drag. Closed shadow roots are opaque.
+- Frames of another origin and closed shadow roots are opaque. In a frame of the same origin, keys and the mouse wheel don't reach the picker, and a rotated frame gets a wrong outline.
 - Page listeners on `window` in the capture phase that were added before the picker's still see presses.
 - Chromium reports a copy for Ctrl+C even with nothing selected. Like React Grab, the picker then starts at the next key repeat or when keys held for 200 ms go up, not in the middle of the hold.
 - While picking, touch cannot scroll the page.
-- Only the picked element's text is quoted; its other attributes are not.
+- If the element that a comment is about is removed and nothing takes its place, the comment closes and its text is lost.
 - A page that requires Trusted Types can break `blood-dom` itself, and so the picker.

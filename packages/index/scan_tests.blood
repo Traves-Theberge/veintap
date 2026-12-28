@@ -84,7 +84,10 @@ after(s, mut v) { mut v => v.text("u", "", st) }"#)
 5:40 v.text N 't' <3
 7:1 hero.button N '' <-
 8:1 hero.button N '' <-
-12:28 v.text N 'u' <-"#)
+9:1 measure N '' <-
+10:1 draw_body N '' <-
+12:1 after N '' <-
+12:28 v.text N 'u' <9"#)
 }
 
 test "a method may be called through its type" {
@@ -265,4 +268,89 @@ test "deeply nested and repetitive source finishes" {
 
 test "a button may take a block" {
     std.test.assert_eq("button", seen_in("ui", "v.button(key, box, move msg) { mut v => v.col(\"face\", b) { mut v => } }"), "2:1 v.button N '' <-\n2:41 v.col N 'face' <0")
+}
+
+test "calls of drawing functions are components, and methods of the view aren't" {
+    let index = Index {}
+    scan("a.blood", """
+namespace app
+fn draw(mut v: ui.View<Msg>) {
+    v.col("a", b) { mut v => hero.button(mut v, "b", "B") }
+    ui.View.row(mut v, "c", b) { mut v => v.button("d", "D", .M) }
+    card(mut v) { mut v => v.space() }
+}
+""", mut index)
+    std.test.assert_eq("components", std.text.join([site.call.clone() for site in index.sites if site.component], " "), "hero.button card")
+}
+
+/// The sites of `body` with their key and other texts.
+fn strings_in(body: str) -> str {
+    let index = Index {}
+    scan("a.blood", "namespace app fn draw(mut v: ui.View<Msg>) {\n$body\n}", mut index)
+    std.text.join(["${s.call} '${s.key}' ${std.text.join(s.texts, "|")}" for s in index.sites], "\n")
+}
+
+test "every string of a component may be its key, and a string of a method may be its label" {
+    let got = strings_in(r#"vein.button(mut v, theme, "save", "Save", .Save)
+hero.card_title(mut v, "Team", t)
+hero.toast(mut v, hero.Toast { key: "one", title: "Saved" }, t, .Go)
+ui.kit.badge(mut v, key, "Draft")
+charts.paint(mut v, bars)
+v.button("add", "Add one", .Add)
+let w = text_width(mut v, "Copy")
+let clicked = kit.link(mut v, "go", "Go")"#)
+    std.test.assert_eq(got, got, r#"vein.button 'save' Save
+hero.card_title 'Team' 
+hero.toast 'one' Saved
+ui.kit.badge '' Draft
+charts.paint '' 
+v.button 'add' Add one
+text_width 'Copy' 
+kit.link 'go' Go"#)
+}
+
+test "a block may be written with bars" {
+    let got = seen_in("ui", r#"v.stack("a", b, |mut v| { v.text("b", "B", st) })
+kit.card(mut v, "c", |x, mut inner: ui.View<Msg>| { inner.text("d", "D", st) })
+v.text("e", "E", st)"#)
+    std.test.assert_eq(got, got, r#"2:1 v.stack N 'a' <-
+2:27 v.text N 'b' <0
+3:1 kit.card N 'c' <-
+3:53 inner.text N 'd' <2
+4:1 v.text N 'e' <-"#)
+}
+
+test "a view whose type has another name is known by its use" {
+    let got = seen(r#"namespace app
+fn draw(s: State, mut p: ichor.Page<Msg>) {
+    ichor.card(mut p, "plan", .Lg) { mut p => ichor.button(mut p, "save", "Save", .Save) }
+}
+fn store(mut db: Map<str, u64>) { insert(mut db, 4); db.remove("x") }"#)
+    std.test.assert_eq(got, got, "3:5 ichor.card N 'plan' <- app.draw\n3:47 ichor.button N 'save' <0 app.draw")
+}
+
+test "a library's calls are marked, and stay so in the text" {
+    let index = Index {}
+    scan("app.blood", "fn draw(mut v: ui.View<M>) { kit.badge(mut v, \"state\", \"Draft\") }", mut index)
+    scan_library("kit.blood", "namespace kit fn badge(mut v: ui.View<M>, key: str) { v.text(\"label\", key, st) }", mut index)
+    let back = decode(encode(index))?
+    assert back.sites == index.sites
+    assert !back.sites[0].library && back.sites[1].library
+}
+
+test "a method that draws is found on an item, and on a value written in place" {
+    std.test.assert_eq("calls", seen("namespace a\nfn draw(s: State, mut v: ui.View<Msg>) {\n    lamps[i].show(mut v, \"lamp\")\n    s.likes[i].slot.show(mut v, \"like\")\n    kit.Sheet { title: \"Session\", at: spot(1) }.render(mut v, \"session\")\n    kit.badge(mut v, \"state\")\n    rows()[0].draw(mut v, \"row\")\n    v.text(\"last\", \"Last\", st)\n}"), """
+3:5 lamps.show N 'lamp' <- a.draw
+4:5 s.likes.slot.show N 'like' <- a.draw
+5:5 kit.Sheet.render N 'session' <- a.draw
+6:5 kit.badge N 'state' <- a.draw
+7:5 rows.draw N 'row' <- a.draw
+8:5 v.text N 'last' <- a.draw
+""".trim())
+}
+
+test "a block that a function is given isn't a component of its own" {
+    let index = Index {}
+    scan("a.blood", "namespace a\nfn page(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> (), look: Look) {\n    v.col(\"root\", b) { mut v => body(mut v); footer(mut v) }\n}\nfn draw(mut v: ui.View<Msg>) { body(mut v) }", mut index)
+    std.test.assert_eq("calls", std.text.join([site.call.clone() for site in index.sites], " "), "v.col footer body")
 }

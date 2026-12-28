@@ -1,0 +1,335 @@
+/// The blood behind every page: a sheet that hangs from the top edge of the window, drips that run down
+/// the whole window beside the text, one after another, and a pool under the footer. One canvas, fixed behind the content.
+///
+/// Lengths are in units of 100 CSS pixels, so that the light falls on it as on the headline.
+namespace veintap.demo
+
+pub struct Flood {
+    pub is_drawn: bool = false
+    priv w: f32 = 0.0
+    priv h: f32 = 0.0
+    priv dpr: f32 = 1.0
+    priv scroll: f32 = 0.0
+    /// The page's top in the window when it was last measured, and the footer's, from the page's top.
+    priv top: f32 = 0.0
+    priv floor: f32 = 0.0
+    priv time: f32 = 0.0
+    priv tips: Vec<f32> = []
+    priv speeds: Vec<f32> = []
+    /// How much of a drip's thread has drained after it, 0 to 1, and how many have run there before it.
+    priv drained: Vec<f32> = []
+    priv turns: Vec<u32> = []
+    priv tilt: f32 = 0.0
+    priv tilt_speed: f32 = 0.0
+    priv swell: f32 = 0.0
+    priv phase: f32 = 1.0
+    priv pointer: f32 = -1.0
+    priv is_hidden: bool = false
+    priv is_still: bool = false
+    priv is_lost: bool = false
+    priv is_built: bool = false
+    priv has_frame: bool = false
+}
+
+/// A drip beside the text: the side (0 left, 1 right), where between the edge and the text, how long it
+/// is when nothing may move, how fast it runs, and the widths of its bead, thread and foot.
+priv struct Run { side: u64, at: f32, long: f32, speed: f32, bead: f32, thread: f32, foot: f32 }
+
+priv const RUNS: u64 = 8
+priv const HANGS: u64 = 4
+priv const FLOOD_FRAME: u32 = 90
+priv const FLOOD_VIEW: u32 = 91
+priv const FLOOR: u32 = 92
+priv const TOP: u32 = 93
+priv const UNIT: f32 = 100.0
+/// The page's column and the space beside its text, as in styles.css.
+priv const COLUMN: f32 = 672.0
+priv const MARGIN: f32 = 24.0
+/// Below this width beside the text there is room for one drip on each side.
+priv const NARROW: f32 = 0.9
+/// The canvas has no more pixels than this, however large and fine the screen.
+priv const PIXELS_MAX: f32 = 2_400_000.0
+priv const TILE: f32 = 32.0
+/// From the footer's top down to the pool.
+priv const SURFACE: f32 = 0.5
+/// A drip is out of sight when it is this far below the window.
+priv const BEYOND: f32 = 0.4
+priv const DRAIN_SECONDS: f32 = 3.2
+/// How far down the first drips already are when the page opens, against their length at rest.
+priv const FIRST: f32 = 1.9
+
+priv fn runs() -> [Run; 8] {
+    [
+        Run { side: 0, at: 0.13, long: 1.2, speed: 0.95, bead: 0.075, thread: 0.022, foot: 0.2 },
+        Run { side: 0, at: 0.34, long: 3.1, speed: 1.35, bead: 0.115, thread: 0.034, foot: 0.3 },
+        Run { side: 0, at: 0.55, long: 0.75, speed: 0.8, bead: 0.07, thread: 0.024, foot: 0.2 },
+        Run { side: 0, at: 0.78, long: 1.9, speed: 1.1, bead: 0.085, thread: 0.026, foot: 0.22 },
+        Run { side: 1, at: 0.16, long: 0.8, speed: 0.85, bead: 0.07, thread: 0.024, foot: 0.2 },
+        Run { side: 1, at: 0.38, long: 2.3, speed: 1.2, bead: 0.095, thread: 0.03, foot: 0.26 },
+        Run { side: 1, at: 0.63, long: 4.0, speed: 1.5, bead: 0.125, thread: 0.036, foot: 0.32 },
+        Run { side: 1, at: 0.87, long: 1.35, speed: 1.0, bead: 0.08, thread: 0.024, foot: 0.21 },
+    ]
+}
+
+/// Short drips over the text: where in the column, and how long. They leave with the page's top.
+priv fn hangs() -> [Dot; 4] {
+    [Dot { x: 0.1, y: 0.2 }, Dot { x: 0.42, y: 0.26 }, Dot { x: 0.71, y: 0.16 }, Dot { x: 0.93, y: 0.2 }]
+}
+
+/// The left and right of what the text may use.
+pub fn text_column(w: f32) -> (f32, f32) {
+    let left = std.f32.max((w - COLUMN) / 2.0, MARGIN)
+    (left / UNIT, (w - left) / UNIT)
+}
+
+priv fn smooth(from: f32, to: f32, x: f32) -> f32 {
+    let t = std.f32.clamp((x - from) / (to - from), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The lower edge of the sheet: the same line as `edge` in the shader.
+priv fn Flood.edge(f: Flood, x: f32) -> f32 {
+    let (left, right) = text_column(f.w)
+    let slope = std.f32.clamp(left * 0.45, 0.55, 2.2)
+    let gutter = 1.0 - smooth(left - slope, left, x) * (1.0 - smooth(right, right + slope, x))
+    let wave = 0.09 * std.f32.sin(x * 1.9 + 0.6) + 0.06 * std.f32.sin(x * 4.3 + 2.0) + 0.025 * std.f32.sin(x * 9.1)
+    0.25 + 0.36 * gutter + wave - f.lift() * (1.0 - gutter)
+}
+
+priv fn Flood.lift(f: Flood) -> f32 { std.f32.min(f.scroll / UNIT, 1.2) }
+
+/// The places and widths of the drip on its side of the text. On a phone they stay inside the margin.
+priv fn Flood.run(f: Flood, i: u64) -> Option<(f32, Run)> {
+    let run = runs()[i]
+    let (left, right) = text_column(f.w)
+    if left < NARROW {
+        if i != 1 && i != 6 { return .None }
+        run.bead = left * 0.26
+        run.thread = left * 0.08
+        run.foot = left * 0.4
+        return .Some((if i == 1 { left * 0.4 } else { right + left * 0.6 }, run))
+    }
+    let at = run.at + f.shift(i)
+    .Some((if run.side == 0 { left * at } else { right + left * at }, run))
+}
+
+/// Every new drip hangs a little beside the last one.
+priv fn Flood.shift(f: Flood, i: u64) -> f32 {
+    if i >= f.turns.len() { return 0.0 }
+    0.05 * std.f32.sin(f.turns[i].to_f32() * 2.4)
+}
+
+pub fn Flood.start(mut f: Flood, mut cmds: web.Cmds<Msg>) {
+    f.speeds = Vec.filled<f32>(RUNS, 0.0)
+    f.drained = Vec.filled<f32>(RUNS, 0.0)
+    f.turns = Vec.filled<u32>(RUNS, 0)
+    // It is fixed to the window, so it is always in view: only a hidden page stops it.
+    cmds.observe_viewport(FLOOD_VIEW, "#flood", "")
+    cmds.observe_resize(FLOOR, "main")
+    cmds.subscribe(FLOOD_VIEW, "scroll")
+}
+
+/// The pointer is over the pool, at `x` from the left of the window.
+pub fn Flood.stir(mut f: Flood, x: f32, mut cmds: web.Cmds<Msg>) -> bool {
+    if f.is_still { return false }
+    if f.pointer >= 0.0 {
+        let by = std.f32.clamp((x - f.pointer) / UNIT, -0.5, 0.5)
+        f.tilt_speed += by * 0.5
+        f.swell = std.f32.min(f.swell + std.f32.abs(by) * 0.12, 1.0)
+    }
+    f.pointer = x
+    f.wake(mut cmds)
+    false
+}
+
+priv fn Flood.wake(mut f: Flood, mut cmds: web.Cmds<Msg>) {
+    if f.has_frame || f.is_hidden || f.is_lost { return }
+    f.has_frame = true
+    cmds.raf(FLOOD_FRAME)
+}
+
+priv fn Flood.scroll_to(mut f: Flood, top: f32) {
+    let by = (top - f.scroll) / UNIT
+    f.scroll = top
+    f.swell = std.f32.min(f.swell + std.f32.abs(by) * 0.15, 1.0)
+    f.tilt_speed += std.f32.clamp(by, -1.0, 1.0) * 0.06
+}
+
+pub fn Flood.on_host(mut f: Flood, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    let was_drawn = f.is_drawn
+    match ev {
+        .Resize(id, size) => {
+            if id == FLOOD_VIEW {
+                f.w = size.width.to_f32()
+                f.h = size.height.to_f32()
+                f.dpr = std.f32.min(size.dpr.to_f32(), std.f32.sqrt(PIXELS_MAX / std.f32.max(f.w * f.h, 1.0)))
+            }
+            // Measured together: the page may scroll before the answer comes, and that moves both.
+            cmds.measure(TOP, "main")
+            cmds.measure(FLOOR, "#pool")
+        }
+        .Measure(id, rect) if id == TOP => {
+            f.top = rect.top.to_f32()
+            return false
+        }
+        .Measure(id, rect) if id == FLOOR => {
+            f.floor = rect.top.to_f32() - f.top
+        }
+        .WindowScroll(at) => f.scroll_to(at.top.to_f32()),
+        .Visibility(is_shown) => f.is_hidden = !is_shown,
+        .Media(id, is_still) if id == FLOOD_VIEW => f.is_still = is_still,
+        .GpuContextLost(_, is_lost) => {
+            f.is_lost = is_lost
+            f.is_built = false
+        }
+        .Frame(_, frame) => {
+            f.has_frame = false
+            // The page may have moved since its last scroll event.
+            if std.f64.abs(frame.scroll_y - f.scroll.to_f64()) > 0.5 { f.scroll_to(frame.scroll_y.to_f32()) }
+            let is_moving = f.advance(std.f64.min(frame.dt_ms, 50.0).to_f32() / 1000.0)
+            f.paint(mut cmds)
+            if !is_moving { return f.is_drawn != was_drawn }
+        }
+        _ => return false,
+    }
+    f.wake(mut cmds)
+    f.is_drawn != was_drawn
+}
+
+/// Moves everything on by `dt` seconds. Returns false when nothing may move.
+fn Flood.advance(mut f: Flood, dt: f32) -> bool {
+    // Nothing hangs before the window has a size: the first drips are as long as it allows.
+    if f.h < 1.0 { return !f.is_still }
+    let is_first = f.tips.is_empty()
+    let size = f.h / 900.0
+    for i in 0..RUNS {
+        let run = runs()[i]
+        if is_first { f.tips.push(run.long * FIRST * size) }
+        if f.is_still { f.tips[i] = run.long * size } else { f.run_on(i, run.speed, dt) }
+    }
+    if f.is_still { return false }
+    f.time += dt
+    f.phase += dt * 1.6
+    f.swell = f.swell * std.f32.exp(-dt / 1.6)
+    f.tilt_speed += (-9.0 * f.tilt - 1.5 * f.tilt_speed) * dt
+    f.tilt += f.tilt_speed * dt
+    true
+}
+
+/// A drip gathers at the edge, gives way, and runs in fits and starts down the window. When it is gone its
+/// thread drains, and the next one gathers.
+priv fn Flood.run_on(mut f: Flood, i: u64, speed: f32, dt: f32) {
+    let below = f.h / UNIT + BEYOND
+    if f.tips[i] >= below {
+        f.drained[i] = f.drained[i] + dt / DRAIN_SECONDS
+        if f.drained[i] < 1.0 { return }
+        f.drained[i] = 0.0
+        f.speeds[i] = 0.0
+        f.tips[i] = 0.02
+        f.turns[i] = f.turns[i] + 1
+        return
+    }
+    let weight = 0.1 + 0.9 * smooth(0.12, 1.4, f.tips[i])
+    let hold = 0.5 + 0.5 * std.f32.sin(f.time * 1.1 + i.to_f32() * 2.0) * std.f32.sin(f.time * 0.47 + i.to_f32())
+    f.speeds[i] = f.speeds[i] + (speed * weight * (0.25 + 1.1 * hold) - f.speeds[i]) * std.f32.min(dt * 2.5, 1.0)
+    let from = f.tips[i]
+    f.tips[i] = from + f.speeds[i] * dt
+    let pool = (f.floor - f.scroll) / UNIT + SURFACE
+    if from < pool && f.tips[i] >= pool { f.swell = std.f32.min(f.swell + 0.3, 1.0) }
+}
+
+/// Eight numbers for each drip, for `drip` in the shader.
+priv fn Flood.shapes(f: Flood) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let (left, right) = text_column(f.w)
+    for i in 0..RUNS {
+        if f.run(i) is .Some(found) {
+            let (x, run) = found
+            let top = f.edge(x)
+            let sway: f32 = if left < NARROW { 0.0 } else { 0.03 }
+            let bead = run.bead * (1.0 + std.f32.min(f.speeds[i], 1.0) * 0.18)
+            let left_of_it = 1.0 - (if i < f.drained.len() { f.drained[i] } else { 0.0 })
+            let foot = std.f32.max(run.foot * left_of_it, 0.012)
+            for value in [x, top, top + f.tips[i], sway, bead, run.thread * left_of_it, foot, 0.55 * left_of_it] { out.push(value) }
+        }
+    }
+    for hang in hangs() {
+        let x = left + (right - left) * hang.x
+        let top = f.edge(x)
+        if top < -0.4 { continue }
+        for value in [x, top, top + hang.y, 0.0, 0.05, 0.02, 0.15, 0.55] { out.push(value) }
+    }
+    while out.len() < 112 { out.push(0.0) }
+    out
+}
+
+/// Two triangles from `top` to `bottom`, in the units of the window.
+priv fn Flood.tile(f: Flood, left: f32, right: f32, top: f32, bottom: f32, mut out: std.bytes.Bytes) {
+    let (l, r) = (left * UNIT / f.w * 2.0 - 1.0, right * UNIT / f.w * 2.0 - 1.0)
+    let (t, b) = (1.0 - top * UNIT / f.h * 2.0, 1.0 - bottom * UNIT / f.h * 2.0)
+    for value in [l, t, l, b, r, t, r, t, l, b, r, b] { out.push_u32_le(std.f32.to_bits(value)) }
+}
+
+/// Only the parts of the window that have blood on them, because every pixel of it is dear.
+priv fn Flood.tiles(f: Flood, drips: [f32], surface: f32) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    let (w, h) = (f.w / UNIT, f.h / UNIT)
+    let wide = TILE / UNIT
+    let pool_top = std.f32.min(surface - 0.3, h)
+    let left: f32 = 0.0
+    while left < w {
+        let right = std.f32.min(left + wide, w)
+        let bottom = std.f32.max(std.f32.max(f.edge(left), f.edge(right)), f.edge((left + right) / 2.0)) + 0.08
+        for i in 0..drips.len() / 8 {
+            let (x, reach) = (drips[i * 8], drips[i * 8 + 4] + 0.09)
+            if drips[i * 8 + 4] <= 0.0 { continue }
+            let foot = drips[i * 8 + 6] * 1.6 + 0.05
+            if x + foot > left && x - foot < right { bottom = std.f32.max(bottom, drips[i * 8 + 1] + drips[i * 8 + 6] * 2.0) }
+            if x + reach > left && x - reach < right { bottom = std.f32.max(bottom, drips[i * 8 + 2] + 0.05) }
+        }
+        bottom = std.f32.min(bottom, pool_top)
+        if bottom > 0.0 { f.tile(left, right, 0.0, bottom, mut out) }
+        left = right
+    }
+    if pool_top < h { f.tile(0.0, w, pool_top, h, mut out) }
+    out
+}
+
+priv fn Flood.paint(mut f: Flood, mut cmds: web.Cmds<Msg>) {
+    if f.w < 1.0 || f.h < 1.0 || f.is_lost || f.floor <= 0.0 { return }
+    let gpu = web.GpuBuf.new()
+    gpu.resize(f.w, f.h, f.dpr)
+    if !f.is_built {
+        f.is_built = true
+        gpu.create_program(1, TILE_VERT, "$WET$FLOOD_MAIN")
+        gpu.set_blend(web.GPU_BLEND_NONE)
+    }
+    let (left, right) = text_column(f.w)
+    let surface = (f.floor - f.scroll) / UNIT + SURFACE
+    let drips = f.shapes()
+    let tiles = f.tiles(drips, surface)
+    gpu.clear_color(0.0, 0.0, 0.0, 0.0)
+    gpu.use_program(1)
+    gpu.uniform_2f("view", f.w / UNIT, f.h / UNIT)
+    gpu.uniform_1f("pixel", 1.0 / UNIT / f.dpr)
+    gpu.uniform_1f("time", f.time)
+    gpu.uniform_1f("lift", f.lift())
+    gpu.uniform_2f("column", left, right)
+    gpu.uniform_4f("pool", surface, f.tilt, 0.012 + f.swell * 0.05, f.phase)
+    gpu.uniform_4fv("drips", drips)
+    gpu.create_buffer(1, tiles.view_of(), true)
+    gpu.bind_attrib(1, 0, 2, 8, 0)
+    gpu.draw_arrays(web.GPU_TRIANGLES, 0, (tiles.len() / 8).to_u32())
+    cmds.gpu_owned("#flood", gpu.to_vec())
+    f.is_drawn = true
+}
+
+pub fn draw_flood(f: Flood, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class(if f.is_drawn { "flood is-drawn" } else { "flood" })
+        v.aria_hidden()
+        v.attr("data-veintap-ignore", "")
+        v.canvas { v => v.id("flood"); v.class("flood__canvas") }
+        draw_inbox("stir", .Stir, mut v)
+    }
+}

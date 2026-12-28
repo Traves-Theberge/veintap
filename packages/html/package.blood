@@ -1,0 +1,9 @@
+/// Writes into each element of an HTML page or template where it is written.
+Package {
+    name: "veintap.html"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "veintap.index", caps: [] }
+    ]
+}

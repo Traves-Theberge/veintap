@@ -14,6 +14,7 @@ pub const BAR_DRAG_START_PX: i64 = 5
 pub const FLING_MS: i64 = 150
 
 pub const SHOW_MS: u32 = 500
+pub const APPEAR_MS: u32 = 400
 pub const SNAP_MS: u32 = 300
 pub const FOLD_MS: u32 = 260
 pub const RESIZE_MS: u32 = 500
@@ -55,6 +56,8 @@ pub struct Bar {
     pub at: Point = Point {}
     pub phase: BarPhase = .Still
     pub is_shown: bool = false
+    /// Until it has faded in, it doesn't slide: the first place it gets is where it appears.
+    pub is_fresh: bool = true
     pub is_folding: bool = false
     pub is_resizing: bool = false
     pub is_shaking: bool = false
@@ -74,6 +77,7 @@ pub struct Bar {
     /// The click that ends a drag is not a click on a button.
     priv is_click_spent: bool = false
     priv show_timer: u32 = 0
+    priv fresh_timer: u32 = 0
     priv snap_timer: u32 = 0
     priv fold_timer: u32 = 0
     priv resize_timer: u32 = 0
@@ -211,7 +215,9 @@ pub fn Bar.restore(mut b: Bar, saved: str) {
 
 /// The toolbar fades in after the page has settled.
 pub fn Picker.start(mut p: Picker, mut out: Vec<Effect>) {
-    if p.has_toolbar { p.bar.show_timer = p.start_timer(SHOW_MS, mut out) }
+    if !p.has_toolbar { return }
+    p.bar.show_timer = p.start_timer(SHOW_MS, mut out)
+    p.bar.fresh_timer = p.start_timer(SHOW_MS + APPEAR_MS, mut out)
 }
 
 pub fn Picker.is_enabled(p: Picker) -> bool { !p.has_toolbar || !p.bar.is_folded }
@@ -368,6 +374,7 @@ pub fn Picker.resize(mut p: Picker, view: Rect, mut out: Vec<Effect>) {
 
 pub fn Picker.bar_timer(mut p: Picker, id: u32) {
     if id == p.bar.show_timer { p.bar.is_shown = true }
+    if id == p.bar.fresh_timer { p.bar.is_fresh = false }
     if id == p.bar.fold_timer { p.bar.is_folding = false }
     if id == p.bar.resize_timer { p.bar.is_resizing = false }
     if id == p.bar.shake_timer { p.bar.is_shaking = false }

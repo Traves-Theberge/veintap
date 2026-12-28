@@ -1,0 +1,99 @@
+/// Live data: three counts that run up when they come into view, and the visitor's clock.
+namespace veintap.demo
+
+@derive(Copy)
+pub struct Live {
+    /// Counted from the finished page when it was built.
+    pub elements: u64 = 0
+    pub lines: u64 = 0
+    /// Counted here, from the readout's messages.
+    pub copies: u64 = 0
+    pub progress: f64 = 1.0
+    pub is_still: bool = false
+    /// Seconds since midnight. Wasm has no clock, so page.js sends it.
+    pub now: Option<u64> = .None
+}
+
+priv const COUNT_MS: f64 = 1400.0
+priv const COUNT_FRAME: u32 = 40
+priv const STILL: u32 = 41
+
+pub fn Live.new(init: str) -> Live {
+    let parts = init.split(",")
+    if parts.len() != 2 { return Live {} }
+    Live { elements: std.num.parse_u64(parts[0]) ?? 0, lines: std.num.parse_u64(parts[1]) ?? 0 }
+}
+
+pub fn Live.start(mut l: Live, mut cmds: web.Cmds<Msg>) {
+    l.progress = 0.0
+    cmds.match_media(STILL, "(prefers-reduced-motion: reduce)")
+    cmds.raf(COUNT_FRAME)
+}
+
+pub fn Live.on_host(mut l: Live, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    match ev {
+        .Media(id, is_still) if id == STILL => l.is_still = is_still,
+        .Frame(id, frame) if id == COUNT_FRAME => {
+            l.progress = if l.is_still { 1.0 } else { std.f64.min(l.progress + frame.dt_ms / COUNT_MS, 1.0) }
+            if l.progress < 1.0 { cmds.raf(COUNT_FRAME) }
+        }
+        .Broadcast(told) if told.topic == "copies" => l.copies = std.num.parse_u64(told.data) ?? 0,
+        _ => return false,
+    }
+    true
+}
+
+priv fn Live.counted(l: Live, target: u64) -> str {
+    let left = 1.0 - l.progress
+    grouped((target.to_f64() * (1.0 - left * left * left) + 0.5).to_u64())
+}
+
+pub fn grouped(n: u64) -> str {
+    if n < 1000 { return "$n" }
+    let rest = n % 1000
+    let zeros = if rest < 10 { "00" } else if rest < 100 { "0" } else { "" }
+    "${grouped(n / 1000)},$zeros$rest"
+}
+
+priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+pub fn clock(now: Option<u64>) -> str {
+    let .Some(s) = now else { return "--:--:--" }
+    "${two(s / 3600 % 24)}:${two(s / 60 % 60)}:${two(s % 60)}"
+}
+
+pub fn draw_live(l: Live, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("stats")
+        stat(l.counted(l.elements), "Elements to pick here", mut v)
+        stat(l.counted(l.lines), "Lines of Blood in this site", mut v)
+        stat(grouped(l.copies), "Copied by you", mut v)
+    }
+    v.div { v =>
+        v.class("box clock")
+        v.span { v => v.class("note"); v.text("Local time") }
+        v.span { v => v.class("stat__number"); v.text(clock(l.now)) }
+        v.span { v =>
+            v.class("clock__note")
+            ping_dot("", mut v)
+            v.text("Updating every second")
+        }
+    }
+    draw_inbox("clock-in", .Tick, mut v)
+}
+
+priv fn stat(number: str, label: str, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("box stat")
+        v.span { v => v.class("stat__number"); v.text(number) }
+        v.span { v => v.class("stat__label"); v.text(label) }
+    }
+}
+
+pub fn ping_dot<M>(size: str, mut v: web.View<M>) {
+    v.span { v =>
+        v.class("ping $size")
+        v.span { v => v.class("ping__wave") }
+        v.span { v => v.class("ping__dot") }
+    }
+}

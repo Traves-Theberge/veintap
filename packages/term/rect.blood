@@ -1,0 +1,30 @@
+/// Whole cells. Signed, because a scrolled element may start left of or above the screen.
+namespace veintap.term
+
+@derive(Copy, Eq, Show)
+pub struct Rect {
+    pub x: i32 = 0
+    pub y: i32 = 0
+    pub w: i32 = 0
+    pub h: i32 = 0
+}
+
+pub fn Rect.right(r: Rect) -> i32 { r.x + r.w }
+pub fn Rect.bottom(r: Rect) -> i32 { r.y + r.h }
+pub fn Rect.is_empty(r: Rect) -> bool { r.w <= 0 || r.h <= 0 }
+pub fn Rect.cells(r: Rect) -> i64 { if r.is_empty() { 0 } else { r.w.to_i64() * r.h.to_i64() } }
+pub fn Rect.has(r: Rect, x: i32, y: i32) -> bool { x >= r.x && y >= r.y && x < r.right() && y < r.bottom() }
+
+pub fn Rect.overlap(a: Rect, b: Rect) -> Rect {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    let r = Rect { x, y, w: std.num.min(a.right(), b.right()) - x, h: std.num.min(a.bottom(), b.bottom()) - y }
+    if r.is_empty() { Rect {} } else { r }
+}
+
+/// The rectangle whose corners are the two cells, both included.
+fn between(x0: i32, y0: i32, x1: i32, y1: i32) -> Rect {
+    let x = std.num.min(x0, x1)
+    let y = std.num.min(y0, y1)
+    Rect { x, y, w: std.num.max(x0, x1) - x + 1, h: std.num.max(y0, y1) - y + 1 }
+}

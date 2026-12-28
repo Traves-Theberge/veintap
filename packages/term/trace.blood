@@ -1,0 +1,111 @@
+/// What an instrumented copy writes down while it draws: which call is running, and from which
+/// node to which. Libraries keep the notes in different places, but all in this form.
+///
+/// A call opens with `\u{1}node|site\u{2}` and ends with `\u{3}node\u{2}`, where `node` is how many
+/// nodes there were at that moment and `site` is what `site_text` makes.
+namespace veintap.term
+
+const OPEN: u8 = 1
+const STOP: u8 = 2
+const CLOSE: u8 = 3
+
+/// `line|col|c|owner|call|file|key`, where `c` is 1 for a function that draws and 0 for a method.
+fn site_text(site: veintap.index.Site) -> str {
+    let component = if site.component { "1" } else { "0" }
+    "${site.line}|${site.col}|$component|${site.owner}|${site.call}|${site.file}|${site.key}"
+}
+
+fn read_number(text: str) -> Option<u64> {
+    if text.is_empty() || text.len() > 9 { return .None }
+    let n: u64 = 0
+    for i in 0..text.len() {
+        let digit = text.byte(i)
+        if digit < '0' || digit > '9' { return .None }
+        n = n * 10 + (digit - '0').to_u64()
+    }
+    .Some(n)
+}
+
+fn read_site(text: str) -> Option<veintap.index.Site> {
+    let parts: Vec<str> = []
+    let from: u64 = 0
+    for i in 0..text.len() {
+        if parts.len() == 6 { break }
+        if text.byte(i) == '|' { parts.push(text[from..i].clone()); from = i + 1 }
+    }
+    if parts.len() != 6 { return .None }
+    let line = read_number(parts[0])?.to_u32()
+    let col = read_number(parts[1])?.to_u32()
+    .Some(veintap.index.Site {
+        file: parts[5].clone(), line, col, call: parts[4].clone(), key: text[from..text.len()].clone()
+        kind: .Auto, component: parts[2] == "1", owner: parts[3].clone(), parent: .None
+    })
+}
+
+pub fn open_note(node: u64, site: str) -> str { "\u{1}$node|$site\u{2}" }
+pub fn close_note(node: u64) -> str { "\u{3}$node\u{2}" }
+
+/// A call that ran while the frame was drawn.
+@derive(Copy)
+pub struct Call {
+    /// Position in `Frame.index.sites`.
+    pub site: u32
+    pub outer: Option<u32>
+    /// The nodes that were added while it ran.
+    pub from: u64
+    pub to: u64
+}
+
+/// Bytes `lo..hi` of a trace.
+@derive(Copy)
+pub struct Span { pub lo: u64, pub hi: u64 }
+
+/// Reads the notes in `text` into the frame. `skip` lists, in order, the parts that the app wrote:
+/// they may hold anything, and prove nothing.
+pub fn Frame.read_trace(mut f: Frame, text: str, skip: [Span]) {
+    let known = Map.new<str, u32>()
+    let open: Vec<u32> = []
+    let bytes: [u8] = text
+    let next: u64 = 0
+    let i: u64 = 0
+    while i < bytes.len() {
+        while next < skip.len() && skip[next].hi <= i { next += 1 }
+        if next < skip.len() && i >= skip[next].lo { i = skip[next].hi; continue }
+        let mark = bytes[i]
+        i += 1
+        if mark != OPEN && mark != CLOSE { continue }
+        let from = i
+        let end = if next < skip.len() { skip[next].lo } else { bytes.len() }
+        while i < end && bytes[i] != STOP { i += 1 }
+        if i == end { continue }
+        let note = text[from..i].clone()
+        i += 1
+        if mark == CLOSE {
+            let .Some(to) = read_number(note) else { continue }
+            let at = open.pop() catch { NotFound { .. } => continue }
+            f.calls[at.to_u64()].to = to
+            continue
+        }
+        let bar: u64 = 0
+        while bar < note.len() && note.byte(bar) != '|' { bar += 1 }
+        if bar == note.len() { continue }
+        let .Some(node) = read_number(note[0..bar]) else { continue }
+        let name = note[bar + 1..note.len()].clone()
+        let site = known.get(name) ?? NONE
+        if site == NONE {
+            let .Some(read) = read_site(name) else { continue }
+            f.index.sites.push(move read)
+            site = f.index.sites.len().to_u32() - 1
+            known.insert(move name, site)
+        }
+        let outer: Option<u32> = if open.is_empty() { .None } else { .Some(open[open.len() - 1]) }
+        f.calls.push(Call { site, outer, from: node, to: node })
+        open.push(f.calls.len().to_u32() - 1)
+    }
+    // A call that hasn't ended, such as one that trapped, lasts to the end.
+    for at in open { f.calls[at.to_u64()].to = f.nodes.len() }
+    for i in 0..f.calls.len() {
+        let call = f.calls[i]
+        for node in call.from..std.num.min(call.to, f.nodes.len()) { f.nodes[node].call = .Some(i.to_u32()) }
+    }
+}

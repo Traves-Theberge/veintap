@@ -1,0 +1,206 @@
+namespace veintap.term
+
+fn leaf(x: i32, y: i32, w: i32, h: i32, text: str, parent: u32) -> Node {
+    Node { kind: "text", area: Rect { x, y, w, h }.overlap(Rect { w: 40, h: 12 }), whole: w.to_i64() * h.to_i64(), text: text.clone(), parent }
+}
+
+/// A column with a title and two buttons in a row.
+fn page() -> Frame {
+    let f = Frame.new(40, 12)
+    f.nodes.push(Node { kind: "col", area: Rect { w: 40, h: 12 }, whole: 480, is_painted: false })
+    f.nodes.push(leaf(1, 1, 10, 1, "Title", 0))
+    f.nodes.push(Node { kind: "row", area: Rect { x: 1, y: 3, w: 30, h: 3 }, whole: 90, parent: 0, is_painted: false })
+    f.nodes.push(leaf(1, 3, 10, 3, "One", 2))
+    f.nodes.push(leaf(12, 3, 10, 3, "Two", 2))
+    f.read_trace("${open_note(0, "1|1|0|app.draw|v.col|a.blood|")}${open_note(1, "2|5|0|app.draw|v.text|a.blood|")}${close_note(2)}${open_note(2, "3|5|0|app.draw|v.row|a.blood|")}${open_note(3, "4|9|0|app.draw|v.button|a.blood|one")}${close_note(4)}${open_note(4, "5|9|0|app.draw|v.button|a.blood|two")}${close_note(5)}${close_note(5)}${close_note(5)}", [])
+    f.seal()
+    f
+}
+
+fn started() -> Picker {
+    let p = Picker.new(Options {})
+    p.show(page())
+    let _ = p.input(.Move { x: 13, y: 4 }, 0)
+    assert p.input(.Key { code: 'g', ctrl: true }, 0)
+    p
+}
+
+fn named(p: Picker) -> str {
+    if p.frame.find(p.target) is .Some(node) { p.frame.nodes[node.to_u64()].text.clone() } else { "" }
+}
+
+fn tapped(mut p: Picker, code: u32) { let _ = p.input(.Key { code }, 0) }
+
+test "the chord turns picking on and off, and the app never sees it" {
+    let p = Picker.new(Options {})
+    p.show(page())
+    assert !p.input(.Key { code: 'a' }, 0)
+    assert p.input(.Key { code: 'g', ctrl: true }, 0) && p.is_active()
+    assert p.input(.KeyUp { code: 'g' }, 0)
+    assert p.input(.Key { code: 7u32 }, 0) && !p.is_active()
+    assert p.input(.KeyUp { code: 7u32 }, 0)
+    assert !p.input(.KeyUp { code: 'x' }, 0)
+}
+
+test "another chord can be set, and picking can be switched off" {
+    let p = Picker.new(Options { chord: Chord { code: ui.tokens.KEY_F1, shift: true } })
+    p.show(page())
+    assert !p.input(.Key { code: 'g', ctrl: true }, 0)
+    assert p.input(.Key { code: ui.tokens.KEY_F1, shift: true }, 0) && p.is_active()
+    let off = Picker.new(Options { is_enabled: false })
+    assert !off.input(.Key { code: 'g', ctrl: true }, 0) && !off.is_active()
+}
+
+test "Ctrl+C still reaches the app" {
+    let p = started()
+    assert !p.input(.Key { code: 'c', ctrl: true }, 0)
+    assert !p.input(.Key { code: 3u32 }, 0)
+}
+
+test "a click copies the element under the pointer and the calls around it" {
+    let p = started()
+    assert named(p) == "Two"
+    assert p.input(.Press { button: .Left, x: 13, y: 4 }, 0)
+    assert p.input(.Release { x: 13, y: 4 }, 0)
+    assert p.take_copy() == .Some("[<text \"Two\" key=\"two\"> in app.draw (at a.blood:5:9)]\n  in app.draw v.row (at a.blood:3:5)\n  in app.draw v.col (at a.blood:1:1)")
+    assert p.take_copy() is .None
+    assert !p.is_active()
+    assert p.is_shown()
+    p.tick(1_500_000_000)
+    assert !p.is_shown()
+}
+
+test "arrows walk the tree and Down goes back where Up came from" {
+    let p = started()
+    tapped(mut p, ui.tokens.KEY_LEFT)
+    assert named(p) == "One"
+    tapped(mut p, ui.tokens.KEY_LEFT)
+    assert named(p) == "One"
+    tapped(mut p, ui.tokens.KEY_UP)
+    assert p.frame.nodes[(p.frame.find(p.target) ?? 0).to_u64()].kind == "row"
+    tapped(mut p, ui.tokens.KEY_DOWN)
+    assert named(p) == "One"
+    tapped(mut p, ui.tokens.KEY_TAB)
+    assert named(p) == "Two"
+}
+
+test "Space chooses, Enter copies them all" {
+    let p = started()
+    tapped(mut p, 32u32)
+    tapped(mut p, ui.tokens.KEY_LEFT)
+    tapped(mut p, 32u32)
+    assert p.chosen.len() == 2
+    tapped(mut p, ui.tokens.KEY_ENTER)
+    let copied = p.take_copy() ?? ""
+    assert copied.contains("Two") && copied.contains("One")
+}
+
+test "a comment comes first, and Alt+Enter breaks its line" {
+    let p = started()
+    tapped(mut p, ui.tokens.KEY_ENTER)
+    let shown = ""
+    for patch in p.patches() { if patch is .Put { text, .. } { shown.push(text) } }
+    assert shown.contains("Add a comment")
+    for code in "make it 大".chars() { tapped(mut p, code) }
+    tapped(mut p, ui.tokens.KEY_BACKSPACE)
+    let _ = p.input(.Key { code: ui.tokens.KEY_ENTER, alt: true }, 0)
+    let _ = p.input(.Paste { text: "blue" }, 0)
+    assert p.comment() == "make it \nblue"
+    tapped(mut p, ui.tokens.KEY_ENTER)
+    assert (p.take_copy() ?? "").starts_with("make it \nblue\n\n[<text \"Two\" key=\"two\">")
+}
+
+test "the chord in a comment asks before it throws the comment away" {
+    let p = started()
+    tapped(mut p, ui.tokens.KEY_ENTER)
+    tapped(mut p, 'a')
+    let _ = p.input(.Key { code: 'g', ctrl: true }, 0)
+    assert p.is_active()
+    tapped(mut p, 'b')
+    assert p.comment() == "ab"
+    let _ = p.input(.Key { code: 'g', ctrl: true }, 0)
+    tapped(mut p, ui.tokens.KEY_ENTER)
+    assert !p.is_active() && p.take_copy() is .None
+}
+
+test "the menu copies the path" {
+    let p = started()
+    tapped(mut p, 'm')
+    tapped(mut p, 'p')
+    assert p.take_copy() == .Some("a.blood:5:9")
+}
+
+test "a right click opens the menu, and a click on a row runs it" {
+    let p = started()
+    let _ = p.input(.Press { button: .Right, x: 13, y: 4 }, 0)
+    let _ = p.input(.Release { x: 13, y: 4 }, 0)
+    let r = p.menu_rect()
+    assert r.overlap(Rect { x: 12, y: 3, w: 10, h: 3 }).is_empty()
+    let _ = p.input(.Press { button: .Left, x: r.x + 1, y: r.y + 2 }, 0)
+    assert p.take_copy() == .Some("a.blood:5:9")
+}
+
+test "a drag takes what it covers, and Escape gives it up" {
+    let p = started()
+    let _ = p.input(.Press { button: .Left, x: 0, y: 2 }, 0)
+    let _ = p.input(.Move { x: 20, y: 6 }, 0)
+    assert p.covered.len() == 2
+    tapped(mut p, ui.tokens.KEY_ESCAPE)
+    assert p.covered.is_empty() && p.is_active()
+    assert p.input(.Release { x: 20, y: 6 }, 0)
+    assert p.take_copy() is .None
+    let _ = p.input(.Press { button: .Left, x: 0, y: 2 }, 0)
+    let _ = p.input(.Move { x: 20, y: 6 }, 0)
+    let _ = p.input(.Release { x: 20, y: 6 }, 0)
+    let copied = p.take_copy() ?? ""
+    assert copied.contains("One") && copied.contains("Two") && !copied.contains("Title")
+}
+
+test "an element that goes takes its outline along" {
+    let p = started()
+    let f = page()
+    f.nodes[4].area = Rect {}
+    f.owner = []
+    f.own_cells()
+    tapped(mut p, ui.tokens.KEY_LEFT)
+    tapped(mut p, ui.tokens.KEY_RIGHT)
+    assert named(p) == "Two" && !p.patches().is_empty()
+    p.show(move f)
+    assert p.patches().is_empty()
+    p.show(Frame.new(40, 12))
+    assert p.target == 0 && p.patches().is_empty()
+}
+
+test "a dialog over the element keeps its own colours" {
+    let p = started()
+    let f = page()
+    f.nodes.push(Node { kind: "overlay", area: Rect { x: 15, y: 2, w: 4, h: 3 }, whole: 12, layer: 1 })
+    f.seal()
+    p.show(move f)
+    let _ = p.input(.Move { x: 12, y: 5 }, 0)
+    assert named(p) == "Two"
+    for patch in p.patches() {
+        if patch is .Tint { x, y, w, look: _ } { assert Rect { x, y, w, h: 1 }.overlap(Rect { x: 15, y: 2, w: 4, h: 3 }).is_empty() }
+    }
+}
+
+test "the label never lies on its element while there is room beside it" {
+    let corners: [(i32, i32); 5] = [(0, 0), (30, 0), (0, 9), (30, 9), (15, 5)]
+    for at in corners {
+        let f = Frame.new(40, 12)
+        f.nodes.push(leaf(at.0, at.1, 10, 3, "Box", NONE))
+        f.seal()
+        let p = Picker.new(Options {})
+        p.show(move f)
+        let _ = p.input(.Key { code: 'g', ctrl: true }, 0)
+        let labels: u64 = 0
+        for patch in p.patches() {
+            if patch is .Put { x, y, w, text: _, look: _ } {
+                labels += 1
+                assert Rect { x, y, w, h: 1 }.overlap(Rect { x: at.0, y: at.1, w: 10, h: 3 }).is_empty()
+                assert x >= 0 && x + w <= 40 && y >= 0 && y < 12
+            }
+        }
+        assert labels == 1
+    }
+}

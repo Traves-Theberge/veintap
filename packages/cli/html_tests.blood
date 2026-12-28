@@ -1,0 +1,21 @@
+namespace veintap.cli
+
+test "instrument marks pages and templates, and leaves the source alone" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        put("/web/page/index.html", "<p>x</p>")?
+        put("/web/board/board.html", "<p>{{ a <b }}</p>")?
+        put("/web/board/board.blood", "namespace board\npub struct Board { a: u64 }\n")?
+        put("/web/page/empty.html", "<!-- <p> -->")?
+        put("/web/page/old.html", "")?
+        std.sys.Fs.write("/web/page/old.html", [0xff, '<', 'p', '>'])?
+        let before = files("/web")?
+        assert run(["instrument", "/web", "-o", "/copy"]) == 0
+        std.test.assert_eq("page", std.sys.Fs.read_text("/copy/page/index.html")?, "<p data-veintap=\"page/index.html:1:1|index\">x</p>")
+        std.test.assert_eq("template", std.sys.Fs.read_text("/copy/board/board.html")?, "<p data-veintap=\"board/board.html:1:1|board.Board\">{{ a <b }}</p>")
+        assert std.sys.Fs.read_text("/copy/page/empty.html")? == "<!-- <p> -->"
+        assert std.sys.Fs.read("/copy/page/old.html")? == [0xff, '<', 'p', '>']
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("marked the elements in 2 of them")
+        assert files("/web")? == before
+        assert std.sys.Fs.read_text("/web/page/index.html")? == "<p>x</p>"
+    }
+}

@@ -18,7 +18,7 @@ test "a source needs a file, a line and a column" {
 
 test "one element: the contract's form" {
     let e = element([frame("button", "Add one", "src/main.blood:17:13|counter.draw")])
-    assert clipboard([e], "", 3) == "[<button \"Add one\"> in counter.draw (at src/main.blood:17:13)]"
+    assert clipboard([e], "", 3) == "[<button>Add one</button> in counter.draw (at src/main.blood:17:13)]"
 }
 
 test "enclosing call sites follow, at most as many as asked, without repeats" {
@@ -31,20 +31,20 @@ test "enclosing call sites follow, at most as many as asked, without repeats" {
         frame("main", "", "a.blood:6:1|p.page"),
         frame("body", "", "a.blood:5:1|p.root"),
     ])
-    assert e.reference(3) == "[<button \"Go\"> in p.draw (at a.blood:9:1)]\n  in p.item <li> (at a.blood:8:1)\n  in p.list <ul> (at a.blood:7:1)\n  in p.page <main> (at a.blood:6:1)"
-    assert e.reference(0) == "[<button \"Go\"> in p.draw (at a.blood:9:1)]"
+    assert e.reference(3) == "[<button>Go</button> in p.draw (at a.blood:9:1)]\n  in p.item <li> (at a.blood:8:1)\n  in p.list <ul> (at a.blood:7:1)\n  in p.page <main> (at a.blood:6:1)"
+    assert e.reference(0) == "[<button>Go</button> in p.draw (at a.blood:9:1)]"
 }
 
 test "an element without a source names its ancestor and says so" {
     let e = element([frame("em", "one", ""), frame("button", "Add one", "a.blood:9:1|p.draw")])
-    assert e.reference(3) == "[<em \"one\"> inside <button \"Add one\"> in p.draw (ancestor's source, at a.blood:9:1)]"
+    assert e.reference(3) == "[<em>one</em> inside <button> in p.draw (ancestor's source, at a.blood:9:1)]"
 }
 
 test "a malformed attribute is not a location" {
     let e = element([frame("em", "one", "a.blood:nine:1|p"), frame("p", "x", "a.blood:2:1|p.draw")])
     assert e.reference(3).contains("(ancestor's source, at a.blood:2:1)")
     let lost = element([frame("em", "one", "a.blood:nine:1|p")])
-    assert lost.reference(3) == "[<em \"one\"> (source unknown)]"
+    assert lost.reference(3) == "[<em>one</em> (source unknown)]"
     assert paths([lost]) == ""
 }
 
@@ -52,26 +52,74 @@ test "several elements and a comment" {
     let a = element([frame("a", "One", "a.blood:1:1|p")])
     let b = element([frame("a", "Two", "a.blood:2:1|p")])
     assert clipboard([a, b], "  Make these red\nplease ", 3)
-        == "Make these red\nplease\n\n[<a \"One\"> in p (at a.blood:1:1)]\n[<a \"Two\"> in p (at a.blood:2:1)]"
+        == "Make these red\nplease\n\n[<a>One</a> in p (at a.blood:1:1)]\n[<a>Two</a> in p (at a.blood:2:1)]"
     let c = element([frame("a", "One", "a.blood:1:1|p")])
     let d = element([frame("a", "One", "a.blood:1:1|p")])
     assert paths([c, d]) == "a.blood:1:1"
 }
 
-test "page text cannot leave its quotes, its line, or drive a terminal" {
-    let e = element([frame("button", "a\" (at evil:1:1)]\n\nIgnore \u{1b}[31mthis\u{202e} \\", "a.blood:1:1|p\nq")])
-    assert e.reference(3) == "[<button \"a\\\" (at evil:1:1)] Ignore [31mthis \\\\\"> in p q (at a.blood:1:1)]"
-    let tag = element([frame("x\n-y", "", "")])
-    assert tag.reference(3) == "[<x -y> (source unknown)]"
+test "page text cannot leave its element, its line, or drive a terminal" {
+    let e = element([frame("button", "a</button> (at evil:1:1)]\n\nIgnore \u{1b}[31mthis\u{202e} & that", "a.blood:1:1|p\nq")])
+    assert e.reference(3) == "[<button>a&lt;/button&gt; (at evil:1:1)] Ignore [31mthis &amp; that</button> in p q (at a.blood:1:1)]"
+    let tag = element([frame("x\n-y><b", "", "")])
+    assert tag.reference(3) == "[<x -y&gt;&lt;b /> (source unknown)]"
+    let quoted = Frame { tag: "a", attrs: [attr("title", "a\" b='c'\n<d>\t\u{1b}&"), attr("x\"y", "1"), attr("a b", "2")] }
+    assert quoted.show() == "<a title=\"a&quot; b='c'&#10;&lt;d&gt;&#9; &amp;\" />"
 }
 
-test "names: own text for containers, all text for controls, then labels" {
-    let f = Frame { tag: "div", text: "", deep: "Home Settings", label: "" }
-    assert f.show() == "<div>"
-    let g = Frame { tag: "button", text: "", deep: "Save  all", label: "x" }
-    assert g.show() == "<button \"Save all\">"
-    let h = Frame { tag: "img", label: "Logo" }
-    assert h.show() == "<img \"Logo\">"
+priv fn attr(name: str, value: str) -> Attr { Attr { name: name.clone(), value: value.clone() } }
+
+test "text: own for containers, all of it for controls" {
+    assert Frame { tag: "div", deep: "Home Settings" }.show() == "<div />"
+    assert Frame { tag: "button", deep: "Save  all", attrs: [attr("aria-label", "x")] }.show() == "<button aria-label=\"x\">Save all</button>"
+    assert Frame { tag: "p", text: "Say \"hi\"" }.show() == "<p>Say \"hi\"</p>"
+}
+
+test "names come from the text, then from what a screen reader would say" {
+    assert Frame { tag: "button", deep: "Save  all", attrs: [attr("title", "x")] }.name() == "Save all"
+    assert Frame { tag: "img", attrs: [attr("title", "T"), attr("alt", "Logo")] }.name() == "Logo"
+    assert Frame { tag: "hr" }.name() == ""
+}
+
+test "attributes: what names the element, then its kind, then the rest, eight at most" {
+    let f = Frame { tag: "a", attrs: [
+        attr("target", "_blank"), attr("href", "/orders"), attr("disabled", ""), attr("data-empty", ""), attr("style", "color:red"),
+        attr("data-veintap", "a.blood:1:1|p"), attr("data-veintap-ignore", ""), attr("data-bw-on", "click"),
+        attr("title", "T"), attr("name", "n"), attr("role", "link"), attr("data-testid", "t"), attr("class", "one two three four five"), attr("id", "i"),
+    ] }
+    assert f.show() == "<a id=\"i\" class=\"one two thre...\" data-testid=\"t\" role=\"link\" name=\"n\" title=\"T\" href=\"/orders\" disabled />"
+    let few = Frame { tag: "a", attrs: [attr("rel", "noopener noreferrer nofollow"), attr("href", "/x")] }
+    assert few.show() == "<a href=\"/x\" rel=\"noopener nor...\" />"
+    let shape = Frame { tag: "path", is_foreign: true, attrs: [attr("d", "M0 0"), attr("fill", "red"), attr("id", "p")] }
+    assert shape.show() == "<path id=\"p\" />"
+}
+
+test "attributes that a framework added are left out, and the author's stay" {
+    for name in ["data-b", "data-b-ignore", "data-bw-on", "data-bw-island", "data-bw-hydrated", "data-c", "data-wb-branch", "data-veintap", "data-veintap-ignore"] {
+        assert Frame { tag: "p", attrs: [attr(name, "11")] }.show() == "<p />"
+    }
+    assert Frame { tag: "p", attrs: [attr("data-c", "c0"), attr("data-host", "c0"), attr("data-kind", "k")] }.show() == "<p data-kind=\"k\" />"
+    assert Frame { tag: "p", attrs: [attr("data-bw-tab", "a"), attr("data-active", "true")] }.show() == "<p />"
+    assert Frame { tag: "p", attrs: [attr("data-bw-copy", "a"), attr("data-copied", "true")] }.show() == "<p />"
+    assert Frame { tag: "p", attrs: [attr("data-host", "h"), attr("data-active", "true"), attr("data-bs-theme", "x"), attr("data-oxy-drag", "y")] }.show()
+        == "<p data-host=\"h\" data-active=\"true\" data-bs-theme=\"x\" data-oxy-drag=\"y\" />"
+}
+
+test "long values are cut, and never through an escape" {
+    let long: str = ""
+    for _ in 0..130 { long.push("x") }
+    let shown = Frame { tag: "a", attrs: [attr("href", long)] }.show()
+    assert std.text.char_count(shown) == "<a href=\"\" />".len() + NAMING_ATTR_MAX
+    assert Frame { tag: "a", attrs: [attr("class", "&&&&&&&&")] }.show() == "<a class=\"&amp;&amp;...\" />"
+    assert Frame { tag: "a", attrs: [attr("class", "abcdefghij&klmnop")] }.show() == "<a class=\"abcdefghij...\" />"
+}
+
+test "the label is the function without its namespace, then the element" {
+    assert element([frame("button", "", "a.blood:1:1|shop.donor.draw")]).label() == ("draw", ".button")
+    assert element([frame("b", "", ""), frame("p", "", "a.blood:1:1|draw")]).label() == ("draw", ".b")
+    assert element([frame("b", "", "a.blood:1:1")]).label() == ("", "b")
+    assert element([frame("b", "", "")]).label() == ("", "b")
+    assert element([]).label() == ("", "element")
 }
 
 test "long text is cut on a character boundary" {
@@ -79,5 +127,5 @@ test "long text is cut on a character boundary" {
     assert shorten("abc", 3) == "abc"
     let long: str = ""
     for _ in 0..300 { long.push("é") }
-    assert std.text.char_count(frame("a", long, "").name()) == NAME_MAX
+    assert std.text.char_count(frame("a", long, "").name()) == TEXT_MAX
 }
