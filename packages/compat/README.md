@@ -37,7 +37,8 @@ Measured on 28 December 2026.
 | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | `8eea19b` | as published | 72 of 72 | 5 of 5 | |
 | [bloodmagic](https://github.com/voidfab/bloodmagic), `bm_glass` | `2156d26` | as published | 9 of 9 | 5 of 5 | |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | `7cc0ad6` | as published | 2 of 2 | 6 of 6 | Charts only paint, so they lead to the app's box around them |
-| [Plasma](https://github.com/joenilan/plasma-ui) | `f2beeb2` | as published | 26 of 26 | 5 of 5 | Its gallery, which has C code, isn't tested |
+| [Plasma](https://github.com/zomlit/plasma-ui) | `52a31e1` | as published | 61 of 61 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
+| [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published, in the sandbox, without its window loop | 57 of 61 | 5 of 7 | 4: `card`, `picture_ring`, `head` and `bar`. 6: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | `acd17d0` | as published | no pages | 3 of 3 | |
 | [bloodcn](https://github.com/dazacode/bloodcn) | `61e18c4` | changed copy | 146 of 147 | 5 of 6 | 3: `outside` |
 | [TOTEMui](https://github.com/neiii/blood-totem) | `39dd128` | changed copy | 46 of 46 | 6 of 6 | The 6 functions that only paint lead to the app's box around them |
@@ -45,13 +46,13 @@ Measured on 28 December 2026.
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
 | [nako-blood-ui](https://github.com/QuillDev/nako-blood-ui) | `64ba9ab` | with its own `ui`, in the sandbox | 22 of 24 | 4 of 5 | 4: `tick_mark` and `captions`. `drag_window` and `window_edges` draw nothing |
 | [Vein](https://github.com/jersco/vein) | `15f9cda` | with its own `ui`, in the sandbox, without the overlay | 146 of 150 | 2 of 3 | 3: `strike`. 4: `move_buttons` and `page_dots`. 5: `toasts` |
-| [Oxy](https://github.com/mysbryce/oxy), native | `53939be`, 0.7.16 | as published, in the sandbox | no pages | not run | Its `linux/mouse.c` needs the headers of Wayland and XCB, which the test computer doesn't have. On `31f4709`, in a copy without that file, 1 of 2 tests passed: 1 |
+| [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |
 
 The changed copies of bloodcn, TOTEMui, Harmo and ichor rename `ui.motion.X` to `motion.X`, which Blood 0.0.24
 moved. bloodcn's `table` is also split into functions, because 0.0.25 rejects it.
 
-HTML templates are tested by `blood_clot` and `oxy_webview`, which ran before the last changes to Veintap:
+HTML templates are tested by `blood_clot` and `oxy_webview`:
 
 | Library | Revision | How | Result |
 |---|---|---|---|
@@ -59,6 +60,9 @@ HTML templates are tested by `blood_clot` and `oxy_webview`, which ran before th
 | Oxy, webview | `31f4709` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
 
 SerumUI, nako-blood-ui and blood-clot have no licence file for their own code, so none of it is copied here.
+
+[Lyn](https://github.com/lynjsx/lyn-blood) has no test yet: it is a web framework whose `.lynb` pages
+Veintap doesn't mark yet.
 
 ## Known faults of Veintap
 
@@ -70,3 +74,5 @@ SerumUI, nako-blood-ui and blood-clot have no licence file for their own code, s
 4. A component that takes no key can't always be told from another one without a key. Veintap then gives every place
    that fits. The right one is among them, but it isn't always the first.
 5. Vein's toasts have no source: the library makes their key itself.
+6. Blood UI Kit draws open menus at the top of the window, away from the button that they belong to. Their rows have no
+   source.

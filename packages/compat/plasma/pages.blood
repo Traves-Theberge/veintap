@@ -1,10 +1,10 @@
-/// Every public component of Plasma, one to a page. `pages_tests.blood` picks everything each of them draws.
+/// Every public component of Plasma that draws something, one to a page. `pages_tests.blood` picks everything each of them draws.
 namespace veintap.compat.plasma.pages
 
 @derive(Copy, Eq)
 pub enum Msg { Go }
 
-pub const CALLS: [str; 26] = ["plasma.activity", "plasma.rule", "plasma.button", "plasma.button_with", "plasma.choice", "plasma.segments", "plasma.tabs", "plasma.setting", "plasma.setting_row", "plasma.switch_row", "plasma.status", "plasma.checkbox", "plasma.checkbox_with", "plasma.focus_trap", "plasma.field", "plasma.notice", "plasma.picker", "plasma.actions", "plasma.nav_button", "plasma.level", "plasma.search_select", "plasma.search_select_editor", "plasma.select", "plasma.confirmation", "plasma.slider", "plasma.toggle"]
+pub const CALLS: [str; 61] = ["plasma.activity", "plasma.rule", "plasma.button", "plasma.button_with", "plasma.choice", "plasma.segments", "plasma.tabs", "plasma.setting", "plasma.setting_row", "plasma.switch_row", "plasma.status", "plasma.checkbox", "plasma.checkbox_with", "plasma.focus_trap", "plasma.field", "plasma.notice", "plasma.picker", "plasma.actions", "plasma.nav_button", "plasma.level", "plasma.search_select", "plasma.search_select_editor", "plasma.select", "plasma.confirmation", "plasma.slider", "plasma.toggle", "plasma.aspect_ratio", "plasma.avatar_group", "plasma.badge", "plasma.button_group", "plasma.calendar", "plasma.card", "plasma.card_with_actions", "plasma.count_badge", "plasma.data_table", "plasma.date_picker", "plasma.description_list", "plasma.editable", "plasma.group_box", "plasma.input", "plasma.input_with_clear", "plasma.kbd", "plasma.label", "plasma.link", "plasma.progress", "plasma.radio", "plasma.radio_group", "plasma.removable_tag", "plasma.separator", "plasma.shimmer", "plasma.shortcut_rows", "plasma.skeleton", "plasma.spinner", "plasma.tab_panel", "plasma.table", "plasma.tabs_with", "plasma.tag", "plasma.time_field", "plasma.toggle_group", "plasma.typography", "plasma.textarea"]
 
 pub struct Pages { pub page: u64 }
 
@@ -39,6 +39,41 @@ impl ui.App<Msg> for Pages {
                 23 => plasma.confirmation(mut v, "the_confirmation", plasma.Confirmation { title: "Name", detail: "Name", action: "Name" }, p, .Go, .Go)
                 24 => plasma.slider(mut v, "the_slider", "Name", 0.5, "50%", plasma.SliderSpec {}, p, { _x => .Go })
                 25 => plasma.toggle(mut v, "the_toggle", "Name", plasma.ToggleSpec {}, p, .Go)
+                26 => plasma.aspect_ratio(mut v, "the_aspect_ratio", ui.Size { w: 200.0, h: 160.0 }, 1.5, { mut v => v.text("in_aspect_ratio", "Inside", ui.StyleId.none()) })
+                27 => plasma.avatar_group(mut v, "the_avatar_group", [plasma.Avatar { name: "Ada", initials: "A" }, plasma.Avatar { name: "Bo", initials: "B" }, plasma.Avatar { name: "Cy", initials: "C" }], 2, 32.0, p)
+                28 => plasma.badge(mut v, "the_badge", "Name", .Info, p)
+                29 => plasma.button_group(mut v, "the_button_group", [plasma.ButtonItem { key: "one", label: "One" }, plasma.ButtonItem { key: "two", label: "Two" }], plasma.KeyGroup { before: ui.Id.none(), after: ui.Id.none() }, p, { _x => .Go })
+                30 => plasma.calendar(mut v, "the_calendar", plasma.Calendar { cursor: plasma.CalendarDay { year: 2026, month: 5, day: 4 } }, .EnUS, p, { _x => .Go })
+                31 => plasma.card(mut v, "the_card", "Name", p, { mut v => v.text("in_card", "Inside", ui.StyleId.none()) })
+                32 => plasma.card_with_actions(mut v, "the_card_with_actions", "Name", p, { mut v => v.text("in_card_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_card_2", "Inside", ui.StyleId.none()) })
+                33 => plasma.count_badge(mut v, "the_count_badge", "Name", 12, 9, p)
+                34 => plasma.data_table(mut v, "the_data_table", [plasma.TableColumn { title: "One" }, plasma.TableColumn { title: "Two" }], ["A", "B", "C", "D"], p, plasma.TableSort { column: 0 }, .Some(1), plasma.TableCursor {}, 2, plasma.Labels {}, { _x => .Go })
+                35 => plasma.date_picker(mut v, "the_date_picker", plasma.DateFields { year: "2026", month: "5", day: "4", hour: "9", minute: "30", open: true, grid: plasma.Calendar { cursor: plasma.CalendarDay { year: 2026, month: 5, day: 4 } } }, .EnUS, p, { move _x => .Go })
+                36 => plasma.description_list(mut v, "the_description_list", [plasma.Description { key: "one", term: "One", value: "Two" }], 320.0, p)
+                37 => plasma.editable(mut v, "the_editable", "Name", plasma.Editable { value: "Ada" }, p, { move _x => .Go })
+                38 => plasma.group_box(mut v, "the_group_box", "Name", p, { mut v => v.text("in_group_box", "Inside", ui.StyleId.none()) })
+                39 => plasma.input(mut v, "the_input", "Name", ui.TextField { value: "Ada" }, plasma.InputSpec {}, p, { move _x => .Go })
+                40 => plasma.input_with_clear(mut v, "the_input_with_clear", "Name", ui.TextField { value: "Ada" }, plasma.InputSpec {}, p, { move _x => .Go }, "Clear", .Go)
+                41 => plasma.kbd(mut v, "the_kbd", plasma.Shortcut { key: .Enter }, .Linux, p)
+                42 => plasma.label(mut v, "the_label", "Name", ui.key("the_target"), p)
+                43 => plasma.link(mut v, "the_link", "Name", plasma.LinkSpec {}, p, .Go)
+                44 => plasma.progress(mut v, "the_progress", "Name", "50%", plasma.ProgressSpec { current: .Some(0.5) }, p)
+                45 => plasma.radio(mut v, "the_radio", "Name", plasma.RadioSpec {}, p, .Go)
+                46 => plasma.radio_group(mut v, "the_radio_group", "Name", [plasma.RadioItem { key: "one", label: "One" }, plasma.RadioItem { key: "two", label: "Two" }], ui.Id.none(), plasma.KeyGroup { before: ui.Id.none(), after: ui.Id.none() }, p, { _x => .Go })
+                47 => plasma.removable_tag(mut v, "the_removable_tag", "Name", "Remove", plasma.TagSpec {}, p, .Go, .Go)
+                48 => plasma.separator(mut v, "the_separator", plasma.SeparatorSpec {}, p, "Name")
+                49 => plasma.shimmer(mut v, "the_shimmer", ui.Size { w: 160.0, h: 20.0 }, 0.5, false, p)
+                50 => plasma.shortcut_rows(mut v, p, [plasma.ShortcutEntry { group: "File", command: "Save", keys: "Ctrl+S" }], "", "None")
+                51 => plasma.skeleton(mut v, "the_skeleton", .Block, ui.Size { w: 160.0, h: 20.0 }, 0.5, false, p)
+                52 => plasma.spinner(mut v, "the_spinner", 0.5, false, p, "Name")
+                53 => plasma.tab_panel(mut v, "the_tab_panel", ["One", "Two"], 0, { mut v => v.text("in_tab_panel", "Inside", ui.StyleId.none()) })
+                54 => plasma.table(mut v, "the_table", [plasma.TableColumn { title: "One" }, plasma.TableColumn { title: "Two" }], ["A", "B", "C", "D"], p, 0, { _x => .Go })
+                55 => plasma.tabs_with(mut v, "the_tabs_with", ["One", "Two"], 0, plasma.KeyGroup { before: ui.Id.none(), after: ui.Id.none() }, [false, false], p, { _x => .Go })
+                56 => plasma.tag(mut v, "the_tag", "Name", plasma.TagSpec {}, p, .Go)
+                57 => plasma.time_field(mut v, "the_time_field", plasma.DateFields { year: "2026", month: "5", day: "4", hour: "9", minute: "30", open: true, grid: plasma.Calendar { cursor: plasma.CalendarDay { year: 2026, month: 5, day: 4 } } }, .EnUS, p, { move _x => .Go })
+                58 => plasma.toggle_group(mut v, "the_toggle_group", [plasma.ToggleItem { key: "one", label: "One" }, plasma.ToggleItem { key: "two", label: "Two" }], plasma.KeyGroup { before: ui.Id.none(), after: ui.Id.none() }, p, { _x => .Go })
+                59 => plasma.typography(mut v, "the_typography", "Name", .Body, p)
+                60 => if move plasma.Textarea.new(ui.key("notes"), "One") is .Some(notes) { plasma.textarea(mut v, "the_textarea", "Name", notes, plasma.TextareaRows {}, p) }
                 _ => ()
             }
         }

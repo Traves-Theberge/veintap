@@ -34,10 +34,10 @@ Lock {
     }
     LockedDep {
       name: "plasma"
-      url: "https://github.com/joenilan/plasma-ui"
+      url: "https://github.com/zomlit/plasma-ui"
       version: "0.2.0"
-      commit: "f2beeb2e68a963ba6f801fe0ffe5fe702b5dc0ea"
-      hash: "blake3:9db513a526d9172df0c75ea795674868569e66513018c4ce4b50f508f8421e2b"
+      commit: "52a31e1d73a1421fd9d2e0697285132ae88a8e68"
+      hash: "blake3:110802a1de1982e30f2072942f887631b6bd691674971da7182346e0d74cd4ff"
       path: "plasma"
       deps: ["ui"]
     }

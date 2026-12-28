@@ -1,0 +1,67 @@
+/// A small app on Blood UI Kit, with the bar, screens, settings, a menu and a dialog.
+namespace veintap.compat.buk
+
+const FILES: [str; 3] = ["Report", "Budget", "Letter"]
+
+@derive(Copy, Eq)
+pub enum Msg { Place(i64), Theme(i64), Autosave(bool), Export, More(i64), Ask, Keep, Delete }
+
+pub struct App { pub place: i64 = 0, pub theme: i64 = 0, pub is_autosaved: bool = false, pub is_asking: bool = false, pub exports: u64 = 0 }
+
+pub fn draw(s: App, k: buk.Kit<Msg>, mut v: ui.View<buk.Msg<Msg>>) {
+    v.col("app", ui.Box { h: .Fill }) { mut v =>
+        buk.bar(k, mut v, buk.Bar { name: "Notes", current: s.place }, ["Home", "Settings"], { i => .Place(i) }) { mut v =>
+            buk.button(k, mut v, "export", buk.Button { text: "Export", kind: .Quiet, strong: true }, .Export)
+        }
+        if s.place == 0 { home(k, mut v) } else { settings(s, k, mut v) }
+    }
+    if s.is_asking {
+        buk.dialog(k, mut v, "ask", buk.Dialog { title: "Delete the note?", text: "It can't come back.", main: .Some(("Delete", .Delete)), cancel: .Some(("Keep it", .Keep)) }) { mut v =>
+            buk.body(k, mut v, "which", "Report of May")
+        }
+    }
+}
+
+fn home(k: buk.Kit<Msg>, mut v: ui.View<buk.Msg<Msg>>) {
+    buk.screen(k, mut v, "home", buk.Screen {}) { mut v =>
+        buk.head(k, mut v, buk.Head { page: true, title: "Your notes" }) { mut v =>
+            buk.menu_button(k, mut v, "more", buk.Button { text: "More" }, buk.Menu { rows: [buk.Row { text: "Rename" }, buk.Row { text: "Duplicate" }] }, { i => .More(i) })
+        }
+        buk.page_body(k, mut v, "body", buk.Page {}) { mut v =>
+            for i in 0..FILES.len() {
+                v.row_at("file", i, ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+                    buk.body(k, mut v, "name", FILES[i])
+                    buk.button(k, mut v, "open", buk.Button { text: "Open $i" }, .Ask)
+                }
+            }
+        }
+    }
+}
+
+fn settings(s: App, k: buk.Kit<Msg>, mut v: ui.View<buk.Msg<Msg>>) {
+    buk.screen(k, mut v, "settings", buk.Screen {}) { mut v =>
+        buk.head(k, mut v, buk.Head { page: true, title: "Preferences", sub: "Every change applies at once." }) { mut _v => () }
+        buk.page_body(k, mut v, "body", buk.Page { most: 560.0 }) { mut v =>
+            buk.setting_group(k, mut v, "app", "App") { mut v =>
+                buk.setting(k, mut v, "theme", buk.Setting { title: "Theme", text: "Follows your computer." }) { mut v =>
+                    buk.segments(k, mut v, "choice", buk.Segments { name: "Theme", current: s.theme }, [buk.Choice { text: "System" }, buk.Choice { text: "Light" }], { i => .Theme(i) })
+                }
+                buk.setting(k, mut v, "autosave", buk.Setting { title: "Save by itself" }) { mut v =>
+                    buk.switch(k, mut v, "on", buk.Switch { name: "Save by itself", checked: s.is_autosaved }, { on => .Autosave(on) })
+                }
+            }
+        }
+    }
+}
+
+pub fn update(mut s: App, msg: Msg) {
+    match msg {
+        .Place(i) => s.place = i
+        .Theme(i) => s.theme = i
+        .Autosave(on) => s.is_autosaved = on
+        .Export => s.exports += 1
+        .More(_) => ()
+        .Ask => s.is_asking = true
+        .Keep | .Delete => s.is_asking = false
+    }
+}

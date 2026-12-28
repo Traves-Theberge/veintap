@@ -1,0 +1,81 @@
+namespace veintap.compat.buk.pages.tests
+
+const FILE: str = "packages/compat/buk/pages.blood"
+
+/// The component on each page, and how its call starts.
+const CALLS: [(str, str); 61] = [
+    ("buk.button", "buk.button(k, mut v, "),
+    ("buk.card_grid", "buk.card_grid(k, mut v, "),
+    ("buk.card", "buk.card(k, mut v, "),
+    ("buk.chips", "buk.chips(k, mut v, "),
+    ("buk.segments", "buk.segments(k, mut v, "),
+    ("buk.switch", "buk.switch(k, mut v, "),
+    ("buk.colour_field", "buk.colour_field(k, mut v, "),
+    ("buk.tip_card", "buk.tip_card(k, mut v, "),
+    ("buk.control", "buk.control(k, mut v, "),
+    ("buk.dialog", "buk.dialog(k, mut v, "),
+    ("buk.field", "buk.field(k, mut v, "),
+    ("buk.search", "buk.search(k, mut v, "),
+    ("buk.secret", "buk.secret(k, mut v, "),
+    ("buk.text_box", "buk.text_box(k, mut v, "),
+    ("buk.read_text", "buk.read_text(k, mut v, "),
+    ("buk.key_cap", "buk.key_cap(k, mut v, "),
+    ("buk.key_field", "buk.key_field(k, mut v, "),
+    ("buk.list", "buk.list(k, mut v, "),
+    ("buk.menu_button", "buk.menu_button(k, mut v, "),
+    ("buk.mark_row", "buk.mark_row(mut v, "),
+    ("buk.mark_pill", "buk.mark_pill(k, mut v, "),
+    ("buk.badge", "buk.badge(k, mut v, "),
+    ("buk.link", "buk.link(k, mut v, "),
+    ("buk.setting", "buk.setting(k, mut v, "),
+    ("buk.setting_group", "buk.setting_group(k, mut v, "),
+    ("buk.band", "buk.band(k, mut v, "),
+    ("buk.empty", "buk.empty(k, mut v, "),
+    ("buk.picture_view", "buk.picture_view(k, mut v, "),
+    ("buk.picture_ring", "buk.picture_ring(k, mut v, "),
+    ("buk.pick_list", "buk.pick_list(k, mut v, "),
+    ("buk.pick_button", "buk.pick_button(k, mut v, "),
+    ("buk.scroll", "buk.scroll(k, mut v, "),
+    ("buk.screen", "buk.screen(k, mut v, "),
+    ("buk.head", "buk.head(k, mut v, "),
+    ("buk.stage", "buk.stage(k, mut v, "),
+    ("buk.side", "buk.side(k, mut v, "),
+    ("buk.side_group", "buk.side_group(k, mut v, "),
+    ("buk.dock", "buk.dock(k, mut v, "),
+    ("buk.filter_row", "buk.filter_row(k, mut v, "),
+    ("buk.page_body", "buk.page_body(k, mut v, "),
+    ("buk.columns", "buk.columns(k, mut v, "),
+    ("buk.notices", "buk.notices(k, mut v, "),
+    ("buk.slider", "buk.slider(k, mut v, "),
+    ("buk.slider_row", "buk.slider_row(k, mut v, "),
+    ("buk.progress", "buk.progress(k, mut v, "),
+    ("buk.words", "buk.words(mut v, "),
+    ("buk.words_cut", "buk.words_cut(mut v, "),
+    ("buk.words_wrap", "buk.words_wrap(mut v, "),
+    ("buk.words_right", "buk.words_right(mut v, "),
+    ("buk.paragraph", "buk.paragraph(mut v, "),
+    ("buk.h1", "buk.h1(k, mut v, "),
+    ("buk.h2", "buk.h2(k, mut v, "),
+    ("buk.group_title", "buk.group_title(k, mut v, "),
+    ("buk.h3", "buk.h3(k, mut v, "),
+    ("buk.body", "buk.body(k, mut v, "),
+    ("buk.soft", "buk.soft(k, mut v, "),
+    ("buk.label", "buk.label(k, mut v, "),
+    ("buk.icon", "buk.icon(mut v, "),
+    ("buk.message", "buk.message(k, mut v, "),
+    ("buk.choice_cards", "buk.choice_cards(k, mut v, "),
+    ("buk.bar", "buk.bar(k, mut v, "),
+]
+
+test "every component of Blood UI Kit is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for page in 0..CALLS.len() {
+            let (call, needle) = CALLS[page]
+            let b = veintap.compat.open<veintap.compat.buk.pages.Pages, buk.Msg<veintap.compat.buk.pages.Msg>>(veintap.compat.buk.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit_call(mut report, call, needle, "draw", 0)
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
