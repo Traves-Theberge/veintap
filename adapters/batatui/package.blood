@@ -6,7 +6,7 @@ Package {
     version: "0.1.0"
     ffi: Ffi {}
     deps: [
-        Dep { name: "batatui", source: .Git { url: "https://github.com/orhun/batatui.git", rev: "148b86ce2f21cf4f38402358762f7bb8d625d682" }, caps: [] }
+        Dep { name: "batatui", source: .Git { url: "https://github.com/orhun/batatui.git", rev: "148b86ce2f21cf4f38402358762f7bb8d625d682" }, caps: [], allow_ffi: true }
         Dep { name: "veintap.term", caps: [] }
         Dep { name: "ui.tokens", source: .Blood, caps: [] }
     ]
