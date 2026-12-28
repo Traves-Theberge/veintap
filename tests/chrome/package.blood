@@ -1,0 +1,7 @@
+/// Drives a page in Chrome through its DevTools protocol, for tests that need a real browser.
+Package {
+    name: "veintap.chrome"
+    version: "0.1.0"
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    deps: [Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
+}
