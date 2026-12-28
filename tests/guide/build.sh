@@ -54,7 +54,7 @@ done
 sed -i '1i // A new first line.' shop/counter/counter.blood
 sed -i '1i <!-- A new first line. -->' plain/about/index.html
 sed -i 's/Start here/Start there/' manual/pages.blood
-options=(--option toolbar=off --option context-lines=0)
+options=(--option toolbar=off --option context-lines=0 --option freezes=false --option 'editor-url=/open?file={file}&line={line}')
 veintap dev shop
 veintap dev plain
 veintap dev manual "${options[@]}"

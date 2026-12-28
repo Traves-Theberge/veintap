@@ -27,13 +27,15 @@ const FILES = {
   "/assets/blood-dom.min.js": [`${built}/blood-dom.min.js`, "text/javascript"],
 };
 // The strictest policy that still lets a page run wasm at all.
-const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; frame-src 'self'; font-src 'self'";
+const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; frame-src 'self' http://localhost:*; font-src 'self'";
 export const ADD = '[<button id="add">Add one</button> in counter.draw (at src/main.blood:17:13)]\n  in counter.draw <div> (at src/main.blood:16:9)\n  in counter.page <main> (at src/main.blood:10:5)';
 export const RESET = ADD.replace('id="add">Add one', 'id="reset">Reset').replace("17:13", "18:13");
 export const PAGE_LINE = "\n  in counter.page <main> (at src/main.blood:10:5)";
 
 export let server, browser, context, page, origin;
 export let problems, requests;
+/** The same pages under another origin. */
+export const elsewhere = () => origin.replace("127.0.0.1", "localhost");
 
 before(async () => {
   server = createServer(async (request, response) => {
@@ -43,6 +45,8 @@ before(async () => {
       return setTimeout(() => response.setHeader("content-type", "font/woff2").end(font), 150);
     }
     if (path === "/inner.html") return response.setHeader("content-type", "text/html").end('<style>body{margin:9px}</style><h1 id="one" data-veintap="src/b.blood:1:1|b.page">Framed</h1>');
+    if (path === "/slow.html") return setTimeout(() => response.setHeader("content-type", "text/html").end("<input id=slow>"), 700);
+    if (path === "/never.html") return response.setHeader("content-type", "text/html").write("<p>Not done</p>");
     if (path === "/own.html") return response.setHeader("content-type", "text/html").end('<script type="module" src="/veintap/veintap.js"></script><button id="own" data-veintap="src/c.blood:1:1|c.page">Own</button>');
     if (path === "/frame.html") return response.setHeader("content-type", "text/html").end("<button>Framed</button>");
     const [file, type] = FILES[path] || [];

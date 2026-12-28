@@ -120,3 +120,21 @@ test("only addresses that the option may name are opened, and without one there 
   assert.equal(await ui('[role="menuitem"]').count(), 3);
   clean();
 });
+
+test("spaces and special characters in the folder and in the file reach the editor whole", async () => {
+  await withEditor("vscode://file/home/me/my app/{file}:{line}");
+  await page.evaluate(() => document.querySelector("#add").setAttribute("data-veintap", "src/a b#1?ü&{line}%.blood:17:13|counter.draw"));
+  await start();
+  await hover("#add");
+  await page.keyboard.press("Control+o");
+  assert.deepEqual(await links(), [["vscode://file/home/me/my%20app/src/a%20b%231%3F%C3%BC%26%7Bline%7D%25.blood:17", "", ""]]);
+  await withEditor(SERVER);
+  const asked = await answer();
+  await page.evaluate(() => document.querySelector("#add").setAttribute("data-veintap", "src/a b&line=1.blood:17:13|counter.draw"));
+  await start();
+  await hover("#add");
+  await page.keyboard.press("Control+o");
+  await page.waitForTimeout(100);
+  assert.deepEqual(asked, ["?file=src/a%20b%26line%3D1.blood&line=17&column=13"]);
+  clean();
+});

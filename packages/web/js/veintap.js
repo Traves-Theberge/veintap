@@ -873,12 +873,13 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   };
 
   const close = () => {
-    if (window.__VEINTAP__ === api) delete window.__VEINTAP__;
+    for (const { defaultView: win } of treesOf(document, "iframe").filter((tree) => tree.nodeType === 9)) if (win?.__VEINTAP__ === api) delete win.__VEINTAP__;
     listening.abort();
     cancelAnimationFrame(frame);
     requests.hold("0");
     requests.freeze("0");
-    for (const loop of loops.values()) loop.close();
+    // The window of a page that has gone may belong to another origin now.
+    for (const [doc, loop] of loops) if (doc.defaultView) loop.close();
     loops.clear();
     isPressHeld = false;
     const closing = app;
@@ -911,7 +912,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     ].map((option) => String(option ?? "").replaceAll("\n", "")).join("\n");
 
   const listed = (elements) => (elements?.nodeType ? [elements] : [...(elements ?? [])]).filter((el) => el?.nodeType === 1 && isInPage(el));
-  const api = {
+  // Frozen: the scripts of a page share it.
+  const api = Object.freeze({
     host,
     close,
     dispose: close,
@@ -928,8 +930,13 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       const list = listed(elements);
       if (!list.length) return false;
       const text = await ask("text", list);
-      const content = options.getContent && text ? await contentOf(list, text) : text;
-      return content !== "" && Boolean(app) && writeClipboard(content);
+      try {
+        const content = options.getContent && text ? await contentOf(list, text) : text;
+        return content !== "" && Boolean(app) && (await writeClipboard(content));
+      } catch (error) {
+        console.warn("veintap: getContent failed", error);
+        return false;
+      }
     },
     /** What a copy of these elements would put on the clipboard. */
     getText: async (elements) => {
@@ -971,7 +978,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       Object.assign(options, change);
       send("options", optionLines());
     },
-  };
+  });
 
   // A second start gets the first one's picker.
   if (document.querySelector(host.localName)) return isDemo ? null : (window.__VEINTAP__ ?? null);

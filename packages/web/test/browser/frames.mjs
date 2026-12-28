@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clean, clipboard, copied, frame, hold, inner, isPicking, page, start, ui } from "../harness.mjs";
+import { clean, clipboard, copied, elsewhere, frame, hold, inner, isPicking, middle, page, start, ui } from "../harness.mjs";
 
 const ONE = '[<h1 id="one">Framed</h1> in b.page (at src/b.blood:1:1)]\n  in counter.draw <iframe> (at src/main.blood:26:9)\n  in counter.page <main> (at src/main.blood:10:5)';
 /** Puts another page in the fixture's frame and gives it. */
@@ -123,4 +123,68 @@ test("a removed frame, or one of another origin, breaks nothing", async () => {
   await start();
   await page.keyboard.press("Escape");
   assert.equal(await isPicking(), false);
+});
+
+const isNative = (win) => win.evaluate(() => /native code/.test(String(window.requestAnimationFrame)));
+const close = () => page.evaluate(async () => (await (await import("/veintap/veintap.js")).ready).close());
+
+test("a frame that was still loading when picking began hears each key once, and is left as it was", async () => {
+  await page.evaluate(() => {
+    const later = document.body.appendChild(document.createElement("iframe"));
+    later.id = "later";
+    later.src = "/slow.html";
+  });
+  await start();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.querySelector("#later").contentDocument?.querySelector("#slow"));
+  const inFrame = page.frames().find((one) => one.url().endsWith("/slow.html"));
+  await inFrame.waitForLoadState();
+  await inFrame.locator("#slow").focus();
+  await page.evaluate(() => {
+    window.starts = 0;
+    window.addEventListener("veintap:activated", () => window.starts++);
+  });
+  await start(650);
+  assert.equal(await page.evaluate(() => window.starts), 1);
+  await page.keyboard.press("Escape");
+  await close();
+  assert.equal(await isNative(inFrame), true);
+  clean();
+});
+
+test("a frame that goes to another origin while picking is let go, and the picker still closes", async () => {
+  await load("/inner.html");
+  await start();
+  await page.evaluate((url) => (document.querySelector("#frame").src = url), `${elsewhere()}/never.html`);
+  await page.waitForFunction(() => document.querySelector("#frame").contentDocument === null);
+  await close();
+  assert.equal(await page.locator("veintap-picker").count(), 0);
+  assert.equal(await isNative(page), true);
+  assert.equal(await page.evaluate(() => window.__VEINTAP__), undefined);
+  clean();
+});
+
+test("a frame of another origin is one element, and nothing in it is read", async () => {
+  await page.evaluate(
+    (url) =>
+      new Promise((done) => {
+        const frame = document.querySelector("#frame");
+        frame.onload = done;
+        frame.src = url;
+      }),
+    `${elsewhere()}/inner.html`,
+  );
+  await start();
+  await page.mouse.click(...(await middle("#frame")));
+  await ui(".label .where", { hasText: "Copied" }).waitFor();
+  assert.match(await clipboard(), /^\[<iframe id="frame"/);
+  assert.doesNotMatch(await clipboard(), /Framed|b\.blood/);
+  clean();
+});
+
+test("after the picker is closed, a frame has none either", async () => {
+  const inFrame = await load("/own.html");
+  await inFrame.waitForFunction(() => window.__VEINTAP__);
+  await close();
+  assert.equal(await inFrame.evaluate(() => window.__VEINTAP__), undefined);
 });

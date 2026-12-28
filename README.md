@@ -120,6 +120,7 @@ Picking in `ui` apps is tested in Chrome and in windows without a screen. We hav
 | Arrow keys | Move to the parent, child or neighbour |
 | **Enter** | Add a comment for your agent, above the source |
 | Right-click | Copy, copy the path, or comment |
+| **⌘O** / **Ctrl+O** | Open the source in your editor, on web pages and in `ui` apps in a browser, once you [set its address](docs/guide.md#options) |
 | **Esc** | Go back, then stop |
 | Drag the toolbar | Move it to any edge, or fold it away |
 
@@ -148,6 +149,7 @@ Blood keeps no data about components while an app runs, so Veintap has two ways 
 | [`veintap.index`](packages/index) | Scans Blood source for UI calls; reads and writes the index; marks blood-web elements |
 | [`veintap.html`](packages/html) | Marks the elements of plain `.html` pages |
 | [`veintap.web`](packages/web) | The picker for blood-web pages |
+| [`veintap.editor`](packages/editor) | Makes the addresses that open a source in an editor, for the web picker |
 | [`veintap.overlay`](packages/overlay) | The picker for `ui` apps |
 | [`veintap.tui`](packages/tui), [`veintap.eddatui`](packages/eddatui), [`veintap.batatui`](adapters/batatui) | The pickers for terminal apps |
 | [`veintap.cli`](packages/cli) | The `veintap` command |
@@ -160,7 +162,7 @@ Found a bug? [Open an issue](https://github.com/Traves-Theberge/veintap/issues/n
 
 Veintap is a port of [React Grab](https://github.com/aidenybai/react-grab) to Blood and its UI libraries. Written in Blood, for Blood UI.
 
-React Grab, and the design and behaviour that Veintap follows, are by Aiden Bai. The goal is to do everything that React Grab does, in the same way. Not here yet: plugins, and the `init` and `watch` commands. On web pages, opening in your editor, freezing the page while you pick, a public API and picking inside frames are coming next.
+React Grab, and the design and behaviour that Veintap follows, are by Aiden Bai. The goal is to do everything that React Grab does, in the same way. Not here yet: plugins, and the `init` and `watch` commands.
 
 Veintap is not affiliated with React Grab or with Blood's authors.
 

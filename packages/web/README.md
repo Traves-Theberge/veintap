@@ -81,7 +81,7 @@ Only these addresses are opened: `http:`, `https:`, a path on the page's own ser
 
 ## From your own script
 
-The picker is `window.__VEINTAP__`. The module's `ready` is a promise of the same object, or of `null` if the picker did not start. With `window.__VEINTAP_DISABLED__ = true` before the module loads, there is none.
+The picker is `window.__VEINTAP__`. The module's `ready` is a promise of the same object, or of `null` if the picker did not start. With `window.__VEINTAP_DISABLED__ = true` before the module loads, there is none. The object can't be changed, because all scripts of the page share it.
 
 | Call | Does |
 |---|---|
@@ -98,7 +98,7 @@ The picker is `window.__VEINTAP__`. The module's `ready` is a promise of the sam
 | `reset()` | Stops, and takes away what a copy left on the screen |
 | `dispose()`, `close()` | Removes the picker. The module's `start(options)` makes a new one |
 
-`setOptions({ getContent })` takes a function that writes the copied text: it gets the elements and the usual text, and returns the text or a promise of it. `undefined` keeps the usual text; an empty text copies nothing.
+`setOptions({ getContent })` takes a function that writes the copied text: it gets the elements and the usual text, and returns the text or a promise of it. `undefined` keeps the usual text; an empty text, or a function that fails, copies nothing.
 
 ```js
 window.addEventListener("veintap:copied", ({ detail }) => console.log(detail.elements[0].filePath, detail.text));

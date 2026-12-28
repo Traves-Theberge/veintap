@@ -9,7 +9,7 @@ test "only web addresses, the page's own server and known editors are opened" {
     for good in ["http://localhost:3000/open?f={file}", "https://a.test/{file}", "/__open?f={file}", "cursor://file/{file}:{line}", "zed://file/{file}"] {
         assert may_open(good)
     }
-    for bad in ["", "javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "data:text/html,x", "file:///etc/{file}", "blob:x", "//evil.test/{file}", "/\\evil.test", "http:evil", "{file}", "unknown://{file}"] {
+    for bad in ["", "javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "data:text/html,x", "file:///etc/{file}", "blob:x", "//evil.test/{file}", "/\\evil.test", "/\t/evil.test/{file}", "java\nscript:alert(1)", "http:evil", "{file}", "unknown://{file}"] {
         assert !may_open(bad)
     }
     assert address("{file}", "javascript:alert(1)", 1, 1) is .None && address("/{file}", "/evil.test", 1, 1) is .None

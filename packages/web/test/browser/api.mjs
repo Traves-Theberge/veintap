@@ -220,3 +220,33 @@ test("a page that says so gets no picker", async () => {
   assert.equal(await other.evaluate(async () => (await import("/veintap/veintap.js")).ready), null);
   assert.equal(await other.locator("veintap-picker").count(), 0);
 });
+
+test("one script can't change the object for the others, and a failing getContent copies nothing", async () => {
+  const kept = await page.evaluate(() => {
+    const picker = window.__VEINTAP__;
+    const { activate } = picker;
+    try {
+      picker.activate = () => {};
+    } catch {}
+    try {
+      delete picker.close;
+    } catch {}
+    return picker.activate === activate && typeof picker.close === "function";
+  });
+  assert.equal(kept, true);
+  await page.evaluate(() => {
+    const state = window.__VEINTAP__.getState();
+    state.elements.push(document.body);
+    state.toolbarState.edge = "left";
+    window.__VEINTAP__.setOptions({
+      getContent: () => {
+        throw new Error("on purpose");
+      },
+    });
+  });
+  assert.equal((await call("getToolbarState")).edge, "bottom");
+  assert.equal((await call("getState")).elements.length, 0);
+  assert.equal(await call("copyElement", "#add"), false);
+  assert.equal(await clipboard(), "untouched");
+  clean();
+});
