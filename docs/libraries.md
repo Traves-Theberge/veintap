@@ -53,10 +53,10 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 | --- | --- | --- |
 | [ichor](https://github.com/pc-style/ichor), by pc-style | In progress | Needs [changes](https://github.com/Traves-Theberge/veintap/issues/2) for Blood 0.0.25 |
 | [blood-native](https://github.com/erkamyaman/blood-native), with [rubro](https://github.com/caionunespn/rubro) | In progress | Not tried on a phone yet. Needs [a way to hear touches](https://github.com/Traves-Theberge/veintap/issues/4) |
-| [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | Needs [an update](https://github.com/sureshkrishnan-ai/bloodcell/pull/1) for Blood 0.0.25 and [a way in for tools](https://github.com/Traves-Theberge/veintap/issues/3) |
+| [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | Runs on Blood 0.0.25; needs [a way in for tools](https://github.com/Traves-Theberge/veintap/issues/3) |
 | [bone-native](https://github.com/tuancookiez-hub/bone-native) | Planned | |
 | [ichor](https://github.com/flazouh/ichor), by flazouh | Planned | Needs [changes](https://github.com/Traves-Theberge/veintap/issues/7) for Blood 0.0.25 |
-| [Oxy](https://github.com/mysbryce/oxy), native windows | Planned | Needs [an update](https://github.com/mysbryce/oxy/issues/19) for Blood 0.0.25 |
+| [Oxy](https://github.com/mysbryce/oxy), native windows | In progress | From Oxy 0.7.16, which runs on Blood 0.0.25 |
 | [clots](https://github.com/devagrawal09/clots) | Planned | Needs [an update](https://github.com/devagrawal09/clots/pull/1) for Blood 0.0.25 and [line numbers](https://github.com/Traves-Theberge/veintap/issues/1) |
 | [SaltyUI](https://github.com/KVoltNeon/SaltyUI) | Planned | |
 | [blood-gtk](https://github.com/nskier/blood-gtk) | Planned | |
