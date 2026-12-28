@@ -2,7 +2,7 @@
 
 Every UI library for Blood that we know of, and how far Veintap is with it.
 
-**Yours is missing, or something in it can't be picked?** [Open an issue](https://github.com/Traves-Theberge/veintap/issues/new?template=library.yml). Authors of libraries are very welcome.
+**Yours is missing, or something in it can't be picked?** [Open an issue](https://github.com/Traves-Theberge/veintap/issues/new?template=library.yml). If you make a library, we would love to hear from you.
 
 - **Works**: you can use it today.
 - **In progress**: being built and tested. Expect gaps.
@@ -28,13 +28,13 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | In progress | |
 | [bloodmagic](https://github.com/voidfab/bloodmagic) | In progress | Its glass parts |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | In progress | Charts lead to the box around them |
-| [bloodcn](https://github.com/dazacode/bloodcn) | In progress | Needs small changes for Blood 0.0.25 |
-| [TOTEMui](https://github.com/neiii/blood-totem) | In progress | Needs small changes for Blood 0.0.25 |
-| [Harmo](https://github.com/windrunner21/harmo-blood) | In progress | Needs small changes for Blood 0.0.25 |
+| [bloodcn](https://github.com/dazacode/bloodcn) | In progress | Needs [an update](https://github.com/dazacode/bloodcn/pull/2) for Blood 0.0.25 |
+| [TOTEMui](https://github.com/neiii/blood-totem) | In progress | Needs [an update](https://github.com/neiii/blood-totem/pull/6) for Blood 0.0.25 |
+| [Harmo](https://github.com/windrunner21/harmo-blood) | In progress | Needs [an update](https://github.com/windrunner21/harmo-blood/pull/1) for Blood 0.0.25 |
 | [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | In progress | Has its own copy of `ui` |
 | [Vein](https://github.com/jersco/vein) | In progress | Has its own copy of `ui` |
-| [Pulse](https://github.com/Ash20pk/pulse-blood) | Planned | |
+| [Pulse](https://github.com/Ash20pk/pulse-blood) | Planned | Needs [an update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 |
 | [Plasma](https://github.com/joenilan/plasma-ui) | Planned | |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | Planned | |
 
@@ -51,13 +51,13 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 
 | Library | Status | Notes |
 | --- | --- | --- |
-| [ichor](https://github.com/pc-style/ichor), by pc-style | In progress | Needs changes for Blood 0.0.25 |
-| [blood-native](https://github.com/erkamyaman/blood-native), with [rubro](https://github.com/caionunespn/rubro) | In progress | Not tried on a phone yet |
-| [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | |
+| [ichor](https://github.com/pc-style/ichor), by pc-style | In progress | Needs [changes](https://github.com/Traves-Theberge/veintap/issues/2) for Blood 0.0.25 |
+| [blood-native](https://github.com/erkamyaman/blood-native), with [rubro](https://github.com/caionunespn/rubro) | In progress | Not tried on a phone yet. Needs [a way to hear touches](https://github.com/Traves-Theberge/veintap/issues/4) |
+| [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | Needs [an update](https://github.com/sureshkrishnan-ai/bloodcell/pull/1) for Blood 0.0.25 and [a way in for tools](https://github.com/Traves-Theberge/veintap/issues/3) |
 | [bone-native](https://github.com/tuancookiez-hub/bone-native) | Planned | |
 | [ichor](https://github.com/flazouh/ichor), by flazouh | Planned | |
 | [Oxy](https://github.com/mysbryce/oxy), native windows | Planned | |
-| [clots](https://github.com/devagrawal09/clots) | Planned | Does not build with Blood 0.0.25 |
+| [clots](https://github.com/devagrawal09/clots) | Planned | Needs [an update](https://github.com/devagrawal09/clots/pull/1) for Blood 0.0.25 and [line numbers](https://github.com/Traves-Theberge/veintap/issues/1) |
 | [SaltyUI](https://github.com/KVoltNeon/SaltyUI) | Planned | |
 | [blood-gtk](https://github.com/nskier/blood-gtk) | Planned | |
 | [NativeScript Android for Blood](https://github.com/herefishyfish/nativescript-android-blood) | Planned | |

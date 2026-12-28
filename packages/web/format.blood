@@ -1,8 +1,18 @@
 /// The clipboard text for picked elements.
 namespace veintap.web
 
-pub const NAME_MAX: u64 = 100
+pub const TEXT_MAX: u64 = 100
 pub const CONTEXT_LINES: u32 = 3
+pub const ATTRS_MAX: u64 = 8
+/// Attributes that say what an element is may be long; the others only hint.
+pub const ATTR_MAX: u64 = 15
+pub const NAMING_ATTR_MAX: u64 = 120
+
+@derive(Eq, Show)
+pub struct Attr {
+    pub name: str
+    pub value: str = ""
+}
 
 /// An element as the page reports it: the picked one, or an ancestor that has `data-veintap`.
 @derive(Eq, Show)
@@ -12,10 +22,11 @@ pub struct Frame {
     pub text: str = ""
     /// Text of the element and everything inside it.
     pub deep: str = ""
-    /// `aria-label`, `alt`, `placeholder` or `title`.
-    pub label: str = ""
+    pub attrs: Vec<Attr> = []
     /// The raw `data-veintap` value.
     pub raw: str = ""
+    /// SVG or MathML, whose other attributes are shapes and numbers.
+    pub is_foreign: bool = false
 }
 
 @derive(Copy, Eq, Show)
@@ -34,8 +45,29 @@ pub struct Element {
     /// False once the element has left the page.
     pub alive: bool = true
     pub rect: Rect
+    /// The same box in hundredths of a pixel, for drawing.
+    pub exact: Rect = Rect {}
+    /// The radius of its corners, in hundredths too.
+    pub corner: i64 = 0
     /// The element itself, then its ancestors that have `data-veintap`, nearest first.
     pub chain: Vec<Frame>
+}
+
+priv fn whole(hundredths: i64) -> i64 {
+    if hundredths < 0 { -((-hundredths + 50) / 100) } else { (hundredths + 50) / 100 }
+}
+
+/// Whole pixels, rounded at the edges so that boxes that touch still touch.
+pub fn Rect.rounded(r: Rect) -> Rect {
+    let x = whole(r.x)
+    let y = whole(r.y)
+    Rect { x, y, w: whole(r.x + r.w) - x, h: whole(r.y + r.h) - y }
+}
+
+pub fn Element.place(mut e: Element, exact: Rect, corner: i64) {
+    e.exact = exact
+    e.corner = corner
+    e.rect = exact.rounded()
 }
 
 /// A tag name comes from the page too: a custom element may hold almost any character.
@@ -49,27 +81,136 @@ priv fn reads_as_one(tag: str) -> bool {
         || tag == "pre" || tag == "summary" || tag == "text"
 }
 
-/// What a person would call the element. Containers use only their own text, not that of everything inside.
-pub fn Frame.name(f: Frame) -> str {
-    let text = tidy(if reads_as_one(f.tag) { f.deep } else { f.text })
-    let name = if text.is_empty() { tidy(f.label) } else { text }
-    shorten(name, NAME_MAX)
+/// The element's text. Containers use only their own, not that of everything inside.
+priv fn Frame.words(f: Frame) -> str { tidy(if reads_as_one(f.tag) { f.deep } else { f.text }) }
+
+priv fn Frame.attr(f: Frame, name: str) -> str {
+    for a in f.attrs { if a.name == name { return a.value.clone() } }
+    ""
 }
 
-priv fn quoted(s: str) -> str {
-    let out: str = "\""
+/// What a person would call the element.
+pub fn Frame.name(f: Frame) -> str {
+    let name = f.words()
+    for attr in ["aria-label", "alt", "placeholder", "title"] { if name.is_empty() { name = tidy(f.attr(attr)) } }
+    shorten(name, TEXT_MAX)
+}
+
+/// Quotes mean nothing between tags, so they stay readable there.
+priv fn escaped_text(s: str) -> str { escaped(s).replace("&quot;", "\"") }
+
+/// Page text can't end the element or the attribute that it stands in, nor start another line.
+priv fn escaped(s: str) -> str {
+    let out: str = ""
     for c in s.chars() {
-        if c == '"' || c == '\\' { out.push("\\") }
-        std.text.push_scalar(mut out, c)
+        match c {
+            '&' => out.push("&amp;"),
+            '<' => out.push("&lt;"),
+            '>' => out.push("&gt;"),
+            '"' => out.push("&quot;"),
+            '\n' => out.push("&#10;"),
+            '\r' => out.push("&#13;"),
+            '\t' => out.push("&#9;"),
+            _ => if is_blank(c) { out.push(" ") } else { std.text.push_scalar(mut out, c) },
+        }
     }
-    out.push("\"")
     out
 }
 
-/// `<button "Add one">`
+/// Cuts escaped text to `max` characters, `...` included, and never through an escape.
+priv fn cut_escaped(s: str, max: u64) -> str {
+    if std.text.char_count(s) <= max { return s.clone() }
+    let out: str = ""
+    let n: u64 = 0
+    let open: Option<u64> = .None
+    for c in s.chars() {
+        if n + 3 >= max { break }
+        if c == '&' { open = .Some(out.len()) }
+        std.text.push_scalar(mut out, c)
+        if c == ';' { open = .None }
+        n += 1
+    }
+    if open is .Some(at) { out = out[0..at].clone() }
+    out.push("...")
+    out
+}
+
+/// Only names that can't be mistaken for anything else.
+priv fn is_plain_name(name: str) -> bool {
+    for c in name.chars() {
+        let is_letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+        if !is_letter && c != '-' && c != '_' && c != ':' && c != '.' && c != '@' { return false }
+    }
+    !name.is_empty() && name.len() <= 60
+}
+
+priv const FIRST_ATTRS: [str; 7] = ["id", "class", "aria-label", "data-testid", "role", "name", "title"]
+priv const NAMING_ATTRS: [str; 14] = [
+    "href", "src", "alt", "type", "placeholder", "for", "action", "method",
+    "disabled", "checked", "readonly", "required", "selected", "open",
+]
+
+/// Attributes that nobody wrote: a framework's bindings and Veintap's own mark.
+/// - blood-web: `data-b`, `data-b-ignore`, `data-bw-*`, and what its script sets beside those.
+/// - blood-clot: `data-c` for scoped styles, with `data-host` on a component's root, and `data-wb-branch`.
+/// Oxy adds none; `data-oxy-drag` is written by the author.
+priv fn Frame.is_added(f: Frame, name: str) -> bool {
+    match name {
+        "data-b" | "data-c" | "data-wb-branch" => true,
+        "data-host" => !f.attr("data-c").is_empty(),
+        "data-active" => !f.attr("data-bw-tab").is_empty(),
+        "data-copied" => !f.attr("data-bw-copy").is_empty(),
+        _ => name.starts_with("data-veintap") || name.starts_with("data-b-") || name.starts_with("data-bw-"),
+    }
+}
+
+priv fn is_one_of(list: [str], name: str) -> bool {
+    for one in list { if one == name { return true } }
+    false
+}
+
+/// ` id="add" class="btn"`: first what names the element, then what tells its kind, then the rest.
+pub fn Frame.show_attrs(f: Frame) -> str {
+    let list: Vec<str> = []
+    for name in FIRST_ATTRS {
+        let value = f.attr(name)
+        if value.is_empty() { continue }
+        list.push(" $name=\"${cut_escaped(escaped(value), if name == "class" { ATTR_MAX } else { NAMING_ATTR_MAX })}\"")
+    }
+    if !f.is_foreign {
+        for a in f.attrs {
+            if !is_one_of(NAMING_ATTRS, a.name) { continue }
+            list.push(if a.value.is_empty() { " ${a.name}" } else { " ${a.name}=\"${cut_escaped(escaped(a.value), NAMING_ATTR_MAX)}\"" })
+        }
+        for a in f.attrs {
+            let is_known = is_one_of(FIRST_ATTRS, a.name) || is_one_of(NAMING_ATTRS, a.name)
+            if is_known || a.name == "style" || a.value.is_empty() || f.is_added(a.name) || !is_plain_name(a.name) { continue }
+            list.push(" ${a.name}=\"${cut_escaped(escaped(a.value), ATTR_MAX)}\"")
+        }
+    }
+    let out: str = ""
+    for i in 0..std.num.min(list.len(), ATTRS_MAX) { out.push(list[i]) }
+    out
+}
+
+/// `<button id="add">Add one</button>`, or `<img src="a.png" />` without text.
 pub fn Frame.show(f: Frame) -> str {
-    let name = f.name()
-    if name.is_empty() { "<${f.tag_name()}>" } else { "<${f.tag_name()} ${quoted(name)}>" }
+    let tag = escaped(f.tag_name())
+    let text = cut_escaped(escaped_text(f.words()), TEXT_MAX)
+    if text.is_empty() { "<$tag${f.show_attrs()} />" } else { "<$tag${f.show_attrs()}>$text</$tag>" }
+}
+
+/// `<button id="add">`, for an element that is only named as the place of another.
+priv fn Frame.show_start(f: Frame) -> str { "<${escaped(f.tag_name())}${f.show_attrs()}>" }
+
+/// `draw.button`: the function that wrote the element, then the element. The first part is empty
+/// when nothing near it says who wrote it.
+pub fn Element.label(e: Element) -> (str, str) {
+    if e.chain.is_empty() { return ("", "element") }
+    let tag = e.chain[0].tag_name()
+    let .Some(src) = e.source() else { return ("", tag) }
+    let owner = src.short_owner()
+    if owner.is_empty() { ("", tag) } else { (owner, ".$tag") }
 }
 
 /// Position in `chain` of the nearest usable source.
@@ -98,7 +239,7 @@ pub fn Element.reference(e: Element, max_context: u32) -> str {
     let out: str = if at == 0 {
         "[$own${owned(src)} (at ${src.path()})]"
     } else {
-        "[$own inside ${e.chain[at].show()}${owned(src)} (ancestor's source, at ${src.path()})]"
+        "[$own inside ${e.chain[at].show_start()}${owned(src)} (ancestor's source, at ${src.path()})]"
     }
     let last = src.path()
     let lines: u32 = 0
@@ -108,7 +249,7 @@ pub fn Element.reference(e: Element, max_context: u32) -> str {
         // Recursive components put one call site inside itself; repeating it says nothing.
         if outer.path() == last { continue }
         last = outer.path()
-        out.push("\n ${owned(outer)} <${e.chain[i].tag_name()}> (at $last)")
+        out.push("\n ${owned(outer)} <${escaped(e.chain[i].tag_name())}> (at $last)")
         lines += 1
     }
     out

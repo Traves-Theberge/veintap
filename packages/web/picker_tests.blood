@@ -19,7 +19,7 @@ priv fn press(mut p: Picker, key: str, mods: u32) -> Vec<Effect> {
 }
 
 priv fn el(id: u32) -> Element {
-    Element { id, rect: Rect { x: 10, y: 10, w: 100, h: 20 }, chain: [Frame { tag: "button", deep: "B$id", raw: "a.blood:$id:1|p" }] }
+    Element { id, rect: Rect { x: 10, y: 10, w: 100, h: 20 }, exact: Rect { x: 1000, y: 1000, w: 10_000, h: 2000 }, chain: [Frame { tag: "button", deep: "B$id", raw: "a.blood:$id:1|p" }] }
 }
 
 priv fn cand(id: u32) -> Candidate { Candidate { id, rect: Rect { x: 10, y: 10, w: 100, h: 20 } } }
@@ -208,11 +208,11 @@ test "click copies what is under the pointer, then switches off with a notice" {
     assert give(mut p, .Up { at: Point { x: 51, y: 15 }, shift: false }).contains(Effect.Hit(Point { x: 51, y: 15 }))
     let _ = give(mut p, .Candidates([cand(7)]))
     assert give(mut p, .Elements([el(7)])).contains(Effect.Inspect([7]))
-    assert copied_text(give(mut p, .Elements([el(7)]))) == "[<button \"B7\"> in p (at a.blood:7:1)]"
+    assert copied_text(give(mut p, .Elements([el(7)]))) == "[<button>B7</button> in p (at a.blood:7:1)]"
     assert give(mut p, .Copied(true)).contains(Effect.Hold(false))
     assert p.mode == .Idle && p.say == "Copied"
     let .Some(n) = p.notice else { assert false; return }
-    assert n.ok && n.text == "Copied" && n.rects.len() == 1
+    assert n.ok && n.text == "Copied" && n.picked.len() == 1
     let _ = give(mut p, .Timer(p.fade_timer))
     assert p.notice is .Some(n) && n.is_fading
     let _ = give(mut p, .Timer(p.notice_timer))
@@ -324,7 +324,7 @@ test "Shift+click selects several, twice removes one, releasing Shift copies" {
     assert p.selected.len() == 2 && p.mode == .Picking
     assert give(mut p, .ShiftUp).contains(Effect.Inspect([1, 3]))
     let text = copied_text(give(mut p, .Elements([el(1), el(3)])))
-    assert text == "[<button \"B1\"> in p (at a.blood:1:1)]\n[<button \"B3\"> in p (at a.blood:3:1)]"
+    assert text == "[<button>B1</button> in p (at a.blood:1:1)]\n[<button>B3</button> in p (at a.blood:3:1)]"
     let _ = give(mut p, .Copied(true))
     assert p.say == "Copied 2 elements"
 }
@@ -421,7 +421,7 @@ test "Enter opens a comment that goes before the context" {
     assert give(mut p, .Key(Key { key: "c", mods: CTRL, place: .Ui })).is_empty()
     let _ = give(mut p, .Key(Key { key: "Enter", place: .Ui }))
     let text = copied_text(give(mut p, .Elements([el(5)])))
-    assert text == "Bigger\n\n[<button \"B5\"> in p (at a.blood:5:1)]"
+    assert text == "Bigger\n\n[<button>B5</button> in p (at a.blood:5:1)]"
 }
 
 test "a click outside a comment asks before it is lost; the second one drops it" {
@@ -456,7 +456,7 @@ priv fn open(mut p: Picker) {
 test "the context menu copies text or path" {
     let p = active()
     open(mut p)
-    assert p.mode == .Menu && p.menu_at == Point { x: 40, y: 40 }
+    assert p.mode == .Menu && point_in(el(2).rect, p.aim).y == 30
     assert p.row is .None
     let _ = press(mut p, "Escape", 0)
     assert p.mode == .Idle
@@ -514,7 +514,7 @@ test "Copy path without a source copies nothing and says so" {
 test "a target that leaves the page is looked for again" {
     let p = active()
     hover(mut p, 5)
-    let out = give(mut p, .Boxes([Moved { id: 5, alive: false, rect: Rect {} }]))
+    let out = give(mut p, .Boxes([Moved { id: 5, alive: false }]))
     assert p.target is .None && out.contains(Effect.Hit(Point { x: 100, y: 15 }))
 }
 
@@ -536,7 +536,6 @@ test "messages decode, and nonsense is harmless" {
     assert Fact.decode("move\nx\u{1f}99999999999999999999") == Fact.Move { at: Point {} }
     assert Fact.decode("grab\n1\u{1f}2\u{1f}0\u{1f}99999999999") == Fact.Grab { at: Point { x: 1, y: 2 }, button: 0, ms: 99_999_999_999 }
     assert Fact.decode("size\nmenu\u{1f}30\u{1f}40") == Fact.Size { name: "menu", size: Size { w: 30, h: 40 } }
-    assert Fact.decode("look\n") == Fact.Look(Look { html: Marks { values: [""] }, body: Marks { values: [""] } })
     assert Fact.decode("nope\n") == Fact.Unknown
     assert Fact.decode("") == Fact.Unknown
 }

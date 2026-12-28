@@ -1,0 +1,558 @@
+/// Makes the development copy of a terminal app, in which every call that draws says where it is.
+///
+/// `v.text("hi")` becomes `{ veintap.tui.enter(mut v, "17|5|.."); defer veintap.tui.leave(mut v); v.text("hi") }`.
+/// Nothing moves to another line, so compiler messages and locations stay right.
+namespace veintap.term
+
+/// What the app draws with.
+@derive(Copy, Eq, Show)
+pub enum Library {
+    /// `tui.View`, with a tree of nodes.
+    Tui
+    /// `terminal.Grid`, which eddatui's widgets draw into.
+    Grid
+    /// `batatui.Buffer` and `batatui.Frame`.
+    Batatui
+}
+
+/// The libraries whose adapter a `package.blood` depends on.
+pub fn adapters_in(manifest: str) -> Vec<Library> {
+    let out: Vec<Library> = []
+    if manifest.contains("\"veintap.tui\"") { out.push(.Tui) }
+    if manifest.contains("\"veintap.eddatui\"") { out.push(.Grid) }
+    if manifest.contains("\"veintap.batatui\"") { out.push(.Batatui) }
+    out
+}
+
+fn adapter_name(library: Library) -> str {
+    match library { .Tui => "veintap.tui", .Grid => "veintap.eddatui", .Batatui => "veintap.batatui" }
+}
+
+/// The methods of a surface that draw.
+fn draws(library: Library, method: view str) -> bool {
+    match library {
+        .Tui => is_one_of(method, [
+            "box", "box_keyed", "row", "row_keyed", "col", "col_keyed", "scroll", "overlay", "text", "text_with_suffix", "text_untrusted",
+            "rich", "spacer", "divider", "button", "badge", "progress", "canvas", "input_box",
+            "open_box", "open_box_keyed", "open_row", "open_row_keyed", "open_col", "open_col_keyed", "open_scroll", "open_overlay", "open_rich",
+        ])
+        .Grid => false
+        .Batatui => is_one_of(method, ["render_widget", "render_stateful_widget", "write", "label", "paint"])
+    }
+}
+
+/// What `terminal` itself draws with. Its other functions change a grid without drawing.
+const PENS: [str; 17] = [
+    "put_char", "put_grapheme", "put_str", "put_str_range", "put_str_clipped", "put_str_fit", "put_str_signed", "put_u64", "put_i64", "put_octant",
+    "hline", "vline", "fill_rect", "clear_rect", "draw_box", "draw_divider_h", "draw_divider_v",
+]
+
+/// The argument that says where a call draws, where that can be told from its name.
+fn area_at(library: Library, path: str, count: u64) -> Option<u64> {
+    let parts = path.split(".")
+    let method = parts[parts.len() - 1].clone()
+    let at: u64 = match library {
+        .Tui => return .None
+        .Grid => {
+            let is_pen = path.starts_with("terminal.") && is_one_of(method, ["fill_rect", "clear_rect", "draw_box"])
+            // eddatui's widgets have this shape; an app's own function may not, and then its cells tell.
+            let is_widget = method != path && (is_one_of(method, ["draw", "draw_changes"]) && count >= 3 || method == "paint" && count == 2)
+            if is_pen || is_widget { 1 } else { return .None }
+        }
+        .Batatui => if is_one_of(method, ["render_widget", "render_stateful_widget"]) { 1 } else if is_one_of(method, ["render", "draw", "draw_stateful", "write", "label", "paint"]) { 0 } else { return .None }
+    }
+    if at < count { .Some(at) } else { .None }
+}
+
+fn is_one_of(word: view str, words: [str]) -> bool {
+    for i in 0..words.len() { if word == words[i] { return true } }
+    false
+}
+
+/// A variable in scope. One that is no surface is kept only because it may hide one that is.
+@derive(Copy)
+struct Name { lo: u64, hi: u64, library: Option<Library> }
+
+@derive(Copy)
+struct Scope { close: u64, names: u64, owner: u64 }
+
+/// Puts `text` in place of the bytes `at..to`.
+struct Edit { at: u64, to: u64, text: str }
+
+struct Marker {
+    file: str
+    text: str
+    libraries: Vec<Library>
+    own: Vec<str>
+    tokens: Vec<veintap.index.Token>
+    pairs: Vec<u64>
+    names: Vec<Name> = []
+    scopes: Vec<Scope>
+    owners: Vec<str> = [""]
+    edits: Vec<Edit> = []
+    space: str = ""
+    line: u32 = 1
+    /// Where the line that was counted to begins, and how far the counting got.
+    line_at: u64 = 0
+    counted: u64 = 0
+}
+
+/// The app's own functions that are named as a widget's are, but take something else where a widget takes
+/// its area. The type of an argument can't be seen from the call.
+pub fn own_draws(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let m = Marker { file: "", text: text.clone(), libraries: [], own: [], tokens: move tokens, pairs: move pairs, scopes: [] }
+    for i in 0..m.tokens.len() {
+        if m.word(i) != "fn" || !m.is_word(i + 1) { continue }
+        let last = m.path_end(i + 1)
+        let open = m.after_types(last + 1)
+        if !is_one_of(m.word(last), ["draw", "draw_changes", "draw_stateful", "paint", "render"]) || m.mark(open) != '(' || m.pairs[open] == veintap.index.NONE { continue }
+        let list = m.text[m.tokens[open].hi..m.tokens[m.pairs[open]].lo].clone()
+        let params: Vec<str> = [part.trim().clone() for part in list.split(",")]
+        for k in 0..params.len() {
+            // A widget of eddatui takes its area after the grid, and one of batatui before the buffer.
+            let beside = if params[k].ends_with("terminal.Grid") { k + 1 } else if params[k].ends_with("batatui.Buffer") && k > 0 { k - 1 } else { continue }
+            if beside < params.len() && !params[beside].is_empty() && !params[beside].ends_with("Area") && !params[beside].ends_with("Rect") { out.push(m.word(last).to_owned()) }
+        }
+    }
+    out
+}
+
+/// `text` with every call that draws marked, for the given libraries. `own` is what `own_draws` finds in
+/// the whole package.
+pub fn instrument(file: str, text: str, libraries: [Library], own: [str] = []) -> str {
+    if libraries.is_empty() || text.contains(".enter(mut ") && text.contains("defer veintap.") { return text.clone() }
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let m = Marker {
+        file: file.clone(), text: text.clone(), libraries: libraries.to_vec(), own: own.to_vec(), tokens: move tokens, pairs: move pairs
+        scopes: [Scope { close: veintap.index.NONE, names: 0, owner: 0 }]
+    }
+    m.walk()
+    // A call inside another's arguments ends before it does, so equal offsets keep their order.
+    m.edits.sort_by { a, b => a.at.cmp(b.at) }
+    let out = ""
+    let from: u64 = 0
+    for edit in m.edits {
+        out.push(text[from..edit.at])
+        out.push(edit.text)
+        from = edit.to
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+fn Marker.mark(m: Marker, at: u64) -> u8 { if at < m.tokens.len() { m.tokens[at].mark } else { 0 } }
+fn Marker.is_word(m: Marker, at: u64) -> bool { at < m.tokens.len() && m.tokens[at].kind is veintap.index.TokenKind.Word }
+
+/// The word at `at`, or "" when another sort of token stands there.
+fn Marker.word(m: Marker, at: u64) -> view str {
+    if !m.is_word(at) { return m.text[0..0] }
+    m.text[m.tokens[at].lo..m.tokens[at].hi]
+}
+
+fn is_opener(mark: u8) -> bool { mark == '(' || mark == '[' || mark == '{' }
+
+/// The next token, past the partner if this one opens a bracket.
+fn Marker.after(m: Marker, at: u64) -> u64 {
+    if is_opener(m.mark(at)) && m.pairs[at] != veintap.index.NONE { m.pairs[at] + 1 } else { at + 1 }
+}
+
+/// The last word of the dotted path that starts at `at`.
+fn Marker.path_end(m: Marker, at: u64) -> u64 {
+    let last = at
+    while m.mark(last + 1) == '.' && m.is_word(last + 2) { last += 2 }
+    last
+}
+
+fn Marker.spelled(m: Marker, from: u64, last: u64) -> str {
+    let out = ""
+    for i in from..last + 1 { out.push(m.text[m.tokens[i].lo..m.tokens[i].hi]) }
+    out
+}
+
+/// The token after `<A, B>` at `at`, or `at` when no type arguments stand there.
+fn Marker.after_types(m: Marker, at: u64) -> u64 {
+    if m.mark(at) != '<' { return at }
+    let depth: u64 = 0
+    for i in at..std.num.min(m.tokens.len(), at + 128) {
+        let mark = m.mark(i)
+        if mark == '<' { depth += 1 }
+        else if mark == '>' { depth -= 1; if depth == 0 { return i + 1 } }
+        else if !m.is_word(i) && mark != '.' && mark != ',' && mark != ':' && mark != '(' && mark != ')' { return at }
+    }
+    at
+}
+
+fn Marker.walk(mut m: Marker) {
+    let i: u64 = 0
+    let owner: Option<u64> = .None
+    let params: Vec<Name> = []
+    while i < m.tokens.len() {
+        while m.scopes.len() > 1 && m.scopes[m.scopes.len() - 1].close <= i {
+            m.names.truncate(m.scopes[m.scopes.len() - 1].names)
+            m.scopes.truncate(m.scopes.len() - 1)
+        }
+        if m.mark(i) == '{' && m.pairs[i] != veintap.index.NONE {
+            let is_clause = i > 0 && is_one_of(m.word(i - 1), ["needs", "fails", "provide", "ensures", "from"])
+            let is_body = owner is .Some(_) && !is_clause
+            let own = if is_body { owner ?? 0 } else { m.scopes[m.scopes.len() - 1].owner }
+            m.scopes.push(Scope { close: m.pairs[i], names: m.names.len(), owner: own })
+            if is_body {
+                m.names.append_copy(params)
+                params.clear()
+                owner = .None
+            } else { m.block_params(i) }
+            i += 1
+            continue
+        }
+        if !m.is_word(i) { i += 1; continue }
+        let word = m.word(i).to_owned()
+        if word == "namespace" && m.is_word(i + 1) {
+            let last = m.path_end(i + 1)
+            m.space = m.spelled(i + 1, last)
+            m.owners.push(m.space.clone())
+            i = last + 1
+            continue
+        }
+        if word == "fn" && m.is_word(i + 1) {
+            let last = m.path_end(i + 1)
+            let open = m.after_types(last + 1)
+            if m.mark(open) != '(' || m.pairs[open] == veintap.index.NONE { i = last + 1; continue }
+            let name = m.spelled(i + 1, last)
+            m.owners.push(if m.space.is_empty() { name.clone() } else { "${m.space}.$name" })
+            owner = .Some(m.owners.len() - 1)
+            params = m.typed(open + 1, m.pairs[open])
+            i = m.pairs[open] + 1
+            continue
+        }
+        if word == "test" && m.scopes.len() == 1 && i + 1 < m.tokens.len() && m.tokens[i + 1].kind is veintap.index.TokenKind.Text {
+            m.owners.push(if m.space.is_empty() { "test" } else { "${m.space}.test" })
+            owner = .Some(m.owners.len() - 1)
+            i += 2
+            continue
+        }
+        if word == "let" && m.is_word(i + 1) { m.local(i + 1) }
+        if i > 0 && m.mark(i - 1) == '.' { m.chained(i); i += 1; continue }
+        let last = m.path_end(i)
+        m.call(i, last)
+        i = last + 1
+    }
+}
+
+/// `let v = tui.View.new<Msg>(..)`, or a local that hides a surface.
+fn Marker.local(mut m: Marker, at: u64) {
+    let library: Option<Library> = .None
+    if m.mark(at + 1) == ':' { library = m.surface(at + 2) }
+    else if m.mark(at + 1) == '=' && m.is_word(at + 2) && m.word(m.path_end(at + 2)) == "new" { library = m.surface(at + 2) }
+    m.names.push(Name { lo: m.tokens[at].lo, hi: m.tokens[at].hi, library })
+}
+
+/// Which surface the type at `at` is.
+fn Marker.surface(m: Marker, at: u64) -> Option<Library> {
+    let from = at
+    while is_one_of(m.word(from), ["mut", "move", "view"]) { from += 1 }
+    if !m.is_word(from) { return .None }
+    let name = m.spelled(from, m.path_end(from))
+    if name.ends_with(".new") { name = name[0..name.len() - 4].clone() }
+    let is_bare = !name.contains(".")
+    let library: Library = if name == "tui.View" || (is_bare && name == "View" && m.space.starts_with("tui")) { .Tui }
+        else if name == "terminal.Grid" || (is_bare && name == "Grid" && m.space.starts_with("terminal")) { .Grid }
+        else if name == "batatui.Buffer" || name == "batatui.Frame" || (is_bare && (name == "Buffer" || name == "Frame") && m.space.starts_with("batatui")) { .Batatui }
+        else { return .None }
+    if m.libraries.contains(library) { .Some(library) } else { .None }
+}
+
+/// The typed parameters in `from..to`.
+fn Marker.typed(m: Marker, from: u64, to: u64) -> Vec<Name> {
+    let out: Vec<Name> = []
+    let at = from
+    let is_start = true
+    let depth: u64 = 0
+    while at < to {
+        let mark = m.mark(at)
+        if mark == '<' { depth += 1 } else if mark == '>' && depth > 0 { depth -= 1 }
+        else if mark == ',' && depth == 0 { is_start = true }
+        else if is_start && m.is_word(at) && m.mark(at + 1) == ':' {
+            is_start = false
+            out.push(Name { lo: m.tokens[at].lo, hi: m.tokens[at].hi, library: m.surface(at + 2) })
+        }
+        at = m.after(at)
+    }
+    out
+}
+
+fn Marker.library_of(m: Marker, word: view str) -> Option<Library> {
+    let i = m.names.len()
+    while i > 0 {
+        i -= 1
+        let name = m.names[i]
+        if m.text[name.lo..name.hi] == word { return name.library }
+    }
+    .None
+}
+
+/// Binds what stands before the `=>` of the block at `open`.
+fn Marker.block_params(mut m: Marker, open: u64) {
+    let close = m.pairs[open]
+    let arrow = open + 1
+    while arrow < close && m.mark(arrow) != veintap.index.FAT_ARROW {
+        if m.mark(arrow) == '{' || m.tokens[arrow].kind is veintap.index.TokenKind.Text { return }
+        arrow = m.after(arrow)
+    }
+    if arrow >= close { return }
+    if m.mark(open + 1) == '(' {
+        let typed = m.typed(open + 2, m.pairs[open + 1])
+        m.names.append_copy(typed)
+        return
+    }
+    let found: Vec<Name> = []
+    let is_mut = false
+    for at in open + 1..arrow {
+        if m.mark(at) == ',' { continue }
+        // `{ .Some(x) => ..`: the arms of a match, not parameters.
+        if !m.is_word(at) { return }
+        let word = m.word(at)
+        if word == "mut" { is_mut = true; continue }
+        if word == "move" { continue }
+        if m.mark(at + 1) != ',' && at + 1 != arrow { return }
+        let library = m.library_of(word)
+        if library is .None && is_mut { library = m.usual(word) }
+        found.push(Name { lo: m.tokens[at].lo, hi: m.tokens[at].hi, library })
+        is_mut = false
+    }
+    m.names.append_copy(found)
+}
+
+/// A block's parameter has no type in the source, so only the usual names are taken for a surface.
+fn Marker.usual(m: Marker, word: view str) -> Option<Library> {
+    let library: Library = if is_one_of(word, ["v", "view"]) { .Tui }
+        else if is_one_of(word, ["g", "grid"]) { .Grid }
+        else if is_one_of(word, ["f", "frame", "b", "buffer", "buf"]) { .Batatui }
+        else { return .None }
+    if m.libraries.contains(library) { .Some(library) } else { .None }
+}
+
+/// `batatui.Block { title: "x" }.render(area, mut b)`: a widget made and drawn in one go. `at` is `render`.
+fn Marker.chained(mut m: Marker, at: u64) {
+    if at < 2 || m.mark(at + 1) != '(' || m.pairs[at + 1] == veintap.index.NONE || !is_one_of(m.word(at), ["draw", "draw_changes", "draw_stateful", "paint", "render"]) { return }
+    let closer = m.mark(at - 2)
+    if closer != ')' && closer != '}' { return }
+    let from = m.opener_of(at - 2) ?? return
+    let head = from
+    while from >= 1 && m.is_word(from - 1) && (from == head || m.mark(from) == '.') {
+        from -= 1
+        if from >= 1 && m.mark(from - 1) == '.' { from -= 1 }
+    }
+    // Something else is chained on before it, or it is a block.
+    if from == head || !m.is_word(from) || is_one_of(m.word(from), ["if", "match", "else", "loop"]) { return }
+    let path = "${m.spelled(from, head - 1)}.${m.word(at)}"
+    let close = m.pairs[at + 1]
+    let args = m.args_in(at + 1)
+    for arg in args {
+        if m.word(arg.0) != "mut" || m.path_end(arg.0 + 1) + 1 != arg.1 { continue }
+        let .Some(library) = m.surface_at(arg.0 + 1) else { continue }
+        let surface = m.spelled(arg.0 + 1, arg.1 - 1)
+        let area: Option<(u64, u64)> = if !m.has_widget_shape(library, from, at, args, surface) { .None } else if area_at(library, path, args.len()) is .Some(k) { .Some(args[k]) } else { .None }
+        m.wrap(Target { from, last: at, end: close, call: path, surface, library, component: true, key: "", area })
+        return
+    }
+}
+
+fn Marker.opener_of(m: Marker, close: u64) -> Option<u64> {
+    let i = close
+    while i > 0 {
+        i -= 1
+        if is_opener(m.mark(i)) && m.pairs[i] == close { return .Some(i) }
+    }
+    .None
+}
+
+/// The arguments between the brackets that open at `open`.
+fn Marker.args_in(m: Marker, open: u64) -> Vec<(u64, u64)> {
+    let args: Vec<(u64, u64)> = []
+    let close = m.pairs[open]
+    let from = open + 1
+    let at = from
+    while at <= close {
+        if at == close || m.mark(at) == ',' { if at > from { args.push((from, at)) }; from = at + 1 }
+        at = m.after(at)
+    }
+    args
+}
+
+fn Marker.call(mut m: Marker, i: u64, last: u64) {
+    let open = m.after_types(last + 1)
+    let has_args = m.mark(open) == '(' && m.pairs[open] != veintap.index.NONE
+    let close = if has_args { m.pairs[open] } else { last }
+    let args = if has_args { m.args_in(open) } else { [] }
+    let has_block = m.mark(close + 1) == '{' && m.has_arrow(close + 1) && !(m.word(i) == "match" || m.word(i) == "if")
+    if !has_args && !has_block { return }
+    let end = if has_block { m.pairs[close + 1] } else { close }
+
+    let method = m.word(last).to_owned()
+    let surface = ""
+    let library: Option<Library> = .None
+    let component = false
+    if last == i + 2 {
+        library = m.library_of(m.word(i))
+        if library is .Some(known) {
+            if !draws(known, method) { return }
+            surface = m.word(i).to_owned()
+        }
+    }
+    // `f.buffer.write(..)`
+    if last == i + 4 && m.word(i + 2) == "buffer" && m.library_of(m.word(i)) == .Some(Library.Batatui) && draws(.Batatui, method) {
+        library = .Some(.Batatui)
+        surface = m.spelled(i, i + 2)
+    }
+    if library is .None {
+        if m.word(i) == "veintap" { return }
+        for arg in args {
+            if m.word(arg.0) != "mut" || m.path_end(arg.0 + 1) + 1 != arg.1 { continue }
+            library = m.surface_at(arg.0 + 1)
+            if library is .Some(_) { surface = m.spelled(arg.0 + 1, arg.1 - 1); component = true; break }
+        }
+    }
+    let .Some(known) = library else { return }
+    if known is .Grid && m.word(i) == "terminal" && !is_one_of(method, PENS) { return }
+    let key = m.key_of(known, component, args)
+    let area: Option<(u64, u64)> = if !m.has_widget_shape(known, i, last, args, surface) { .None } else if area_at(known, m.spelled(i, last), args.len()) is .Some(at) { .Some(args[at]) } else { .None }
+    let name = m.spelled(i, last)
+    // `f.render_widget(batatui.Gauge { .. }, area)`: the widget says more than the call.
+    if known is .Batatui && is_one_of(method, ["render_widget", "render_stateful_widget"]) && !args.is_empty() && m.is_word(args[0].0) {
+        let end_of = m.path_end(args[0].0)
+        if end_of > args[0].0 && (m.mark(end_of + 1) == '{' || m.mark(end_of + 1) == '(') { name = m.spelled(args[0].0, end_of) }
+    }
+    m.wrap(Target { from: i, last, end, call: move name, surface, library: known, component: component || !(known is .Tui), key: move key, area })
+}
+
+/// The surface that the path at `at` names: a variable, or the buffer of a frame, or the grid of a screen.
+fn Marker.surface_at(m: Marker, at: u64) -> Option<Library> {
+    let last = m.path_end(at)
+    if last == at { return m.library_of(m.word(at)) }
+    if last == at + 2 && m.word(last) == "buffer" && m.library_of(m.word(at)) == .Some(Library.Batatui) { return .Some(.Batatui) }
+    if last == at + 2 && m.word(last) == "grid" && m.word(at) == "screen" && m.libraries.contains(.Grid) { return .Some(.Grid) }
+    .None
+}
+
+/// Whether the call hands over its surface where a widget of that library does, so that its area is where
+/// `area_at` says.
+fn Marker.has_widget_shape(m: Marker, library: Library, from: u64, last: u64, args: [(u64, u64)], surface: str) -> bool {
+    let method = m.word(last).to_owned()
+    if library is .Tui || (library is .Batatui && draws(library, method)) { return true }
+    if m.own.contains(method) && m.word(from) != "terminal" { return false }
+    let at: u64 = if library is .Grid { 0 } else { 1 }
+    if library is .Batatui && last == from { return false }
+    at < args.len() && m.word(args[at].0) == "mut" && m.spelled(args[at].0 + 1, args[at].1 - 1) == surface
+}
+
+fn Marker.has_arrow(m: Marker, open: u64) -> bool {
+    if m.pairs[open] == veintap.index.NONE { return false }
+    let at = open + 1
+    while at < m.pairs[open] {
+        if m.mark(at) == veintap.index.FAT_ARROW { return true }
+        if !m.is_word(at) && m.mark(at) != ',' && m.mark(at) != '(' { return false }
+        at = m.after(at)
+    }
+    false
+}
+
+/// The first plain string among the arguments of a keyed call.
+fn Marker.key_of(m: Marker, library: Library, component: bool, args: [(u64, u64)]) -> str {
+    if !(library is .Tui) { return "" }
+    let at: u64 = if component { 1 } else { 0 }
+    if at >= args.len() || args[at].1 != args[at].0 + 1 { return "" }
+    let token = m.tokens[args[at].0]
+    if !(token.kind is veintap.index.TokenKind.Text) { return "" }
+    veintap.index.plain_text(m.text[token.lo..token.hi]) ?? ""
+}
+
+struct Target {
+    from: u64
+    last: u64
+    end: u64
+    call: str
+    surface: str
+    library: Library
+    component: bool
+    key: str
+    area: Option<(u64, u64)>
+}
+
+/// Whether the call is a statement of its own, so that plain braces around it are one too.
+fn Marker.is_statement(m: Marker, from: u64, next: u64) -> bool {
+    if next < m.tokens.len() {
+        let mark = m.mark(next)
+        if mark != '}' && mark != ';' && mark != ',' && !m.has_break(m.tokens[next - 1].hi, m.tokens[next].lo) { return false }
+    }
+    if from == 0 { return true }
+    let before = m.mark(from - 1)
+    if before == '{' || before == '}' || before == ';' || before == veintap.index.FAT_ARROW { return true }
+    if !m.has_break(m.tokens[from - 1].hi, m.tokens[from].lo) { return false }
+    before == ')' || before == ']' || (before == 0 && !is_one_of(m.word(from - 1), ["return", "break", "else", "in", "is", "move", "mut"]))
+}
+
+fn Marker.has_break(m: Marker, from: u64, to: u64) -> bool {
+    for i in from..to { if m.text.byte(i) == '\n' { return true } }
+    false
+}
+
+fn Marker.wrap(mut m: Marker, t: Target) {
+    if t.end >= m.tokens.len() { return }
+    let next = t.end + 1
+    if m.mark(next) == '?' && m.mark(next + 1) != '?' { next += 1 }
+    // What is chained on belongs to the call: `v.open_row().x`.
+    if m.mark(next) == '.' { return }
+    let lo = m.tokens[t.from].lo
+    let key = if t.key.contains("\n") { "" } else { t.key.clone() }
+    let owner = m.owners[m.scopes[m.scopes.len() - 1].owner].clone()
+    let (line, col) = m.position(lo)
+    let site = site_text(veintap.index.Site {
+        file: m.file.clone(), line, col, call: t.call.clone(), key: move key
+        kind: .Auto, component: t.component, owner: move owner, parent: .None
+    })
+    let is_statement = m.is_statement(t.from, next)
+    let adapter = adapter_name(t.library)
+    let open = if is_statement { "{ " } else { "({ " }
+    if t.area is .Some(area) {
+        let from = m.tokens[area.0].lo
+        let to = m.tokens[area.1 - 1].hi
+        // The area is worked out once, and named, because the call may be the only one to see it.
+        if m.has_break(from, to) || m.has_mark(area) { open.push("$adapter.enter(mut ${t.surface}, ${literal(site)}); ") }
+        else {
+            open.push("let veintap_area = ${m.text[from..to]}; $adapter.enter_in(mut ${t.surface}, ${literal(site)}, veintap_area); ")
+            m.edits.push(Edit { at: from, to, text: "veintap_area" })
+        }
+    } else { open.push("$adapter.enter(mut ${t.surface}, ${literal(site)}); ") }
+    open.push("defer $adapter.leave(mut ${t.surface}); ")
+    m.edits.push(Edit { at: lo, to: lo, text: move open })
+    let hi = m.tokens[next - 1].hi
+    m.edits.push(Edit { at: hi, to: hi, text: if is_statement { " }" } else { " })" } })
+}
+
+/// Whether the argument holds a block or a string, which can't be written twice on one line.
+fn Marker.has_mark(m: Marker, arg: (u64, u64)) -> bool {
+    for i in arg.0..arg.1 { if m.mark(i) == '{' || m.tokens[i].kind is veintap.index.TokenKind.Text { return true } }
+    false
+}
+
+/// The line and column of `at`. Calls are mostly met in order, so counting goes on from the last one.
+fn Marker.position(mut m: Marker, at: u64) -> (u32, u32) {
+    if at < m.counted { m.counted = 0; m.line = 1; m.line_at = 0 }
+    for i in m.counted..at { if m.text.byte(i) == '\n' { m.line += 1; m.line_at = i + 1 } }
+    m.counted = at
+    (m.line, std.text.char_count(m.text[m.line_at..at]).to_u32() + 1)
+}
+
+fn literal(value: str) -> str {
+    let out = "\""
+    for c in value.chars() {
+        if c == '\\' { out.push("\\\\") } else if c == '"' { out.push("\\\"") } else if c == '$' { out.push("$$$$") }
+        else if c == '\r' { out.push("\\r") } else { out.push_char(c) }
+    }
+    out.push("\"")
+    out
+}

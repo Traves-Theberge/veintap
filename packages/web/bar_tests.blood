@@ -26,7 +26,9 @@ test "it starts at the middle of the bottom edge and appears after a moment" {
     let out: Vec<Effect> = []
     p.start(mut out)
     let _ = give(mut p, .Timer(p.bar.show_timer))
-    assert p.bar.is_shown
+    assert p.bar.is_shown && p.bar.is_fresh
+    let _ = give(mut p, .Timer(p.bar.fresh_timer))
+    assert !p.bar.is_fresh
 }
 
 test "it snaps to the nearest edge and stands upright at the sides" {
@@ -205,27 +207,4 @@ test "the icon points at the pointer and turns the short way" {
     b.point_at(Point { x: 116, y: 113 })
     assert b.turn == -45
     assert turn_to(170, -170) == 190 && turn_to(-170, 170) == -190 && turn_to(725, 0) == 720
-}
-
-priv const DARK: Colour = Colour { r: 20, g: 20, b: 20, a: 255 }
-priv const LIGHT: Colour = Colour { r: 250, g: 250, b: 250, a: 255 }
-
-test "the page's theme: markers, then color-scheme, then paint, then text, then canvas" {
-    assert !Look {}.is_dark()
-    assert Look { canvas: DARK }.is_dark()
-    assert Look { text: LIGHT, canvas: LIGHT }.is_dark()
-    assert !Look { text: Colour { a: 100, ..LIGHT }, canvas: LIGHT }.is_dark()
-    assert !Look { text: LIGHT, html: Marks { background: LIGHT } }.is_dark()
-    assert Look { html: Marks { background: LIGHT }, body: Marks { background: DARK } }.is_dark()
-    assert !Look { html: Marks { scheme: "light" }, body: Marks { background: DARK } }.is_dark()
-    assert Look { html: Marks { scheme: "light dark" }, body: Marks { background: DARK } }.is_dark()
-    assert Look { html: Marks { scheme: "light" }, body: Marks { classes: "app dark" } }.is_dark()
-    assert Look { html: Marks { values: ["", "Dark"] } }.is_dark()
-    assert !Look { html: Marks { values: ["ocean"], has_light: true }, canvas: DARK }.is_dark()
-}
-
-test "the picker takes the theme opposite to the page's" {
-    let p = Picker {}
-    assert give(mut p, .Look(Look { canvas: LIGHT })) == [Effect.Dark(true)]
-    assert give(mut p, .Look(Look { canvas: DARK })) == [Effect.Dark(false)]
 }

@@ -1,0 +1,325 @@
+/// The demo page: ordinary interface parts, still and moving, with the real picker on the page.
+namespace veintap.site
+
+pub fn demo_page(links: Links) -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    island(links, .Flood, "", .Idle, "", mut v)
+    v.main_el { v =>
+        v.class("shell")
+        page_header("Demo", "Veintap is live on this page.", links, mut v)
+        v.p { v => v.text("Pick anything below: buttons, form controls, tables, even parts that move. Then paste it into your agent.") }
+        v.hr()
+        how_to_use(mut v)
+        v.hr()
+        what_agents_get(links, mut v)
+        v.hr()
+        v.p { v => v.text("Now try it. An element that moves gives the same line as one that stands still.") }
+        ticker(mut v)
+        section("Live data", mut v) { v => island(links, .Live, links.counts, .Visible, "stack", mut v) }
+        v.hr()
+        section("Motion", mut v) { v => motion(mut v) }
+        v.hr()
+        section("3D scene", mut v) { v =>
+            v.p { v => v.text("The scene tells Veintap where its shapes are, so you can pick one while it turns.") }
+            island(links, .Scene, "", .Visible, "", mut v)
+        }
+        v.hr()
+        if !links.canvas.is_empty() {
+            canvas_demo(mut v)
+            v.hr()
+        }
+        section("Now playing", mut v) { v => island(links, .Player, "", .Visible, "", mut v) }
+        v.hr()
+        section("Loading states", mut v) { v => loading(mut v) }
+        v.hr()
+        section("Buttons and badges", mut v) { v => buttons_and_badges(mut v) }
+        v.hr()
+        section("Form controls", mut v) { v => island(links, .Form, "", .Visible, "stack", mut v) }
+        v.hr()
+        section("Tabs", mut v) { v => tabs(mut v) }
+        v.hr()
+        section("Table", mut v) { v => table(mut v) }
+        v.hr()
+        section("Overlays", mut v) { v =>
+            v.div { v =>
+                v.class("row")
+                v.button { v => v.type_attr("button"); v.class("button button--outline"); v.attr("data-bw-dialog-open", "delete"); v.text("Open dialog") }
+                island(links, .Overlays, "", .Visible, "row", mut v)
+            }
+            dialog(mut v)
+        }
+        v.hr()
+        tips(mut v)
+        footer(links, mut v)
+    }
+
+    let h = head("Demo: Veintap", "Pick any element on a live Blood page and see where it is written.", "demo/", links)
+    // The one exception to "never ship it": this page exists to show the picker, so it is built from
+    // the instrumented copy and loads the picker in production. Don't copy this into an app.
+    h.module_script(links.picker)
+    h.module_script(links.script)
+    h.module_script(links.gpu_script)
+    if !links.canvas.is_empty() { h.module_script(links.canvas) }
+    web.Document.from_view(move h, v)
+}
+
+priv fn how_to_use(mut v: web.View<web.NoMsg>) {
+    section("How you use it", mut v) { v =>
+        v.ol { v =>
+            v.li { v =>
+                v.text("Hold ")
+                v.kbd { v => v.text("⌘C") }
+                v.text(" (or ")
+                v.kbd { v => v.text("Ctrl+C") }
+                v.text(") or press the toolbar’s button. Then point at anything on this page.")
+            }
+            v.li { v => v.text("Click to copy it, or drag to copy everything in a rectangle.") }
+            v.li { v => v.text("Paste it into your coding agent.") }
+        }
+    }
+}
+
+priv fn what_agents_get(links: Links, mut v: web.View<web.NoMsg>) {
+    section("What agents get", mut v) { v =>
+        v.p { v => v.text("What you paste tells your agent where the element is written:") }
+        v.ul { v =>
+            v.li { v => v.text("The element, with its text") }
+            v.li { v => v.text("The Blood function that drew it, and the elements around it") }
+            v.li { v =>
+                v.text("The file, line and column, like ")
+                v.code { v => v.class("chip"); v.text("src/login.blood:46:19") }
+            }
+        }
+        v.p { v => v.text("Tell an agent “make the red button bigger” and it has to find the button first. Give it the line, and it can start editing.") }
+        island(links, .Readout, "$REPOSITORY/blob/${links.revision}/", .Load, "", mut v)
+    }
+}
+
+priv fn ticker(mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("ticker")
+        v.div { v =>
+            v.class("ticker__track")
+            for run in 0..2 {
+                v.div { v =>
+                    v.class("ticker__run")
+                    if run == 1 { v.aria_hidden() }
+                    for i in 0..TICKER.len() {
+                        v.span { v => v.class("ticker__phrase"); v.text(TICKER[i]) }
+                        v.span { v => v.class("ticker__star"); v.aria_hidden(); v.text("✦") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn motion(mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("tiles")
+        tile("Bounce", mut v) { v => v.span { v => v.class("mover mover--bounce") } }
+        tile("Spin", mut v) { v => v.span { v => v.class("mover mover--spin") } }
+        tile("Ping", mut v) { v => veintap.demo.ping_dot("ping--large", mut v) }
+        tile("Pulse", mut v) { v => v.span { v => v.class("mover mover--pulse") } }
+    }
+}
+
+priv fn tile(label: str, mut v: web.View<web.NoMsg>, body: (mut web.View<web.NoMsg>) -> ()) {
+    v.div { v =>
+        v.class("box tile")
+        v.div { v => v.class("tile__stage"); body(mut v) }
+        v.span { v => v.class("note"); v.text(label) }
+    }
+}
+
+/// Mount point for a demo of the overlay on a `ui.View` app. See site/README.md.
+priv fn canvas_demo(mut v: web.View<web.NoMsg>) {
+    section("On a canvas", mut v) { v =>
+        v.p { v => v.text("The same idea for an app drawn with ui.View. Pick a part of it.") }
+        v.div { v =>
+            v.id("canvas-demo")
+            v.class("canvas-demo")
+            v.attr("data-veintap-ignore", "")
+        }
+    }
+}
+
+priv fn loading(mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("loading")
+        v.div { v =>
+            v.class("box skeleton")
+            v.div { v =>
+                v.class("skeleton__head")
+                v.span { v => v.class("bone bone--face") }
+                v.div { v =>
+                    v.class("skeleton__names")
+                    v.span { v => v.class("bone bone--half") }
+                    v.span { v => v.class("bone bone--third") }
+                }
+            }
+            v.span { v => v.class("bone") }
+            v.span { v => v.class("bone bone--most") }
+        }
+        v.div { v =>
+            v.class("box syncing")
+            v.div { v =>
+                v.class("syncing__label")
+                veintap.demo.icon_as(veintap.demo.LOADER, "icon syncing__spinner", mut v)
+                v.text("Syncing workspace…")
+            }
+            v.div { v => v.class("sweep"); v.span { v => v.class("sweep__bar") } }
+            v.p { v => v.class("note"); v.text("Pick the bar while it moves: you get the same line.") }
+        }
+    }
+}
+
+priv fn buttons_and_badges(mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("row")
+        v.button { v => v.type_attr("button"); v.class("button button--default"); v.text("Default") }
+        v.button { v => v.type_attr("button"); v.class("button button--secondary"); v.text("Secondary") }
+        v.button { v => v.type_attr("button"); v.class("button button--outline"); v.text("Outline") }
+        v.button { v => v.type_attr("button"); v.class("button button--ghost"); v.text("Ghost") }
+        v.button { v => v.type_attr("button"); v.class("button button--destructive"); veintap.demo.icon(veintap.demo.ALERT, mut v); v.text("Destructive") }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("button button--outline button--icon")
+            v.aria_label("Settings")
+            veintap.demo.icon(veintap.demo.GEAR, mut v)
+        }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("button button--outline")
+            veintap.demo.icon(veintap.demo.PLUS, mut v)
+            v.text("New project")
+        }
+    }
+    v.div { v =>
+        v.class("row row--tight")
+        v.span { v => v.class("badge badge--default"); v.text("Default") }
+        v.span { v => v.class("badge badge--secondary"); v.text("Secondary") }
+        v.span { v => v.class("badge badge--outline"); v.text("Outline") }
+        v.span { v => v.class("badge badge--destructive"); veintap.demo.icon(veintap.demo.ALERT, mut v); v.text("Destructive") }
+        v.span { v => v.class("badge badge--secondary"); v.span { v => v.class("badge__dot") }; v.text("Live") }
+    }
+}
+
+priv fn tabs(mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.div { v =>
+            v.class("tabs")
+            v.role("tablist")
+            v.aria_label("Settings")
+            tab("account", "Account", true, mut v)
+            tab("billing", "Billing", false, mut v)
+            tab("team", "Team", false, mut v)
+        }
+        panel("account", "Manage your profile, email address, and password from one place.", true, mut v)
+        panel("billing", "View invoices, update your payment method, and change your plan.", false, mut v)
+        panel("team", "Invite teammates and manage roles across your workspace.", false, mut v)
+    }
+}
+
+priv fn tab(id: str, name: str, is_first: bool, mut v: web.View<web.NoMsg>) {
+    v.button { v =>
+        v.type_attr("button")
+        v.class("tabs__tab")
+        v.id("tab-$id")
+        v.aria("controls", "panel-$id")
+        v.client_tab("settings", id, is_first)
+        v.text(name)
+    }
+}
+
+priv fn panel(id: str, text: str, is_first: bool, mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("tabs__panel")
+        v.id("panel-$id")
+        v.aria("labelledby", "tab-$id")
+        v.client_tab_panel("settings", id, is_first)
+        v.text(text)
+    }
+}
+
+priv fn table(mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("table-scroll")
+        v.role("region")
+        v.aria_label("Invoices")
+        v.tabindex("0")
+        v.table { v =>
+            v.class("table")
+            v.thead { v =>
+                v.tr { v =>
+                    v.th { v => v.attr("scope", "col"); v.text("Invoice") }
+                    v.th { v => v.attr("scope", "col"); v.text("Customer") }
+                    v.th { v => v.attr("scope", "col"); v.text("Status") }
+                    v.th { v => v.attr("scope", "col"); v.class("table__amount"); v.text("Amount") }
+                }
+            }
+            v.tbody { v =>
+                let all = invoices()
+                for i in 0..all.len() { invoice_row(all[i], mut v) }
+            }
+        }
+    }
+}
+
+priv fn invoice_row(invoice: Invoice, mut v: web.View<web.NoMsg>) {
+    v.tr { v =>
+        v.td { v => v.class("table__code"); v.text(invoice.id) }
+        v.td { v => v.text(invoice.customer) }
+        v.td { v =>
+            v.span { v =>
+                v.class(if invoice.status == "Overdue" { "badge badge--destructive" } else { "badge badge--secondary" })
+                if invoice.status == "Overdue" { veintap.demo.icon(veintap.demo.ALERT, mut v) }
+                v.text(invoice.status)
+            }
+        }
+        v.td { v => v.class("table__code table__amount"); v.text(invoice.amount) }
+    }
+}
+
+priv fn dialog(mut v: web.View<web.NoMsg>) {
+    v.dialog { v =>
+        v.id("delete")
+        v.class("dialog")
+        v.attr("closedby", "any")
+        v.aria("labelledby", "delete-title")
+        v.aria("describedby", "delete-about")
+        v.div { v =>
+            v.class("dialog__inner")
+            v.h2 { v => v.id("delete-title"); v.class("dialog__title"); v.text("Delete project") }
+            v.p { v => v.id("delete-about"); v.class("dialog__about"); v.text("This action cannot be undone. This will permanently delete your project.") }
+            v.div { v =>
+                v.class("dialog__foot")
+                v.button { v => v.type_attr("button"); v.class("button button--ghost"); v.attr("data-bw-dialog-close", "delete"); v.text("Cancel") }
+                v.button { v =>
+                    v.type_attr("button")
+                    v.class("button button--destructive")
+                    v.attr("data-bw-dialog-close", "delete")
+                    veintap.demo.icon(veintap.demo.TRASH, mut v)
+                    v.text("Delete")
+                }
+            }
+            v.button { v =>
+                v.type_attr("button")
+                v.class("button button--ghost button--small dialog__close")
+                v.aria_label("Close")
+                v.attr("data-bw-dialog-close", "delete")
+                veintap.demo.icon(veintap.demo.CROSS, mut v)
+            }
+        }
+    }
+}
+
+priv fn tips(mut v: web.View<web.NoMsg>) {
+    section("Tips", mut v) { v =>
+        v.ul { v =>
+            v.li { v => v.text("Pick the element itself, not the box around it. The label shows which one you have.") }
+            v.li { v => v.text("Drag over a group of elements to copy all of them at once.") }
+            v.li { v => v.text("Ask for one change at a time. Your agent does better with a single edit.") }
+        }
+    }
+}

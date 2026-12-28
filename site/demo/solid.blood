@@ -1,0 +1,174 @@
+/// The scene's geometry: vectors, frames, and the three meshes.
+namespace veintap.demo
+
+@derive(Copy, Eq, Show)
+pub struct V3 { pub x: f32, pub y: f32, pub z: f32 }
+
+pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+pub fn V3.plus(a: V3, b: V3) -> V3 { v3(a.x + b.x, a.y + b.y, a.z + b.z) }
+pub fn V3.minus(a: V3, b: V3) -> V3 { v3(a.x - b.x, a.y - b.y, a.z - b.z) }
+pub fn V3.times(a: V3, k: f32) -> V3 { v3(a.x * k, a.y * k, a.z * k) }
+pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn V3.cross(a: V3, b: V3) -> V3 { v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
+pub fn V3.length(a: V3) -> f32 { std.f32.sqrt(a.dot(a)) }
+pub fn V3.unit(a: V3) -> V3 { a.times(1.0 / a.length()) }
+
+/// Where the axes and the origin of one space are in another.
+@derive(Copy, Eq, Show)
+pub struct Frame { pub x: V3, pub y: V3, pub z: V3, pub at: V3 }
+
+pub fn Frame.turn(f: Frame, p: V3) -> V3 { f.x.times(p.x).plus(f.y.times(p.y)).plus(f.z.times(p.z)) }
+pub fn Frame.place(f: Frame, p: V3) -> V3 { f.turn(p).plus(f.at) }
+pub fn Frame.of(f: Frame, inner: Frame) -> Frame {
+    Frame { x: f.turn(inner.x), y: f.turn(inner.y), z: f.turn(inner.z), at: f.place(inner.at) }
+}
+
+/// Moved to `at`, scaled, then turned about x, y and z in three.js's order.
+pub fn posed(at: V3, turns: V3, scale: f32) -> Frame {
+    let (sx, cx) = std.f32.sin_cos(turns.x)
+    let (sy, cy) = std.f32.sin_cos(turns.y)
+    let (sz, cz) = std.f32.sin_cos(turns.z)
+    Frame {
+        x: v3(cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz).times(scale),
+        y: v3(-cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz).times(scale),
+        z: v3(sy, -sx * cy, cx * cy).times(scale),
+        at,
+    }
+}
+
+pub struct Solid {
+    pub points: Vec<V3> = []
+    pub normals: Vec<V3> = []
+    /// Three corners for each triangle, anticlockwise from outside.
+    pub corners: Vec<u32> = []
+    /// Balls along here, of these sizes, cover the shape. If empty, its outline is taken as convex.
+    pub spine: Vec<V3> = []
+    pub girths: Vec<f32> = []
+}
+
+/// Turns a line round the y axis. `line` gives the distance from the axis and the height for 0 to 1, from
+/// the top to the bottom.
+priv fn revolved(line: fn(f32) -> Dot) -> Solid {
+    let s = Solid {}
+    for i in 0..ROUND_ROWS + 1 {
+        let u = i.to_f32() / ROUND_ROWS.to_f32()
+        let here = line(u)
+        let (before, after) = (line(u - 0.002), line(u + 0.002))
+        let normal = v3(before.y - after.y, after.x - before.x, 0.0).unit()
+        for j in 0..ROUND_SIDES + 1 {
+            let (sin, cos) = std.f32.sin_cos(j.to_f32() / ROUND_SIDES.to_f32() * std.f32.TAU)
+            s.points.push(v3(here.x * cos, here.y, here.x * sin))
+            s.normals.push(v3(normal.x * cos, normal.y, normal.x * sin))
+        }
+    }
+    let ring = ROUND_SIDES.to_u32() + 1
+    for i in 0..ROUND_ROWS.to_u32() {
+        for j in 0..ROUND_SIDES.to_u32() {
+            let a = ring * i + j
+            let b = a + ring
+            for corner in [a, a + 1, b, b, a + 1, b + 1] { s.corners.push(corner) }
+        }
+    }
+    s
+}
+
+priv const ROUND_ROWS: u64 = 28
+priv const ROUND_SIDES: u64 = 24
+
+/// A drop that has just let go: a teardrop curve turned round its axis.
+pub fn drop(size: f32) -> Solid {
+    let s = revolved({ u =>
+        let (sin, cos) = std.f32.sin_cos(u * std.f32.PI)
+        let half = std.f32.abs(std.f32.sin(u * std.f32.PI / 2.0))
+        Dot { x: sin * half * std.f32.sqrt(half) * 0.86, y: cos + 0.18 }
+    })
+    // The ball that touches the skin in a ring has its middle where the ring's normals meet.
+    for i in 1..ROUND_ROWS {
+        let at = i * (ROUND_SIDES + 1)
+        let (p, n) = (s.points[at], s.normals[at])
+        let girth = p.x / n.x
+        s.spine.push(v3(0.0, p.y - n.y * girth, 0.0).times(size))
+        s.girths.push(girth * size)
+    }
+    for i in 0..s.points.len() { s.points[i] = s.points[i].times(size) }
+    s
+}
+
+/// A red blood cell at rest, by the curve that Evans and Fung measured in 1972.
+pub fn cell(size: f32) -> Solid {
+    let s = revolved({ u =>
+        let (sin, cos) = std.f32.sin_cos(u * std.f32.PI)
+        let far = sin * sin
+        Dot { x: sin, y: cos * 0.5 * (0.207 + 2.003 * far - 1.123 * far * far) }
+    })
+    for i in 0..s.points.len() { s.points[i] = s.points[i].times(size) }
+    s
+}
+
+/// A tube round a (2, 3) torus knot, with three.js's winding.
+pub fn knot(radius: f32, tube: f32, along: u64, around: u64) -> Solid {
+    let s = Solid {}
+    let ring = around.to_u32() + 1
+    for i in 0..along + 1 {
+        let u = i.to_f32() / along.to_f32() * 2.0 * std.f32.TAU
+        let here = knot_line(u, radius)
+        let next = knot_line(u + 0.01, radius)
+        let ahead = next.minus(here)
+        let across = ahead.cross(next.plus(here))
+        let out = across.cross(ahead).unit()
+        let side = across.unit()
+        for j in 0..around + 1 {
+            let (sin, cos) = std.f32.sin_cos(j.to_f32() / around.to_f32() * std.f32.TAU)
+            let normal = side.times(sin).minus(out.times(cos))
+            s.points.push(here.plus(normal.times(tube)))
+            s.normals.push(normal)
+        }
+        // Every second ball is enough for the outline, which is remade for each frame.
+        if i < along && i % 2 == 0 {
+            s.spine.push(here)
+            s.girths.push(tube)
+        }
+    }
+    for i in 1..along.to_u32() + 1 {
+        for j in 1..ring {
+            let a = ring * (i - 1) + j - 1
+            let b = ring * i + j - 1
+            for corner in [a, b, a + 1, b, b + 1, a + 1] { s.corners.push(corner) }
+        }
+    }
+    s
+}
+
+priv fn knot_line(u: f32, radius: f32) -> V3 {
+    let (su, cu) = std.f32.sin_cos(u)
+    let (st, ct) = std.f32.sin_cos(u * 1.5)
+    let far = radius * (2.0 + ct) * 0.5
+    v3(far * cu, far * su, radius * st * 0.5)
+}
+
+@derive(Copy, Eq, Show)
+pub struct Dot { pub x: f32, pub y: f32 }
+
+/// The corners of the smallest convex outline round `dots`, in order.
+pub fn hull(dots: [Dot]) -> Vec<Dot> {
+    let out: Vec<Dot> = []
+    if dots.len() == 0 { return out }
+    let first: u64 = 0
+    for i in 1..dots.len() {
+        if dots[i].x < dots[first].x || (dots[i].x == dots[first].x && dots[i].y < dots[first].y) { first = i }
+    }
+    let at = first
+    for _ in 0..dots.len() {
+        out.push(dots[at])
+        let next = if at == 0 { dots.len() - 1 } else { 0 }
+        for i in 0..dots.len() {
+            let (a, b, c) = (dots[at], dots[next], dots[i])
+            let turn = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+            let is_farther = std.f32.hypot(c.x - a.x, c.y - a.y) > std.f32.hypot(b.x - a.x, b.y - a.y)
+            if turn < 0.0 || (turn == 0.0 && is_farther) { next = i }
+        }
+        at = next
+        if dots[at] == dots[first] { break }
+    }
+    out
+}

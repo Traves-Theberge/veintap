@@ -1,0 +1,46 @@
+namespace veintap.web
+
+priv fn box_at(id: u32, x: i64) -> Element {
+    Element { id, rect: Rect { x, y: 10, w: 50, h: 20 }, exact: Rect { x: x * 100, y: 1_000, w: 5_000, h: 2_000 }, corner: 400, chain: [Frame { tag: "b" }] }
+}
+
+test "the first outline closes in, and the next one comes from the last" {
+    let p = Picker { mode: .Picking, view: Rect { w: 900, h: 700 }, label_size: Size { w: 80, h: 28 } }
+    let before = p.shape()
+    p.target = .Some(box_at(1, 100))
+    p.flow_from(before)
+    assert p.flow.is_latch && p.flow.label == Rect {}
+    assert p.flow.outline == Rect { x: 9_000, y: 0, w: 7_000, h: 4_000 } && p.flow.corner == 1_400
+    let turn = p.flow.outline_turn
+    let first = p.shape()
+    p.target = .Some(box_at(2, 300))
+    p.flow_from(first)
+    assert !p.flow.is_latch && p.flow.outline_turn != turn
+    assert p.flow.outline == Rect { x: 10_000, y: 1_000, w: 5_000, h: 2_000 }
+    assert p.flow.label.x == 85 && p.flow.label.w == 80
+}
+
+test "an element that moves by itself starts nothing" {
+    let p = Picker { mode: .Picking, view: Rect { w: 900, h: 700 }, target: .Some(box_at(1, 100)), label_size: Size { w: 80, h: 28 } }
+    let before = p.shape()
+    let flow = p.flow.clone()
+    p.target = .Some(box_at(1, 140))
+    p.flow_from(before)
+    assert p.flow == flow
+}
+
+test "a panel grows out of the one before it" {
+    let p = Picker { mode: .Picking, view: Rect { w: 900, h: 700 }, target: .Some(box_at(1, 100)), label_size: Size { w: 80, h: 28 } }
+    let before = p.shape()
+    let flow = p.flow.clone()
+    p.mode = .Menu
+    p.flow_from(before)
+    assert p.flow.label_turn != flow.label_turn && p.flow.outline_turn == flow.outline_turn
+    assert p.flow.label.w == 80 && p.flow.label.h == 28
+}
+
+test "the wake reaches from one element to the next" {
+    let from = Rect { x: 0, y: 100, w: 100, h: 100 }
+    assert stretched(from, Rect { x: 200, y: 100, w: 50, h: 100 }) == Rect { x: 60, y: 100, w: 190, h: 100 }
+    assert stretched(from, Rect { x: 0, y: 0, w: 100, h: 50 }) == Rect { x: 0, y: 0, w: 100, h: 155 }
+}

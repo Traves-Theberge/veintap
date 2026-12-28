@@ -1,0 +1,121 @@
+namespace veintap.cli
+
+const SITE: str = """
+    namespace shop
+    fn build() needs { std.sys.Fs } fails { std.sys.IoError } {
+        let site = web_build.Site.new("dist")
+        site.add_page("/", home())
+        let report = site.build()?
+        other.build()
+    }
+
+    """
+
+fn install() needs { std.sys.Fs } fails { std.sys.IoError } {
+    for name in ["veintap", "veintap.js", "veintap.wasm", "blood-dom.min.js"] { put("/tools/$name", name)? }
+    std.sys.Fs.make_dir_all("/proc/self")?
+    std.sys.Fs.symlink("/tools/veintap", "/proc/self/exe")?
+}
+
+fn said() -> str needs { std.sys.Stdio.CaptureControl } fails { std.Malformed } {
+    let text = std.sys.Stdio.Capture.stderr_text()?
+    std.sys.Stdio.Capture.clear_stderr()
+    text
+}
+
+test "a blood-web site: its build adds the picker to every page" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        install()?
+        put("/shop/main.blood", SITE)?
+        assert run(["instrument", "/shop", "-o", "/copy", "--option", "toolbar=off"]) == 0
+        let text = std.sys.Fs.read_text("/copy/main.blood")?
+        assert text.starts_with(SITE.replace("site.build()", "veintap_build_0(mut site)"))
+        assert text.contains("\"/copy/veintap/$$name\"")
+        assert text.contains("\\\" data-toolbar=\\\"off\\\"></script>\"")
+        assert std.sys.Fs.read_text("/copy/veintap/veintap.wasm")? == "veintap.wasm"
+        assert std.sys.Fs.read_text("/shop/main.blood")? == SITE
+        assert !std.sys.Fs.exists("/shop/veintap")?
+        assert said()?.contains("every page that main.blood builds")
+    }
+}
+
+test "a site whose build can't be found is reported" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        install()?
+        put("/shop/main.blood", "fn f() { finish(web_build.Site.new(\"dist\")) }")?
+        assert run(["instrument", "/shop", "-o", "/copy"]) == 0
+        assert said()?.contains("no call of its build() was found")
+    }
+}
+
+test "a page that a server writes gets the picker through its head" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        install()?
+        put("/shop/page.blood", "fn page() -> web.Head {\n    web.Head.new(\"Shop\")\n}\n")?
+        assert run(["instrument", "/shop", "-o", "/copy"]) == 0
+        let text = std.sys.Fs.read_text("/copy/page.blood")?
+        assert text.starts_with("fn page() -> web.Head {\n    veintap_head_0(\"Shop\")\n}\n")
+        assert text.contains("head.module_script(\"/veintap/veintap.js\")")
+        assert said()?.contains("must serve /copy/veintap as /veintap/")
+    }
+}
+
+test ".html pages get the picker beside them, and other .html files don't" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        install()?
+        put("/web/index.html", "<!doctype html>\n<body>\n<p>x</p>\n</body>\n")?
+        put("/web/docs/a.html", "<!DOCTYPE html><p>x</p><!-- </body> -->")?
+        put("/web/board/board.html", "<body>{{ a }}</body>")?
+        put("/web/board/board.blood", "pub struct Board { a: u64 }")?
+        put("/web/part.html", "<p>x</p>")?
+        put("/web/based.html", "<html><base href=\"/x/\"></html>")?
+        put("/web/vite/index.html", "<html></html>")?
+        put("/web/vite/vite.config.ts", "")?
+        assert run(["instrument", "/web", "-o", "/copy"]) == 0
+        let tag = "<script type=\"module\" src=\"veintap/veintap.js\"></script>"
+        std.test.assert_eq("page", std.sys.Fs.read_text("/copy/index.html")?, "<!doctype html>\n<body>\n<p data-veintap=\"index.html:3:1|index\">x</p>\n$tag</body>\n")
+        assert std.sys.Fs.read_text("/copy/docs/a.html")?.ends_with("<!-- </body> -->$tag")
+        for file in ["board/board.html", "part.html", "based.html", "vite/index.html"] { assert !std.sys.Fs.read_text("/copy/$file")?.contains("veintap.js") }
+        for folder in ["", "/docs"] { for name in PICKER_FILES { assert std.sys.Fs.exists("/copy$folder/veintap/$name")? } }
+        assert !std.sys.Fs.exists("/copy/vite/veintap")?
+        assert said()?.contains("Added the picker to 2 .html pages.")
+    }
+}
+
+test "the picker stays out when asked, when it is there already, and when there is no page" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        install()?
+        put("/shop/main.blood", SITE)?
+        assert run(["instrument", "/shop", "-o", "/plain", "--no-picker"]) == 0
+        assert std.sys.Fs.read_text("/plain/main.blood")? == SITE
+        assert !std.sys.Fs.exists("/plain/veintap")?
+        put("/shop/by_hand.blood", "const PICKER: str = \"/x/veintap.js\"")?
+        assert run(["instrument", "/shop", "-o", "/hand"]) == 0
+        assert std.sys.Fs.read_text("/hand/main.blood")? == SITE
+        assert said()?.contains("by_hand.blood already names veintap.js")
+        put("/lib/view.blood", "fn draw(mut v: web.View<M>) {}")?
+        assert run(["instrument", "/lib", "-o", "/libcopy"]) == 0
+        assert said()?.contains("Serve /libcopy/veintap as /veintap/")
+        assert std.sys.Fs.exists("/libcopy/veintap/veintap.js")?
+        put("/tui/main.blood", "fn main() {}")?
+        assert run(["instrument", "/tui", "-o", "/tuicopy"]) == 0
+        assert !std.sys.Fs.exists("/tuicopy/veintap")?
+    }
+}
+
+test "without the picker's files, a site says what to do" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        put("/shop/main.blood", SITE)?
+        assert refused(["instrument", "/shop", "-o", "/copy"], "scripts/install.sh")?
+        assert run(["instrument", "/shop", "-o", "/copy", "--no-picker"]) == 0
+    }
+}
+
+test "picker options" {
+    assert parse(["instrument", "a", "-o", "b", "--no-picker"])? == .Instrument { dir: "a", out: "b", picker: .None }
+    assert parse(["instrument", "a", "-o", "b", "--option", "toolbar=off", "--option", "wasm=a\"&"])? == .Instrument { dir: "a", out: "b", picker: .Some(" data-toolbar=\"off\" data-wasm=\"a&quot;&amp;\"") }
+    assert wrong(["instrument", "a", "-o", "b", "--option", "colour=red"]).starts_with("unknown picker option: colour. There are: activation-mode")
+    assert wrong(["instrument", "a", "-o", "b", "--option", "toolbar"]).starts_with("--option needs NAME=VALUE")
+    std.test.assert_eq("both", wrong(["instrument", "a", "-o", "b", "--no-picker", "--option", "toolbar=off"]), "--option has no use with --no-picker")
+    std.test.assert_eq("index", wrong(["index", "a", "--no-picker"]), "unknown option: --no-picker")
+}

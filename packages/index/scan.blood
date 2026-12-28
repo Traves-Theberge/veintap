@@ -5,9 +5,10 @@ namespace veintap.index
 ///
 /// - Methods count when called on a variable whose type is a view: a parameter, a block
 ///   parameter or a `let`. A `web.View` element is `Auto`, because it has no key.
-/// - A function counts when `mut v` is its first argument and either a string or a name like
-///   `key` or `row_key` is its second, or it takes a block to draw in. It is assumed to be
-///   `Named`; if its second argument isn't really a key, that key simply matches no node.
+/// - A function counts when it is given `mut v`, and it stands by itself, takes a block to draw in, or
+///   has a string or a name like `key` or `row_key` right after the view. It is a `component`. Its
+///   key is that string, or else the first one in the call; the others are in `Site.texts`.
+///   Which one really is the key shows only in the running app.
 /// - `Named`, `NamedIndexed` or `Scope` with an empty `key` means the key can't be read from the
 ///   source: it is a variable, has `${..}` in it, or is fixed inside the called function. Such a
 ///   site gives context, but must not be matched by name.
@@ -26,16 +27,31 @@ pub fn scan(file: str, text: str, mut index: Index) {
             call: callee(w, found)
             key: found.key.clone()
             kind: found.kind
+            component: found.is_component
+            texts: found.texts.clone()
             owner: w.owners[found.owner].clone()
             parent: if found.parent == NONE { .None } else { .Some((base + found.parent).to_u32()) }
         })
     }
 }
 
+/// Adds the source of a library that the app draws with. See `Site.library`.
+pub fn scan_library(file: str, text: str, mut index: Index) {
+    let from = index.sites.len()
+    scan(file, text, mut index)
+    for i in from..index.sites.len() { index.sites[i].library = true }
+}
+
 /// The callee without type arguments, white space or comments.
 priv fn callee(w: Walk, found: Found) -> str {
     let out: str = ""
-    for token in lex(w.text[found.lo..found.hi]) { out.push(w.text[found.lo + token.lo..found.lo + token.hi]) }
+    let depth: u64 = 0
+    for token in lex(w.text[found.lo..found.hi]) {
+        // What is in the brackets of `lamps[i].show` isn't a part of its name.
+        if token.mark == '(' || token.mark == '[' || token.mark == '{' { depth += 1; continue }
+        if token.mark == ')' || token.mark == ']' || token.mark == '}' { depth -= if depth > 0 { 1 } else { 0 }; continue }
+        if depth == 0 { out.push(w.text[found.lo + token.lo..found.lo + token.hi]) }
+    }
     out
 }
 
@@ -48,6 +64,8 @@ priv struct Place {
 }
 
 priv fn advance(mut p: Place, text: str, to: u64) {
+    // A method on a value starts before what is written in the value.
+    if to < p.at { p = Place {} }
     let bytes: [u8] = text
     while p.at < to {
         let b = bytes[p.at]

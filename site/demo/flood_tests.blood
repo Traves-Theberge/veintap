@@ -1,0 +1,24 @@
+namespace veintap.demo
+
+test "the page's blood runs off the bottom of the window, drains, and starts again" {
+    let f = Flood { w: 1280.0, h: 800.0, floor: 5_000.0, speeds: Vec.filled<f32>(RUNS, 0.0), drained: Vec.filled<f32>(RUNS, 0.0), turns: Vec.filled<u32>(RUNS, 0) }
+    let lowest: f32 = 0.0
+    for _ in 0..3_600 {
+        assert f.advance(1.0 / 60.0)
+        for tip in f.tips { lowest = std.f32.max(lowest, tip) }
+    }
+    assert lowest > 8.0
+    for n in f.turns { assert n >= 1 }
+}
+
+test "with reduced motion the page's blood hangs still" {
+    let f = Flood { w: 1280.0, h: 900.0, is_still: true, speeds: Vec.filled<f32>(RUNS, 0.0) }
+    assert !f.advance(1.0) && f.tips[1] == runs()[1].long
+}
+
+test "drips are already on their way down when the page opens" {
+    let f = Flood { w: 1280.0, floor: 5_000.0, speeds: Vec.filled<f32>(RUNS, 0.0), drained: Vec.filled<f32>(RUNS, 0.0), turns: Vec.filled<u32>(RUNS, 0) }
+    assert f.advance(0.016) && f.tips.is_empty()
+    f.h = 800.0
+    assert f.advance(0.016) && f.tips[6] > 6.0 && f.tips[2] > 1.0
+}

@@ -1,0 +1,13 @@
+Package {
+    name: "served"
+    entry: "served.main"
+    toolchain: "0.0.25"
+    caps: [.Fs, .Stdio]
+    deps: [
+        Dep {
+            name: "web"
+            source: .Git { url: "https://github.com/anomalyco/blood-web.git", rev: "0cad9e775519704e4b986a0b8c9a15ffa6078bd4", path: "pkg/web" }
+            caps: []
+        }
+    ]
+}

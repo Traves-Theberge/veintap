@@ -1,0 +1,201 @@
+/// The wasm exports that blood-web's runtime calls. One module serves every island of the site: the
+/// first line of an island's initial state names its part.
+namespace veintap.demo
+
+@derive(Copy, Eq, Show)
+pub enum Part { Story, Readout, Live, Scene, Player, Form, Overlays, Flood, Use }
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    Copied
+    Tick
+    PlayPause
+    PreviousTrack
+    NextTrack
+    Volume
+    Tip(bool)
+    TipKey
+    TriggerDown(Which)
+    TriggerClick(Which)
+    TriggerKey(Which)
+    PopupKey
+    PopupBlur
+    Hover(u64)
+    Choose(u64)
+    Turn(u64)
+    Told
+    ToggleStory
+    /// The pointer moved over the pool.
+    Stir
+    ResetStory
+    ToggleUse
+    ToldUse
+}
+
+pub struct State {
+    pub part: Part
+    pub controls: Controls = Controls {}
+    pub live: Live = Live {}
+    pub readout: Readout = Readout { text: "", base: "" }
+    pub scene: Scene = Scene {}
+    pub story: Story = Story {}
+    pub flood: Flood = Flood {}
+    pub use_: Use = Use {}
+}
+
+pub fn Part.id(p: Part) -> str {
+    match p {
+        .Story => "story",
+        .Readout => "readout",
+        .Live => "live",
+        .Scene => "scene",
+        .Player => "player",
+        .Form => "form",
+        .Overlays => "overlays",
+        .Flood => "flood",
+        .Use => "use",
+    }
+}
+
+pub fn new_state(init: str) -> State {
+    let lines = init.lines()
+    let rest = if lines.len() > 1 { lines[1].clone() } else { "" }
+    let name = if lines.len() > 0 { lines[0].clone() } else { "" }
+    for case in [Case.Point, Case.Comment, Case.Several] {
+        if name == "use" && rest == case.id() { return State { part: .Use, use_: Use { case } } }
+    }
+    for part in [Part.Story, Part.Live, Part.Scene, Part.Player, Part.Form, Part.Overlays, Part.Flood] {
+        if part.id() == name { return State { part, live: Live.new(rest) } }
+    }
+    State { part: .Readout, readout: Readout { text: "", base: rest } }
+}
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    match s.part {
+        .Story => draw_story(s.story, mut v),
+        .Readout => draw_readout(s.readout, mut v),
+        .Live => draw_live(s.live, mut v),
+        .Scene => draw_scene(s.scene, mut v),
+        .Player => draw_player(s.controls, mut v),
+        .Form => draw_form(s.controls, mut v),
+        .Overlays => draw_overlays(s.controls, mut v),
+        .Flood => draw_flood(s.flood, mut v),
+        .Use => draw_use(s.use_, mut v),
+    }
+}
+
+pub fn start(mut s: State, mut cmds: web.Cmds<Msg>) {
+    match s.part {
+        .Story => s.story.start(mut cmds),
+        .Live => s.live.start(mut cmds),
+        .Scene => s.scene.start(mut cmds),
+        .Flood => s.flood.start(mut cmds),
+        .Use => s.use_.start(mut cmds),
+        _ => {}
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .Copied => {
+            s.readout.text = ev.value.clone()
+            s.readout.times += 1
+            cmds.broadcast_sticky("copies", "${s.readout.times}")
+            true
+        }
+        .Tick => {
+            s.live.now = .Some(std.num.parse_u64(ev.value) ?? 0)
+            true
+        }
+        .Turn(i) => s.scene.turn(i, mut cmds),
+        .Stir => s.flood.stir(number(ev.value), mut cmds),
+        .Told => s.story.told(ev.value, mut cmds),
+        .ToggleStory => s.story.toggle(mut cmds),
+        .ResetStory => s.story.reset(mut cmds),
+        .ToggleUse => s.use_.toggle(mut cmds),
+        .ToldUse => s.use_.told(ev.value, mut cmds),
+        _ => s.controls.on(msg, ev.value, mut cmds),
+    }
+}
+
+priv fn on_host(mut s: State, fact: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    match s.part {
+        .Story => s.story.on_host(fact, mut cmds),
+        .Live => s.live.on_host(fact, mut cmds),
+        .Scene => s.scene.on_host(fact, mut cmds),
+        .Flood => s.flood.on_host(fact, mut cmds),
+        .Use => s.use_.on_host(fact, mut cmds),
+        .Form | .Overlays => s.controls.popup.on_host(fact, mut cmds),
+        _ => false,
+    }
+}
+
+@export("bw_open")
+pub fn bw_open(state: [u8]) -> u64 {
+    std.hot.box_new(web.IslandHost.new<State, Msg>(new_state(std.text.from_utf8_lossy(state))))
+}
+
+@export("bw_close")
+pub fn bw_close(handle: u64) -> u32 {
+    if std.hot.try_box_drop<web.IslandHost<State, Msg>>(handle) { 1 } else { 0 }
+}
+
+@export("bw_mount")
+pub fn bw_mount(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<web.IslandHost<State, Msg>>(handle) else { return 0 }
+    let n = h.mount_with(start, draw, mut out)
+    let _ = std.hot.try_box_put<web.IslandHost<State, Msg>>(handle, move h)
+    n
+}
+
+@export("bw_resume")
+pub fn bw_resume(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<web.IslandHost<State, Msg>>(handle) else { return 0 }
+    let n = h.resume_with(start, draw, mut out)
+    let _ = std.hot.try_box_put<web.IslandHost<State, Msg>>(handle, move h)
+    n
+}
+
+@export("bw_event")
+pub fn bw_event(handle: u64, slot: u32, payload: [u8], mut out: [u8]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<web.IslandHost<State, Msg>>(handle) else { return 0 }
+    let n = h.dispatch(slot, std.text.from_utf8_lossy(payload), on, draw, mut out)
+    let _ = std.hot.try_box_put<web.IslandHost<State, Msg>>(handle, move h)
+    n
+}
+
+@export("bw_notify")
+pub fn bw_notify(handle: u64, kind: u32, req_id: u32, payload: [u8], mut out: [u8]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<web.IslandHost<State, Msg>>(handle) else { return 0 }
+    h.cmds.clear()
+    let fact = web.HostEvent.decode(kind, req_id, std.text.from_utf8_lossy(payload))
+    let is_changed = on_host(mut h.state, fact, mut h.cmds)
+    let n = h.settle(is_changed, on, draw, mut out)
+    let _ = std.hot.try_box_put<web.IslandHost<State, Msg>>(handle, move h)
+    n
+}
+
+@export("bw_flush")
+pub fn bw_flush(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<web.IslandHost<State, Msg>>(handle) else { return 0 }
+    let n = h.flush(mut out)
+    let _ = std.hot.try_box_put<web.IslandHost<State, Msg>>(handle, move h)
+    n
+}
+
+/// Never called: it only makes the exports reachable from the package's entry.
+@export("bw_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 0x4257_4f50 {
+        let empty: [u8; 1] = [0]
+        let scratch: [u8; 64] = [0; 64]
+        let h = bw_open(empty)
+        let _ = bw_mount(h, mut scratch)
+        let _ = bw_resume(h, mut scratch)
+        let _ = bw_event(h, 0, empty, mut scratch)
+        let _ = bw_notify(h, 0, 0, empty, mut scratch)
+        let _ = bw_flush(h, mut scratch)
+        let _ = bw_close(h)
+    }
+    0x4257_4f50
+}

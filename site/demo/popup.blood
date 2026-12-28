@@ -1,0 +1,252 @@
+/// One popup at a time: a listbox or a menu, anchored to the button that opened it.
+/// Opening takes two passes. The popup is drawn hidden and measured, then placed and shown.
+namespace veintap.demo
+
+@derive(Copy, Eq, Show)
+pub enum Which { Role, Actions }
+
+@derive(Copy, Eq, Show)
+pub enum Phase { Shut, Measuring, Open, Closing }
+
+pub struct Item {
+    pub label: str
+    pub icon: str = ""
+    pub is_danger: bool = false
+    pub is_off: bool = false
+    pub is_chosen: bool = false
+    /// Draws a line above the item.
+    pub starts_group: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub struct Spot {
+    pub left: i64
+    pub top: i64
+    pub max_height: i64
+    pub is_above: bool
+}
+
+pub struct Popup {
+    pub which: Which = .Role
+    pub phase: Phase = .Shut
+    pub active: Option<u64> = .None
+    pub spot: Spot = Spot { left: 0, top: 0, max_height: 0, is_above: false }
+    pub typed: str = ""
+    priv trigger: web.Rect = web.Rect.parse("")
+    priv panel: web.Rect = web.Rect.parse("")
+    /// Numbers the timers, so that a late one can be told from the newest.
+    priv turn: u32 = 0
+    /// The press that is under way began on the button of the open popup, so its click only closes it.
+    priv is_closing_press: bool = false
+    priv is_pointer: bool = false
+}
+
+pub const ITEM_H: i64 = 28
+priv const GAP: i64 = 4
+priv const EDGE: i64 = 8
+/// Lines the text of the list up with the text of its button.
+priv const LIST_INSET: i64 = 5
+priv const CLOSE_MS: u32 = 120
+priv const TYPING_MS: u32 = 600
+
+priv const TRIGGER_RECT: u32 = 1
+priv const PANEL_RECT: u32 = 2
+priv const FRAME: u32 = 3
+priv const TIMERS: u32 = 16
+
+pub fn Which.id(w: Which) -> str { match w { .Role => "role", .Actions => "actions" } }
+
+pub fn Popup.shows(p: Popup, which: Which) -> bool { p.which == which && p.phase != .Shut }
+pub fn Popup.is_open(p: Popup, which: Which) -> bool { p.which == which && p.phase is .Measuring | .Open }
+
+pub fn Popup.press(mut p: Popup, which: Which) {
+    p.is_pointer = true
+    p.is_closing_press = p.is_open(which)
+}
+
+pub fn Popup.click(mut p: Popup, which: Which, items: [Item], mut cmds: web.Cmds<Msg>) {
+    let was_open = p.is_closing_press || p.is_open(which)
+    let is_pointer = p.is_pointer
+    p.is_closing_press = false
+    p.is_pointer = false
+    if was_open { p.close(mut cmds) } else { p.open(which, items, if is_pointer { .None } else { first(items) }, mut cmds) }
+}
+
+pub fn Popup.open(mut p: Popup, which: Which, items: [Item], start: Option<u64>, mut cmds: web.Cmds<Msg>) {
+    p.turn += 1
+    p.which = which
+    p.phase = .Measuring
+    p.typed = ""
+    p.active = start
+    for i in 0..items.len() { if items[i].is_chosen { p.active = .Some(i) } }
+    cmds.subscribe(0, "resize")
+    cmds.measure(TRIGGER_RECT, "#${which.id()}")
+    cmds.measure(PANEL_RECT, "#${which.id()}-list")
+    cmds.raf(FRAME)
+}
+
+pub fn Popup.close(mut p: Popup, mut cmds: web.Cmds<Msg>) {
+    if p.phase is .Shut | .Closing { return }
+    p.turn += 1
+    p.phase = .Closing
+    cmds.timeout(TIMERS + p.turn * 2, CLOSE_MS)
+}
+
+pub fn Popup.close_to_trigger(mut p: Popup, mut cmds: web.Cmds<Msg>) {
+    p.close(mut cmds)
+    cmds.focus_sel("#${p.which.id()}")
+}
+
+/// Handles a reply from the browser, and returns whether to redraw.
+pub fn Popup.on_host(mut p: Popup, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    match ev {
+        .Measure(id, rect) => {
+            if id == TRIGGER_RECT { p.trigger = rect } else { p.panel = rect }
+            false
+        }
+        .Frame(_, frame) => {
+            if p.phase != .Measuring { return false }
+            let covering: Option<i64> = if p.which == .Role { .Some((p.active ?? 0).to_i64() * ITEM_H) } else { .None }
+            p.spot = place(p.trigger, p.panel, frame.vw, frame.vh, covering)
+            p.phase = .Open
+            cmds.focus_sel("#${p.which.id()}-list")
+            true
+        }
+        .Timeout(id) => {
+            if id == TIMERS + p.turn * 2 && p.phase == .Closing {
+                p.phase = .Shut
+                return true
+            }
+            if id == TIMERS + p.turn * 2 + 1 { p.typed = "" }
+            false
+        }
+        .WindowResize(_) => {
+            p.close(mut cmds)
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Where the popup goes, relative to its trigger and always inside the window. A list covers its
+/// button with the item that starts at `covering`; a menu goes below, or on the roomier side.
+pub fn place(trigger: web.Rect, panel: web.Rect, view_w: f64, view_h: f64, covering: Option<i64>) -> Spot {
+    let left = trigger.left.to_i64()
+    let w = panel.width.to_i64() + 1
+    let h = panel.height.to_i64() + 1
+    let high = trigger.height.to_i64()
+    let wanted = if covering is .Some(_) { left + LIST_INSET } else { left }
+    let x = std.num.max(std.num.min(wanted, view_w.to_i64() - w - EDGE), EDGE)
+    if covering is .Some(item) {
+        let from = trigger.top.to_i64()
+        let tall = std.num.min(h, view_h.to_i64() - EDGE * 2)
+        let y = std.num.max(std.num.min(from + (high - ITEM_H) / 2 - item, view_h.to_i64() - EDGE - tall), EDGE)
+        return Spot { left: x - left, top: y - from, max_height: tall, is_above: false }
+    }
+    let above = trigger.top.to_i64() - GAP - EDGE
+    let below = view_h.to_i64() - (trigger.top + trigger.height).to_i64() - GAP - EDGE
+    let is_above = h > below && above > below
+    let room = std.num.max(if is_above { above } else { below }, ITEM_H * 3)
+    let tall = std.num.min(h, room)
+    Spot { left: x - left, top: if is_above { 0 - GAP - tall } else { high + GAP }, max_height: tall, is_above }
+}
+
+priv fn first(items: [Item]) -> Option<u64> { step_to(items, .None, true) }
+
+/// The next item that can be chosen, going round at the ends.
+pub fn step_to(items: [Item], from: Option<u64>, is_down: bool) -> Option<u64> {
+    let n = items.len()
+    if n == 0 { return .None }
+    let at = if from is .Some(i) { i } else if is_down { n - 1 } else { 0 }
+    for _ in 0..n {
+        at = if is_down { (at + 1) % n } else { (at + n - 1) % n }
+        if !items[at].is_off { return .Some(at) }
+    }
+    .None
+}
+
+/// The item that the typed letters name. One letter, repeated, goes through all that start with it.
+pub fn find_typed(items: [Item], from: Option<u64>, typed: str) -> Option<u64> {
+    let n = items.len()
+    let is_repeat = true
+    for i in 0..typed.len() { if typed.byte(i) != typed.byte(0) { is_repeat = false } }
+    let wanted = if is_repeat && typed.len() > 0 { typed[0..1].clone() } else { typed.clone() }
+    let start = if from is .Some(i) { if is_repeat { i + 1 } else { i } } else { 0 }
+    for k in 0..n {
+        let i = (start + k) % n
+        if !items[i].is_off && std.text.ascii_lower_str(items[i].label).starts_with(wanted) { return .Some(i) }
+    }
+    .None
+}
+
+/// Handles a key in the open popup. Returns the item to choose, if that is what the key does.
+pub fn Popup.on_key(mut p: Popup, key: web.KeyEvent, items: [Item], mut cmds: web.Cmds<Msg>) -> Option<u64> {
+    if p.phase != .Open { return .None }
+    // Ctrl, Alt and Command belong to the browser and to the picker.
+    if (key.mods & 14) != 0 { return .None }
+    if key.key == "Tab" {
+        p.close_to_trigger(mut cmds)
+        return .None
+    }
+    let is_letter = key.key.len() == 1 && (key.key != " " || !p.typed.is_empty())
+    if is_letter {
+        cmds.prevent_default()
+        p.turn += 1
+        p.typed.push(std.text.ascii_lower_str(key.key))
+        cmds.timeout(TIMERS + p.turn * 2 + 1, TYPING_MS)
+        if find_typed(items, p.active, p.typed) is .Some(i) { p.active = .Some(i) }
+        return .None
+    }
+    if key.key == "ArrowDown" { p.active = step_to(items, p.active, true) }
+    else if key.key == "ArrowUp" { p.active = step_to(items, p.active, false) }
+    else if key.key == "Home" { p.active = step_to(items, .None, true) }
+    else if key.key == "End" { p.active = step_to(items, .None, false) }
+    else if key.key == "Escape" { p.close_to_trigger(mut cmds) }
+    else if key.key == "Enter" || key.key == " " {
+        cmds.prevent_default()
+        return p.active
+    }
+    else { return .None }
+    cmds.prevent_default()
+    .None
+}
+
+pub fn draw_popup(p: Popup, label: str, items: [Item], mut v: web.View<Msg>) {
+    let id = p.which.id()
+    let is_list = p.which == .Role
+    let kind = if is_list { "popup popup--list" } else { "popup" }
+    v.div { v =>
+        v.class(match p.phase { .Open => "$kind is-open", .Closing => "$kind is-closing", _ => "$kind is-measuring" })
+        v.id("$id-list")
+        v.role(if is_list { "listbox" } else { "menu" })
+        v.aria_label(label)
+        v.tabindex("-1")
+        if p.active is .Some(i) { v.aria("activedescendant", "$id-$i") }
+        if p.phase != .Measuring {
+            v.style_attr("left:${p.spot.left}px;top:${p.spot.top}px;max-height:${p.spot.max_height}px;transform-origin:left ${if p.spot.is_above { "bottom" } else { "top" }}")
+        }
+        v.on_keydown(.PopupKey)
+        v.on_blur(.PopupBlur)
+        if !is_list {
+            v.div { v => v.class("popup__title"); v.aria_hidden(); v.text(label) }
+            v.div { v => v.class("popup__line"); v.aria_hidden() }
+        }
+        for i in 0..items.len() {
+            let it = items[i]
+            if it.starts_group { v.div { v => v.class("popup__line"); v.aria_hidden() } }
+            let look = if it.is_danger { "popup__item popup__item--danger" } else { "popup__item" }
+            v.div { v =>
+                v.id("$id-$i")
+                v.class(if p.active is .Some(at) && at == i { "$look is-active" } else { look })
+                v.role(if is_list { "option" } else { "menuitem" })
+                if is_list { v.aria("selected", if it.is_chosen { "true" } else { "false" }) }
+                if it.is_off { v.aria("disabled", "true") }
+                v.on_pointer_move(.Hover(i))
+                v.on_click(.Choose(i))
+                if !it.icon.is_empty() { icon(it.icon, mut v) }
+                v.span { v => v.class("popup__label"); v.text(it.label) }
+                if it.is_chosen { icon_as(CHECK, "icon popup__check", mut v) }
+            }
+        }
+    }
+}

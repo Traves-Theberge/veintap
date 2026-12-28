@@ -1,0 +1,309 @@
+/// The guide: docs/guide.md, drawn when the site is built. It knows as much Markdown as that file uses:
+/// headings, paragraphs, lists, tables, fenced code, and in a line code, bold and links.
+namespace veintap.site
+
+@derive(Eq, Show)
+pub enum Block {
+    Heading(u64, str)
+    Paragraph(str)
+    List(bool, Vec<str>)
+    /// The first row is the head.
+    Table(Vec<Vec<str>>)
+    Code(str, str)
+}
+
+@derive(Eq, Show)
+pub enum Span { Plain(str), Code(str), Bold(str), Link(str, str) }
+
+pub fn guide_page(links: Links, source: str) -> web.Document {
+    let all = blocks(source)
+    let v = web.View.new<web.NoMsg>()
+    island(links, .Flood, "", .Idle, "", mut v)
+    v.main_el { v =>
+        v.class("shell guide")
+        page_header("Guide", "Set it up in a Blood website, and use it.", links, mut v)
+        contents(all, mut v)
+        v.hr()
+        for i in 0..all.len() { draw_block(all[i], mut v) }
+        v.span { v => v.class("sr-only"); v.id("copy-status"); v.role("status") }
+        footer(links, mut v)
+    }
+    let h = head("Guide: Veintap", "How to set up and use Veintap in a website written in Blood.", "guide/", links)
+    h.module_script(links.gpu_script)
+    h.module_script(links.script)
+    web.Document.from_view(move h, v)
+}
+
+priv fn contents(all: [Block], mut v: web.View<web.NoMsg>) {
+    v.nav { v =>
+        v.class("contents")
+        v.aria_label("On this page")
+        v.ul { v =>
+            for block in all {
+                if block is .Heading(2, text) {
+                    v.li { v => v.a("#${anchor(text)}") { v => v.class("link"); v.text(text) } }
+                }
+            }
+        }
+    }
+}
+
+/// The address of a heading, as on GitHub.
+pub fn anchor(text: str) -> str {
+    let out: str = ""
+    for c in std.text.ascii_lower_str(text).chars() {
+        if c == ' ' || c == '-' { out.push("-") }
+        else if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { std.text.push_scalar(mut out, c) }
+    }
+    out
+}
+
+pub fn blocks(source: str) -> Vec<Block> {
+    let out: Vec<Block> = []
+    let lines = source.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        let line = lines[i]
+        i += 1
+        if line.trim().is_empty() { continue }
+        if line.starts_with("```") {
+            let code: str = ""
+            while i < lines.len() && !lines[i].starts_with("```") {
+                code.push(lines[i])
+                code.push("\n")
+                i += 1
+            }
+            i += 1
+            out.push(.Code(line[3..line.len()].clone(), code))
+            continue
+        }
+        if line.starts_with("#") {
+            let level: u64 = 1
+            while level < line.len() && line.byte(level) == '#' { level += 1 }
+            // The page has a title of its own.
+            if level > 1 { out.push(.Heading(level, line[level..line.len()].trim().clone())) }
+            continue
+        }
+        if line.starts_with("|") {
+            let rows: Vec<Vec<str>> = [cells(line)]
+            while i < lines.len() && lines[i].starts_with("|") {
+                if !lines[i].starts_with("|-") { rows.push(cells(lines[i])) }
+                i += 1
+            }
+            out.push(.Table(move rows))
+            continue
+        }
+        if after_marker(line) is .Some(first) {
+            let is_ordered = !line.starts_with("-")
+            let items: Vec<str> = [first]
+            while i < lines.len() {
+                if after_marker(lines[i]) is .Some(item) { items.push(item) } else { break }
+                i += 1
+            }
+            out.push(.List(is_ordered, move items))
+            continue
+        }
+        let text = line.clone()
+        while i < lines.len() && is_text(lines[i]) {
+            text.push(" ")
+            text.push(lines[i])
+            i += 1
+        }
+        out.push(.Paragraph(text))
+    }
+    out
+}
+
+priv fn is_text(line: str) -> bool {
+    !line.trim().is_empty() && !line.starts_with("```") && !line.starts_with("|") && !line.starts_with("#") && after_marker(line) is .None
+}
+
+@derive(Eq, Show)
+pub struct LibraryRow { pub status: str, pub names: Vec<str> }
+
+@derive(Eq, Show)
+pub struct LibraryGroup { pub title: str, pub rows: Vec<LibraryRow> }
+
+/// The tables of docs/libraries.md, each with its libraries gathered by status.
+pub fn library_groups(source: str) -> Vec<LibraryGroup> {
+    let out: Vec<LibraryGroup> = []
+    let title: str = ""
+    for block in blocks(source) {
+        match block {
+            .Heading(_, text) => { title = text.clone() },
+            .Table(table) => {
+                let rows: Vec<LibraryRow> = []
+                for status in ["Works", "In progress", "Planned"] {
+                    let names: Vec<str> = []
+                    for i in 1..table.len() {
+                        // A link's text is plain here, so the marks for code would show.
+                        if table[i][1].replace("*", "") == status { names.push(table[i][0].replace("`", "")) }
+                    }
+                    if !names.is_empty() { rows.push(LibraryRow { status: status.clone(), names }) }
+                }
+                out.push(LibraryGroup { title: title.clone(), rows })
+            }
+            _ => {},
+        }
+    }
+    out
+}
+
+/// The text of a list item, or nothing if the line is not one.
+priv fn after_marker(line: str) -> Option<str> {
+    if line.starts_with("- ") { return .Some(line[2..line.len()].clone()) }
+    let n: u64 = 0
+    while n < line.len() && line.byte(n) >= '0' && line.byte(n) <= '9' { n += 1 }
+    if n == 0 || !line[n..line.len()].starts_with(". ") { return .None }
+    .Some(line[n + 2..line.len()].clone())
+}
+
+priv fn cells(line: str) -> Vec<str> {
+    let parts = line.split("|")
+    let out: Vec<str> = []
+    for i in 1..parts.len() { if i + 1 < parts.len() { out.push(parts[i].trim().clone()) } }
+    out
+}
+
+/// Splits a line into its parts. A mark that nothing closes is ordinary text.
+pub fn spans(text: str) -> Vec<Span> {
+    let out: Vec<Span> = []
+    let plain: str = ""
+    let rest = text.clone()
+    while !rest.is_empty() {
+        let found: Option<(Span, u64)> = .None
+        if rest.starts_with("`") {
+            if enclosed(rest, 1, "`") is .Some(end) { found = .Some((.Code(rest[1..end].clone()), end + 1)) }
+        } else if rest.starts_with("**") {
+            if enclosed(rest, 2, "**") is .Some(end) { found = .Some((.Bold(rest[2..end].clone()), end + 2)) }
+        } else if rest.starts_with("<http") {
+            if enclosed(rest, 1, ">") is .Some(end) { found = .Some((.Link(rest[1..end].clone(), rest[1..end].clone()), end + 1)) }
+        } else if rest.starts_with("[") {
+            if enclosed(rest, 1, "](") is .Some(middle) {
+                if enclosed(rest, middle + 2, ")") is .Some(end) {
+                    found = .Some((.Link(rest[1..middle].clone(), rest[middle + 2..end].clone()), end + 1))
+                }
+            }
+        }
+        if found is .Some(part) {
+            let (span, taken) = part
+            if !plain.is_empty() { out.push(.Plain(plain.clone())) }
+            plain = ""
+            out.push(span)
+            rest = rest[taken..rest.len()].clone()
+            continue
+        }
+        let step: u64 = 1
+        while step < rest.len() && (rest.byte(step) & 0xc0) == 0x80 { step += 1 }
+        plain.push(rest[0..step])
+        rest = rest[step..rest.len()].clone()
+    }
+    if !plain.is_empty() { out.push(.Plain(plain)) }
+    out
+}
+
+/// Where `mark` is next in `text`, from `from` on.
+priv fn enclosed(text: str, from: u64, mark: str) -> Option<u64> {
+    let i = from
+    while i + mark.len() <= text.len() {
+        if text.byte(i) == mark.byte(0) && text.byte(i + mark.len() - 1) == mark.byte(mark.len() - 1) { return .Some(i) }
+        i += 1
+    }
+    .None
+}
+
+priv fn draw_spans(text: str, mut v: web.View<web.NoMsg>) {
+    for span in spans(text) {
+        match span {
+            // Inside bold there may be code or a link.
+            .Bold(words) => v.strong { v => for inner in spans(words) { draw_span(inner, mut v) } },
+            _ => draw_span(span, mut v),
+        }
+    }
+}
+
+/// Code up to this long fits on a line of a phone, so it is never broken.
+priv const WHOLE_MAX: u64 = 36
+
+/// Text in which a name such as wasm-ld is not broken after its hyphen.
+priv fn whole_names(text: str, mut v: web.View<web.NoMsg>) {
+    let plain: str = ""
+    let words = text.split(" ")
+    for i in 0..words.len() {
+        if i > 0 { plain.push(" ") }
+        let word = words[i]
+        if word.contains("-") && word.len() > 1 && word.len() <= WHOLE_MAX {
+            if !plain.is_empty() { v.text(plain) }
+            plain = ""
+            v.span { v => v.class("whole"); v.text(word) }
+        } else {
+            plain.push(word)
+        }
+    }
+    if !plain.is_empty() { v.text(plain) }
+}
+
+/// Not recursive: the compiler can't link a closure that calls the function it is in.
+priv fn draw_span(span: Span, mut v: web.View<web.NoMsg>) {
+    match span {
+        .Plain(words) => whole_names(words, mut v),
+        .Code(words) => v.code { v => v.class(if words.len() <= WHOLE_MAX { "chip whole" } else { "chip" }); v.text(words) },
+        .Bold(words) => v.strong { v => v.text(words) },
+        .Link(words, url) => if url.starts_with("http") { link(url, words, mut v) } else { v.a(url) { v => v.class("link"); v.text(words) } },
+    }
+}
+
+priv fn draw_block(block: Block, mut v: web.View<web.NoMsg>) {
+    match block {
+        .Heading(level, text) => {
+            if level == 2 { v.h2 { v => v.id(anchor(text)); draw_spans(text, mut v) } }
+            else { v.h3 { v => v.id(anchor(text)); draw_spans(text, mut v) } }
+        }
+        .Paragraph(text) => v.p { v => draw_spans(text, mut v) },
+        .List(is_ordered, items) => {
+            if is_ordered { v.ol { v => for item in items { v.li { v => draw_spans(item, mut v) } } } }
+            else { v.ul { v => for item in items { v.li { v => draw_spans(item, mut v) } } } }
+        }
+        .Table(rows) => draw_table(rows, mut v),
+        .Code(language, code) => code_block(code, language != "txt", mut v),
+    }
+}
+
+priv fn draw_table(rows: [Vec<str>], mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("table-scroll")
+        v.role("region")
+        v.aria_label("Table")
+        v.tabindex("0")
+        v.table { v =>
+            v.class("table table--text")
+            // On a phone a row is a stack, each cell under its column's name. That is done with `display`,
+            // which would take the table's roles away.
+            v.role("table")
+            v.thead { v =>
+                v.role("rowgroup")
+                v.tr { v => v.role("row"); for cell in rows[0] { v.th { v => v.attr("scope", "col"); v.role("columnheader"); draw_spans(cell, mut v) } } }
+            }
+            v.tbody { v =>
+                v.role("rowgroup")
+                for r in 1..rows.len() {
+                    v.tr { v =>
+                        v.role("row")
+                        for c in 0..rows[r].len() {
+                            v.td { v => v.role("cell"); v.attr("data-column", rows[0][c]); v.div { v => draw_spans(rows[r][c], mut v) } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Code, with a button to copy it if it is to be used and not only read.
+priv fn code_block(code: str, has_copy: bool, mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class(if has_copy { "commands has-copy" } else { "commands" })
+        v.pre { v => v.class("sideways"); v.tabindex("0"); v.code { v => v.text(code.trim_end()) } }
+        if has_copy { copy_button(code.trim_end(), mut v) }
+    }
+}

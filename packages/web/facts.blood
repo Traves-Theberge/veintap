@@ -39,7 +39,9 @@ pub struct Key {
 pub struct Moved {
     pub id: u32
     pub alive: bool
-    pub rect: Rect
+    /// In hundredths of a pixel.
+    pub exact: Rect = Rect {}
+    pub corner: i64 = 0
 }
 
 @derive(Eq, Show)
@@ -65,7 +67,6 @@ pub enum Fact {
     Blur
     /// The tab went to the background.
     Hidden
-    Look(Look)
     /// What the toolbar saved on an earlier visit.
     Saved(str)
     Size { name: str, size: Size }
@@ -74,6 +75,10 @@ pub enum Fact {
     Elements(Vec<Element>)
     Boxes(Vec<Moved>)
     Copied(bool)
+    /// A script switches picking on or off, or also clears what a copy left on the screen.
+    Activate(Action)
+    Deactivate
+    Reset
     Timer(u32)
     Unknown
 }
@@ -92,14 +97,12 @@ pub enum Effect {
     Walk { id: u32, way: Way }
     Scan(Rect)
     Inspect(Vec<u32>)
-    Measure(Vec<u32>)
     Copy(str)
     Focus(str)
     /// Give focus back to what had it before the first `Focus`.
     Restore
     /// Keep the toolbar's drag going over frames.
     Capture
-    Dark(bool)
     Save(str)
     Timer { id: u32, ms: u32 }
 }
@@ -108,6 +111,7 @@ priv const FIELD: u32 = 0x1f
 priv const RECORD: u32 = 0x1e
 priv const FRAME: u32 = 0x1d
 priv const PART: u32 = 0x1c
+priv const ATTR: u32 = 0x1b
 
 priv fn cut(s: str, separator: u32) -> Vec<str> { s.split(std.text.from_scalar(separator)) }
 
@@ -115,7 +119,7 @@ priv fn text_at(parts: Vec<str>, i: u64) -> str { parts.get_cloned(i) ?? "" }
 
 priv fn int_at(parts: Vec<str>, i: u64) -> i64 {
     let .Some(s) = parts.get_view(i) else { return 0 }
-    std.num.clamp(std.num.parse_i64(s) ?? 0, -10_000_000, 10_000_000)
+    std.num.clamp(std.num.parse_i64(s) ?? 0, -1_000_000_000, 1_000_000_000)
 }
 
 /// A page can stay open for months, longer than the limit of `int_at`.
@@ -132,6 +136,17 @@ priv fn rect_at(parts: Vec<str>, i: u64) -> Rect {
     Rect { x: int_at(parts, i), y: int_at(parts, i + 1), w: int_at(parts, i + 2), h: int_at(parts, i + 3) }
 }
 
+/// `name=value`, one after the other. A name can't hold `=`, so the first one ends it.
+priv fn attrs(s: str) -> Vec<Attr> {
+    let out: Vec<Attr> = []
+    if s.is_empty() { return out }
+    for piece in cut(s, ATTR) {
+        let at = piece.find("=") catch { NotFound { .. } => continue }
+        out.push(Attr { name: piece[0..at].clone(), value: piece[(at + 1)..piece.len()].clone() })
+    }
+    out
+}
+
 priv fn frames(s: str) -> Vec<Frame> {
     let out: Vec<Frame> = []
     for piece in cut(s, FRAME) {
@@ -140,31 +155,12 @@ priv fn frames(s: str) -> Vec<Frame> {
             tag: text_at(p, 0),
             text: text_at(p, 1),
             deep: text_at(p, 2),
-            label: text_at(p, 3),
+            attrs: attrs(text_at(p, 3)),
             raw: text_at(p, 4),
+            is_foreign: text_at(p, 5) == "1",
         })
     }
     out
-}
-
-priv fn channel_at(parts: Vec<str>, i: u64) -> i64 { std.num.clamp(int_at(parts, i), 0, 255) }
-
-priv fn colour_at(parts: Vec<str>, i: u64) -> Colour {
-    let c = text_at(parts, i).split(",")
-    if c.len() != 4 { return Colour {} }
-    Colour { r: channel_at(c, 0), g: channel_at(c, 1), b: channel_at(c, 2), a: channel_at(c, 3) }
-}
-
-priv fn marks(s: str) -> Marks {
-    let p = cut(s, FIELD)
-    Marks {
-        classes: text_at(p, 0),
-        values: cut(text_at(p, 1), PART),
-        has_dark: text_at(p, 2) == "1",
-        has_light: text_at(p, 3) == "1",
-        scheme: text_at(p, 4),
-        background: colour_at(p, 5),
-    }
 }
 
 /// Decodes `name\nfields`. Missing or malformed numbers read as 0, which never makes an element pickable.
@@ -190,10 +186,6 @@ pub fn Fact.decode(message: str) -> Fact {
         "blur" => Fact.Blur,
         "hidden" => Fact.Hidden,
         "size" => Fact.Size { name: text_at(f, 0), size: Size { w: int_at(f, 1), h: int_at(f, 2) } },
-        "look" => {
-            let r = cut(data, RECORD)
-            Fact.Look(Look { html: marks(text_at(r, 0)), body: marks(text_at(r, 1)), text: colour_at(r, 2), canvas: colour_at(r, 3) })
-        }
         "key" => Fact.Key(Key {
             key: text_at(f, 0),
             code: text_at(f, 1),
@@ -219,12 +211,9 @@ pub fn Fact.decode(message: str) -> Fact {
             if !data.is_empty() {
                 for record in cut(data, RECORD) {
                     let p = cut(record, FIELD)
-                    out.push(Element {
-                        id: u32_at(p, 0),
-                        alive: text_at(p, 5) == "1",
-                        rect: rect_at(p, 1),
-                        chain: frames(text_at(p, 6)),
-                    })
+                    let e = Element { id: u32_at(p, 0), alive: text_at(p, 5) == "1", rect: Rect {}, chain: frames(text_at(p, 7)) }
+                    e.place(rect_at(p, 1), int_at(p, 6))
+                    out.push(move e)
                 }
             }
             Fact.Elements(move out)
@@ -234,17 +223,21 @@ pub fn Fact.decode(message: str) -> Fact {
             if !data.is_empty() {
                 for record in cut(data, RECORD) {
                     let p = cut(record, FIELD)
-                    out.push(Moved { id: u32_at(p, 0), alive: text_at(p, 5) == "1", rect: rect_at(p, 1) })
+                    out.push(Moved { id: u32_at(p, 0), alive: text_at(p, 5) == "1", exact: rect_at(p, 1), corner: int_at(p, 6) })
                 }
             }
             Fact.Boxes(move out)
         }
         "copied" => Fact.Copied(data == "1"),
+        "activate" => Fact.Activate(if data == "comment" { .Comment } else { .Copy }),
+        "deactivate" => Fact.Deactivate,
+        "reset" => Fact.Reset,
         _ => Fact.Unknown,
     }
 }
 
-priv fn ids(list: Vec<u32>) -> str {
+/// `1,2,3`
+pub fn ids(list: Vec<u32>) -> str {
     let out: str = ""
     for i in 0..list.len() {
         if i > 0 { out.push(",") }
@@ -265,12 +258,10 @@ pub fn Effect.encode(e: Effect) -> Option<str> {
         }
         .Scan(r) => .Some("scan ${r.x},${r.y},${r.w},${r.h}"),
         .Inspect(list) => .Some("inspect ${ids(list)}"),
-        .Measure(list) => .Some("measure ${ids(list)}"),
         .Copy(text) => .Some("copy $text"),
         .Focus(selector) => .Some("focus $selector"),
         .Restore => .Some("restore "),
         .Capture => .Some("capture "),
-        .Dark(on) => .Some(if on { "dark 1" } else { "dark 0" }),
         .Save(_) | .Timer { .. } => .None,
     }
 }

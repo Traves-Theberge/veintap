@@ -16,7 +16,6 @@ pub const HOLD_AFTER_COPY_MS: u32 = 200
 /// The keys that switched back to the window are not meant for the picker.
 pub const REFOCUS_MS: u32 = 200
 pub const SETTLE_MS: u32 = 500
-pub const MEASURE_MS: u32 = 100
 pub const HISTORY_MAX: u64 = 50
 pub const MENU_ITEMS: u32 = 3
 priv const COPY_ROW: u32 = 0
@@ -66,9 +65,8 @@ pub struct Notice {
     pub text: str
     pub ok: bool
     pub tag: str
+    /// Where it goes when it is about no element.
     pub anchor: Rect
-    pub rects: Vec<Rect>
-    pub cursor: Option<i64>
     /// It stays until answered with Retry or Ok.
     pub can_retry: bool = false
     pub is_fading: bool = false
@@ -82,12 +80,15 @@ pub struct Picker {
     pub selected: Vec<Element> = []
     pub drag: Rect = Rect {}
     pub comment: str = ""
-    pub menu_at: Point = Point {}
+    /// Where in their element the label and the menu point, in ten-thousandths of its size, so that
+    /// they stay there when the element moves or grows.
+    pub aim: Point = MIDDLE
     pub row: Option<u32> = .None
     pub label_size: Size = Size {}
     pub menu_size: Size = Size {}
     pub bar_menu_size: Size = Size {}
     pub notice: Option<Notice> = .None
+    pub flow: Flow = Flow {}
     /// Read out by the live region.
     pub say: str = ""
     pub context_lines: u32 = CONTEXT_LINES
@@ -96,11 +97,11 @@ pub struct Picker {
     pub is_hold_mode: bool = false
     pub hold_ms: u32 = HOLD_MS
     pub allows_fields: bool = true
+    /// A demo leaves nothing behind in the visitor's storage.
+    pub is_demo: bool = false
     pub bar: Bar = Bar {}
     /// What the next click does with its element.
     pub armed: Action = .Copy
-    /// The label points here; `.None` is the middle of the element.
-    pub cursor: Option<i64> = .None
     pub is_copying: bool = false
     pub is_discarding: bool = false
     pub is_label_shaking: bool = false
@@ -120,14 +121,27 @@ pub struct Picker {
     priv label_timer: u32 = 0
     priv want: Want = .Nothing
     priv pointer: Option<Point> = .None
+    priv context_at: Point = Point {}
     priv press: Option<Point> = .None
     /// The arrow keys chose the target, so it stays until the pointer really moves.
     priv is_keyed: bool = false
     /// Where Up came from, so that Down goes back.
     priv history: Vec<u32> = []
     priv next_timer: u32 = 1
-    priv measure_timer: u32 = 0
     priv notice_timer: u32 = 0
+}
+
+priv const MIDDLE: Point = Point { x: 5_000, y: 5_000 }
+
+priv fn share(n: i64, start: i64, size: i64) -> i64 {
+    if size <= 0 { return RATIO_ONE / 2 }
+    std.num.clamp((n - start) * RATIO_ONE / size, 0, RATIO_ONE)
+}
+
+pub fn share_of(r: Rect, at: Point) -> Point { Point { x: share(at.x, r.x, r.w), y: share(at.y, r.y, r.h) } }
+
+pub fn point_in(r: Rect, share: Point) -> Point {
+    Point { x: r.x + r.w * share.x / RATIO_ONE, y: r.y + r.h * share.y / RATIO_ONE }
 }
 
 /// Reads the adapter's start options, one per line; anything odd keeps the default.
@@ -140,6 +154,7 @@ pub fn Picker.from_options(options: str) -> Picker {
     p.hold_ms = std.num.min(std.num.parse_u64(text_at(lines, 3)) ?? HOLD_MS.to_u64(), 60_000).to_u32()
     p.allows_fields = text_at(lines, 4) != "false"
     p.is_mac = text_at(lines, 5) == "mac"
+    p.is_demo = text_at(lines, 6) == "demo"
     p
 }
 
@@ -170,13 +185,14 @@ pub fn Picker.activate(mut p: Picker, mut out: Vec<Effect>) {
     p.armed = .Copy
     p.is_from_bar = false
     p.notice = .None
+    // The mouse may be where the last pick left it; it still has to be looked at again.
+    p.pointer = .None
     p.release_hold()
     p.hide_tip(mut out)
     p.is_settled = false
     p.settle_timer = p.start_timer(SETTLE_MS, mut out)
     p.say = "Picking. Point at an element or use the arrow keys. Escape cancels."
     out.push(.Hold(true))
-    p.measure_timer = p.start_timer(MEASURE_MS, mut out)
 }
 
 priv fn Picker.reset(mut p: Picker) {
@@ -190,9 +206,7 @@ priv fn Picker.reset(mut p: Picker) {
     p.is_keyed = false
     p.is_copying = false
     p.is_discarding = false
-    p.cursor = .None
     p.row = .None
-    p.measure_timer = 0
     p.bar.turn = turn_to(p.bar.turn, 0)
 }
 
@@ -213,16 +227,14 @@ pub fn Picker.deactivate(mut p: Picker, mut out: Vec<Effect>) {
 }
 
 priv fn Picker.show_notice(mut p: Picker, text: str, ok: bool, mut out: Vec<Effect>) {
-    let rects: Vec<Rect> = []
     let picked = p.group()
-    for e in picked { rects.push(e.rect) }
     let tag: str = ""
     let anchor = p.drag
     if p.anchor() is .Some(e) {
         anchor = e.rect
         if !e.chain.is_empty() { tag = e.chain[0].tag_name() }
     }
-    p.notice = .Some(Notice { text: text.clone(), ok, tag, anchor, rects, cursor: p.cursor, picked: move picked })
+    p.notice = .Some(Notice { text: text.clone(), ok, tag, anchor, picked: move picked })
     p.say = text.clone()
     p.fade_later(mut out)
 }
@@ -301,10 +313,9 @@ priv fn Picker.leave_comment(mut p: Picker, mut out: Vec<Effect>) {
     out.push(.Focus("#yes"))
 }
 
-priv fn Picker.open_menu(mut p: Picker, at: Point, mut out: Vec<Effect>) {
+priv fn Picker.open_menu(mut p: Picker, mut out: Vec<Effect>) {
     p.close_bar_menu(mut out)
     p.mode = .Menu
-    p.menu_at = at
     p.row = .None
     out.push(.Focus("#menu-list"))
 }
@@ -497,9 +508,7 @@ priv fn Picker.key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
                 p.open_comment(mut out)
             } else if is_menu_key && k.place != .Ui {
                 out.push(.Eat)
-                if p.anchor() is .Some(e) {
-                    p.open_menu(Point { x: e.rect.x + e.rect.w / 2, y: e.rect.y + e.rect.h / 2 }, mut out)
-                }
+                if p.anchor() is .Some(_) { p.aim = MIDDLE; p.open_menu(mut out) }
             } else if k.place == .Field && k.key != "Tab" && !is_modifier(k.key) {
                 out.push(.Eat)
             }
@@ -511,6 +520,14 @@ priv fn abs(n: i64) -> i64 { if n < 0 { -n } else { n } }
 
 priv fn span(a: Point, b: Point) -> Rect {
     Rect { x: std.num.min(a.x, b.x), y: std.num.min(a.y, b.y), w: abs(a.x - b.x), h: abs(a.y - b.y) }
+}
+
+/// While hovering, the label points where the mouse is.
+priv fn Picker.aim_at_pointer(mut p: Picker) {
+    if p.mode != .Picking || p.is_keyed { return }
+    if p.pointer is .Some(at) && p.target is .Some(t) {
+        p.aim = if t.exact.w == 0 { share_of(t.rect, at) } else { share_of(t.exact, Point { x: at.x * 100, y: at.y * 100 }) }
+    }
 }
 
 priv fn Picker.move_to(mut p: Picker, at: Point, mut out: Vec<Effect>) {
@@ -527,7 +544,7 @@ priv fn Picker.move_to(mut p: Picker, at: Point, mut out: Vec<Effect>) {
             return
         }
         p.is_keyed = false
-        p.cursor = .Some(at.x)
+        p.aim_at_pointer()
         p.want = .Hover
         out.push(.Hit(at))
     }
@@ -650,6 +667,7 @@ priv fn Picker.receive(mut p: Picker, move list: Vec<Element>, mut out: Vec<Effe
         if !add { p.selected.clear() }
         for e in list { if e.alive && index_of(p.selected, e.id) is .None { p.selected.push(e.clone()) } }
         p.target = .None
+        p.aim = MIDDLE
         if add { p.say_selected() } else { p.finish(mut out) }
         return
     }
@@ -661,16 +679,17 @@ priv fn Picker.receive(mut p: Picker, move list: Vec<Element>, mut out: Vec<Effe
     }
     let id = e.id
     match want {
-        .Hover => { p.history.clear(); p.target = .Some(move e) }
+        .Hover => { p.history.clear(); p.target = .Some(move e); p.aim_at_pointer() }
         .Start | .Walk => {
             p.is_keyed = true
-            p.cursor = .None
+            p.aim = MIDDLE
             p.say = e.spoken()
             p.target = .Some(move e)
         }
         .Click => {
             if !p.selected.is_empty() && index_of(p.selected, id) is .None { p.selected.push(e.clone()) }
             p.target = .Some(move e)
+            p.aim_at_pointer()
             p.finish(mut out)
         }
         .Toggle => {
@@ -679,13 +698,14 @@ priv fn Picker.receive(mut p: Picker, move list: Vec<Element>, mut out: Vec<Effe
                 .None => p.selected.push(e.clone()),
             }
             p.target = .Some(move e)
+            p.aim_at_pointer()
             p.say_selected()
         }
         .Context => {
             if index_of(p.selected, id) is .None { p.selected.clear() }
+            p.aim = share_of(e.rect, p.context_at)
             p.target = .Some(move e)
-            let at = p.menu_at
-            p.open_menu(at, mut out)
+            p.open_menu(mut out)
         }
         _ => {}
     }
@@ -693,27 +713,59 @@ priv fn Picker.receive(mut p: Picker, move list: Vec<Element>, mut out: Vec<Effe
 
 priv fn Picker.say_selected(mut p: Picker) { p.say = "${p.selected.len()} selected" }
 
-priv fn Picker.measure(p: Picker, mut out: Vec<Effect>) {
+/// The elements that something is drawn at. The adapter reports their boxes on every frame in which
+/// one changed, and an empty list stops that.
+pub fn Picker.followed(p: Picker) -> Vec<u32> {
     let list: Vec<u32> = []
-    if p.target is .Some(t) { list.push(t.id) }
-    for e in p.selected { list.push(e.id) }
-    if !list.is_empty() { out.push(.Measure(move list)) }
+    if p.is_active() {
+        for e in p.selected { list.push(e.id) }
+        if p.target is .Some(t) && !list.contains(t.id) { list.push(t.id) }
+    }
+    if p.notice is .Some(n) { for e in n.picked { if !list.contains(e.id) { list.push(e.id) } } }
+    list
 }
 
-priv fn Picker.reposition(mut p: Picker, boxes: Vec<Moved>, mut out: Vec<Effect>) {
-    for b in boxes {
-        for e in mut p.selected { if e.id == b.id { e.rect = b.rect } }
-        if p.target is .Some(t) && t.id == b.id && (t.rect != b.rect || !b.alive) {
-            if b.alive || p.mode == .Commenting || p.mode == .Menu {
-                let now = t.clone()
-                now.rect = b.rect
-                p.target = .Some(move now)
-            } else {
-                p.target = .None
-                if p.pointer is .Some(at) && p.press is .None { p.want = .Hover; out.push(.Hit(at)) }
-            }
+priv fn box_of(boxes: Vec<Moved>, id: u32) -> Option<Moved> {
+    for b in boxes { if b.id == id { return .Some(b) } }
+    .None
+}
+
+/// Moves elements to their new boxes and leaves out those that are gone.
+priv fn moved(old: Vec<Element>, boxes: Vec<Moved>) -> Vec<Element> {
+    let out: Vec<Element> = []
+    for e in old {
+        let now = e.clone()
+        if box_of(boxes, e.id) is .Some(b) {
+            if !b.alive { continue }
+            now.place(b.exact, b.corner)
         }
+        out.push(move now)
     }
+    out
+}
+
+/// What is drawn goes with its element, and disappears with it.
+priv fn Picker.follow(mut p: Picker, boxes: Vec<Moved>, mut out: Vec<Effect>) {
+    if p.notice is .Some(n) && !n.picked.is_empty() {
+        let now = n.clone()
+        now.picked = moved(n.picked, boxes)
+        if !now.picked.is_empty() { p.notice = .Some(move now) } else if n.can_retry { p.accept_failure(mut out) } else { p.notice = .None }
+    }
+    if !p.is_active() { return }
+    let had_any = !p.group().is_empty()
+    p.selected = moved(p.selected, boxes)
+    if p.target is .Some(t) {
+        let now = moved([t.clone()], boxes)
+        p.target = if now.is_empty() { .None } else { .Some(now[0].clone()) }
+    }
+    if p.mode == .Commenting || p.mode == .Menu {
+        if had_any && p.group().is_empty() { p.deactivate(mut out) }
+        return
+    }
+    p.aim_at_pointer()
+    // Another element may be under the still mouse now.
+    if p.mode != .Picking || p.is_keyed || p.is_copying || p.press is .Some(_) { return }
+    if p.pointer is .Some(at) { p.want = .Hover; out.push(.Hit(at)) }
 }
 
 /// Applies one fact. Effects are appended to `out` in the order they must happen.
@@ -737,7 +789,6 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
                 if is_on_element { p.write(.Write, mut out) } else { p.leave_comment(mut out) }
                 return
             }
-            if p.mode == .Picking && !p.is_keyed { p.cursor = .Some(at.x) }
             if p.mode == .Picking && button == 0 { p.press = .Some(at) }
         }
         .Up { at, shift } => p.release(at, shift, mut out),
@@ -745,7 +796,7 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         .Context { at, ui } => {
             if p.mode == .Picking && !ui && !p.is_copying {
                 p.press = .None
-                p.menu_at = at
+                p.context_at = at
                 p.want = .Context
                 out.push(.Hit(at))
             }
@@ -765,7 +816,6 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         // The keys' release will not reach us.
         .Blur => { p.release_hold(); p.press = .None; if p.mode == .Dragging { p.mode = .Picking } }
         .Hidden => if p.is_settled && p.mode != .Commenting { p.deactivate(mut out) },
-        .Look(look) => out.push(.Dark(!look.is_dark())),
         .Saved(text) => p.bar.restore(text),
         .Size { name, size } => match name {
             "label" => p.label_size = size,
@@ -775,7 +825,6 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         },
         .Scroll => {
             if !p.is_active() { return }
-            p.measure(mut out)
             if p.mode == .Picking && !p.is_keyed && p.press is .None && p.pointer is .Some(at) {
                 p.want = .Hover
                 out.push(.Hit(at))
@@ -783,7 +832,7 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         }
         .Candidates(found) => if p.is_active() { p.choose(found, mut out) },
         .Elements(list) => if p.is_active() { p.receive(move list, mut out) },
-        .Boxes(boxes) => if p.is_active() { p.reposition(boxes, mut out) },
+        .Boxes(boxes) => p.follow(boxes, mut out),
         .Copied(ok) => {
             if !p.is_active() || !p.is_copying { return }
             p.is_copying = false
@@ -799,6 +848,9 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
             out.push(.Restore)
             out.push(.Hold(false))
         }
+        .Activate(action) => if p.is_enabled() { p.activate(mut out); p.armed = action },
+        .Deactivate => p.deactivate(mut out),
+        .Reset => { p.deactivate(mut out); p.notice = .None },
         .Timer(id) => {
             p.bar_timer(id)
             if id == p.fade_timer { p.set_fading(true) }
@@ -809,10 +861,6 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
             if id == p.long_timer && p.is_held { p.is_hold_long = true }
             if id == p.hold_timer && p.is_held {
                 if p.is_copy_waiting { p.is_hold_over = true } else { p.activate(mut out) }
-            }
-            if id == p.measure_timer && p.is_active() {
-                p.measure(mut out)
-                p.measure_timer = p.start_timer(MEASURE_MS, mut out)
             }
         }
         .Unknown => {}
@@ -839,13 +887,10 @@ priv fn Picker.show_more(mut p: Picker, mut out: Vec<Effect>) {
     let .Some(n) = p.notice else { return }
     if p.is_active() || !n.ok || n.picked.is_empty() { return }
     let picked = n.picked.clone()
-    let anchor = n.anchor
-    let cursor = n.cursor
     p.activate(mut out)
     p.target = .Some(picked[picked.len() - 1].clone())
     if picked.len() > 1 { p.selected = move picked }
-    p.cursor = cursor
-    p.open_menu(Point { x: cursor ?? anchor.x + anchor.w / 2, y: anchor.y + anchor.h / 2 }, mut out)
+    p.open_menu(mut out)
 }
 
 /// Applies a click or input from the picker's own UI; `value` is the text of `Typed`.

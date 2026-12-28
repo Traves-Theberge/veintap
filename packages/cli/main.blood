@@ -6,9 +6,14 @@ veintap: find the source of anything a Blood app draws
 Usage:
   veintap index <dir> [-o <file>]
       Write an index of every call that draws a node, to stdout or <file>.
-  veintap instrument <dir> -o <outdir>
-      Copy <dir> to <outdir>, where each blood-web element also sets data-veintap
-      to its file, line and column. Build and run the copy; <dir> is never changed.
+  veintap instrument <dir> -o <outdir> [--no-picker] [--option <name>=<value>]
+      Copy <dir> to <outdir>, where each blood-web element, and each element of an
+      .html page or template, also sets data-veintap to its file, line and column.
+      In a package that depends on veintap.tui, veintap.batatui or veintap.eddatui,
+      each call that draws also says where it is.
+      The pages of the copy also get the picker, unless you give --no-picker;
+      --option sets one of its options, such as toolbar=off.
+      Build and run the copy; <dir> is never changed.
       Files you delete from <dir> later stay in <outdir>: delete it to start afresh.
   veintap help
       Show this text.
@@ -26,7 +31,7 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         match parse(args)? {
             .Help => std.sys.Stdio.write_out("$HELP\n")?,
             .Index { dir, out } => write_index(dir, out)?,
-            .Instrument { dir, out } => instrument_tree(dir, out)?,
+            .Instrument { dir, out, picker } => instrument_tree(dir, out, picker)?,
         }
         0
     } catch {
@@ -49,7 +54,8 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
 pub enum Command {
     Help
     Index { dir: str, out: Option<str> }
-    Instrument { dir: str, out: str }
+    /// `picker` holds the attributes of its script tag, or `.None` to leave it out.
+    Instrument { dir: str, out: str, picker: Option<str> }
 }
 
 @derive(Eq, Show)
@@ -65,6 +71,8 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
     if name != "index" && name != "instrument" { fail Usage { message: "unknown command: $name" } }
     let dir: Option<str> = .None
     let out: Option<str> = .None
+    let has_picker = true
+    let attributes: str = ""
     let i: u64 = 1
     while i < args.len() {
         let arg = args[i]
@@ -76,6 +84,17 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
             i += 2
             continue
         }
+        if name == "instrument" && arg == "--no-picker" {
+            has_picker = false
+            i += 1
+            continue
+        }
+        if name == "instrument" && arg == "--option" {
+            if i + 1 == args.len() { fail Usage { message: "--option needs NAME=VALUE after it" } }
+            attributes.push(option_attribute(args[i + 1])?)
+            i += 2
+            continue
+        }
         if arg.starts_with("-") { fail Usage { message: "unknown option: $arg" } }
         if arg.is_empty() || dir is .Some(_) { fail Usage { message: "$name takes one directory" } }
         dir = .Some(arg.clone())
@@ -84,7 +103,8 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
     let .Some(from) = dir else { fail Usage { message: "$name needs a directory" } }
     if name == "index" { return .Index { dir: move from, out: move out } }
     let .Some(to) = out else { fail Usage { message: "instrument needs -o <outdir>" } }
-    .Instrument { dir: move from, out: move to }
+    if !has_picker && !attributes.is_empty() { fail Usage { message: "--option has no use with --no-picker" } }
+    .Instrument { dir: move from, out: move to, picker: if has_picker { .Some(move attributes) } else { .None } }
 }
 
 priv fn write_index(dir: str, out: Option<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
@@ -113,7 +133,7 @@ priv fn write_index(dir: str, out: Option<str>) needs { std.sys.Fs, std.sys.Stdi
 /// Marks a directory as ours, so that a later run may write over it.
 priv const MARKER: str = ".veintap-copy"
 
-priv fn instrument_tree(dir: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+priv fn instrument_tree(dir: str, out: str, picker: Option<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let root = source_dir(dir)?
     let target = std.sys.Fs.resolve(out)?
     if overlap(root, target) { fail Failed { message: "$out and $dir overlap: choose an output directory outside the source" } }
@@ -128,6 +148,8 @@ priv fn instrument_tree(dir: str, out: str) needs { std.sys.Fs, std.sys.Stdio } 
     std.sys.Fs.make_dir_all(target)?
     std.sys.Fs.write_atomic(std.path.join(target, MARKER), "Written by veintap instrument. Safe to delete.\n")?
     let marked: u64 = 0
+    let own: Vec<str> = []
+    for file in files { if file.ends_with(".blood") { own.append_move(veintap.term.own_draws(read_source(std.path.join(root, file))?)) } }
     for file in files {
         let from = std.path.join(root, file)
         let to = std.path.join(target, file)
@@ -137,12 +159,38 @@ priv fn instrument_tree(dir: str, out: str) needs { std.sys.Fs, std.sys.Stdio } 
         std.sys.Fs.make_dir_all(folder)?
         if file.ends_with(".blood") {
             let text = read_source(from)?
-            let copy = veintap.index.instrument(file, text)
+            let copy = veintap.term.instrument(file, veintap.index.instrument(file, text), terminal_adapters(root, file, files)?, own)
             if copy != text { marked += 1 }
+            std.sys.Fs.write_atomic(to, copy)?
+        } else if veintap.html.is_html(file) && mark_html(root, file, files)? is .Some(copy) {
+            marked += 1
             std.sys.Fs.write_atomic(to, copy)?
         } else { let _ = std.sys.Fs.copy_file(from, to)? }
     }
     std.sys.Stdio.eprintln("Copied ${files.len()} files to $out and marked the elements in $marked of them.")
+    if picker is .Some(attributes) { add_picker(target, files, attributes)? }
+}
+
+/// The terminal libraries that the package of `file` has an adapter for.
+priv fn terminal_adapters(root: str, file: str, files: Vec<str>) -> Vec<veintap.term.Library> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let folder = file.clone()
+    loop {
+        folder = std.path.parent(folder) ?? ""
+        let manifest = if folder.is_empty() { "package.blood" } else { "$folder/package.blood" }
+        if files.contains(manifest) { return veintap.term.adapters_in(read_source(std.path.join(root, manifest))?) }
+        if folder.is_empty() || folder == "." { return [] }
+    }
+}
+
+/// The marked text of an HTML file, or `.None` to copy the file as it is: a page may have another encoding than UTF-8.
+priv fn mark_html(root: str, file: str, files: Vec<str>) -> Option<str> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let text = std.sys.Fs.read_text(std.path.join(root, file)) catch { std.Malformed { .. } => return .None, _ => ? }
+    let component: Option<str> = match veintap.html.component_file(file) {
+        .Some(name) if files.contains(name) => .Some(read_source(std.path.join(root, name))?),
+        _ => .None,
+    }
+    let copy = veintap.html.instrument(file, text, component)
+    if copy == text { .None } else { .Some(copy) }
 }
 
 priv fn overlap(a: str, b: str) -> bool {

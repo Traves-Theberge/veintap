@@ -1,0 +1,10 @@
+/// Picking on a screen of cells: what every terminal adapter of Veintap shares. No terminal needed.
+Package {
+    name: "veintap.term"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "veintap.index", caps: [] }
+        Dep { name: "ui.tokens", source: .Blood, caps: [] }
+    ]
+}

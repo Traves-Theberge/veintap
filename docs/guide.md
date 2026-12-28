@@ -1,0 +1,237 @@
+# Use Veintap in a Blood website
+
+Veintap latches onto an element of your page and draws out its source: the file, the line and the function that wrote it. You click an element, paste the result into your coding agent, and the agent knows where to work.
+
+You work on a development copy of your site. Your own source never changes, and nothing of Veintap is in it.
+
+## What you need
+
+- Linux, or Windows with WSL. Veintap has not been tried on macOS.
+- [Blood](https://github.com/anomalyco/blood) 0.0.25 as `blood` on your `PATH`.
+- Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`.
+- A site made with [blood-web](https://github.com/anomalyco/blood-web), or plain `.html` pages. [blood-clot](https://github.com/ChandlerBaskins/blood-clot) is in progress: expect gaps.
+- Chrome. Veintap is tested there.
+
+On WSL, keep Veintap and your site in your Linux home folder, not under `/mnt/c`. Blood does not build there.
+
+## Install
+
+```sh
+git clone https://github.com/Traves-Theberge/veintap.git
+cd veintap
+./scripts/install.sh
+```
+
+This builds Veintap and puts the `veintap` command in `~/.local/bin`. If that folder is not on your `PATH`, the script prints the line to add. Check it:
+
+```sh
+veintap help
+```
+
+To update, run `git pull` and `./scripts/install.sh` again.
+
+To uninstall, delete the two things that the script wrote, then your clone and your development copies:
+
+```sh
+rm ~/.local/bin/veintap
+rm -r ~/.local/share/veintap
+```
+
+The folder holds the program `veintap`, `veintap.js`, `veintap.wasm`, `blood-dom.min.js` and `LICENSE`.
+
+## Set up a blood-web site
+
+Your site is in `my-site`. Make the development copy:
+
+```sh
+veintap instrument my-site -o my-site-dev
+```
+
+```txt
+Copied 7 files to my-site-dev and marked the elements in 2 of them.
+Added the picker to every page that site/main.blood builds.
+```
+
+In the copy, each element records where it was written, and each page that `web_build` writes loads the picker. There is nothing to add by hand.
+
+Now build the copy with the same commands as your site. For a site with one island, they can be:
+
+```sh
+cd my-site-dev
+mkdir -p target
+blood build counter.root -o target/counter.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
+blood build shop.main -o target/shop
+./target/shop
+```
+
+Serve the result, and open <http://localhost:8000> in Chrome:
+
+```sh
+python3 -m http.server 8000 --directory dist
+```
+
+A small toolbar appears at the bottom of the page. Hold **Ctrl+C** (**⌘C** on a Mac) for a moment, point at an element, and click. Its source is on your clipboard.
+
+`instrument` does not copy `dist`, `target`, `.git`, `.blood`, `*_tests.blood` or symbolic links. Files that your build expects in `dist` or `target` must be built again in the copy.
+
+## Other kinds of Blood site
+
+The command is the same for each. It prints what it did, and what it left alone.
+
+| Your pages | What happens | What you do |
+|---|---|---|
+| `web_build.Site`, also below a path such as `/docs` | Each page gets the picker when the site is built | Build and serve the copy |
+| `.html` files | Each page gets the picker, from a `veintap` folder beside it | Serve the copy |
+| blood-clot | Its templates are marked, and its page gets the picker | Build and serve the copy |
+| `web.Document`, written by your own server | Each `web.Head.new(..)` gets the picker's script | Also serve the copy's `veintap` folder as `/veintap/` |
+| HTML that you write as text in Blood | No page is found | Serve the copy's `veintap` folder as `/veintap/`, and add the line below |
+
+```html
+<script type="module" src="/veintap/veintap.js"></script>
+```
+
+For plain pages, serving the copy is all there is to do:
+
+```sh
+veintap instrument my-pages -o my-pages-dev
+python3 -m http.server 8000 --directory my-pages-dev
+```
+
+These get no picker, and the command says so: pages with a `<base>` tag, and pages made with Vite. If your source already names `veintap.js`, Veintap takes it that you set up the picker yourself, and adds nothing.
+
+To mark the elements without adding the picker, use `--no-picker`:
+
+```sh
+veintap instrument my-site -o my-site-dev --no-picker
+```
+
+## The daily loop
+
+1. Edit your own source, in `my-site`. Never edit the copy: the next run writes over it.
+2. Run `veintap instrument my-site -o my-site-dev` again.
+3. Build the copy again, and reload the page.
+
+The copy keeps its build cache. Files that you delete from your site stay in the copy; delete the `my-site-dev` folder to start afresh.
+
+## Use the picker
+
+**Pick one element.** Hold **Ctrl+C**, point, and click. A short press is still an ordinary copy. In a text field, or with text selected, hold a little longer.
+
+**Pick several.** Hold **Shift** and click each one. Release **Shift** to copy them all.
+
+**Drag.** Draw a rectangle to copy what it covers.
+
+**Use the arrow keys** when the element you want is under or inside another one.
+
+**Add a comment.** Press **Enter**, type what you want changed, and press **Enter** again. The comment is copied above the source.
+
+**Open the menu.** Right-click an element to copy it, comment on it, or copy only its path.
+
+**Use the toolbar.** Its button starts and stops picking. Right-click the button to choose what a click does: copy or comment. Drag the toolbar to any edge. Its arrow folds it, and while it is folded the picker is off.
+
+| Key | While picking |
+|---|---|
+| Hold **Ctrl+C** or **⌘C** | Start picking |
+| **Ctrl+C** or **⌘C** again | Copy the current element |
+| Click | Copy the element |
+| **Shift** + click | Select one more, or drop it |
+| **↑** | Go to the parent |
+| **↓** | Go back down, to the child |
+| **←** **→** | Go to the element before or after |
+| **Enter** | Write a comment |
+| **Shift** + **Enter** | Start a new line in the comment |
+| Right-click, or **Shift** + **F10** | Open the menu |
+| **Esc** | Stop |
+
+Put `data-veintap-ignore` on an element that must not be picked.
+
+## Give the result to your agent
+
+Paste it into Claude Code, Codex, Cursor or any other agent. This was copied from a page with a counter island, with a comment:
+
+```txt
+Make this button say "Add"
+
+[<button id="add" class="counter__btn" aria-label="Increment" type="button">+</button> in counter.draw (at counter/counter.blood:40:9)]
+  in counter.draw <div> (at counter/counter.blood:27:5)
+  in shop.home <section> (at site/main.blood:7:9)
+  in shop.home <main> (at site/main.blood:5:5)
+```
+
+The first line is the element, the function that draws it, and its file, line and column. The lines below it are the elements around it. The agent opens `counter/counter.blood` at line 40, finds the button in `draw`, and changes `v.text("+")` to `v.text("Add")`. It does not have to search.
+
+The paths start at the folder you gave to `veintap instrument`, so start your agent in `my-site`, not in the copy.
+
+If the element itself has no mark, the text says whose source it gives:
+
+```txt
+[<p id="broken">Broken attribute</p> inside <main id="page"> in counter.page (ancestor's source, at src/main.blood:10:5)]
+```
+
+## Options
+
+Give an option to `instrument` with `--option`, as often as you need:
+
+```sh
+veintap instrument my-site -o my-site-dev --option toolbar=off --option context-lines=0
+```
+
+| Option | Meaning | Default |
+|---|---|---|
+| `toolbar=off` | No toolbar; the keys still work | shown |
+| `activation-mode=hold` | Picking stops when you release the keys | `toggle` |
+| `key-hold-duration=300` | How long to hold the keys, in milliseconds | `100` |
+| `allow-activation-inside-input=false` | Ignore the keys in text fields | `true` |
+| `context-lines=0` | How many enclosing elements to list, 0 to 20 | `3` |
+| `runtime=/assets/app.js` | The address of your page's blood-web script, if its name lacks `blood-dom` | found by name |
+| `wasm=/other/veintap.wasm` | The address of `veintap.wasm`, if you moved it | beside `veintap.js` |
+
+If you add the script by hand, each option is an attribute with `data-` before it, such as `data-toolbar="off"`. Pages that your own server writes can't take `--option`.
+
+## Content security policy
+
+If your development site sends a policy, it must allow this:
+
+```txt
+script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'
+```
+
+Veintap needs no inline script and no inline style. Change the policy for development only.
+
+## Keep it out of production
+
+Always build production from `my-site`, never from `my-site-dev`. Your source holds nothing of Veintap, so neither does the build.
+
+There is no production switch inside Veintap. The copy is a complete site, and it would show the picker to everyone if you published it. If the copy is inside a Git repository, add it to `.gitignore`.
+
+Check the folder that you publish. This must print nothing:
+
+```sh
+grep -ril veintap my-site/dist
+```
+
+## Problems and fixes
+
+**Nothing happens when I hold Ctrl+C.** Look for the toolbar. If it is there but folded, press its arrow. If it is not there, you may have opened the original site: build and serve the copy. If the copy has no toolbar either, open the browser's console and look for a line that starts with `veintap:`.
+
+**The console says that the picker did not start.** A file could not be loaded. Check in the Network tab that `veintap.js`, `veintap.wasm` and a `blood-dom` file are found, and check your content security policy. Open the page through a server, not as a `file://` address.
+
+**The line is wrong after an edit.** The page is from before the edit. Run `veintap instrument` again, build the copy again, and reload.
+
+**An island starts twice, or acts twice on one click.** Two copies of blood-web's script are running, because yours has a name without `blood-dom`. Give its address with `--option runtime=/your/script.js`.
+
+**The console says that the picker stopped.** It failed and removed itself, so your page still works. Reload to start it again. If it happens again, [open an issue](https://github.com/Traves-Theberge/veintap/issues) with the line from the console.
+
+**`no call of its build() was found`.** Veintap looks for `site.build()` in the file that makes the `web_build.Site`. Call it there on a plain variable, or add the script by hand.
+
+**The copy has no picker, because a file is not beside the program.** Run `./scripts/install.sh` again. Don't move the `veintap` program out of its folder.
+
+**Blood does not build on WSL.** The site is on a Windows disk. Move it from `/mnt/c/...` to your Linux home folder, such as `~/my-site`. Chrome on Windows can still open `http://localhost:8000`.
+
+## Limits
+
+- These blood-web elements have no mark of their own, so you get the element around them: `v.br()`, `v.hr()`, `v.wbr()`, `v.svg_path(..)`, islands themselves, elements opened with `v.open(..)`, and elements whose block is a named function.
+- Elements that JavaScript adds have no mark either. The text then names the nearest marked element around them.
+- Closed shadow roots can't be entered.
+- While you pick, touch can't scroll the page.
+- `veintap instrument` does not watch your files. Run it after each edit.

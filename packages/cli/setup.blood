@@ -1,0 +1,222 @@
+/// Puts the picker in a copy made by `veintap instrument`: its files, and a script on each page.
+namespace veintap.cli
+
+/// Built and put beside the program by `scripts/install.sh`. The last one draws the picker on pages
+/// that don't load blood-web's own copy of it.
+priv const PICKER_FILES: [str; 3] = ["veintap.js", "veintap.wasm", "blood-dom.min.js"]
+
+priv const OPTIONS: [str; 7] = ["activation-mode", "allow-activation-inside-input", "context-lines", "key-hold-duration", "runtime", "toolbar", "wasm"]
+
+/// `NAME=VALUE` as an attribute of the picker's script tag, with a space before it.
+fn option_attribute(option: str) -> str fails { Usage } {
+    let at = option.find("=") catch { NotFound { .. } => fail Usage { message: "--option needs NAME=VALUE, not $option" } }
+    let name = option[0..at].clone()
+    let value = option[at + 1..option.len()].clone()
+    for known in OPTIONS {
+        if known == name { return " data-$name=\"${value.replace("&", "&amp;").replace("\"", "&quot;")}\"" }
+    }
+    let names: str = ""
+    for known in OPTIONS { names.push(" "); names.push(known) }
+    fail Usage { message: "unknown picker option: $name. There are:$names" }
+}
+
+/// Adds the picker to the pages of `target`, the copy of `files`. `attributes` go on its script tag.
+fn add_picker(target: str, files: Vec<str>, attributes: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let blood: Vec<str> = []
+    let pages: Vec<str> = []
+    let has_views = false
+    for file in files {
+        if !file.ends_with(".blood") && !veintap.html.is_html(file) { continue }
+        let text = std.sys.Fs.read_text(std.path.join(target, file)) catch {
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("veintap: $file is not UTF-8 text, so it gets no picker")
+                continue
+            },
+            _ => ?,
+        }
+        if text.contains("veintap.js") {
+            std.sys.Stdio.eprintln("$file already names veintap.js, so the picker was not added to any page.")
+            return
+        }
+        if file.ends_with(".blood") {
+            if text.contains("web.View") || text.contains("web.Document") { has_views = true }
+            blood.push(file.clone())
+        } else if is_page(text) && !is_component(file, files) { pages.push(file.clone()) }
+    }
+
+    let changed: Vec<Change> = []
+    let sites: Vec<str> = []
+    for file in blood {
+        let text = read_source(std.path.join(target, file))?
+        if wrap_builds(text, sites.len(), std.path.join(target, "veintap"), attributes) is .Some(copy) {
+            sites.push(file.clone())
+            changed.push(Change { file: file.clone(), text: copy })
+        } else if text.contains("web_build.Site.new") || text.contains("web_build.Site.for_subpath") {
+            std.sys.Stdio.eprintln("veintap: $file makes a web_build.Site, but no call of its build() was found there")
+        }
+    }
+    let heads: Vec<str> = []
+    if sites.len() == 0 {
+        for file in blood {
+            let text = read_source(std.path.join(target, file))?
+            if wrap_heads(text, heads.len()) is .Some(copy) {
+                heads.push(file.clone())
+                changed.push(Change { file: file.clone(), text: copy })
+            }
+        }
+    }
+    let folders: Vec<str> = []
+    if sites.len() + heads.len() > 0 { folders.push("veintap") }
+    let marked: u64 = 0
+    for file in pages {
+        let text = read_source(std.path.join(target, file))?
+        if text.contains("<base ") || has_vite(file, files) {
+            std.sys.Stdio.eprintln("veintap: $file has a <base> tag or is made with Vite, so it gets no picker: add it by hand")
+            continue
+        }
+        if std.text.ascii_lower_str(text).contains("content-security-policy") {
+            std.sys.Stdio.eprintln("veintap: $file has a content security policy: it must allow 'self' and 'wasm-unsafe-eval' for scripts, and 'self' to connect")
+        }
+        let folder = std.path.parent(file) ?? ""
+        let beside = if folder.is_empty() || folder == "." { "veintap" } else { "$folder/veintap" }
+        if !folders.contains(beside) { folders.push(beside) }
+        changed.push(Change { file: file.clone(), text: add_script(text, "veintap/veintap.js", attributes) })
+        marked += 1
+    }
+    let is_lost = changed.len() == 0 && has_views
+    if is_lost { folders.push("veintap") }
+    if folders.len() == 0 { return }
+
+    let from = std.path.parent(std.sys.Fs.resolve("/proc/self/exe") ?? "") ?? ""
+    for name in PICKER_FILES {
+        if std.sys.Fs.exists(std.path.join(from, name))? { continue }
+        if is_lost {
+            std.sys.Stdio.eprintln("No page was found to add the picker to.")
+            return
+        }
+        fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run scripts/install.sh in Veintap's folder, or use --no-picker" }
+    }
+    for folder in folders {
+        let to = std.path.join(target, folder)
+        std.sys.Fs.make_dir_all(to)?
+        for name in PICKER_FILES { let _ = std.sys.Fs.copy_file(std.path.join(from, name), std.path.join(to, name))? }
+    }
+    for change in changed { std.sys.Fs.write_atomic(std.path.join(target, change.file), change.text)? }
+
+    for file in sites { std.sys.Stdio.eprintln("Added the picker to every page that $file builds.") }
+    if marked > 0 { std.sys.Stdio.eprintln("Added the picker to $marked .html ${if marked == 1 { "page" } else { "pages" }}.") }
+    if heads.len() > 0 {
+        std.sys.Stdio.eprintln("Added the picker to the web.Head of ${std.text.join(heads, ", ")}. Your server must serve $target/veintap as /veintap/.")
+        if !attributes.is_empty() { std.sys.Stdio.eprintln("veintap: --option has no effect on pages that your own server writes") }
+    }
+    if is_lost { std.sys.Stdio.eprintln("No page was found to add the picker to. Serve $target/veintap as /veintap/, and add this to your page:\n  ${script_tag("/veintap/veintap.js", attributes)}") }
+}
+
+priv struct Change {
+    file: str
+    text: str
+}
+
+priv fn is_component(file: str, files: Vec<str>) -> bool {
+    match veintap.html.component_file(file) { .Some(name) => files.contains(name), .None => false }
+}
+
+priv fn has_vite(file: str, files: Vec<str>) -> bool {
+    let folder = std.path.parent(file) ?? ""
+    for end in ["js", "mjs", "ts", "mts"] { if files.contains(std.path.join(folder, "vite.config.$end")) { return true } }
+    false
+}
+
+/// A part of a page, such as a template, has none of these.
+priv fn is_page(text: str) -> bool {
+    let small = std.text.ascii_lower_str(text)
+    small.contains("<!doctype html") || small.contains("<html") || small.contains("<body")
+}
+
+priv fn script_tag(url: str, attributes: str) -> str { "<script type=\"module\" src=\"$url\"$attributes></script>" }
+
+/// Before the end tag of the page's body, or at the end of a page without one. No line moves.
+priv fn add_script(page: str, url: str, attributes: str) -> str {
+    let small = std.text.ascii_lower_str(page)
+    let at = small.rfind("</body") catch { NotFound { .. } => small.rfind("</html") ?? page.len() }
+    // The words can also stand in a comment or a script.
+    let rest = small[at..small.len()].clone()
+    if rest.contains("-->") || rest.contains("</script") { at = page.len() }
+    "${page[0..at]}${script_tag(url, attributes)}${page[at..page.len()]}"
+}
+
+/// Calls of `build()` on a `web_build.Site` go through a function that adds the picker to what was built, or
+/// `.None` without such a call. The function follows the last line, so no line moves.
+priv fn wrap_builds(text: str, suffix: u64, picker: str, attributes: str) -> Option<str> {
+    let tokens = veintap.index.lex(text)
+    let names: Vec<str> = []
+    for i in 2..tokens.len() {
+        // `site = web_build.Site.new(..)`, and `site: web_build.Site`.
+        if is_path(text, tokens, i, "web_build", "Site") && (tokens[i - 1].mark == '=' || tokens[i - 1].mark == ':') { names.push(word(text, tokens, i - 2)) }
+    }
+    let out: str = ""
+    let from: u64 = 0
+    for i in 0..tokens.len() {
+        if i + 4 >= tokens.len() || !is_path(text, tokens, i, word(text, tokens, i), "build") { continue }
+        if tokens[i + 3].mark != '(' || tokens[i + 4].mark != ')' || !names.contains(word(text, tokens, i)) { continue }
+        if i > 0 && tokens[i - 1].mark == '.' { continue }
+        out.push(text[from..tokens[i].lo])
+        out.push("veintap_build_$suffix(mut ${word(text, tokens, i)})")
+        from = tokens[i + 4].hi
+    }
+    if from == 0 { return .None }
+    out.push(text[from..text.len()])
+    let tag = script_tag("\n", attributes).split("\n")
+    out.push("""
+
+        priv fn veintap_build_$suffix(mut site: web_build.Site) -> web_build.BuildReport needs { std.sys.Fs } fails { std.sys.IoError } {
+            for name in ["${PICKER_FILES[0]}", "${PICKER_FILES[1]}", "${PICKER_FILES[2]}"] { site.add_raw_file("veintap/$$name", "${literal(picker)}/$$name")? }
+            let report = site.build()?
+            let tag = "${literal(tag[0])}$${site.url("/veintap/veintap.js")}${literal(tag[1])}"
+            for i in 0..report.pages.len() {
+                let page = std.path.join(report.out_dir, report.pages[i].out_rel)
+                let html = std.text.from_utf8_lossy(std.sys.Fs.read(page)?)
+                let end = html.rfind("</body>") ?? html.len()
+                std.sys.Fs.write_atomic(page, "$${html[0..end]}$$tag$${html[end..html.len()]}")?
+            }
+            report
+        }
+
+        """)
+    .Some(out)
+}
+
+/// Each `web.Head.new(..)` gets the picker's script, or `.None` without one.
+priv fn wrap_heads(text: str, suffix: u64) -> Option<str> {
+    let tokens = veintap.index.lex(text)
+    let out: str = ""
+    let from: u64 = 0
+    for i in 0..tokens.len() {
+        if i + 5 >= tokens.len() || !is_path(text, tokens, i, "web", "Head") || !is_path(text, tokens, i + 2, "Head", "new") || tokens[i + 5].mark != '(' { continue }
+        out.push(text[from..tokens[i].lo])
+        out.push("veintap_head_$suffix")
+        from = tokens[i + 4].hi
+    }
+    if from == 0 { return .None }
+    out.push(text[from..text.len()])
+    out.push("""
+
+        priv fn veintap_head_$suffix(title: str) -> web.Head {
+            let head = web.Head.new(title)
+            head.module_script("/veintap/veintap.js")
+            head
+        }
+
+        """)
+    .Some(out)
+}
+
+/// Whether `first.second` starts at token `i`.
+priv fn is_path(text: str, tokens: [veintap.index.Token], i: u64, first: str, second: str) -> bool {
+    i + 2 < tokens.len() && tokens[i].kind == .Word && tokens[i + 1].mark == '.' && word(text, tokens, i) == first && word(text, tokens, i + 2) == second
+}
+
+priv fn word(text: str, tokens: [veintap.index.Token], i: u64) -> str { text[tokens[i].lo..tokens[i].hi].clone() }
+
+/// The inside of a Blood string that has this value.
+priv fn literal(value: str) -> str { value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$$", "$$$$") }

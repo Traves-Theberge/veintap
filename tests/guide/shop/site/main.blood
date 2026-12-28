@@ -1,0 +1,29 @@
+namespace shop
+
+fn home(counter_url: str) -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    v.main_el { v =>
+        v.h1 { v => v.id("title"); v.text("Shop") }
+        v.section { v =>
+            v.p { v => v.text("How many?") }
+            v.island_of<web.NoMsg, counter.State, counter.Msg>(
+                web.IslandSpec { name: "counter", src: counter_url.clone(), trigger: .Load, state: "7" },
+                counter.from_text,
+                counter.draw,
+            )
+        }
+    }
+    web.Document.from_view(web.Head.new("Shop"), v)
+}
+
+fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let site = web_build.Site.new("dist")
+    site.runtime_file = "blood-dom.min.js"
+    let counter_url = site.add_asset("counter.wasm", "target/counter.wasm")?
+    site.add_page("/", home(counter_url))
+    std.sys.Stdio.write_out(site.build()?.format_table())?
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } { build()? }
+}

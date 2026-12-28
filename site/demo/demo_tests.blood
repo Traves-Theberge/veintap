@@ -1,0 +1,206 @@
+namespace veintap.demo_tests
+
+priv fn at(file: str, line: u64) -> veintap.demo.Place { veintap.demo.Place { file: file.clone(), line } }
+
+test "places come from picked lines and bare paths, once each" {
+    let text = "Make it red\n\n[<button \"Try it\"> in veintap.site.hero (at site/page/page.blood:40:9)]\n  in veintap.site.hero <div> (at site/page/page.blood:38:5)\n[<em \"x\"> inside <p> in veintap.site.hero (ancestor's source, at site/page/page.blood:50:9)]\n[<b> in a.b (at site/page/page.blood:40:12)]"
+    assert veintap.demo.places(text) == [at("site/page/page.blood", 40), at("site/page/page.blood", 50)]
+    assert veintap.demo.places("site/demo/scene.blood:7:1") == [at("site/demo/scene.blood", 7)]
+}
+
+test "nothing outside the site's sources becomes a link" {
+    for text in ["", "[<p \"x\"> (source unknown)]", "https://example.com/a.blood:1:1", "[<p> (at site/\"><img>.blood:1:1)]", "[<p> (at site/a.blood:0:1)]", "[<p> (at src/main.blood:4:1)]"] {
+        assert veintap.demo.places(text).is_empty()
+    }
+}
+
+priv fn item(label: str, is_off: bool) -> veintap.demo.Item { veintap.demo.Item { label: label.clone(), is_off } }
+
+test "arrows go round and pass over what is off" {
+    let items = [item("Undo", true), item("Count", false), item("Clear", false)]
+    assert veintap.demo.step_to(items, .None, true) == .Some(1)
+    assert veintap.demo.step_to(items, .Some(2), true) == .Some(1)
+    assert veintap.demo.step_to(items, .Some(1), false) == .Some(2)
+    assert veintap.demo.step_to([item("Undo", true)], .None, true) == .None
+}
+
+test "typing finds an item, and one letter goes through all of them" {
+    let items = [item("Count", false), item("Clear", false), item("Start", false)]
+    assert veintap.demo.find_typed(items, .None, "cl") == .Some(1)
+    assert veintap.demo.find_typed(items, .Some(0), "c") == .Some(1)
+    assert veintap.demo.find_typed(items, .Some(1), "cc") == .Some(0)
+    assert veintap.demo.find_typed(items, .Some(0), "x") == .None
+}
+
+test "a menu stays inside the window" {
+    let button = web.Rect.parse("300,700,32,32,1")
+    let panel = web.Rect.parse("0,0,220,160,1")
+    let up = veintap.demo.place(button, panel, 390.0, 760.0, .None)
+    assert up.is_above
+    assert up.top == -165
+    assert 300 + up.left + 221 <= 390 - 8
+    let down = veintap.demo.place(web.Rect.parse("20,100,32,32,1"), panel, 390.0, 760.0, .None)
+    assert !down.is_above
+    assert down.top == 36
+    assert down.left == 0
+}
+
+test "a list covers its button with the chosen item, unless the window is too short" {
+    let panel = web.Rect.parse("0,0,300,84,1")
+    let middle = veintap.demo.place(web.Rect.parse("20,300,300,32,1"), panel, 390.0, 760.0, .Some(56))
+    assert middle.top == 2 - 56
+    let low = veintap.demo.place(web.Rect.parse("20,720,300,32,1"), panel, 390.0, 760.0, .Some(0))
+    assert 720 + low.top + 85 == 760 - 8
+}
+
+test "numbers and times read as people write them" {
+    assert veintap.demo.grouped(7) == "7"
+    assert veintap.demo.grouped(12480) == "12,480"
+    assert veintap.demo.grouped(1002003) == "1,002,003"
+    assert veintap.demo.clock(.Some(83019)) == "23:03:39"
+    assert veintap.demo.clock(.None) == "--:--:--"
+}
+
+priv const REFERENCE: str = "[<h2 \"WRITTEN IN BLOOD\"> in veintap.demo.sample_page (at site/demo/story.blood:9:9)]"
+
+/// Runs a story to its end and returns the beats it went through.
+priv fn beats(is_over: bool, copies: bool) -> Vec<veintap.demo.Beat> {
+    let s = veintap.demo.new_state("story\n").story
+    s.is_over = is_over
+    let cmds = web.Cmds.new<veintap.demo.Msg>()
+    let _ = s.told("here", mut cmds)
+    let _ = s.told("ready", mut cmds)
+    let seen: Vec<veintap.demo.Beat> = [s.beat]
+    for _ in 0..3000 {
+        if !s.cue.is_playing { break }
+        let before = s.beat
+        let _ = s.advance(16.0, mut cmds)
+        if s.beat == before { continue }
+        if s.beat == .Copy && copies { let _ = s.told("copied\nmake this bleed\n\n$REFERENCE\n  in x", mut cmds) }
+        if s.beat == .Submit { assert s.reference == REFERENCE }
+        seen.push(s.beat)
+    }
+    seen
+}
+
+test "the story goes round, and on a phone the terminal leaves before the edit" {
+    let wide = beats(false, true)
+    assert wide.len() == 21
+    assert wide[wide.len() - 1] == .Rest
+    assert !wide.contains(.Dismiss)
+    assert beats(true, true).contains(.Dismiss)
+}
+
+test "a stage without a hand has no buttons that work" {
+    let cue = veintap.demo.new_state("story\n").story.cue
+    let cmds = web.Cmds.new<veintap.demo.Msg>()
+    let _ = cue.told("here", mut cmds)
+    assert cue.is_ready
+    assert cue.told("gone", mut cmds) == .Nothing
+    assert !cue.is_ready
+}
+
+test "the story stops if nothing was copied" {
+    let seen = beats(false, false)
+    assert seen[seen.len() - 1] == .Paste
+}
+
+test "the film covers the letters and leaves their holes open" {
+    let film = veintap.demo.film()
+    assert film.len() == 259 * 199 * 4
+    // The middle of the I and of the second O, in em; half of the scale is no blood.
+    assert wetness(film, 0.113, 1.4) > 0.55
+    assert wetness(film, 2.078, 1.4) < 0.5
+    assert wetness(film, 0.85, 1.4) < 0.5
+    // The F and the first O of the third line.
+    assert wetness(film, 0.085, 2.2) > 0.55
+    assert wetness(film, 0.435, 2.2) < 0.5
+}
+
+priv fn wetness(film: [u8], x: f32, y: f32) -> f32 {
+    let at = (((y + 0.1) * 72.0).to_u64() * 259 + ((x + 0.15) * 72.0).to_u64()) * 4
+    (film[at].to_f32() * 256.0 + film[at + 1].to_f32()) / 65535.0
+}
+
+test "drips only fall, slow down and come to rest" {
+    let falls = veintap.demo.falls()
+    let steps = falls.len() / 18
+    for i in 0..9 {
+        for step in 1..steps { assert falls[(step * 9 + i) * 2] >= falls[((step - 1) * 9 + i) * 2] }
+        let end = falls[((steps - 1) * 9 + i) * 2]
+        assert end > falls[i * 2] + 0.02
+        assert end < 3.5
+        assert end - falls[((steps - 31) * 9 + i) * 2] < 0.03
+    }
+}
+
+priv fn solids() -> Vec<veintap.demo.Solid> {
+    [veintap.demo.knot(0.68, 0.22, 96, 14), veintap.demo.drop(1.0), veintap.demo.cell(1.0)]
+}
+
+test "every triangle of the scene faces outwards" {
+    let all = solids()
+    assert all[0].corners.len() == 96 * 14 * 6
+    assert all[1].corners.len() == 28 * 24 * 6
+    assert all[2].corners.len() == 28 * 24 * 6
+    for s in all {
+        for t in 0..s.corners.len() / 3 {
+            let a = s.points[s.corners[t * 3].to_u64()]
+            let b = s.points[s.corners[t * 3 + 1].to_u64()]
+            let c = s.points[s.corners[t * 3 + 2].to_u64()]
+            let face = b.minus(a).cross(c.minus(a))
+            let middle = s.normals[s.corners[t * 3].to_u64()].plus(s.normals[s.corners[t * 3 + 1].to_u64()])
+            // At the poles of the round shapes, half of the triangles are only a line.
+            assert face.length() < 0.000_01 || face.dot(middle) > 0.0
+        }
+    }
+}
+
+test "what faces away is left out, and what is left goes from far to near" {
+    let pose = veintap.demo.posed(veintap.demo.v3(0.0, 0.0, -7.0), veintap.demo.v3(0.0, 0.0, 0.0), 1.0)
+    let half = veintap.demo.facing(solids()[2], pose).len() / 72
+    assert half > 28 * 24 / 2 && half < 28 * 24 * 3 / 2
+    let bytes = veintap.demo.facing(solids()[0], pose)
+    let view = bytes.view_of()
+    let last: f32 = -100.0
+    for t in 0..bytes.len() / 72 {
+        let depth: f32 = 0.0
+        for k in 0..3 {
+            let at = t * 72 + k * 24 + 8
+            let bits = view[at].to_u32() | view[at + 1].to_u32() << 8 | view[at + 2].to_u32() << 16 | view[at + 3].to_u32() << 24
+            depth += std.f32.from_bits(bits) / 3.0
+        }
+        assert depth >= last - 0.001
+        last = depth
+    }
+}
+
+test "the outline goes round the shape, and leaves the hole of the knot open" {
+    let pose = veintap.demo.posed(veintap.demo.v3(0.0, 0.0, -7.0), veintap.demo.v3(0.0, 0.0, 0.0), 1.0)
+    let disc = veintap.demo.outline(solids()[2], pose, 600.0, 384.0)
+    assert disc.len() == 1
+    assert veintap.demo.outline(solids()[1], pose, 600.0, 384.0).len() > 10
+    let middle = veintap.demo.project(veintap.demo.v3(0.0, 0.0, -7.0), 600.0, 384.0)
+    assert middle == veintap.demo.Dot { x: 300.0, y: 192.0 }
+    for ring in veintap.demo.outline(solids()[0], pose, 600.0, 384.0) {
+        for dot in ring { assert std.f32.hypot(dot.x - 300.0, dot.y - 192.0) > 5.0 }
+    }
+}
+
+test "each use case is acted out once the hand is there, and only after a real copy" {
+    for case in ["point", "comment", "several"] {
+        for copies in [true, false] {
+            let u = veintap.demo.new_state("use\n$case").use_
+            let cmds = web.Cmds.new<veintap.demo.Msg>()
+            let _ = u.advance(16.0, mut cmds)
+            let _ = u.told("here", mut cmds)
+            let _ = u.told("ready", mut cmds)
+            assert u.cue.is_playing
+            if copies { let _ = u.told("copied\n$REFERENCE\n  in x", mut cmds) }
+            for _ in 0..3000 { if u.cue.is_playing { let _ = u.advance(16.0, mut cmds) } }
+            assert !u.cue.is_playing
+            assert u.is_done == copies
+            assert u.has_pasted == copies
+        }
+    }
+}

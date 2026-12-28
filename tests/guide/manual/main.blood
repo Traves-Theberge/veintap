@@ -1,0 +1,14 @@
+namespace manual
+
+fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let site = web_build.Site.for_subpath("dist/manual", "/manual")
+    site.public_dir = "public"
+    site.add_page("/", home())
+    site.add_page("/install", install())
+    site.add_page("/404.html", not_found())
+    std.sys.Stdio.write_out(site.build()?.format_table())?
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } { build()? }
+}

@@ -1,0 +1,221 @@
+/// The controls of the demo page that need state: the player, the form, and the menu and tooltip.
+namespace veintap.demo
+
+priv const TRACKS: [str; 3] = ["Press Down", "Line and Column", "Shadow Root"]
+priv const ARTISTS: [str; 3] = ["The Vessels", "Call Site", "The Overlays"]
+priv const BARS: u64 = 14
+priv const ROLES: [str; 3] = ["Engineer", "Designer", "Product"]
+
+pub struct Controls {
+    pub is_playing: bool = true
+    pub track: u64 = 0
+    pub popup: Popup = Popup {}
+    pub role: Option<u64> = .None
+    pub volume: str = "65"
+    pub has_tip: bool = false
+}
+
+pub fn Controls.items(c: Controls, which: Which) -> Vec<Item> {
+    if which == .Actions {
+        return [
+            Item { label: "Duplicate", icon: COPY },
+            Item { label: "Settings", icon: GEAR },
+            Item { label: "Delete", icon: TRASH, is_danger: true, starts_group: true },
+        ]
+    }
+    let out: Vec<Item> = []
+    for i in 0..ROLES.len() { out.push(Item { label: ROLES[i].clone(), is_chosen: c.role is .Some(at) && at == i }) }
+    out
+}
+
+priv fn Controls.choose(mut c: Controls, i: u64, mut cmds: web.Cmds<Msg>) {
+    if c.popup.phase != .Open { return }
+    if c.popup.which == .Role { c.role = .Some(i) }
+    c.popup.close_to_trigger(mut cmds)
+}
+
+/// Runs one message and returns whether to redraw.
+pub fn Controls.on(mut c: Controls, msg: Msg, value: str, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .PlayPause => c.is_playing = !c.is_playing,
+        .PreviousTrack => c.track = (c.track + TRACKS.len() - 1) % TRACKS.len(),
+        .NextTrack => c.track = (c.track + 1) % TRACKS.len(),
+        .Volume => c.volume = "${std.num.parse_u64(value) ?? 0}",
+        .Tip(has_tip) => {
+            if c.has_tip == has_tip { return false }
+            c.has_tip = has_tip
+        }
+        .TipKey => {
+            if !c.has_tip || web.KeyEvent.parse(value).key != "Escape" { return false }
+            c.has_tip = false
+        }
+        .TriggerDown(which) => {
+            c.popup.press(which)
+            return false
+        }
+        .TriggerClick(which) => {
+            let items = c.items(which)
+            c.popup.click(which, items, mut cmds)
+        }
+        .TriggerKey(which) => {
+            let key = web.KeyEvent.parse(value).key
+            if key != "ArrowDown" && key != "ArrowUp" { return false }
+            cmds.prevent_default()
+            let items = c.items(which)
+            c.popup.open(which, items, step_to(items, .None, key == "ArrowDown"), mut cmds)
+        }
+        .PopupKey => {
+            let items = c.items(c.popup.which)
+            if c.popup.on_key(web.KeyEvent.parse(value), items, mut cmds) is .Some(i) { c.choose(i, mut cmds) }
+        }
+        .PopupBlur => {
+            if c.popup.phase != .Open { return false }
+            c.popup.close(mut cmds)
+        }
+        .Hover(i) => {
+            let wanted: Option<u64> = .Some(i)
+            if c.popup.phase != .Open || c.popup.active == wanted { return false }
+            c.popup.active = wanted
+        }
+        .Choose(i) => c.choose(i, mut cmds),
+        _ => return false,
+    }
+    true
+}
+
+pub fn draw_player(c: Controls, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("card")
+        v.div { v =>
+            v.class("card__head")
+            v.h3 { v => v.class("card__title"); v.text(TRACKS[c.track]) }
+            v.p { v => v.class("card__about"); v.text(ARTISTS[c.track]) }
+        }
+        v.div { v =>
+            v.class(if c.is_playing { "equalizer" } else { "equalizer is-paused" })
+            for i in 0..BARS { v.span { v => v.class("equalizer__bar"); v.style_attr("animation-delay:${i * 90}ms") } }
+        }
+        v.div { v =>
+            v.class("card__controls")
+            v.button { v =>
+                v.type_attr("button")
+                v.class("button button--ghost button--icon")
+                v.aria_label("Previous track")
+                v.on_click(.PreviousTrack)
+                icon(PREVIOUS, mut v)
+            }
+            v.button { v =>
+                v.type_attr("button")
+                v.class("button button--default button--icon")
+                v.aria_label(if c.is_playing { "Pause" } else { "Play" })
+                v.on_click(.PlayPause)
+                icon(if c.is_playing { PAUSE } else { PLAY }, mut v)
+            }
+            v.button { v =>
+                v.type_attr("button")
+                v.class("button button--ghost button--icon")
+                v.aria_label("Next track")
+                v.on_click(.NextTrack)
+                icon(NEXT, mut v)
+            }
+        }
+    }
+}
+
+/// The attributes and events that both buttons with a popup share.
+priv fn draw_trigger(c: Controls, which: Which, kind: str, mut v: web.View<Msg>) {
+    v.id(which.id())
+    v.type_attr("button")
+    v.aria("haspopup", kind)
+    v.aria("expanded", if c.popup.is_open(which) { "true" } else { "false" })
+    v.on_pointer_down(.TriggerDown(which))
+    v.on_click(.TriggerClick(which))
+    v.on_keydown(.TriggerKey(which))
+}
+
+pub fn draw_form(c: Controls, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("fields")
+        v.div { v =>
+            v.class("field")
+            v.label { v => v.class("label"); v.attr("for", "email"); v.text("Email") }
+            v.input { v => v.id("email"); v.class("input"); v.type_attr("email"); v.attr("autocomplete", "off"); v.placeholder("ada@lovelace.dev") }
+        }
+        v.div { v =>
+            v.class("field")
+            v.label { v => v.class("label"); v.id("role-label"); v.attr("for", "role"); v.text("Role") }
+            v.div { v =>
+                v.class("anchor")
+                v.button { v =>
+                    v.class("input select")
+                    draw_trigger(c, .Role, "listbox", mut v)
+                    v.aria("labelledby", "role-label role-value")
+                    let name = if c.role is .Some(i) { ROLES[i].clone() } else { "Select a role" }
+                    v.span { v => v.id("role-value"); v.class(if c.role is .Some(_) { "select__value" } else { "select__value is-empty" }); v.text(name) }
+                    icon(CHEVRON, mut v)
+                }
+                if c.popup.shows(.Role) { draw_popup(c.popup, "Role", c.items(.Role), mut v) }
+            }
+        }
+        v.div { v =>
+            v.class("field field--wide")
+            v.label { v => v.class("label"); v.attr("for", "feedback"); v.text("Feedback") }
+            v.textarea { v => v.id("feedback"); v.class("input input--area"); v.placeholder("Tell us what you think…") }
+        }
+    }
+    v.div { v =>
+        v.class("choices")
+        v.label { v =>
+            v.class("label choice")
+            v.input { v => v.type_attr("checkbox"); v.class("checkbox"); v.bool_attr("checked", true) }
+            v.text("Accept terms")
+        }
+        v.label { v =>
+            v.class("label choice")
+            v.input { v => v.type_attr("checkbox"); v.role("switch"); v.class("switch"); v.bool_attr("checked", true) }
+            v.text("Notifications")
+        }
+        v.label { v =>
+            v.class("label choice choice--slider")
+            v.text("Volume")
+            v.input { v =>
+                v.type_attr("range")
+                v.class("slider")
+                v.attr("min", "0")
+                v.attr("max", "100")
+                v.attr("value", "65")
+                v.style_attr("--value:${c.volume}")
+                v.on_input(.Volume)
+            }
+        }
+    }
+}
+
+pub fn draw_overlays(c: Controls, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("anchor")
+        v.button { v =>
+            v.class("button button--outline")
+            draw_trigger(c, .Actions, "menu", mut v)
+            v.text("Actions")
+            icon(CHEVRON, mut v)
+        }
+        if c.popup.shows(.Actions) { draw_popup(c.popup, "My project", c.items(.Actions), mut v) }
+    }
+    v.div { v =>
+        v.class("anchor")
+        v.button { v =>
+            v.type_attr("button")
+            v.class("button button--outline button--icon")
+            v.aria_label("More options")
+            if c.has_tip { v.aria("describedby", "tip") }
+            v.on_pointer_enter(.Tip(true))
+            v.on_pointer_leave(.Tip(false))
+            v.on_focus(.Tip(true))
+            v.on_blur(.Tip(false))
+            v.on_keydown(.TipKey)
+            icon(DOTS, mut v)
+        }
+        if c.has_tip { v.div { v => v.id("tip"); v.class("tip"); v.role("tooltip"); v.text("You can pick this tip too") } }
+    }
+}

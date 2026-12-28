@@ -1,0 +1,105 @@
+namespace veintap.term
+
+fn in_tui(body: str) -> str { "namespace app\nfn draw(n: u64, mut v: tui.View<Msg>) {\n$body\n}" }
+
+/// `body` in a tui function, marked, with the notes shortened to `<line:col call key|` and `>`.
+fn marked(body: str) -> str { short(instrument("a.blood", in_tui(body), [.Tui])) }
+
+fn short(text: str) -> str {
+    let lines: Vec<str> = [line.clone() for line in text.split("\n")]
+    std.text.join(lines[2..lines.len() - 1].to_vec(), "\n").replace("defer veintap.tui.leave(mut v); ", "").replace("veintap.tui.enter(mut v, ", "")
+}
+
+test "a statement gets braces, on its own line" {
+    std.test.assert_eq("text", marked("v.text(\"hi\", .{ bold: true })\nv.button(\"add\", \"Add\", .Add)"),
+        "{ \"3|1|0|app.draw|v.text|a.blood|hi\"); v.text(\"hi\", .{ bold: true }) }\n{ \"4|1|0|app.draw|v.button|a.blood|add\"); v.button(\"add\", \"Add\", .Add) }")
+}
+
+test "a value gets parentheses too, and what a call returns is kept" {
+    std.test.assert_eq("let", marked("let g = v.open_row()\nv.end(move g)"), "let g = ({ \"3|9|0|app.draw|v.open_row|a.blood|\"); v.open_row() })\nv.end(move g)")
+    std.test.assert_eq("else", marked("if n > 0 { v.text(\"a\") } else { v.spacer(w, h) }"),
+        "if n > 0 { { \"3|12|0|app.draw|v.text|a.blood|a\"); v.text(\"a\") } } else { { \"3|33|0|app.draw|v.spacer|a.blood|\"); v.spacer(w, h) } }")
+}
+
+test "blocks inside blocks, and views with other names" {
+    let out = instrument("a.blood", in_tui("v.col(tui.Box {}) { mut v =>\n    v.row() { mut v => v.text(\"x\") }\n}"), [.Tui])
+    assert out.count("veintap.tui.enter(mut v,") == 3
+    assert out.contains("|v.row|a.blood|\"") && out.contains("4|24|0|app.draw|v.text|a.blood|x")
+    assert marked("v.col() { v =>\n    v.text(\"x\")\n}").contains("4|5|0|app.draw|v.text|a.blood|x")
+    let other = instrument("a.blood", "namespace app\nfn draw(mut ui: tui.View<Msg>) {\n    ui.text(\"x\")\n}", [.Tui])
+    assert other.contains("veintap.tui.enter(mut ui, \"3|5|0|app.draw|ui.text|a.blood|x\")")
+}
+
+test "a function that draws is marked as one, with its key" {
+    let out = marked("card(mut v, \"first\", n)\ntui.kit.panel(mut v, \"p\", \"Title\") { mut v => v.text(\"x\") }")
+    assert out.contains("3|1|1|app.draw|card|a.blood|first")
+    assert out.contains("4|1|1|app.draw|tui.kit.panel|a.blood|p")
+}
+
+test "what draws nothing is left alone" {
+    for body in ["v.on_click(.Add)", "v.keyed(\"k\") { mut v => () }", "let w = v.width()", "text(\"x\")", "s.text(\"x\")", "// v.text(\"x\")", "v.span(\"x\")", "v.text(\"x\").y"] {
+        std.test.assert_eq(body, marked(body), body)
+    }
+    let ui = "namespace app\nfn draw(mut v: ui.View<Msg>) {\n    v.text(\"a\", \"b\", s)\n}"
+    std.test.assert_eq("ui", instrument("a.blood", ui, [.Tui]), ui)
+}
+
+test "a local that hides the view is no view" {
+    let body = "let v = 3\nv.text(\"x\")"
+    std.test.assert_eq("hidden", marked(body), body)
+}
+
+test "a second run changes nothing, and no line moves" {
+    let source = in_tui("v.col() { mut v =>\r\n    v.text(\"a\"\r\n        , .{})\r\n}")
+    let once = instrument("a.blood", source, [.Tui])
+    assert once.count("\n") == source.count("\n") && once != source
+    std.test.assert_eq("twice", instrument("a.blood", once, [.Tui]), once)
+}
+
+const GRID: str = "namespace app\nfn draw(t: T, mut g: terminal.Grid) {\n    t.draw(mut g, next_area(), theme, depth)\n    header(mut g)\n    terminal.clear(mut g)\n}"
+
+test "an app's own draw that takes no area keeps its argument" {
+    assert own_draws("fn T.draw(t: T, mut g: terminal.Grid, state: S, n: u64) { }\nfn U.paint(u: U, mut g: terminal.Grid, area: ui.tokens.Area) { }\nfn paint(s: S, mut g: terminal.Grid) { }") == ["draw"]
+    let out = instrument("a.blood", GRID, [.Grid], ["draw"])
+    assert out.contains("veintap.eddatui.enter(mut g, \"3|5|1|app.draw|t.draw|a.blood|\")") && out.contains("t.draw(mut g, next_area(), theme, depth) }")
+}
+
+test "an area is worked out once" {
+    let out = instrument("a.blood", GRID, [.Grid])
+    assert out.contains("let veintap_area = next_area(); veintap.eddatui.enter_in(mut g, \"3|5|1|app.draw|t.draw|a.blood|\", veintap_area)")
+    assert out.contains("t.draw(mut g, veintap_area, theme, depth) }")
+    assert out.contains("\n    terminal.clear(mut g)\n")
+    assert out.contains("veintap.eddatui.enter(mut g, \"4|5|1|app.draw|header|a.blood|\")")
+}
+
+test "batatui: a frame, its buffer, a widget's own render, and a function of the app" {
+    let source = "namespace app\nfn view(mut f: batatui.Frame, k: K) {\n    f.render_widget(w, r)\n    f.buffer.write(r, \"x\", s)\n    w.render(r.inner(1, 1), mut f.buffer)\n    header(mut f, k)\n    k.render(k.state, mut f.buffer)\n}"
+    let out = instrument("a.blood", source, [.Batatui])
+    assert out.contains("let veintap_area = r; veintap.batatui.enter_in(mut f, \"3|5|1|app.view|f.render_widget|a.blood|\", veintap_area)")
+    assert out.contains("veintap.batatui.enter_in(mut f.buffer, \"4|5|1|app.view|f.buffer.write|a.blood|\", veintap_area)")
+    assert out.contains("let veintap_area = r.inner(1, 1); veintap.batatui.enter_in(mut f.buffer, \"5|5|1|")
+    assert out.contains("veintap.batatui.enter(mut f, \"6|5|1|")
+    assert own_draws("fn K.render(k: K, s: State, mut b: batatui.Buffer) { }") == ["render"]
+    assert instrument("a.blood", source, [.Batatui], ["render"]).contains("k.render(k.state, mut f.buffer) }")
+}
+
+test "batatui: a widget that is made and drawn in one go, over two lines" {
+    let out = instrument("a.blood", "namespace app\nfn view(mut b: batatui.Buffer, r: batatui.Rect) {\n    batatui.Block {\n        title: \"x\" }.render(r, mut b)\n    batatui.line(\"y\").render(r, mut b)\n}", [.Batatui])
+    assert out.contains("\n    { let veintap_area = r; veintap.batatui.enter_in(mut b, \"3|5|1|app.view|batatui.Block.render|a.blood|\", veintap_area); defer veintap.batatui.leave(mut b); batatui.Block {\n        title: \"x\" }.render(veintap_area, mut b) }\n")
+    assert out.contains("\"5|5|1|app.view|batatui.line.render|a.blood|\"")
+}
+
+test "a package without the adapter is not marked" {
+    assert adapters_in("Dep { name: \"tui\" }").is_empty()
+    assert adapters_in("Dep { name: \"veintap.tui\" }") == [Library.Tui]
+}
+
+test "half-typed code never breaks it" {
+    let source = in_tui("v.col(tui.Box { x: .all(1) }) { mut v => v.text(\"é\", f(n)?) ; card(mut v) }")
+    let tried: u64 = 0
+    for n in 0..source.len() {
+        if !source.is_char_boundary(n) { continue }
+        for library in [Library.Tui, .Grid, .Batatui] { tried += instrument("a", source[0..n].clone(), [library]).len() }
+    }
+    assert tried > source.len()
+}

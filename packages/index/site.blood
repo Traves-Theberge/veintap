@@ -30,6 +30,15 @@ pub struct Site {
     /// as with a variable or `${}`. Such a site is context only: never match it by name.
     pub key: str
     pub kind: KeyKind
+    /// Calls a function that draws, such as `hero.button(mut v, ..)`, not a method of the view. Its
+    /// nodes may be declared inside it, out of the index's sight.
+    pub component: bool = false
+    /// The other strings in the call. One is often the label that the node shows. For a component any
+    /// of them may be the key instead of `key`, because only the called function knows which is.
+    pub texts: Vec<str> = []
+    /// Written in a library, not in the app: it can say where a component draws a part, but an
+    /// element's own line is always the app's.
+    pub library: bool = false
     /// The enclosing function with its namespace, such as `counter.draw`.
     pub owner: str
     /// Position in `Index.sites` of the call whose block lexically contains this one.

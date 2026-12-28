@@ -1,0 +1,62 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "packages/**", "film/**", "docs/guide.md", "docs/libraries.md", "scripts/blood.sh", "package.lock", "workspace.blood", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Clang and wasm-ld
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends clang lld rsync
+          clang --version
+          wasm-ld --version
+      - name: Install Blood 0.0.25
+        env:
+          SHA256: 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+        run: |
+          archive="$RUNNER_TEMP/blood.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz
+          echo "$SHA256  $archive" | sha256sum --check
+          # Where scripts/blood.sh looks for it.
+          mkdir -p "$HOME/toolchains/blood-0.0.25"
+          tar -xzf "$archive" -C "$HOME/toolchains/blood-0.0.25"
+          "$HOME/toolchains/blood-0.0.25/blood" --version
+      - name: Build the page
+        run: bash site/build.sh
+        env:
+          VEINTAP_REV: ${{ github.sha }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

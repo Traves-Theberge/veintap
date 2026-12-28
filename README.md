@@ -1,23 +1,33 @@
 # Veintap
 
+<a href="https://traves-theberge.github.io/veintap/"><img src="docs/media/headline.webp" width="100%" alt="Written in Blood for Blood UI"></a>
+
 **Latches onto an element and draws out its source.**
 
-Point at anything in a [Blood](https://github.com/anomalyco/blood) app, and Veintap copies where it is written for your coding agent: the file, the line and the function that drew it. It is a port of [React Grab](https://github.com/aidenybai/react-grab) from React to Blood and its UI libraries, written in Blood.
+Point at an element of a page made with [Blood](https://github.com/anomalyco/blood), click, and paste into your coding agent. It gets the file, the line and the function that drew the element, so it doesn't have to search.
+
+[**Try it on the site**](https://traves-theberge.github.io/veintap/demo/) · [Guide](docs/guide.md) · [Libraries](docs/libraries.md)
+
+Veintap is a port of [React Grab](https://github.com/aidenybai/react-grab) to Blood and its UI libraries. Written in Blood, for Blood UI.
 
 > [!WARNING]
-> Veintap is new, and Blood is pre-alpha: both change without notice. Use Blood **0.0.25**.
+> Pages made with blood-web work today; the other libraries are in progress. Veintap is new and Blood is pre-alpha, so both can change without notice. Use Blood **0.0.25**.
 
 ## How It Works
 
-1. Hover any UI element in your app.
-2. Hold **⌘C** or **Ctrl+C** until picking starts, or press the toolbar's button. Then click the element.
-3. Paste the copied context into your agent.
+1. Hold **⌘C** or **Ctrl+C** until picking starts, or press the toolbar's button.
+2. Point at an element and click it.
+3. Paste into your agent.
 
-The copied context is the element, the function that draws it, and where that is written:
+<img src="docs/media/picked.webp" width="100%" alt="The number 1,284 on a page has a red outline, and a label below it says stat_card.strong">
+
+What you paste is the element, the function that draws it, and where that is written:
 
 ```txt
-[<button "Add one"> in counter.draw (at src/main.blood:17:13)]
-  in counter.draw <div> (at src/main.blood:16:9)
+[<strong class="count">1,284</strong> in desk.stat_card (at src/main.blood:7:9)]
+  in desk.stat_card <article> (at src/main.blood:4:5)
+  in desk.page <section> (at src/main.blood:22:9)
+  in desk.page <main> (at src/main.blood:20:5)
 ```
 
 ## Supported UI libraries
@@ -36,37 +46,34 @@ The copied context is the element, the function that draws it, and where that is
 
 ## Quick Start
 
-For an app made with blood-web. You need Blood 0.0.25, and Clang and `wasm-ld` to build WebAssembly. On Windows, use WSL and clone onto the Linux disk, not `/mnt/c`.
+For a website made with blood-web, or plain `.html` pages. You need Linux or WSL, Blood 0.0.25, Clang, `wasm-ld`, Git and curl. On WSL, work in your Linux home folder, not in `/mnt/c`.
 
-**1. Build Veintap**
+**1. Install Veintap**
 
 ```bash
 git clone https://github.com/Traves-Theberge/veintap.git
-cd veintap
-mkdir -p target
-blood build veintap.cli.main -o target/veintap
-blood build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
+./veintap/scripts/install.sh
 ```
 
-**2. Make a development copy of your app**
+**2. Make a development copy of your site**
 
 ```bash
-target/veintap instrument ../my-app -o ../my-app-dev
+veintap instrument my-site -o my-site-dev
 ```
 
-In the copy, every element also records where it was written. Your own source is never changed, and line numbers stay the same. Run the command again after you edit your app.
+The copy already has the picker on its pages. Your own source never changes. Run this again after each edit.
 
-**3. Add the picker to the copy**
+**3. Build the copy as you build your site, and serve it**
 
-Put `packages/web/js/veintap.js` and `target/veintap.wasm` in one folder that your development site serves, such as `/veintap/`, and add this to the page:
-
-```html
-<script type="module" src="/veintap/veintap.js"></script>
+```bash
+python3 -m http.server 8000 --directory my-site-dev/dist
 ```
 
-Build and open the copy, then hold **⌘C** or **Ctrl+C**.
+Open <http://localhost:8000>, hold **⌘C** or **Ctrl+C**, and click an element.
 
-**Keep it out of production.** Build production from your original source, which contains nothing of Veintap. The [picker's README](packages/web/README.md) has a check for this, and the options and limits.
+**Keep it out of production.** Build production from your own source, which holds nothing of Veintap.
+
+The [guide](docs/guide.md) has every step, the other kinds of site, the options, and fixes for problems.
 
 ## Controls
 
@@ -77,7 +84,7 @@ Build and open the copy, then hold **⌘C** or **Ctrl+C**.
 | **Shift** + click | Select several; release **Shift** to copy them |
 | Drag | Copy everything in the rectangle |
 | Arrow keys | Move to the parent, child or neighbour |
-| **Enter** | Add a comment for your agent, above the context |
+| **Enter** | Add a comment for your agent, above the source |
 | Right-click | Copy, copy the path, or comment |
 | **Esc** | Go back, then stop |
 | Drag the toolbar | Move it to any edge, or fold it away |
@@ -92,7 +99,7 @@ React keeps data about each component while an app runs. Blood does not, so Vein
 - **`ui` apps** draw to a canvas or window, and give every element an id calculated from its key and its parent's id. Veintap tests the keys found in your source against those ids, so a running app needs no marks. `veintap index` lists those keys and where they are written:
 
 ```bash
-target/veintap index ../my-app -o veintap.index
+veintap index my-app -o veintap.index
 ```
 
 ## Build your own picker
@@ -103,6 +110,7 @@ The parts are separate Blood packages:
 | --- | --- |
 | [`veintap`](packages/veintap) | Names the elements of a running `ui` app. In progress |
 | [`veintap.index`](packages/index) | Scans Blood source for UI calls; reads and writes the index; marks blood-web elements |
+| [`veintap.html`](packages/html) | Marks the elements of plain `.html` pages |
 | [`veintap.web`](packages/web) | The picker for blood-web pages |
 | [`veintap.cli`](packages/cli) | The `veintap` command |
 
@@ -112,13 +120,9 @@ The goal is to do everything React Grab does, in the same way. Not here yet: plu
 
 ## Contributing
 
-Found a bug? [Open an issue](https://github.com/Traves-Theberge/veintap/issues). To run the checks:
+Found a bug? [Open an issue](https://github.com/Traves-Theberge/veintap/issues/new/choose). To change the code, read [how to contribute](CONTRIBUTING.md). Please report a vulnerability [in private](SECURITY.md).
 
-```bash
-blood test
-blood check
-blood lint
-```
+[The changelog](CHANGELOG.md) says what is new.
 
 ## Credits and license
 

@@ -1,0 +1,72 @@
+namespace veintap.site_tests
+
+test "the canvas section stays out until there is a canvas demo" {
+    let without = veintap.site.demo_page(veintap.site.Links { picker: "/p.js" }).render()
+    assert !without.contains("canvas-demo")
+    assert without.contains("src=\"/p.js\"")
+    let with = veintap.site.demo_page(veintap.site.Links { canvas: "/canvas/demo.js" }).render()
+    assert with.contains("id=\"canvas-demo\"")
+    assert with.contains("src=\"/canvas/demo.js\"")
+}
+
+test "every link inside the site is under the base path" {
+    let links = veintap.site.Links {
+        home: "/veintap/",
+        css: "/veintap/a.css",
+        picker: "/veintap/p.js",
+        script: "/veintap/d.js",
+        gpu_script: "/veintap/g.js",
+        islands: "/veintap/i.wasm",
+    }
+    for page in [veintap.site.home_page(links), veintap.site.demo_page(links), veintap.site.not_found_page(links)] {
+        let stray = page.render().replace("=\"/veintap/", "").replace("src=\"/blood-dom.js\"", "")
+        assert !stray.contains("href=\"/")
+        assert !stray.contains("src=\"/")
+    }
+}
+
+test "the staged demo's edit is to a line that the page has" {
+    let html = veintap.site.home_page(veintap.site.Links {}).render()
+    assert html.contains("style=\"${veintap.demo.BEFORE}\"")
+}
+
+test "only the demo page loads the picker" {
+    let links = veintap.site.Links { picker: "/p.js" }
+    assert !veintap.site.home_page(links).render().contains("/p.js")
+}
+
+test "the film has a place only when there is one" {
+    assert !veintap.site.home_page(veintap.site.Links {}).render().contains("id=\"film\"")
+    let html = veintap.site.home_page(veintap.site.Links { film: "/film/veintap.mp4" }).render()
+    assert html.contains("href=\"/film/veintap.mp4\"")
+}
+
+test "the libraries are gathered by status" {
+    let source = "## Web `ui`\n\n| Library | Status |\n| --- | --- |\n| [`a`](u) | **Works** |\n| [b](v), too | Planned |\n| [c](w) | Planned |\n\n## Other\n\nText."
+    assert veintap.site.library_groups(source) == [
+        veintap.site.LibraryGroup {
+            title: "Web `ui`",
+            rows: [
+                veintap.site.LibraryRow { status: "Works", names: ["[a](u)"] },
+                veintap.site.LibraryRow { status: "Planned", names: ["[b](v), too", "[c](w)"] },
+            ],
+        },
+    ]
+}
+
+test "the guide's Markdown becomes blocks and spans" {
+    let all = veintap.site.blocks("# Title\n\n## One & two\nSome\ntext.\n\n- a\n- b\n\n1. c\n\n```sh\nls\n\nps\n```\n| A | B |\n|---|---|\n| 1 | `2` |\n")
+    assert all == [
+        .Heading(2, "One & two"),
+        .Paragraph("Some text."),
+        .List(false, ["a", "b"]),
+        .List(true, ["c"]),
+        .Code("sh", "ls\n\nps\n"),
+        .Table([["A", "B"], ["1", "`2`"]]),
+    ]
+    assert veintap.site.spans("Hold **Ctrl+C** (`x`), see [é](u) or <http://a>. 2 * 3 [") == [
+        .Plain("Hold "), .Bold("Ctrl+C"), .Plain(" ("), .Code("x"), .Plain("), see "), .Link("é", "u"), .Plain(" or "),
+        .Link("http://a", "http://a"), .Plain(". 2 * 3 ["),
+    ]
+    assert veintap.site.anchor("Keep it out of production") == "keep-it-out-of-production"
+}

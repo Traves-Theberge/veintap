@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Runs Blood 0.0.25 on a mirror of this repo on the Linux disk: Blood rejects WSL's Windows mounts.
-# Heavy commands share one lock, because two Blood compiles at once can exhaust this computer's memory.
+#   ./scripts/blood.sh test                 any Blood command
+#   ./scripts/blood.sh exec COMMAND ARGS    any other command, in the mirror
+# Commands wait for each other, because two Blood compiles at once can use up a computer's memory.
+#   VEINTAP_MIRROR   the mirror's folder; give every copy of the repo its own
+#   VEINTAP_FREE_MB  memory that must be free before a command starts, 2560 by default
 set -euo pipefail
 export PATH="$HOME/toolchains/blood-0.0.25:$PATH"
 export BLOOD_TOOLCHAIN=local BLOOD_JOBS="${BLOOD_JOBS:-4}" BLOOD_THREADS="${BLOOD_THREADS:-4}"
@@ -12,7 +16,7 @@ mkdir -p "$mirror" "$HOME/.cache"
 
 free_mb() { awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo; }
 
-exec 9>"$HOME/.cache/tarot-build.lock"
+exec 9>"$HOME/.cache/blood-build.lock"
 flock -n 9 || { echo "blood.sh: waiting for another Blood command" >&2; flock 9; }
 while [ "$(free_mb)" -lt "$need_mb" ]; do echo "blood.sh: waiting for $need_mb MB free" >&2; sleep 2; done
 

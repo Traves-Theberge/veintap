@@ -1,0 +1,288 @@
+/// What the site's pages share, the home page and the page for unknown addresses. The layout, sizes and
+/// colours are those of React Grab's own site (MIT, see LICENSE): Veintap is a port of it.
+namespace veintap.site
+
+pub const REPOSITORY: str = "https://github.com/Traves-Theberge/veintap"
+priv const GITHUB_MARK: str = "M12 .297c-6.630 0-12 5.373-12 12 0 5.303 3.438 9.800 8.205 11.385.6.113.820-.258.820-.577 0-.285-.010-1.040-.015-2.040-3.338.724-4.042-1.610-4.042-1.610C4.422 18.070 3.633 17.700 3.633 17.700c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.070 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.760-1.605-2.665-.300-5.466-1.332-5.466-5.930 0-1.310.465-2.380 1.235-3.220-.135-.303-.540-1.523.105-3.176 0 0 1.005-.322 3.300 1.230.960-.267 1.980-.399 3-.405 1.020.006 2.040.138 3 .405 2.280-1.552 3.285-1.230 3.285-1.230.645 1.653.240 2.873.120 3.176.765.840 1.230 1.910 1.230 3.220 0 4.610-2.805 5.625-5.475 5.920.420.360.810 1.096.810 2.220 0 1.606-.015 2.896-.015 3.286 0 .315.210.690.825.570C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+
+/// Where the built files are, and which revision of the source they were built from.
+pub struct Links {
+    pub css: str = ""
+    pub script: str = ""
+    pub gpu_script: str = ""
+    pub picker: str = ""
+    pub islands: str = ""
+    /// The canvas demo's module. Empty until there is one, and then its section is left out.
+    pub canvas: str = ""
+    /// The film. Empty when there is none, and then the page has no place for it.
+    pub film: str = ""
+    pub film_still: str = ""
+    /// The text of docs/libraries.md.
+    pub libraries: str = ""
+    /// The live use cases are left out until each plays to its end.
+    pub has_uses: bool = true
+    pub home: str = "/"
+    pub origin: str = ""
+    pub revision: str = "main"
+    /// Marked elements on the demo page, and lines of Blood in the site: "0,0" until they are counted.
+    pub counts: str = "0,0"
+}
+
+pub fn home_page(links: Links) -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    island(links, .Flood, "", .Idle, "", mut v)
+    v.main_el { v =>
+        v.class("shell")
+        v.div { v =>
+            v.class("intro")
+            v.div { v =>
+                v.class("title-row")
+                v.h1 { v => v.class("title title--home"); v.text("Veintap") }
+                github_link(mut v)
+            }
+            v.p { v => v.class("tagline"); v.text(TAGLINE) }
+        }
+        v.p { v =>
+            v.text("Veintap points your agent at the source behind what you see: the file, the line and the function that drew it. It works today on ")
+            link("https://github.com/anomalyco/blood-web", "blood-web", mut v)
+            v.text(" pages, like this site’s ")
+            v.a("${links.home}demo/") { v => v.class("link"); v.text("demo") }
+            v.text(".")
+        }
+        v.div { v =>
+            v.class("install")
+            v.p { v =>
+                v.text("Install it, then follow the ")
+                v.a("#quick-start") { v => v.class("link"); v.text("quick start") }
+                v.text(":")
+            }
+            install_command(mut v)
+        }
+        v.div { v => v.class("staged"); island(links, .Story, "", .Load, "", mut v) }
+        if links.has_uses { uses(links, mut v) }
+        if !links.film.is_empty() { film(links, mut v) }
+        quick_start(links, mut v)
+        v.hr()
+        status(links.libraries, mut v)
+        footer(links, mut v)
+    }
+
+    let h = head("Veintap", TAGLINE, "", links)
+    h.module_script(links.gpu_script)
+    h.module_script(links.script)
+    web.Document.from_view(move h, v)
+}
+
+pub fn not_found_page(links: Links) -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    island(links, .Flood, "", .Idle, "", mut v)
+    v.main_el { v =>
+        v.class("shell")
+        page_header("Page not found", "There is nothing at this address.", links, mut v)
+        footer(links, mut v)
+    }
+    let h = head("Page not found: Veintap", TAGLINE, "404.html", links)
+    h.robots = "noindex"
+    h.module_script(links.gpu_script)
+    h.module_script(links.script)
+    let d = web.Document.from_view(move h, v)
+    d.in_sitemap = false
+    d
+}
+
+priv fn head(title: str, about: str, path: str, links: Links) -> web.Head {
+    let image = "${links.origin}${links.home}social.png"
+    let h = web.Head.new(title)
+    h.description = about.clone()
+    h.color_scheme = "dark light"
+    h.theme_init = true
+    // The blood along the top edge, which is the same in both themes.
+    h.theme_color = "#760b19"
+    h.canonical = "${links.origin}${links.home}$path"
+    h.favicon_svg("${links.home}favicon.svg")
+    h.apple_touch_icon("${links.home}apple-touch-icon.png")
+    h.preload_font("${links.home}fonts/anton.woff2")
+    h.preload_font("${links.home}fonts/geist.woff2")
+    h.preload_font("${links.home}fonts/geist-mono.woff2")
+    h.stylesheet(links.css)
+    h.og = web.OgMeta {
+        site_name: "Veintap",
+        title: title.clone(),
+        description: about.clone(),
+        url: h.canonical.clone(),
+        image: image.clone(),
+        image_type: "image/png",
+        image_width: "1200",
+        image_height: "630",
+        image_alt: "The words WRITTEN IN BLOOD FOR BLOOD UI, wet and dripping. Veintap: $TAGLINE",
+    }
+    h.twitter = web.TwitterMeta { title: title.clone(), description: about.clone(), image: move image }
+    h
+}
+
+/// An island of the module in site/demo, drawn here so that it reads without JavaScript.
+priv fn island(links: Links, part: veintap.demo.Part, init: str, trigger: web.IslandTrigger, class: str, mut v: web.View<web.NoMsg>) {
+    v.island_of<web.NoMsg, veintap.demo.State, veintap.demo.Msg>(
+        web.IslandSpec { name: part.id(), src: links.islands.clone(), trigger, state: "${part.id()}\n$init", class_name: class.clone() },
+        veintap.demo.new_state,
+        veintap.demo.draw,
+    )
+}
+
+priv fn link(url: str, text: str, mut v: web.View<web.NoMsg>) {
+    v.a(url) { v => v.class("link"); v.target_blank(); whole_names(text, mut v) }
+}
+
+priv fn github_link(mut v: web.View<web.NoMsg>) {
+    v.a(REPOSITORY) { v =>
+        v.class("github")
+        v.target_blank()
+        v.aria_label("Veintap on GitHub")
+        v.svg("0 0 24 24") { v => v.aria_hidden(); v.svg_path(GITHUB_MARK) }
+    }
+}
+
+priv fn page_header(title: str, about: str, links: Links, mut v: web.View<web.NoMsg>) {
+    v.header { v =>
+        v.class("page-header")
+        v.a(links.home) { v =>
+            v.class("back")
+            veintap.demo.icon(veintap.demo.ARROW_LEFT, mut v)
+            v.text("Veintap")
+        }
+        v.div { v =>
+            v.class("title-row")
+            v.h1 { v => v.class("title"); v.text(title) }
+            github_link(mut v)
+        }
+        v.p { v => v.class("tagline"); v.text(about) }
+    }
+}
+
+/// Nothing of the film loads until it is played: page.js puts the player in the link's place.
+priv fn film(links: Links, mut v: web.View<web.NoMsg>) {
+    v.a(links.film) { v =>
+        v.class("film")
+        v.id("film")
+        if !links.film_still.is_empty() { v.img(links.film_still, "") { v => v.class("film__still"); v.attr("width", "1280"); v.attr("height", "720"); v.attr("loading", "lazy") } }
+        v.span { v => v.class("film__play"); veintap.demo.icon_as(veintap.demo.PLAY, "icon icon--solid", mut v) }
+        v.span { v => v.class("film__name"); v.text("Watch the film") }
+    }
+}
+
+priv fn section(title: str, mut v: web.View<web.NoMsg>, body: (mut web.View<web.NoMsg>) -> ()) {
+    v.section { v =>
+        v.class("section")
+        v.h2 { v => v.text(title) }
+        body(mut v)
+    }
+}
+
+priv fn uses(links: Links, mut v: web.View<web.NoMsg>) {
+    section("What you can do with it", mut v) { v =>
+        use_case(links, "point", "Point, copy, paste", "Your agent gets the file, the line and the function, so it doesn’t have to search.", mut v)
+        use_case(links, "comment", "Say what you want, right there", "Write a comment on an element. It is copied with the source.", mut v)
+        use_case(links, "several", "Take several at once", "Drag over them, or hold Shift and click each one.", mut v)
+    }
+}
+
+priv fn use_case(links: Links, id: str, title: str, about: str, mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("use-case")
+        v.h3 { v => v.class("use-case__title"); v.text(title) }
+        v.p { v => v.class("use-case__about"); v.text(about) }
+        v.div { v => v.class("staged"); island(links, .Use, id, .Visible, "", mut v) }
+    }
+}
+
+priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
+    v.section { v =>
+        v.class("section")
+        v.id("quick-start")
+        v.h2 { v => v.text("Quick start") }
+        v.p { v => whole_names("For websites written in Blood. You need Linux or WSL, Blood 0.0.25, Clang, wasm-ld, Git and curl. After the install command above, make a development copy of your site:", mut v) }
+        code_block(QUICK_START, true, mut v)
+        v.p { v =>
+            v.text("Build and open the copy as you do your site. Hold Ctrl+C (⌘C on a Mac), click an element, and paste into your agent. Your own source never changes, and nothing of Veintap is in what you publish. The ")
+            v.a("${links.home}guide/") { v => v.class("link"); v.text("guide") }
+            v.text(" has every step.")
+        }
+    }
+}
+
+priv fn status(source: str, mut v: web.View<web.NoMsg>) {
+    section("What works today", mut v) { v =>
+        v.p { v => v.text("Pages made with blood-web work today. The rest is on its way. Veintap is new and Blood is pre-alpha, so both can change without notice.") }
+        for group in library_groups(source) {
+            v.h3 { v => v.class("status__group"); draw_spans(group.title, mut v) }
+            v.dl { v =>
+                v.class("status")
+                for row in group.rows {
+                    v.div { v =>
+                        v.class("status__row")
+                        v.dt { v => v.span { v => v.class(if row.status == "Works" { "badge badge--default" } else { "badge badge--outline" }); v.text(row.status) } }
+                        for name in row.names { v.dd { v => draw_spans(name, mut v) } }
+                    }
+                }
+            }
+        }
+        v.p { v =>
+            v.text("Is yours missing, or is there something in it that you can’t pick? ")
+            link("$REPOSITORY/issues/new?template=library.yml", "Open an issue", mut v)
+            v.text(".")
+        }
+    }
+}
+
+priv fn copy_button(text: str, mut v: web.View<web.NoMsg>) {
+    v.button { v =>
+        v.type_attr("button")
+        v.class("command__copy")
+        v.aria_label(if text.contains("\n") { "Copy the commands" } else { "Copy the command" })
+        v.client_copy(text, "")
+        veintap.demo.icon_as(veintap.demo.COPY, "icon command__idle", mut v)
+        veintap.demo.icon_as(veintap.demo.CHECK, "icon command__done", mut v)
+    }
+}
+
+priv fn install_command(mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("command")
+        v.div { v =>
+            v.class("command__line")
+            v.code { v => v.class("command__text sideways"); v.tabindex("0"); v.text(INSTALL) }
+        }
+        copy_button(INSTALL, mut v)
+        v.span { v => v.class("sr-only"); v.id("copy-status"); v.role("status") }
+    }
+}
+
+priv fn footer(links: Links, mut v: web.View<web.NoMsg>) {
+    v.footer { v =>
+        v.class("footer")
+        v.id("pool")
+        v.div { v =>
+            v.class("footer__row")
+            v.div { v =>
+                v.class("footer__links")
+                link(REPOSITORY, "GitHub", mut v)
+                v.a("${links.home}guide/") { v => v.class("link"); v.text("Guide") }
+                v.a("${links.home}demo/") { v => v.class("link"); v.text("Demo") }
+            }
+            v.button { v =>
+                v.type_attr("button")
+                v.class("link theme")
+                v.client_theme_toggle()
+                v.span { v => v.class("theme__dark"); v.text("Dark mode") }
+                v.span { v => v.class("theme__light"); v.text("Light mode") }
+            }
+        }
+        v.p { v =>
+            v.class("credit")
+            v.text("A port of ")
+            link("https://github.com/aidenybai/react-grab", "React Grab", mut v)
+            v.text(" by Aiden Bai, whose design this site follows. Not affiliated with React Grab or Blood.")
+        }
+        v.p { v => link("https://github.com/anomalyco/blood", "Written in Blood", mut v) }
+    }
+}

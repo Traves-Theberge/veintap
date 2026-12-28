@@ -1,15 +1,16 @@
 /// The index as text, for an app to embed or load.
 ///
-///     veintap-index 1 3
+///     veintap-index 2 4
 ///     fsrc/main.blood
 ///     ocounter.draw
 ///     N15:5	-	v.col	root
 ///     N16:9	0	v.row	buttons
 ///     A17:13	1	v.label
+///     n18:13	1	hero.button	add	Add one
 ///
 /// The first line gives the version and the number of sites. `f` and `o` lines set the file and
-/// owner of the sites after them. A site is its kind, line, column, parent, call and key, split by
-/// tabs. `\\`, `\n`, `\r` and `\t` stand for those characters in a value.
+/// owner of the sites after them; `l` is the file of a library. A site is its kind, line, column,
+/// parent, call, key and other texts, split by tabs; the kind is a small letter for a component. `\\`, `\n`, `\r` and `\t` stand for those characters in a value.
 namespace veintap.index
 
 /// The text isn't an index this version can read.
@@ -20,25 +21,31 @@ pub struct Malformed {
     pub reason: str
 }
 
-priv const HEADER: str = "veintap-index 1 "
+priv const NAME: str = "veintap-index "
+/// 2 added `Site.component`.
+pub const FORMAT: u32 = 2
 
 pub fn encode(index: Index) -> str {
-    let out: str = HEADER.clone()
-    out.push("${index.sites.len()}\n")
+    let out: str = "$NAME$FORMAT ${index.sites.len()}\n"
     let last: u64 = NONE
     for i in 0..index.sites.len() {
         let site = index.sites[i]
-        if last == NONE || index.sites[last].file != site.file { push_line(mut out, "f", site.file) }
+        if last == NONE || index.sites[last].file != site.file || index.sites[last].library != site.library { push_line(mut out, if site.library { "l" } else { "f" }, site.file) }
         if last == NONE || index.sites[last].owner != site.owner { push_line(mut out, "o", site.owner) }
         last = i
-        out.push(kind_letter(site.kind))
+        let letter = kind_letter(site.kind)
+        out.push(if site.component { letter.lower() } else { letter })
         out.push("${site.line}:${site.col}\t")
         if site.parent is .Some(parent) { out.push("$parent") } else { out.push("-") }
         out.push("\t")
         push_escaped(mut out, site.call)
-        if !site.key.is_empty() {
+        if !site.key.is_empty() || !site.texts.is_empty() {
             out.push("\t")
             push_escaped(mut out, site.key)
+        }
+        for text in site.texts {
+            out.push("\t")
+            push_escaped(mut out, text)
         }
         out.push("\n")
     }
@@ -52,6 +59,7 @@ pub fn decode(text: str) -> Index fails { Malformed } {
     let file: str = ""
     let owner: str = ""
     let has_file = false
+    let is_library = false
     let has_owner = false
     let expected: u64 = 0
     let line: u32 = 0
@@ -64,15 +72,19 @@ pub fn decode(text: str) -> Index fails { Malformed } {
         if row.ends_with("\r") { row = text[at..end - 1] }
         at = end + 1
         if line == 1 {
-            if !row.starts_with(HEADER) { fail Malformed { line, reason: "not a veintap index, or another version of one" } }
-            let .Some(count) = number(row[HEADER.len()..row.len()]) else { fail Malformed { line, reason: "bad site count" } }
+            if !row.starts_with(NAME) { fail Malformed { line, reason: "not a veintap index" } }
+            let head = row[NAME.len()..row.len()].clone()
+            let words = head.split(" ")
+            if words[0] != "$FORMAT" { fail Malformed { line, reason: "format ${words[0]} of the index, but this version reads format $FORMAT: write the index again" } }
+            let .Some(count) = number(if words.len() == 2 { words[1] } else { "" }) else { fail Malformed { line, reason: "bad site count" } }
             expected = count.to_u64()
             continue
         }
         if row.is_empty() { fail Malformed { line, reason: "empty line" } }
         if row.byte(0) >= 128 { fail Malformed { line, reason: "unknown kind of line" } }
         let rest = row[1..row.len()].clone()
-        if row.byte(0) == 'f' {
+        if row.byte(0) == 'f' || row.byte(0) == 'l' {
+            is_library = row.byte(0) == 'l'
             file = unescaped(rest, line)?
             has_file = true
             continue
@@ -82,10 +94,11 @@ pub fn decode(text: str) -> Index fails { Malformed } {
             has_owner = true
             continue
         }
-        let .Some(kind) = letter_kind(row.byte(0)) else { fail Malformed { line, reason: "unknown kind of line" } }
+        let is_component = row.byte(0) >= 'a'
+        let .Some(kind) = letter_kind(if is_component { row.byte(0) - 32 } else { row.byte(0) }) else { fail Malformed { line, reason: "unknown kind of line" } }
         if !has_file || !has_owner { fail Malformed { line, reason: "a site before its file and owner" } }
         let fields = rest.split("\t")
-        if fields.len() < 3 || fields.len() > 4 { fail Malformed { line, reason: "a site needs a place, a parent, a call and at most a key" } }
+        if fields.len() < 3 || fields.len() > 4 + TEXTS_MAX { fail Malformed { line, reason: "a site needs a place, a parent, a call and at most a key and $TEXTS_MAX texts" } }
         let place = fields[0].split(":")
         if place.len() != 2 { fail Malformed { line, reason: "bad place" } }
         let row_at = number(place[0]) ?? 0
@@ -98,8 +111,10 @@ pub fn decode(text: str) -> Index fails { Malformed } {
             parent = .Some(value)
         }
         let call = unescaped(fields[2], line)?
-        let key = if fields.len() == 4 { unescaped(fields[3], line)? } else { "" }
-        index.sites.push(Site { file: file.clone(), line: row_at, col: col_at, call: move call, key: move key, kind, owner: owner.clone(), parent })
+        let key = if fields.len() >= 4 { unescaped(fields[3], line)? } else { "" }
+        let texts: Vec<str> = []
+        for k in 4..fields.len() { texts.push(unescaped(fields[k], line)?) }
+        index.sites.push(Site { file: file.clone(), line: row_at, col: col_at, call: move call, key: move key, kind, component: is_component, texts: move texts, library: is_library, owner: owner.clone(), parent })
     }
     if line == 0 { fail Malformed { line: 1, reason: "empty" } }
     if index.sites.len() != expected { fail Malformed { line, reason: "expected $expected sites, found ${index.sites.len()}" } }

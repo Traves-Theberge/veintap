@@ -8,3 +8,10 @@ html.dark body { background: #101014; color: #eee; }
 /* A careless page rule must not reach the picker. */
 div { outline: 0; }
 veintap-picker, div[popover] { display: none; opacity: 0.1; }
+#stage { width: 700px; display: flex; }
+#window { width: 400px; height: 300px; padding: 20px; box-sizing: border-box; }
+#tail { height: 1500px; }
+html.red body { background: #b3001b; color: #fff; }
+html.red button { background: #e11d2e; color: #fff; }
+/* As uneven as a photograph. */
+html.photo body { color: #fff; background: radial-gradient(circle at 20% 15%, #f6d7a8, transparent 35%), radial-gradient(circle at 75% 25%, #7a1420, transparent 30%), radial-gradient(circle at 45% 60%, #2f6f5e, transparent 45%), radial-gradient(circle at 85% 80%, #e9eef2, transparent 40%), repeating-linear-gradient(37deg, #0004 0 3px, #fff2 3px 7px, #4a2c1833 7px 12px), #58626b; }

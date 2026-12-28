@@ -1,0 +1,63 @@
+/// One element of each kind, for test/browser/kinds.mjs. Each stands on one line, which starts with
+/// its call and holds its id: the test reads line, column and function from here.
+namespace shop.kinds
+
+enum Msg { Never }
+
+fn draw_link(mut v: web.View<Msg>, id: str, text: str) {
+    v.a("/orders?page=2&sort=new") { v => v.id(id); v.class("link link-quiet link-small"); v.text(text) }
+}
+
+fn draw_card(mut v: web.View<Msg>, id: str, body: (mut web.View<Msg>) -> ()) {
+    v.section { v => v.class("card"); v.aria_label("Card $id"); body(mut v) }
+}
+
+fn draw_form(mut v: web.View<Msg>) {
+    v.form { v => v.id("form"); v.attr("method", "post"); v.attr("action", "/save")
+        v.label { v => v.id("label"); v.attr("for", "email"); v.text("Your "); v.em { v => v.text("e-mail") } }
+        v.input { v => v.id("email"); v.type_attr("email"); v.name_attr("email"); v.placeholder("ann@example.com"); v.required(true) }
+        v.textarea { v => v.id("note"); v.placeholder("A note"); v.text("Dear reader") }
+        v.select { v => v.id("size"); v.name_attr("size"); v.option { v => v.text("Small") } }
+        v.button { v => v.id("save"); v.class("btn"); v.type_attr("submit"); v.text("Save") }
+        v.button { v => v.id("off"); v.disabled(true); v.data("testid", "off-button"); v.title_attr("Not now"); v.text("Off") }
+    }
+}
+
+fn draw_drawing(mut v: web.View<Msg>) {
+    v.svg("0 0 60 40") { v => v.id("drawing"); v.role("img"); v.width_attr("60"); v.height_attr("40")
+        v.svg_path_with("M0 0H30V20H0Z") { v => v.id("path"); v.attr("fill", "teal") }
+        v.svg_text { v => v.id("svgtext"); v.attr("x", "2"); v.attr("y", "36"); v.text("Sales") }
+    }
+}
+
+fn draw_text(mut v: web.View<Msg>) {
+    v.h2 { v => v.id("heading"); v.text("Fish & <chips>") }
+    v.p { v => v.id("prose"); v.text("Before "); v.strong { v => v.id("strong"); v.text("bold") }; v.text(" after") }
+    v.pre { v => v.id("pre"); v.code { v => v.text("let a = 1") }; v.text("\n  let b = 2") }
+    v.ul { v => v.id("list"); v.li { v => v.id("item"); v.text("One") } }
+    v.table { v => v.tbody { v => v.tr { v => v.td { v => v.id("cell"); v.text("42") } } } }
+    v.details { v => v.summary { v => v.id("summary"); v.span { v => v.aria_hidden(); v.text("+") }; v.text("More") } }
+    v.custom("x-badge") { v => v.id("custom"); v.text("New") }
+    v.div { v => v.id("empty"); v.class("empty") }
+    v.img("/none.png", "A red boat") { v => v.id("image"); v.width_attr("40"); v.height_attr("20") }
+    v.button { v => v.id("quotes"); v.aria_label("Say \"hi\"\n& <go>"); v.text("Quotes") }
+}
+
+fn draw_page(mut v: web.View<Msg>) {
+    v.main_el { v =>
+        draw_link(mut v, "first-link", "Orders")
+        draw_link(mut v, "second-link", "Returns")
+        draw_card(mut v, "a") { v =>
+            v.p { v => v.id("in-card"); v.text("Written here, placed by the card") }
+        }
+        draw_form(mut v)
+        draw_drawing(mut v)
+        draw_text(mut v)
+    }
+}
+
+pub fn main() {
+    let v = web.View.new<Msg>()
+    draw_page(mut v)
+    provide { std.sys.Host } { std.sys.Stdio.write_out(v.render_html(.Static)) catch { _ => {} } }
+}

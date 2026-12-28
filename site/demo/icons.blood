@@ -1,0 +1,30 @@
+/// 24 by 24 line icons from Lucide (ISC licence, https://lucide.dev/license).
+namespace veintap.demo
+
+pub const ALERT: str = "m21.730 18-8-14a2 2 0 0 0-3.480 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.730-3M12 9v4M12 17h.010"
+pub const ARROW_LEFT: str = "m12 19-7-7 7-7M19 12H5"
+pub const CHECK: str = "M20 6 9 17l-5-5"
+pub const COPY: str = "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"
+pub const CHEVRON: str = "m6 9 6 6 6-6"
+pub const CROSS: str = "M18 6 6 18M6 6l12 12"
+pub const DOTS: str = "M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"
+pub const GEAR: str = "M12.220 2h-.440a2 2 0 0 0-2 2v.180a2 2 0 0 1-1 1.730l-.430.250a2 2 0 0 1-2 0l-.150-.080a2 2 0 0 0-2.730.730l-.220.380a2 2 0 0 0 .730 2.730l.150.100a2 2 0 0 1 1 1.720v.510a2 2 0 0 1-1 1.740l-.150.090a2 2 0 0 0-.730 2.730l.220.380a2 2 0 0 0 2.730.730l.150-.080a2 2 0 0 1 2 0l.430.250a2 2 0 0 1 1 1.730V20a2 2 0 0 0 2 2h.440a2 2 0 0 0 2-2v-.180a2 2 0 0 1 1-1.730l.430-.250a2 2 0 0 1 2 0l.150.080a2 2 0 0 0 2.730-.730l.220-.390a2 2 0 0 0-.730-2.730l-.150-.080a2 2 0 0 1-1-1.740v-.500a2 2 0 0 1 1-1.740l.150-.090a2 2 0 0 0 .730-2.730l-.220-.380a2 2 0 0 0-2.730-.730l-.150.080a2 2 0 0 1-2 0l-.430-.250a2 2 0 0 1-1-1.730V4a2 2 0 0 0-2-2zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"
+pub const LOADER: str = "M21 12a9 9 0 1 1-6.219-8.560"
+pub const NEXT: str = "M5 4 15 12 5 20ZM19 5v14"
+pub const PAUSE: str = "M15 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM7 4h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"
+pub const PLAY: str = "M6 3 20 12 6 21Z"
+pub const PLUS: str = "M5 12h14M12 5v14"
+pub const POINTER: str = "M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.500a.5.5 0 0 1-.063.947l-6.124 1.580a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"
+pub const PREVIOUS: str = "M19 20 9 12 19 4ZM5 19V5"
+pub const RESET: str = "M3 12a9 9 0 1 0 9-9 9.750 9.750 0 0 0-6.740 2.740L3 8M3 3v5h5"
+pub const TRASH: str = "M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2M10 11v6M14 11v6"
+
+pub fn icon<M>(d: str, mut v: web.View<M>) { icon_as(d, "icon", mut v) }
+
+pub fn icon_as<M>(d: str, class: str, mut v: web.View<M>) {
+    v.svg("0 0 24 24") { v =>
+        v.class(class)
+        v.aria_hidden()
+        v.svg_path(d)
+    }
+}

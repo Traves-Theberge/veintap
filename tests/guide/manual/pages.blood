@@ -1,0 +1,20 @@
+namespace manual
+
+fn page(title: str, text: str) -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    v.main_el { v =>
+        v.h1 { v => v.text(title) }
+        v.p { v => v.id("text"); v.text(text) }
+        v.a("/manual/install/") { v => v.text("Install") }
+    }
+    let head = web.Head.new(title)
+    head.strict_csp = true
+    head.stylesheet("/manual/manual.css")
+    web.Document.from_view(head, v)
+}
+
+fn home() -> web.Document { page("Manual", "Start here.") }
+
+fn install() -> web.Document { page("Install", "Two steps.") }
+
+fn not_found() -> web.Document { page("Not found", "No such page.") }

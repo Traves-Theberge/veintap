@@ -1,0 +1,121 @@
+/// Writes the text that is copied for a coding agent, in the same form as the `veintap` package.
+namespace veintap.term
+
+const LABEL_MAX_BYTES: u64 = 100
+const ALTERNATIVES_MAX: u64 = 8
+
+/// Enclosing calls written after an element, unless the app asks for another number.
+pub const DEFAULT_CONTEXT_LINES: u64 = 3
+
+/// Where an element comes from.
+@derive(Copy, Eq, Show)
+pub struct Place {
+    /// Position in `Index.sites`.
+    pub site: u32
+    /// The call is a library component, and the element is a node that the component drew.
+    pub inside: bool = false
+}
+
+pub struct Found {
+    /// Empty when the source is unknown.
+    pub places: Vec<Place> = []
+    /// The calls around the element, nearest first.
+    pub around: Vec<Vec<Place>> = []
+}
+
+pub struct Element {
+    pub tag: str
+    pub label: str
+    pub found: Found
+    /// Which of several it is in: `row 2`.
+    pub position: str = ""
+    /// Attributes, each with a space before it: ` key="add" focused`.
+    pub extra: str = ""
+    /// The way to it in the tree, when its source isn't known.
+    pub selector: str = ""
+}
+
+/// One line, cut at a character boundary, with quotes escaped and no terminal codes.
+pub fn tidy(raw: str) -> str {
+    let out = ""
+    let is_gap = false
+    for c in raw.trim().chars() {
+        if c <= 32u32 || (c >= 127u32 && c < 160u32) { is_gap = true; continue }
+        if out.len() >= LABEL_MAX_BYTES { out.push("..."); break }
+        if is_gap && !out.is_empty() { out.push(" ") }
+        is_gap = false
+        if c == 34u32 { out.push("\\\"") } else { out.push_char(c) }
+    }
+    out
+}
+
+/// `src/main.blood:17:13`.
+pub fn location(index: veintap.index.Index, site: u32) -> str {
+    let s = index.sites[site.to_u64()]
+    "${s.file}:${s.line}:${s.col}"
+}
+
+fn call_text(index: veintap.index.Index, site: u32) -> str {
+    let s = index.sites[site.to_u64()]
+    if s.key.is_empty() { "${s.owner} ${s.call}" } else { "${s.owner} ${s.call} \"${s.key}\"" }
+}
+
+/// `in app.draw (at ..)`, or for a part of a component `inside <kit.table "users"> in app.draw (at ..)`,
+/// because the line is then the component's, not the part's own.
+fn place_text(index: veintap.index.Index, place: Place) -> str {
+    let s = index.sites[place.site.to_u64()]
+    let at = "in ${s.owner} (at ${location(index, place.site)})"
+    if !place.inside { return at }
+    if s.key.is_empty() { "inside <${s.call}> $at" } else { "inside <${s.call} \"${s.key}\"> $at" }
+}
+
+fn push_others(mut out: str, others: [str]) {
+    for i in 0..others.len() {
+        if i == ALTERNATIVES_MAX { out.push("\n  or ${others.len() - i} more"); break }
+        out.push("\n  or ${others[i]}")
+    }
+}
+
+fn push_element(mut out: str, index: veintap.index.Index, element: Element, context_lines: u64) {
+    out.push("[<${element.tag}")
+    if !element.label.is_empty() { out.push(" \"${element.label}\"") }
+    out.push("${element.extra}>")
+    if !element.position.is_empty() { out.push(" in ${element.position}") }
+    let texts = [place_text(index, place) for place in element.found.places]
+    if texts.is_empty() {
+        out.push(" (source unknown)]")
+        if !element.selector.is_empty() { out.push("\n  selector: ${element.selector}") }
+    } else {
+        out.push(" ${texts[0]}]")
+        push_others(mut out, texts[1..texts.len()])
+    }
+    for i in 0..std.num.min(context_lines, element.found.around.len()) {
+        let calls = ["in ${call_text(index, place.site)} (at ${location(index, place.site)})" for place in element.found.around[i]]
+        out.push("\n  ${calls[0]}")
+        push_others(mut out, calls[1..calls.len()])
+    }
+}
+
+/// The copied text: the comment, if any, then one block for each element.
+pub fn format(index: veintap.index.Index, elements: [Element], comment: str, context_lines: u64) -> str {
+    let out = ""
+    let note = comment.trim()
+    if !note.is_empty() { out.push("$note\n\n") }
+    for i in 0..elements.len() {
+        if i > 0 { out.push("\n") }
+        push_element(mut out, index, elements[i], context_lines)
+    }
+    out
+}
+
+/// The locations alone, one a line and each once; empty when no source is known.
+pub fn paths(index: veintap.index.Index, elements: [Element]) -> str {
+    let seen: Vec<str> = []
+    for element in elements {
+        for place in element.found.places {
+            let at = location(index, place.site)
+            if !seen.contains(at) { seen.push(move at) }
+        }
+    }
+    std.text.join(seen, "\n")
+}

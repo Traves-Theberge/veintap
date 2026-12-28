@@ -63,6 +63,8 @@ priv struct Found {
     pub hi: u64
     pub key: str
     pub kind: KeyKind
+    pub is_component: bool = false
+    pub texts: Vec<str> = []
     /// Position in `Walk.owners`.
     pub owner: u64
     pub parent: u64
@@ -95,6 +97,8 @@ priv struct Walk {
     pub next_owner: u64
     pub next_depth: u64
     pub next_params: Vec<Name>
+    /// The parameters of the function being read that aren't views. One may be a block to draw.
+    pub given: Vec<str> = []
 }
 
 /// Every declaring call in `text`, in source order, so a parent always comes before its children.
@@ -206,15 +210,37 @@ priv fn Walk.word(mut w: Walk, i: u64) -> u64 {
         return from
     }
     if word == "let" && w.is_word(i + 1) { w.local(i + 1) }
-    if i > 0 && w.mark_at(i - 1) == '.' { return i + 1 }
-    w.call(i)
+    if i > 0 && w.mark_at(i - 1) == '.' {
+        let from = w.value_start(i)
+        return if from == i { i + 1 } else { w.call(i, from) }
+    }
+    w.call(i, i)
 }
+
+/// The first token of the value that the method at `i` is called on, when that isn't a plain path:
+/// `lamps[i].show(..)`, `kit.Sheet { title: "Session" }.render(..)`. Otherwise `i`.
+priv fn Walk.value_start(w: Walk, i: u64) -> u64 {
+    let at = i
+    while at >= 2 && w.mark_at(at - 1) == '.' {
+        let last = at - 2
+        if w.is_word(last) { at = last; continue }
+        if !one_of_marks(w.mark_at(last)) || w.pairs[last] == NONE { return i }
+        let open = w.pairs[last]
+        at = open
+        while at > 0 && one_of_marks(w.mark_at(at - 1)) && w.mark_at(at - 1) != '}' && w.pairs[at - 1] != NONE { at = w.pairs[at - 1] }
+        if at > 0 && w.is_word(at - 1) && !one_of(w.word_at(at - 1), ["return", "in", "if", "else", "match", "move", "mut"]) { at -= 1 } else if w.mark_at(at) == '{' { return i }
+    }
+    at
+}
+
+priv fn one_of_marks(mark: u8) -> bool { mark == ')' || mark == ']' || mark == '}' }
 
 priv fn Walk.expect_body(mut w: Walk, name: str, move params: Vec<Name>) {
     w.owners.push(if w.space.is_empty() { name.clone() } else { "${w.space}.$name" })
     w.next_owner = w.owners.len() - 1
     w.next_depth = w.frames.len()
     w.next_params = move params
+    w.given = []
 }
 
 priv fn Walk.function(mut w: Walk, i: u64) -> u64 {
@@ -223,7 +249,12 @@ priv fn Walk.function(mut w: Walk, i: u64) -> u64 {
     if w.mark_at(open) != '(' || w.pairs[open] == NONE { return last + 1 }
     let name = w.spelled(i + 1, last)
     let params = w.typed_params(open)
+    for k in 0..params.len() {
+        if params[k].flavor is .Other && params[k].is_mut && w.draws_in(params[k], w.pairs[open] + 1) { params[k].flavor = .Unknown }
+    }
+    let given: Vec<str> = [w.text[param.lo..param.hi].clone() for param in params if param.flavor is .Other]
     w.expect_body(name, move params)
+    w.given = move given
     w.pairs[open] + 1
 }
 
@@ -256,7 +287,7 @@ priv fn Walk.flavor_of(w: Walk, lo: u64, hi: u64) -> Flavor {
     .Other
 }
 
-priv fn Walk.call(mut w: Walk, i: u64) -> u64 {
+priv fn Walk.call(mut w: Walk, i: u64, from: u64) -> u64 {
     let last = w.path_end(i)
     let at = w.after_generics(last + 1)
     let has_args = w.mark_at(at) == '(' && w.pairs[at] != NONE
@@ -264,13 +295,14 @@ priv fn Walk.call(mut w: Walk, i: u64) -> u64 {
     let args: Vec<Arg> = if has_args { w.arguments(at) } else { [] }
     let blocks: Vec<u64> = []
     for k in 0..args.len() {
-        let from = args[k].from
-        if w.mark_at(from) == '{' && w.is_block(from) { blocks.push(from) }
+        let start = args[k].from
+        let brace = if w.mark_at(start) == '|' { w.pipes_end(start) + 1 } else { start }
+        if w.mark_at(brace) == '{' && w.is_block(brace) { blocks.push(brace) }
     }
     let after = if has_args { w.pairs[at] + 1 } else { at }
     if w.mark_at(after) == '{' && w.is_block(after) { blocks.push(after) }
 
-    if last == i + 2 {
+    if from == i && last == i + 2 {
         let flavor = w.flavor_of(w.tokens[i].lo, w.tokens[i].hi)
         if !(flavor is .Other) {
             w.method(i, last, flavor, has_args, args, 0, blocks)
@@ -278,23 +310,34 @@ priv fn Walk.call(mut w: Walk, i: u64) -> u64 {
         }
     }
     if args.len() == 0 { return last + 1 }
+    let given: u64 = 0
     let flavor = w.passed_view(args[0])
     if last >= i + 2 && w.word_at(last - 2) == "View" && !(flavor is .Other) {
         w.method(i, last, flavor, has_args, args, 1, blocks)
         return last + 1
     }
-    if flavor is .Other {
-        for k in 1..args.len() { if flavor is .Other { flavor = w.passed_view(args[k]) } }
-        if !(flavor is .Other) { w.give_role(blocks, Role { is_set: true, params: .Marked, flavor }) }
-        return last + 1
+    while flavor is .Other {
+        given += 1
+        if given == args.len() { return last + 1 }
+        flavor = w.passed_view(args[given])
     }
     let site = NONE
-    if !(flavor is .Web) {
-        // A helper's key can be named only if the call spells it out. The rest are recorded when
-        // the call clearly declares something: it takes a block to draw in, or it is given a key.
-        let key: Option<str> = if args.len() > 1 { w.literal(args[1]) } else { .None }
-        let is_keyed = args.len() > 1 && (w.is_text(args[1]) || w.is_key_name(args[1]))
-        if is_keyed || w.draws(blocks) { site = w.declare(i, last, key ?? "", .Named) }
+    // `body(mut v)` draws what the caller wrote, which stands in the caller's own block.
+    let is_given = from == i && last == i && w.given.contains(w.word_at(i).to_owned())
+    if !(flavor is .Web) && !is_given {
+        // What the function does with its arguments isn't known, so each string may be the key.
+        // One whose result is used, such as `measure(mut v, "text")`, need not draw at all.
+        let next = given + 1
+        let is_keyed = next < args.len() && (w.is_text(args[next]) || w.is_key_name(args[next]))
+        if is_keyed || w.draws(blocks) || w.is_statement(from) {
+            let texts = w.strings(args)
+            let key: str = ""
+            if is_keyed { key = w.literal(args[next]) ?? "" } else if !texts.is_empty() { key = texts[0].clone() }
+            site = w.declare(from, last, key, .Named)
+            w.found[site].is_component = true
+            texts.retain({ text => text != key })
+            w.found[site].texts = move texts
+        }
     }
     w.give_role(blocks, Role { is_set: true, params: .Marked, flavor, site })
     last + 1
@@ -340,6 +383,8 @@ priv fn Walk.method(mut w: Walk, i: u64, last: u64, flavor: Flavor, has_args: bo
     if is_named && count == 0 { return }
     let key: Option<str> = if is_named { w.literal(args[skip]) } else { .None }
     let site = w.declare(i, last, key ?? "", s.kind)
+    let from = std.num.min(if is_named { skip + 1 } else { skip }, args.len())
+    w.found[site].texts = w.strings(args[from..args.len()])
     match s.body {
         .Views => w.give_role(blocks, Role { is_set: true, params: .First, flavor, site }),
         .Closed => w.give_role(blocks, Role { is_set: true, params: .None, site }),
@@ -376,6 +421,8 @@ priv fn Walk.arguments(w: Walk, open: u64) -> Vec<Arg> {
     let from = open + 1
     let at = from
     while at <= close {
+        // The commas of `|a, mut v| { .. }` are its own.
+        if at == from && at < close && w.tokens[at].mark == '|' { at = w.pipes_end(at) + 1; continue }
         if at == close || w.tokens[at].mark == ',' {
             if at > from { out.push(Arg { from, to: at }) }
             from = at + 1
@@ -416,12 +463,62 @@ priv fn Walk.draws(w: Walk, blocks: [u64]) -> bool {
     false
 }
 
+/// The string literals among `args`, also those in a value like `Toast { title: "Saved" }`, but not
+/// those in a block. A few are enough to tell calls apart.
+priv fn Walk.strings(w: Walk, args: [Arg]) -> Vec<str> {
+    let out: Vec<str> = []
+    for k in 0..args.len() {
+        let at = args[k].from
+        if w.mark_at(at) == '|' { continue }
+        while at < args[k].to && out.len() < TEXTS_MAX {
+            if w.mark_at(at) == '{' && w.pairs[at] != NONE && w.is_block(at) { at = w.pairs[at] + 1; continue }
+            if w.tokens[at].kind is .Text {
+                let text = w.literal(Arg { from: at, to: at + 1 }) ?? ""
+                if !text.is_empty() && text.len() <= TEXT_MAX_BYTES && !out.contains(text) { out.push(move text) }
+            }
+            at += 1
+        }
+    }
+    out
+}
+priv const TEXTS_MAX: u64 = 4
+priv const TEXT_MAX_BYTES: u64 = 100
+
+/// Whether the expression that starts at `i` stands by itself, so its value isn't used.
+priv fn Walk.is_statement(w: Walk, i: u64) -> bool {
+    if i == 0 { return true }
+    if w.is_word(i - 1) { return !one_of(w.word_at(i - 1), ["return", "in", "if", "while", "match", "try", "move", "mut", "and", "or", "not"]) }
+    let mark = w.mark_at(i - 1)
+    mark == 0 || mark == '{' || mark == '}' || mark == ')' || mark == ']' || mark == ';' || mark == '|' || mark == FAT_ARROW
+}
+
+/// The bar that ends the parameters opened by the one at `at`.
+priv fn Walk.pipes_end(w: Walk, at: u64) -> u64 {
+    let end = at + 1
+    while end < w.tokens.len() && end < at + PIPES_MAX && w.tokens[end].mark != '|' { end = w.after(end) }
+    end
+}
+
+/// The bar that opens the parameters written before the brace at `open`: `|mut v| { .. }`.
+priv fn Walk.pipes_start(w: Walk, open: u64) -> Option<u64> {
+    if open < 2 || w.mark_at(open - 1) != '|' { return .None }
+    let at = open - 1
+    while at > 0 && at + PIPES_MAX > open {
+        at -= 1
+        if w.mark_at(at) == '|' { return .Some(at) }
+        if w.mark_at(at) == '{' || w.mark_at(at) == '}' { return .None }
+    }
+    .None
+}
+priv const PIPES_MAX: u64 = 128
+
 priv fn Walk.is_block(w: Walk, open: u64) -> bool { w.block_params(open) is .Some(_) }
 
 /// The parameters of the block at `open` and the token of its `=>`. `None` for braces of another sort.
 priv fn Walk.block_params(w: Walk, open: u64) -> Option<(Vec<Name>, u64)> {
     let close = w.pairs[open]
     if close == NONE { return .None }
+    if w.pipes_start(open) is .Some(bar) { return .Some((w.piped_params(bar, open - 1), open)) }
     let out: Vec<Name> = []
     let is_mut = false
     let is_move = false
@@ -455,6 +552,52 @@ priv fn Walk.block_params(w: Walk, open: u64) -> Option<(Vec<Name>, u64)> {
         else { return .None }
     }
     .None
+}
+
+/// The parameters between two bars, with or without types.
+priv fn Walk.piped_params(w: Walk, bar: u64, close: u64) -> Vec<Name> {
+    let out: Vec<Name> = []
+    let is_mut = false
+    let is_move = false
+    let depth: u64 = 0
+    let is_start = true
+    let at = bar + 1
+    while at < close {
+        let token = w.tokens[at]
+        if token.mark == '<' { depth += 1 }
+        else if token.mark == '>' && depth > 0 { depth -= 1 }
+        else if token.mark == ',' && depth == 0 { is_start = true; is_mut = false; is_move = false }
+        else if is_start && token.kind is .Word {
+            let word = w.word_at(at)
+            if word == "mut" { is_mut = true }
+            else if word == "move" { is_move = true }
+            else {
+                is_start = false
+                let flavor: Flavor = if w.mark_at(at + 1) == ':' { w.view_type(at + 2) } else { .Other }
+                out.push(Name { lo: token.lo, hi: token.hi, flavor, is_mut, is_move })
+            }
+        }
+        at = w.after(at)
+    }
+    out
+}
+
+/// Whether the body after `from` draws in the parameter `name`, whatever its type is called:
+/// `card(mut p, "plan", ..)` or `p.text("name", ..)`.
+priv fn Walk.draws_in(w: Walk, name: Name, from: u64) -> bool {
+    let body = from
+    while body < w.tokens.len() && (w.mark_at(body) != '{' || one_of(w.word_at(body - 1), ["needs", "fails", "ensures", "from", "provide"])) {
+        if w.word_at(body) == "fn" { return false }
+        body = w.after(body)
+    }
+    if body >= w.tokens.len() || w.pairs[body] == NONE { return false }
+    let word = w.text[name.lo..name.hi].clone()
+    for at in body + 1..w.pairs[body] {
+        if w.word_at(at) != word { continue }
+        if w.word_at(at - 1) == "mut" && w.mark_at(at - 2) == '(' && w.is_word(at - 3) && w.mark_at(at + 1) == ',' && w.tokens[at + 2].kind is .Text { return true }
+        if w.mark_at(at + 1) == '.' && w.mark_at(at + 3) == '(' && w.tokens[at + 4].kind is .Text && ui_shape(w.word_at(at + 2)) is .Some(_) { return true }
+    }
+    false
 }
 
 /// The parameters between the bracket at `open` and its partner, each with its view flavor.

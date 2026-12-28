@@ -1,0 +1,159 @@
+/// The parts of a call that draws many things at once: the cells of a table, the tabs of a bar.
+///
+/// A grid keeps no tree of what a widget draws in it, so its parts are read from the cells themselves. A
+/// part is a run of text in one look, or a solid block; two blanks, a line or another look end a run. Only
+/// cells that can be seen count, so a part has exactly the cells it shows.
+namespace veintap.term
+
+/// What one cell shows. `look` differs where colours or weight do.
+pub struct Glyph {
+    pub text: str
+    pub look: u64 = 0
+    /// 0 for the second half of a wide character.
+    pub width: u8 = 1
+}
+
+@derive(Copy, Eq)
+enum Ink { Blank, Text, Line, Block }
+
+fn Glyph.ink(g: Glyph) -> Ink {
+    if g.width == 0u8 { return .Text }
+    if g.text.is_empty() || g.text == " " { return .Blank }
+    if g.text.len() < 3 || g.text.byte(0) != 0xe2u8 { return .Text }
+    let second = g.text.byte(1)
+    // U+2500 to U+257F, U+2580 to U+259F, and Braille.
+    if second == 0x94u8 || second == 0x95u8 { return .Line }
+    if (second == 0x96u8 && g.text.byte(2) < 0xa0u8) || (second >= 0xa0u8 && second <= 0xa3u8) { return .Block }
+    .Text
+}
+
+fn Frame.cell_at(f: Frame, x: i32, y: i32) -> u64 { y.to_u64() * f.cols.to_u64() + x.to_u64() }
+
+/// The ink of a cell of `node`, or blank for a cell of something else.
+fn Frame.ink_at(f: Frame, node: u32, area: Rect, x: i32, y: i32) -> Ink {
+    if !area.has(x, y) { return .Blank }
+    let at = f.cell_at(x, y)
+    if f.owner[at] != node { return .Blank }
+    // Some libraries draw their boxes in ASCII.
+    if f.cells[at].text == "|" && (x == area.x || x + 1 == area.right() || f.cells[at - 1].ink() is .Blank || f.cells[at + 1].ink() is .Blank) { return .Line }
+    f.cells[at].ink()
+}
+
+fn Frame.split_all(mut f: Frame) -> bool {
+    if f.cells.len() != f.owner.len() { return false }
+    let count = f.nodes.len()
+    for i in 0..count { if f.nodes[i].has_parts { f.split(i.to_u32()) } }
+    f.nodes.len() > count
+}
+
+fn Frame.split(mut f: Frame, node: u32) {
+    let area = f.nodes[node.to_u64()].area.overlap(Rect { w: f.cols, h: f.rows })
+    if area.is_empty() { return }
+    let starts = Vec.filled<u64>(area.w.to_u64(), 0)
+    for y in area.y..area.bottom() { for run in f.runs(node, area, y, []) { if run.x > area.x { starts[(run.x - area.x).to_u64()] += 1 } } }
+    // In a full column only one blank is left before the next, so a place where text begins again and again,
+    // and where no text runs through, ends a run too.
+    let breaks: Vec<bool> = [count >= 2 for count in starts]
+    for y in area.y..area.bottom() { for x in area.x + 1..area.right() { if f.ink_at(node, area, x - 1, y) is .Text { breaks[(x - area.x).to_u64()] = false } } }
+    let rows: Vec<Vec<Rect>> = []
+    let ys: Vec<i32> = []
+    let count: u64 = 0
+    for y in area.y..area.bottom() {
+        let runs = f.runs(node, area, y, breaks)
+        if runs.is_empty() { continue }
+        count += runs.len()
+        rows.push(move runs)
+        ys.push(y)
+    }
+    let shapes = f.shapes(node, area)
+    count += shapes.len()
+    if count == 0 || (count == 1 && !f.has_frame(node, area)) { return }
+    for shape in shapes { f.add_part(node, "shape", shape, "", true) }
+    for i in 0..rows.len() {
+        let place = if rows.len() > 1 { "row ${i + 1}" } else { "" }
+        let above = node
+        if rows.len() > 1 && rows[i].len() > 1 {
+            let strip = Rect { x: area.x, y: ys[i], w: area.w, h: 1 }
+            while strip.w > 1 && f.ink_at(node, area, strip.x, strip.y) is .Line { strip.x += 1; strip.w -= 1 }
+            while strip.w > 1 && f.ink_at(node, area, strip.right() - 1, strip.y) is .Line { strip.w -= 1 }
+            f.add_part(node, "row", strip, "", false)
+            above = f.nodes.len().to_u32() - 1
+        }
+        for run in rows[i] { f.add_part(above, "text", run, place, true) }
+    }
+}
+
+fn Frame.add_part(mut f: Frame, above: u32, kind: str, area: Rect, position: str, is_painted: bool) {
+    let text = if kind == "shape" { "" } else { f.text_in(area) }
+    let call = f.nodes[above.to_u64()].call
+    let layer = f.nodes[above.to_u64()].layer
+    f.nodes.push(Node { kind: kind.clone(), area, whole: area.cells(), parent: above, text: move text, layer, is_painted, call, position: position.clone() })
+}
+
+fn Frame.text_in(f: Frame, area: Rect) -> str {
+    let out = ""
+    for y in area.y..area.bottom() { for x in area.x..area.right() { if f.cells[f.cell_at(x, y)].width != 0u8 { out.push(f.cells[f.cell_at(x, y)].text) } } }
+    out.trim()
+}
+
+/// Whether the call drew lines or blocks besides its text.
+fn Frame.has_frame(f: Frame, node: u32, area: Rect) -> bool {
+    for y in area.y..area.bottom() { for x in area.x..area.right() { if f.ink_at(node, area, x, y) is .Line | .Block { return true } } }
+    false
+}
+
+/// The runs of text in row `y`.
+fn Frame.runs(f: Frame, node: u32, area: Rect, y: i32, breaks: [bool]) -> Vec<Rect> {
+    let out: Vec<Rect> = []
+    let x = area.x
+    while x < area.right() {
+        if !(f.ink_at(node, area, x, y) is .Text) { x += 1; continue }
+        let from = x
+        let look = f.cells[f.cell_at(x, y)].look
+        x += 1
+        while x < area.right() {
+            let is_text = f.ink_at(node, area, x, y) is .Text
+            let next = if is_text { x } else { x + 1 }
+            if !is_text && (!(f.ink_at(node, area, x, y) is .Blank) || !(f.ink_at(node, area, next, y) is .Text)) { break }
+            let cell = f.cell_at(next, y)
+            if f.cells[cell].width != 0u8 && f.cells[cell].look != look { break }
+            if !is_text && !breaks.is_empty() && breaks[(next - area.x).to_u64()] { break }
+            x = next + 1
+        }
+        out.push(Rect { x: from, y, w: x - from, h: 1 })
+    }
+    out
+}
+
+/// The solid blocks of one look, such as the bars of a chart. One that isn't a rectangle has no exact cells
+/// to outline and is left to its widget.
+fn Frame.shapes(f: Frame, node: u32, area: Rect) -> Vec<Rect> {
+    let out: Vec<Rect> = []
+    let seen = Vec.filled<bool>(area.cells().to_u64(), false)
+    for top in area.y..area.bottom() {
+        for left in area.x..area.right() {
+            let first = ((top - area.y) * area.w + left - area.x).to_u64()
+            if seen[first] || !(f.ink_at(node, area, left, top) is .Block) { continue }
+            let look = f.cells[f.cell_at(left, top)].look
+            seen[first] = true
+            let open: Vec<(i32, i32)> = [(left, top)]
+            let all = Rect { x: left, y: top, w: 1, h: 1 }
+            let size: i64 = 0
+            while !open.is_empty() {
+                let (x, y) = open.pop() catch { NotFound { .. } => break }
+                size += 1
+                all = between(std.num.min(all.x, x), std.num.min(all.y, y), std.num.max(all.right() - 1, x), std.num.max(all.bottom() - 1, y))
+                let near: [(i32, i32); 4] = [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+                for beside in near {
+                    if !(f.ink_at(node, area, beside.0, beside.1) is .Block) || f.cells[f.cell_at(beside.0, beside.1)].look != look { continue }
+                    let at = ((beside.1 - area.y) * area.w + beside.0 - area.x).to_u64()
+                    if seen[at] { continue }
+                    seen[at] = true
+                    open.push(beside)
+                }
+            }
+            if size == all.cells() { out.push(all) }
+        }
+    }
+    out
+}

@@ -1,0 +1,6 @@
+body { margin: 0; font: 14px/20px sans-serif; background: #fff; color: #222; }
+main { display: grid; grid-template-columns: repeat(3, 260px); gap: 10px; padding: 16px; }
+form { display: grid; gap: 4px; }
+p, h2, ul, pre { margin: 0; }
+#empty { height: 24px; background: #dde; }
+#image { width: 40px; height: 20px; }

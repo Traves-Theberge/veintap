@@ -1,0 +1,29 @@
+/// The text that changes as Veintap grows. Claim only what works, in the words of the README.
+namespace veintap.site
+
+priv const TAGLINE: str = "Latches onto an element and draws out its source."
+priv const INSTALL: str = "git clone https://github.com/Traves-Theberge/veintap\n./veintap/scripts/install.sh"
+
+priv const TICKER: [str; 5] = [
+    "Pick any part of a page",
+    "Point your agent at the source",
+    "Written in Blood for Blood UI",
+    "Works on blood-web pages",
+    "Latches onto the exact line",
+]
+
+pub struct Invoice { pub id: str, pub customer: str, pub status: str, pub amount: str }
+
+priv fn invoices() -> Vec<Invoice> {
+    [
+        Invoice { id: "INV-0042", customer: "Red Letter Press", status: "Paid", amount: "$$1,250.00" },
+        Invoice { id: "INV-0043", customer: "Hemo Labs", status: "Pending", amount: "$$864.00" },
+        Invoice { id: "INV-0044", customer: "Crimson and Sons", status: "Paid", amount: "$$3,120.00" },
+        Invoice { id: "INV-0045", customer: "Vessel Works", status: "Overdue", amount: "$$540.00" },
+    ]
+}
+
+/// The short form of docs/guide.md.
+priv const QUICK_START: str = """
+veintap instrument my-site -o my-site-dev
+"""
