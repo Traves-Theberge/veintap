@@ -1,5 +1,5 @@
-// Redraws public/social.png and public/apple-touch-icon.png from the built site: the headline, bled, and
-// the favicon's drop. Run it after changing either, then build again:
+// Redraws public/social.png and public/apple-touch-icon.png from the built site: the headline, bled, with
+// the logo, and the favicon's drop. Run it after changing either, then build again:
 //   PLAYWRIGHT=/path/to/node_modules/playwright-core node site/images.mjs
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -32,13 +32,13 @@ await page.addStyleTag({ content: `
   .headline { position: fixed; inset: 76px auto auto 50%; translate: -50%; transform: none !important; font-size: 136px !important; z-index: 99 }
   .shell, .window, .staged, .stage { animation: none; position: static !important; overflow: visible !important }
   .social { position: fixed; inset: auto 0 36px; z-index: 100; display: flex; align-items: center; justify-content: center; gap: 22px; font: 500 30px/40px Geist; color: #fbeeea; visibility: visible !important }
-  .social .title { font-size: 60px; margin: 0; visibility: visible !important; animation: none }` });
-await page.evaluate((line) => {
+  .social img { height: 66px; visibility: visible !important }` });
+await page.evaluate(({ line, logo }) => {
   const social = document.createElement("p");
   social.className = "social";
-  social.innerHTML = `<span class="title">Veintap</span> ${line}`;
+  social.innerHTML = `<img src="${logo}" alt=""> ${line}`;
   document.body.append(social);
-}, await page.locator('meta[name="description"]').getAttribute("content"));
+}, { line: await page.locator('meta[name="description"]').getAttribute("content"), logo: `${site}logo.svg` });
 await page.waitForTimeout(1000);
 await page.screenshot({ path: at("public/social.png") });
 await page.setViewportSize({ width: 180, height: 180 });

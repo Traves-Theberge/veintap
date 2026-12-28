@@ -1,8 +1,18 @@
-# Veintap
+<h1 align="center">
+  <a href="https://traves-theberge.github.io/veintap/"><img src="site/public/logo.svg" width="520" alt="Veintap"></a>
+</h1>
 
-**Latches onto an element and draws out its source.**
+<p align="center"><strong>Latches onto an element and draws out its source.</strong></p>
 
-<a href="https://traves-theberge.github.io/veintap/demo/">
+<p align="center">
+  <a href="https://traves-theberge.github.io/veintap/demo/"><strong>Try the demo</strong></a> ·
+  <a href="https://traves-theberge.github.io/veintap/#film">Watch the film</a> ·
+  <a href="docs/guide.md">Guide</a> ·
+  <a href="#supported-ui-libraries">Supported libraries</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+<a href="https://traves-theberge.github.io/veintap/#film">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/loop-still.webp">
     <img src="docs/media/loop.webp" width="100%" alt="Someone holds Ctrl+C, clicks the number 1,284 on a page, and pastes into a coding agent. The agent gets the line src/main.blood:7:9.">
@@ -10,8 +20,6 @@
 </a>
 
 Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, and paste it into your coding agent. The agent gets the file, the line and the function that drew it, so it doesn't have to search. It works on web pages and in terminal apps.
-
-[**Try the demo**](https://traves-theberge.github.io/veintap/demo/) · [Watch the film](https://traves-theberge.github.io/veintap/#film) · [Guide](docs/guide.md) · [Libraries](docs/libraries.md) · [Changelog](CHANGELOG.md)
 
 > [!WARNING]
 > Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25**, not older versions.

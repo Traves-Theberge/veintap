@@ -43,7 +43,7 @@ priv fn contents(all: [Block], mut v: web.View<web.NoMsg>) {
         v.ul { v =>
             for block in all {
                 if block is .Heading(2, text) {
-                    v.li { v => v.a("#${anchor(text)}") { v => v.class("link"); v.text(text) } }
+                    v.li { v => v.a("#${anchor(text)}") { v => v.class("link"); v.text(text.replace("`", "")) } }
                 }
             }
         }
@@ -264,7 +264,8 @@ priv fn draw_span(span: Span, mut v: web.View<web.NoMsg>) {
         .Plain(words) => whole_names(words, mut v),
         .Code(words) => v.code { v => v.class(if words.len() <= WHOLE_MAX { "chip whole" } else { "chip" }); v.text(words) },
         .Bold(words) => v.strong { v => v.text(words) },
-        .Link(words, url) => if url.starts_with("http") { link(url, words, mut v) } else { v.a(url) { v => v.class("link"); v.text(words) } },
+        // A file of the repository, seen from docs/.
+        .Link(words, url) => if url.starts_with("../") { link("$REPOSITORY/blob/main/${url[3..url.len()]}", words, mut v) } else if url.starts_with("http") { link(url, words, mut v) } else { v.a(url) { v => v.class("link"); v.text(words) } },
     }
 }
 
