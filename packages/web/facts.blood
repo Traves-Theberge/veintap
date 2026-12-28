@@ -75,6 +75,8 @@ pub enum Fact {
     Elements(Vec<Element>)
     Boxes(Vec<Moved>)
     Copied(bool)
+    /// The page's server didn't open the source.
+    OpenFailed
     /// A script switches picking on or off, or also clears what a copy left on the screen.
     Activate(Action)
     Deactivate
@@ -98,6 +100,8 @@ pub enum Effect {
     Scan(Rect)
     Inspect(Vec<u32>)
     Copy(str)
+    /// Open an address in an editor.
+    Open(str)
     Focus(str)
     /// Give focus back to what had it before the first `Focus`.
     Restore
@@ -229,6 +233,7 @@ pub fn Fact.decode(message: str) -> Fact {
             Fact.Boxes(move out)
         }
         "copied" => Fact.Copied(data == "1"),
+        "openfailed" => Fact.OpenFailed,
         "activate" => Fact.Activate(if data == "comment" { .Comment } else { .Copy }),
         "deactivate" => Fact.Deactivate,
         "reset" => Fact.Reset,
@@ -259,6 +264,7 @@ pub fn Effect.encode(e: Effect) -> Option<str> {
         .Scan(r) => .Some("scan ${r.x},${r.y},${r.w},${r.h}"),
         .Inspect(list) => .Some("inspect ${ids(list)}"),
         .Copy(text) => .Some("copy $text"),
+        .Open(url) => .Some("open $url"),
         .Focus(selector) => .Some("focus $selector"),
         .Restore => .Some("restore "),
         .Capture => .Some("capture "),

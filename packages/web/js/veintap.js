@@ -393,6 +393,21 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       const isWritten = await writeClipboard(text).catch(() => false);
       send("copied", isWritten ? "1" : "0");
     },
+    // An address on this server is its own "open in editor" request; any other is a link to an editor.
+    open(url) {
+      if (url.startsWith("/")) {
+        const fail = (reason) => {
+          console.warn(`veintap: couldn't open ${url}: ${reason}`);
+          send("openfailed");
+        };
+        fetch(url).then((response) => response.ok || fail(response.status), fail);
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = url;
+      if (/^https?:/i.test(url)) Object.assign(link, { target: "_blank", rel: "noopener noreferrer" });
+      link.click();
+    },
     focus(selector) {
       if (isDemo) return;
       priorFocus ??= document.activeElement === host ? shadow.activeElement : document.activeElement;
@@ -608,7 +623,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
         options.allowActivationInsideInput,
         /mac|iphone|ipad/i.test(navigator.platform) ? "mac" : "",
         isDemo ? "demo" : "",
-      ].map((option) => option ?? "").join("\n"),
+        options.editorUrl,
+      ].map((option) => (option ?? "").replaceAll("\n", "")).join("\n"),
     });
     raise();
     listenToPage();

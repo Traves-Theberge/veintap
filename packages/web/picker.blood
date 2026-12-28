@@ -17,10 +17,10 @@ pub const HOLD_AFTER_COPY_MS: u32 = 200
 pub const REFOCUS_MS: u32 = 200
 pub const SETTLE_MS: u32 = 500
 pub const HISTORY_MAX: u64 = 50
-pub const MENU_ITEMS: u32 = 3
 priv const COPY_ROW: u32 = 0
 priv const COMMENT_ROW: u32 = 1
 priv const PATH_ROW: u32 = 2
+priv const OPEN_ROW: u32 = 3
 
 pub const SHIFT: u32 = 1
 pub const CTRL: u32 = 2
@@ -42,6 +42,9 @@ pub enum Msg {
     CopyItem
     PathItem
     CommentItem
+    OpenItem
+    /// The element's name in the menu or over a comment.
+    OpenName
     MenuRow(u32)
     Typed
     Send
@@ -69,9 +72,14 @@ pub struct Notice {
     pub anchor: Rect
     /// It stays until answered with Retry or Ok.
     pub can_retry: bool = false
+    /// The address that wasn't opened; empty when it is about a copy.
+    pub url: str = ""
     pub is_fading: bool = false
     pub picked: Vec<Element> = []
 }
+
+/// What was asked for last, for when it fails.
+priv struct Asked { priv url: str, priv picked: Vec<Element> }
 
 pub struct Picker {
     pub mode: Mode = .Idle
@@ -94,6 +102,8 @@ pub struct Picker {
     pub context_lines: u32 = CONTEXT_LINES
     pub has_toolbar: bool = true
     pub is_mac: bool = false
+    /// The address that opens a source, with `{file}`, `{line}` and `{col}` in it.
+    pub editor_url: str = ""
     pub is_hold_mode: bool = false
     pub hold_ms: u32 = HOLD_MS
     pub allows_fields: bool = true
@@ -106,6 +116,7 @@ pub struct Picker {
     pub is_discarding: bool = false
     pub is_label_shaking: bool = false
     priv is_from_bar: bool = false
+    priv asked: Option<Asked> = .None
     priv last_write: Want = .Nothing
     priv is_held: bool = false
     priv is_copy_waiting: bool = false
@@ -155,6 +166,7 @@ pub fn Picker.from_options(options: str) -> Picker {
     p.allows_fields = text_at(lines, 4) != "false"
     p.is_mac = text_at(lines, 5) == "mac"
     p.is_demo = text_at(lines, 6) == "demo"
+    p.editor_url = text_at(lines, 7)
     p
 }
 
@@ -253,7 +265,13 @@ priv fn Picker.set_fading(mut p: Picker, is_fading: bool) {
 }
 
 priv fn Picker.show_failure(mut p: Picker, mut out: Vec<Effect>) {
+    if p.mode == .Menu { p.back_to_picking(mut out) }
     p.show_notice("Couldn't copy", false, mut out)
+    p.wait_for_answer(mut out)
+}
+
+/// A failure stays until it is answered. The keyboard goes to it only while picking.
+priv fn Picker.wait_for_answer(mut p: Picker, mut out: Vec<Effect>) {
     p.fade_timer = 0
     p.notice_timer = 0
     if p.notice is .Some(n) {
@@ -261,7 +279,35 @@ priv fn Picker.show_failure(mut p: Picker, mut out: Vec<Effect>) {
         now.can_retry = true
         p.notice = .Some(move now)
     }
-    out.push(.Focus("#retry"))
+    if p.is_active() { out.push(.Focus("#retry")) }
+}
+
+/// The address of the first chosen element's source; `.None` without a source or an address that may be opened.
+pub fn Picker.source_url(p: Picker) -> Option<str> {
+    let group = p.group()
+    if group.is_empty() { return .None }
+    let .Some(src) = group[0].source() else { return .None }
+    veintap.editor.address(p.editor_url, src.file, src.line, src.col)
+}
+
+/// Picking goes on.
+priv fn Picker.open_source(mut p: Picker, mut out: Vec<Effect>) {
+    let .Some(url) = p.source_url() else { return }
+    p.ask_for(url, [p.group()[0].clone()], mut out)
+}
+
+priv fn Picker.ask_for(mut p: Picker, url: str, picked: Vec<Element>, mut out: Vec<Effect>) {
+    p.say = "Opening ${paths(picked)}"
+    p.asked = .Some(Asked { url: url.clone(), picked: picked.clone() })
+    out.push(.Open(url.clone()))
+}
+
+priv fn Picker.show_open_failure(mut p: Picker, mut out: Vec<Effect>) {
+    let .Some(asked) = std.mem.replace(mut p.asked, .None) else { return }
+    if p.mode == .Menu { p.back_to_picking(mut out) }
+    p.say = "Couldn't open"
+    p.notice = .Some(Notice { text: "Couldn't open", ok: false, tag: "", anchor: Rect {}, url: asked.url.clone(), picked: asked.picked.clone() })
+    p.wait_for_answer(mut out)
 }
 
 priv fn Picker.has_failed(p: Picker) -> bool { p.notice is .Some(n) && n.can_retry }
@@ -274,7 +320,9 @@ priv fn Picker.accept_failure(mut p: Picker, mut out: Vec<Effect>) {
 
 priv fn Picker.retry(mut p: Picker, mut out: Vec<Effect>) {
     if !p.has_failed() { return }
+    let failed = p.notice.clone()
     p.accept_failure(mut out)
+    if failed is .Some(n) && !n.url.is_empty() { p.ask_for(n.url, n.picked, mut out); return }
     let last = p.last_write
     p.write(last, mut out)
 }
@@ -326,9 +374,13 @@ pub fn Picker.back_to_picking(mut p: Picker, mut out: Vec<Effect>) {
     out.push(.Restore)
 }
 
-/// "Copy path" needs a source.
+/// "Open" is only there once an address for it is set.
+pub fn Picker.menu_rows(p: Picker) -> u32 { if p.editor_url.is_empty() { OPEN_ROW } else { OPEN_ROW + 1 } }
+
+/// "Copy path" needs a source, and "Open" an address that may be opened.
 pub fn Picker.usable_rows(p: Picker) -> u32 {
-    for e in p.group() { if e.source() is .Some(_) { return MENU_ITEMS } }
+    if p.source_url() is .Some(_) { return OPEN_ROW + 1 }
+    for e in p.group() { if e.source() is .Some(_) { return OPEN_ROW } }
     PATH_ROW
 }
 
@@ -336,6 +388,7 @@ priv fn Picker.run_row(mut p: Picker, row: u32, mut out: Vec<Effect>) {
     match row {
         COPY_ROW => p.write(.Write, mut out),
         COMMENT_ROW => p.open_comment(mut out),
+        OPEN_ROW => if p.source_url() is .Some(_) { p.open_source(mut out); p.deactivate(mut out) },
         _ => p.write(.WritePath, mut out),
     }
 }
@@ -355,11 +408,13 @@ priv fn step_row(row: Option<u32>, k: Key, count: u32, usable: u32) -> Option<u3
     }
 }
 
-priv fn is_copy_chord(k: Key) -> bool {
+priv fn is_copy_chord(k: Key) -> bool { is_chord(k, "c", "C", "KeyC") }
+
+priv fn is_chord(k: Key, small: str, large: str, code: str) -> bool {
     let has_command = (k.mods & (CTRL | META)) != 0
     if !has_command || (k.mods & (SHIFT | ALT)) != 0 { return false }
     // On a non-Latin layout the key is another letter; the physical key still says C.
-    k.key == "c" || k.key == "C" || (k.code == "KeyC" && !std.text.is_ascii(k.key))
+    k.key == small || k.key == large || (k.code == code && !std.text.is_ascii(k.key))
 }
 
 priv fn is_copy_key(key: str, code: str) -> bool { key == "c" || key == "C" || code == "KeyC" }
@@ -446,13 +501,24 @@ priv fn Picker.key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
         if k.key == "Escape" { out.push(.Eat); p.deactivate(mut out) }
         return
     }
-    if p.has_failed() {
+    // A failure that shows after picking has ended leaves the page its keys.
+    if p.has_failed() && !p.is_active() && k.place != .Ui {
+        if k.key == "Escape" { p.accept_failure(mut out) }
+    } else if p.has_failed() {
         // A focused button gets its own click from the browser.
         if k.key == "Enter" && k.place == .Ui { return }
         if k.key == "Enter" { out.push(.Eat); p.retry(mut out); return }
         if k.key == "Escape" { out.push(.Eat); p.accept_failure(mut out); return }
         if is_modifier(k.key) || k.key == "Tab" { return }
         p.accept_failure(mut out)
+    }
+    let can_ask = p.mode == .Picking || p.mode == .Menu || (p.mode == .Commenting && !p.is_discarding)
+    if can_ask && !p.editor_url.is_empty() && is_chord(k, "o", "O", "KeyO") {
+        // The browser would ask for a file.
+        out.push(.Eat)
+        if k.repeat { return }
+        if p.mode == .Menu { p.run_row(OPEN_ROW, mut out) } else { p.open_source(mut out) }
+        return
     }
     match p.mode {
         .Idle => p.hold_key(k, mut out),
@@ -474,7 +540,7 @@ priv fn Picker.key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
             }
         }
         .Menu => {
-            let to = step_row(p.row, k, MENU_ITEMS, p.usable_rows())
+            let to = step_row(p.row, k, p.menu_rows(), p.usable_rows())
             if to is .Some(_) {
                 p.row = to
             } else if k.key == "Escape" {
@@ -836,11 +902,7 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         .Copied(ok) => {
             if !p.is_active() || !p.is_copying { return }
             p.is_copying = false
-            if !ok {
-                if p.mode == .Menu { p.back_to_picking(mut out) }
-                p.show_failure(mut out)
-                return
-            }
+            if !ok { p.show_failure(mut out); return }
             let n = p.group().len()
             let text: str = if n > 1 { "Copied $n elements" } else { "Copied" }
             p.show_notice(text, true, mut out)
@@ -848,9 +910,10 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
             out.push(.Restore)
             out.push(.Hold(false))
         }
+        .OpenFailed => p.show_open_failure(mut out),
         .Activate(action) => if p.is_enabled() { p.activate(mut out); p.armed = action },
         .Deactivate => p.deactivate(mut out),
-        .Reset => { p.deactivate(mut out); p.notice = .None },
+        .Reset => { p.deactivate(mut out); p.notice = .None; p.asked = .None },
         .Timer(id) => {
             p.bar_timer(id)
             if id == p.fade_timer { p.set_fading(true) }
@@ -905,6 +968,11 @@ pub fn Picker.on_msg(mut p: Picker, msg: Msg, value: str, mut out: Vec<Effect>) 
         .CopyItem => if p.mode == .Menu { p.run_row(COPY_ROW, mut out) },
         .CommentItem => if p.mode == .Menu { p.run_row(COMMENT_ROW, mut out) },
         .PathItem => if p.mode == .Menu { p.run_row(PATH_ROW, mut out) },
+        .OpenItem => if p.mode == .Menu { p.run_row(OPEN_ROW, mut out) },
+        .OpenName => {
+            if p.mode == .Menu { p.run_row(OPEN_ROW, mut out) }
+            if p.mode == .Commenting { p.open_source(mut out); out.push(.Focus("#comment")) }
+        }
         .MenuRow(row) => if p.mode == .Menu && row < p.usable_rows() { p.row = .Some(row) },
         .Typed => if p.mode == .Commenting { p.comment = value.clone() },
         .Send => if p.mode == .Commenting { p.write(.Write, mut out) },

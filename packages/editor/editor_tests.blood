@@ -1,0 +1,16 @@
+namespace veintap.editor
+
+test "a source's place is filled in, and its path is safe in an address" {
+    std.test.assert_eq("editor", address("vscode://file/app/{file}:{line}:{col}", "src/main.blood", 6, 9) ?? "", "vscode://file/app/src/main.blood:6:9")
+    std.test.assert_eq("server", address("/__open-in-editor?file={file}&line={line}", "a b/ü&{line}.blood", 6, 9) ?? "", "/__open-in-editor?file=a%20b/%C3%BC%26%7Bline%7D.blood&line=6")
+}
+
+test "only web addresses, the page's own server and known editors are opened" {
+    for good in ["http://localhost:3000/open?f={file}", "https://a.test/{file}", "/__open?f={file}", "cursor://file/{file}:{line}", "zed://file/{file}"] {
+        assert may_open(good)
+    }
+    for bad in ["", "javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "data:text/html,x", "file:///etc/{file}", "blob:x", "//evil.test/{file}", "/\\evil.test", "http:evil", "{file}", "unknown://{file}"] {
+        assert !may_open(bad)
+    }
+    assert address("{file}", "javascript:alert(1)", 1, 1) is .None && address("/{file}", "/evil.test", 1, 1) is .None
+}

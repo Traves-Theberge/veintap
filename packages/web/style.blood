@@ -60,6 +60,8 @@ div.top{padding-bottom:3px}
 .name .owner{flex-shrink:0;max-width:100%}
 .tag{min-width:0;color:var(--soft)}
 .where{min-width:0;font-variant-numeric:tabular-nums}
+#source{justify-content:flex-start;min-width:0;flex-shrink:1;border-radius:4px;transform:none}
+#source:hover :is(.owner,.tag){color:var(--text);text-decoration:underline;text-decoration-color:var(--soft);text-underline-offset:3px}
 .below{display:flex;padding:5px 10px 9px}
 .row{justify-content:flex-end;gap:6px;padding:5px 7px 7px}
 .chip{height:24px;padding:0 9px;gap:5px;border-radius:7px;background:#fff1ef1c;font-weight:600;line-height:16px}
@@ -95,7 +97,7 @@ textarea:placeholder-shown~#send{background:#fff1ef1c;color:var(--soft)}
 .menu .top .owner{font-weight:500;color:var(--soft)}
 .list{position:relative;display:flex;flex-direction:column;padding:4px;outline:none}
 .list button{justify-content:space-between;width:100%;height:28px;padding:0 8px;border-radius:8px;white-space:nowrap;transform:none;font-weight:500;animation:row .28s var(--run) backwards}
-.list button:nth-of-type(1){animation-delay:30ms}.list button:nth-of-type(2){animation-delay:60ms}.list button:nth-of-type(3){animation-delay:90ms}
+.list button:nth-of-type(1){animation-delay:30ms}.list button:nth-of-type(2){animation-delay:60ms}.list button:nth-of-type(3){animation-delay:90ms}.list button:nth-of-type(4){animation-delay:120ms}
 .list button::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--press);opacity:0;transition:opacity .4s var(--spring)}
 .list button:active::before{opacity:1;transition:opacity 60ms var(--push)}
 .list button>*{position:relative}
@@ -105,7 +107,7 @@ textarea:placeholder-shown~#send{background:#fff1ef1c;color:var(--soft)}
 [role=menuitemradio][aria-checked=true]{font-weight:700}
 .rail{position:absolute;left:4px;top:4px;width:calc(100% - 8px);height:28px;border-radius:8px;opacity:0;scale:.96 .8;background:var(--fresh);pointer-events:none;transition:top .14s var(--run),opacity .1s ease-out,scale .14s var(--run)}
 .rail.on{opacity:1;scale:1}
-.row-1{top:32px}.row-2{top:60px}
+.row-1{top:32px}.row-2{top:60px}.row-3{top:88px}
 .pop{outline:none;transition:opacity .2s var(--drawer),scale .32s cubic-bezier(.3,1.4,.5,1)}
 @starting-style{.pop{opacity:0;scale:.86}.land{opacity:0;scale:.92}}
 .menu.land{transform-origin:50% 0;transition:opacity .16s ease-out,scale .24s var(--latch)}

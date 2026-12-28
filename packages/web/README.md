@@ -20,7 +20,8 @@ The first line shows the element with its own text and up to 8 attributes: first
 | Arrow keys | Parent, child, previous, next |
 | Ctrl/Cmd+C again | Copy the current element |
 | Enter | Write a comment that goes before the context; Shift+Enter for a new line. A click outside asks before it is lost |
-| Right-click, Shift+F10 | Copy, Comment, Copy path |
+| Right-click, Shift+F10 | Copy, Comment, Copy path, and Open once `data-editor-url` is set |
+| Ctrl/Cmd+O, or a click on the name in the menu or over a comment | Open the source in an editor, once `data-editor-url` is set |
 | Escape | Off |
 
 The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `veintap-toolbar`. The picker looks the same on every page: each panel and outline has a light and a dark edge, so that it shows on any background.
@@ -52,10 +53,20 @@ Options are attributes of the script tag:
 | `data-key-hold-duration="100"` | How long to hold the keys, in milliseconds |
 | `data-allow-activation-inside-input="false"` | Ignore the keys in text fields |
 | `data-context-lines="3"` | Enclosing elements to list, 0 to 20 |
+| `data-editor-url` | The address that opens a source, with `{file}`, `{line}` and `{col}` in it. See below |
 | `data-runtime` | URL of the page's `blood-dom` file. Found by itself when a module script's name contains `blood-dom`; otherwise the file `blood-dom.min.js` beside `veintap.js` is used |
 | `data-wasm` | URL of `veintap.wasm`, if it is not beside `veintap.js` |
 
 If the page loads `blood-dom` in another way, `data-runtime` must name that same URL: two copies of the runtime would mount every island twice.
+
+### Open in an editor
+
+`data-editor-url` adds "Open". The file is written as in `data-veintap`, so put the project's folder in front if your editor needs it:
+
+- VS Code: `vscode://file/home/me/app/{file}:{line}:{col}`
+- A development server that opens files: `/__open-in-editor?file={file}&line={line}&column={col}`
+
+Only these addresses are opened: `http:`, `https:`, a path on the page's own server, and links to VS Code, VSCodium, Cursor, Windsurf, Zed, JetBrains editors, Sublime Text, TextMate, MacVim, Emacs and Nova. Nothing in the page can change the address: the file is escaped. A page can't tell whether an editor answered a link, so "Couldn't open" shows only when the page's own server refuses.
 
 The module exports `ready`, a promise of `{ close() }`, or of `null` if the picker did not start.
 

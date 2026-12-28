@@ -81,3 +81,15 @@ test "nothing needs a style attribute, which a strict CSP refuses" {
         assert !html(p).contains("style=")
     }
 }
+
+test "Open and a name to click are there once an editor's address is set" {
+    let own = Element { id: 1, rect: Rect { w: 5, h: 5 }, chain: [Frame { tag: "b", raw: "a.blood:1:2|shop.row" }] }
+    let p = Picker { mode: .Menu, target: .Some(own) }
+    assert !html(p).contains("Ctrl+O") && !html(p).contains("id=\"source\"")
+    p.editor_url = "/open?f={file}"
+    assert html(p).contains("Ctrl+O") && html(p).contains("aria-label=\"Open a.blood:1:2\"")
+    p.mode = .Commenting
+    assert html(p).contains("id=\"source\"")
+    p.mode = .Picking
+    assert !html(p).contains("id=\"source\"")
+}
