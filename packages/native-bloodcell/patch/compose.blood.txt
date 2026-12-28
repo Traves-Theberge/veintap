@@ -1,0 +1,19 @@
+namespace cell
+
+/// One screen of an app, as the window loop would build it.
+pub fn compose<S: cell.App>(state: S, w: f32, h: f32, move open: Vec<str>, move memo: Map<str, str>) -> Ui {
+    let ui = Ui { w, h, open, memo }
+    ui.begin()
+    cell.App.view(state, mut ui)
+    ui.finish()
+    ui
+}
+
+/// What a message of the drawn tree means to the app.
+pub fn event_of(mut ui: Ui, move msg: GpuMsg) -> Event {
+    match move msg {
+        .Press(id) => ui.event_of_press(id)
+        .Edit(id, text) => ui.event_of_edit(id, move text)
+        _ => Event {}
+    }
+}

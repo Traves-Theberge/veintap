@@ -1,0 +1,62 @@
+namespace veintap.hemlock.app.tests
+
+const LIMIT_PX: f32 = 0.5
+
+fn open() -> veintap.compat.Bench<veintap.hemlock.app.Party, veintap.hemlock.app.Msg> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    veintap.compat.open(veintap.hemlock.app.Party {}, "src/app.blood", std.sys.Fs.read_text("packages/native-hemlock/app/app.blood")?, 320.0, 420.0)
+}
+
+fn list_id() -> ui.Id { ui.key("party").child("guests") }
+
+test "hemlock's components and what is drawn in them lead to their lines" {
+    provide { std.sys.Host } {
+        let b = open()?
+        let row = b.rect(list_id().index(2)) ?? ui.Rect.zero()
+        let blank = b.context(veintap.compat.Point { x: row.right() - 5.0, y: row.y + row.h / 2.0 })
+        std.test.assert_eq("row:\n$blank", blank.lines()[0].contains(b.line_of("hemlock.desktop.uniform_list(", 0)), true)
+        b.expect_grab("heading", b.text("Who comes?"), b.line_of("v.text(\"heading\"", 0))
+        b.expect_grab("text in a row", b.text("Guest 2"), b.line_of("v.text(\"who\"", 0))
+        b.expect_grab("box in a row", b.center(list_id().index(1).child("seat")), b.line_of("v.rect(\"seat\"", 0))
+        let search = b.context(b.center(ui.key("party").child("wanted").child("input")))
+        std.test.assert_eq("search:\n$search", search.lines()[0].contains(b.line_of("hemlock.desktop.search(", 0)), true)
+        assert b.app.guests.selected is .None
+    }
+}
+
+test "a click reaches the list when the picker is off" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.click(b.text("Guest 2"))
+        assert b.app.guests.selected == .Some(2u32)
+        b.expect_grab("text in the chosen row", b.text("invited"), b.line_of("v.text(\"invited\"", 0))
+    }
+}
+
+fn gap(a: ui.Rect, b: ui.Rect) -> f32 {
+    std.num.max(std.num.max(std.f32.abs(a.x - b.x), std.f32.abs(a.y - b.y)), std.num.max(std.f32.abs(a.right() - b.right()), std.f32.abs(a.bottom() - b.bottom())))
+}
+
+test "the outline stays on a row through scrolling and layout" {
+    provide { std.sys.Host } {
+        let b = open()?
+        let at = b.text("Guest 2")
+        b.send(ui.engine.EV_KEY, 1, 99, 0)
+        b.send(ui.engine.EV_MOVE, 0, (at.x * 16.0).to_i32(), (at.y * 16.0).to_i32())
+        b.settle()
+        let worst: f32 = 0.0
+        let checked: u64 = 0
+        for step in 0..60 {
+            if step % 2 == 0 { b.app.guests.apply(hemlock.desktop.ListEvent { viewport: veintap.hemlock.app.VIEWPORT, intent: .Scroll(3.3) }) } else { b.app.banner_px = (step % 9).to_f32() * 1.7 }
+            b.surface.win.invalidate()
+            b.send(0, 0, 0, 0)
+            let .Some(mark) = b.grab.target else { continue }
+            let .Some(element) = b.rect(mark.id) else { std.test.assert_eq("step $step: outline without an element", false, true); return }
+            let outline = b.rect(ui.key("veintap.overlay").child("target").index(0).child("box")) ?? ui.Rect.zero()
+            worst = std.num.max(worst, gap(outline, element))
+            std.test.assert_eq("step $step: ${gap(outline, element)} px", gap(outline, element) <= LIMIT_PX, true)
+            checked += 1
+        }
+        std.sys.Stdio.eprintln("alignment hemlock | list scroll and layout shift, $checked frames | $worst px")
+        assert checked > 30
+    }
+}

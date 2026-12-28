@@ -1,0 +1,302 @@
+namespace veintap.bloodcell.app.tests
+
+const FILE: str = "src/app.blood"
+const FRAME_NS: u64 = 16000000
+const LIMIT_PX: f32 = 0.5
+const CMD: u32 = 1
+const KEY_C: i32 = 99
+const ADD: u32 = 0x112233
+const ROW_2: u32 = 0x334400
+const OUTLINE: u32 = 0xe11d2e
+
+struct App {
+    shop: veintap.bloodcell.app.Shop
+    screen: cell.Ui
+    tree: cell.Tree = cell.Tree {}
+}
+
+fn App.compose(mut a: App, w: f32, h: f32) {
+    a.screen = cell.compose(a.shop, w, h, a.screen.open.clone(), a.screen.memo.clone())
+    let _ = a.tree.sync(a.screen.ops.ops())
+}
+
+fn draw(a: App, mut v: ui.View<cell.GpuMsg>) {
+    let size = v.vp()
+    cell.draw_with(a.tree, a.tree.layout(size.w, size.h, a.tree.metrics), mut v)
+}
+
+fn on(mut a: App, move msg: cell.GpuMsg, move cmds: ui.Cmds<cell.GpuMsg>) -> ui.Cmds<cell.GpuMsg> {
+    let event = cell.event_of(mut a.screen, move msg)
+    if event.kind != "" { cell.App.on(mut a.shop, event) }
+    a.compose(a.screen.w, a.screen.h)
+    cmds
+}
+
+struct Desk {
+    app: App
+    surface: ui.web.Surface<cell.GpuMsg>
+    grab: veintap.overlay.Grab
+    source: veintap.native.Source
+    text: str
+    indexed: u64 = 0
+    now: u64 = 1000000000
+}
+
+fn open(move shop: veintap.bloodcell.app.Shop = veintap.bloodcell.app.Shop {}) -> Desk needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text("packages/native-bloodcell/app/app.blood")?
+    let source = veintap.native.Source {}
+    veintap.bloodcell.scan(mut source, FILE, text)
+    let d = Desk {
+        app: App { shop: move shop, screen: cell.Ui {} }
+        surface: ui.web.Surface.open<cell.GpuMsg>(360.0, 640.0, true)
+        grab: veintap.overlay.Grab.new(veintap.index.Index {}, veintap.overlay.Options { toolbar: .Never })
+        source: move source, text: move text
+    }
+    d.app.compose(360.0, 640.0)
+    d.run(30)
+    d
+}
+
+/// One frame. A change of the app's tree gives the overlay a new index and draws the frame again, before
+/// anything is shown.
+fn Desk.send(mut d: Desk, kind: u32, mods: u32, a: i32, b: i32) {
+    d.now += FRAME_NS
+    let _ = veintap.overlay.step(mut d.grab, mut d.surface, mut d.app, d.now, kind, mods, a, b, draw, on)
+    let size = d.surface.win.vp()
+    if size.w != d.app.screen.w || size.h != d.app.screen.h { d.app.compose(size.w, size.h) }
+    if d.app.tree.version != d.indexed {
+        d.indexed = d.app.tree.version
+        d.grab.set_index(veintap.bloodcell.index_of(d.source, d.app.screen, d.app.tree))
+        d.grab.set_hidden(veintap.bloodcell.frames_of(d.app.tree))
+        d.surface.win.invalidate()
+        let _ = veintap.overlay.step(mut d.grab, mut d.surface, mut d.app, d.now, 0, 0, 0, 0, draw, on)
+    }
+}
+
+fn Desk.run(mut d: Desk, frames: u64) { for _ in 0..frames { d.send(0, 0, 0, 0) } }
+
+fn Desk.mouse(mut d: Desk, kind: u32, at: (f32, f32)) { d.send(kind, 0, (at.0 * 16.0).to_i32(), (at.1 * 16.0).to_i32()) }
+
+fn Desk.click(mut d: Desk, at: (f32, f32)) {
+    for kind in [ui.engine.EV_MOVE, ui.engine.EV_DOWN, ui.engine.EV_UP] { d.mouse(kind, at) }
+    d.run(10)
+}
+
+/// The middle of the visible text that reads `text`.
+fn Desk.text_at(d: Desk, text: str) -> (f32, f32) {
+    let decl = d.surface.win.slab.v.decl
+    for node in 0..decl.len() {
+        let from = decl.text_at[node].to_u64()
+        if std.text.from_utf8_lossy(decl.bytes.view_of()[from..from + decl.text_len[node].to_u64()]) != text { continue }
+        if veintap.visible_rect(d.surface.win, node) is .Some(r) { return (r.x + r.w / 2.0, r.y + r.h / 2.0) }
+    }
+    (-1.0, -1.0)
+}
+
+/// Just inside the left edge of what a component drew, beside its text.
+fn Desk.key_at(d: Desk, key: str) -> (f32, f32) {
+    for id in d.app.screen.keys.keys_view() {
+        if (d.app.screen.keys.lookup(id) ?? "") != key { continue }
+        let size = d.surface.win.vp()
+        let frame = d.app.tree.layout(size.w, size.h, d.app.tree.metrics).frames[d.app.tree.find(id)].clone()
+        return (frame.x + 4.0, frame.y + frame.h / 2.0)
+    }
+    (-1.0, -1.0)
+}
+
+fn Desk.line_of(d: Desk, needle: str) -> str {
+    let at = d.text.find(needle) ?? 0
+    let line: u64 = 1
+    let start: u64 = 0
+    for i in 0..at { if d.text.byte(i) == '\n' { line += 1; start = i + 1 } }
+    "$FILE:$line:${at - start + 1}"
+}
+
+fn Desk.toggle(mut d: Desk) { d.send(ui.engine.EV_KEY, CMD, KEY_C, 0); d.run(10) }
+
+fn Desk.copy_at(mut d: Desk, at: (f32, f32)) -> str {
+    d.toggle()
+    d.click(at)
+    veintap.bloodcell.clean(d.grab.take_copy() ?? "nothing copied")
+}
+
+fn Desk.expect(mut d: Desk, name: str, at: (f32, f32), needle: str) needs { std.test.Asserts } {
+    let text = d.copy_at(at)
+    let lines = text.lines()
+    let is_only = lines.len() < 2 || !lines[1].starts_with("  or ")
+    std.test.assert_eq("$name should be at ${d.line_of(needle)}:\n$text", lines[0].contains(d.line_of(needle)) && is_only, true)
+}
+
+fn cut(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    ui.Rect { x, y, w: std.num.max(std.num.min(a.right(), b.right()) - x, 0.0), h: std.num.max(std.num.min(a.bottom(), b.bottom()) - y, 0.0) }
+}
+
+fn is_near(a: f32, b: f32) -> bool { std.f32.abs(a - b) < 0.02 }
+
+/// The visible part of every box that the frame on the screen has in this colour.
+fn Desk.drawn(d: Desk, rgb: u32) -> Vec<ui.Rect> {
+    let want = ui.Color.from_rgb(rgb, 1.0)
+    let out: Vec<ui.Rect> = []
+    let size = d.surface.win.vp()
+    for q in d.surface.shell.core.fb.quads {
+        let fill = std.simd.f16x4.to_array(q.fill)
+        let alpha = fill[3].to_f32()
+        if !(alpha > 0.0) || !is_near(fill[0].to_f32() / alpha, want.r) || !is_near(fill[1].to_f32() / alpha, want.g) || !is_near(fill[2].to_f32() / alpha, want.b) { continue }
+        let at = std.simd.f32x4.to_array(q.rect)
+        let clip = std.simd.f32x4.to_array(q.clip)
+        let rect = cut(ui.Rect { x: at[0], y: at[1], w: at[2], h: at[3] }, ui.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h })
+        if clip[0] != 0.0 || clip[1] != 0.0 || clip[2] != 0.0 || clip[3] != 0.0 { rect = cut(rect, ui.Rect { x: clip[0], y: clip[1], w: clip[2], h: clip[3] }) }
+        if rect.w > 0.0 && rect.h > 0.0 { out.push(rect) }
+    }
+    out
+}
+
+/// How far the nearest outline is off the box in this colour, or -1 when only one of the two is drawn.
+fn Desk.error(d: Desk, rgb: u32) -> f32 {
+    let boxes = d.drawn(rgb)
+    let outlines = d.drawn(OUTLINE)
+    if boxes.is_empty() || outlines.is_empty() { return if boxes.is_empty() && outlines.is_empty() { 0.0 } else { -1.0 } }
+    let a = boxes[0]
+    let least: f32 = 10000.0
+    for b in outlines {
+        let x = std.num.max(std.f32.abs(a.x - b.x), std.f32.abs(a.right() - b.right()))
+        let y = std.num.max(std.f32.abs(a.y - b.y), std.f32.abs(a.bottom() - b.bottom()))
+        least = std.num.min(least, std.num.max(x, y))
+    }
+    least
+}
+
+fn Desk.aligned(d: Desk, case: str, rgb: u32) needs { std.test.Asserts, std.sys.Stdio } {
+    let error = d.error(rgb)
+    std.sys.Stdio.eprintln("alignment bloodcell | $case | $error px")
+    std.test.assert_eq("$case: error $error px", error >= 0.0 && error <= LIMIT_PX, true)
+}
+
+test "components copy the line that made them" {
+    provide { std.sys.Host } {
+        let d = open()?
+        d.expect("add", d.text_at("Add"), "ui.primary(\"add\"")
+        d.expect("ask", d.text_at("Ask"), "ui.button(\"ask\"")
+        d.expect("title", d.text_at("Shopping"), "ui.title(text")
+        d.expect("badge", d.text_at("0 in total"), "ui.badge(")
+        d.expect("first caption", d.text_at("First note"), "ui.caption(\"First")
+        d.expect("second caption", d.text_at("Second note"), "ui.caption(\"Second")
+        d.expect("field", d.key_at("name"), "ui.text_box(")
+        d.expect("switch", d.text_at("Loud"), "ui.switch(")
+        d.expect("slider", d.key_at("volume"), "ui.slider(")
+        d.expect("label in a card", d.text_at("In a card"), "ui.label(\"In a card")
+        d.expect("caption in a scroll", d.text_at("Before the rows"), "ui.caption(\"Before")
+        d.expect("row in a loop", d.text_at("Row 2"), "ui.button(\"row")
+        assert d.app.shop.count == 0
+    }
+}
+
+test "a dialog is picked before what is under it" {
+    provide { std.sys.Host } {
+        let d = open(veintap.bloodcell.app.Shop { is_asking: true })?
+        d.expect("dialog", d.text_at("Clear the list?"), "ui.dialog(")
+    }
+}
+
+test "the copied text names the calls around the element" {
+    provide { std.sys.Host } {
+        let d = open()?
+        let text = d.copy_at(d.text_at("Ask"))
+        let owner = "veintap.bloodcell.app.view"
+        std.test.assert_eq("text:\n$text", text.contains("in $owner (at ${d.line_of("ui.button(\"ask\"")})]\n  in $owner ui.row (at ${d.line_of("ui.row(")})\n  in $owner ui.col (at ${d.line_of("ui.col(")})"), true)
+    }
+}
+
+test "the app gets no click while the picker is on, and every click after" {
+    provide { std.sys.Host } {
+        let d = open()?
+        let _ = d.copy_at(d.text_at("Add"))
+        assert d.app.shop.count == 0
+        d.run(120)
+        d.click(d.text_at("Add"))
+        assert d.app.shop.count == 1
+    }
+}
+
+test "the outline follows layout, size and removal" {
+    provide { std.sys.Host } {
+        let d = open()?
+        d.toggle()
+        d.mouse(ui.engine.EV_MOVE, d.key_at("add"))
+        d.run(10)
+        d.aligned("hover", ADD)
+        let worst: f32 = 0.0
+        for i in 0..40 {
+            d.app.shop.shift = i.to_f32() * 0.9
+            d.app.shop.has_notice = i % 7 == 0
+            d.app.compose(360.0, 640.0)
+            d.surface.win.invalidate()
+            d.run(1)
+            // The pointer rests, so the outline may pass on to another element, but never stay behind.
+            if d.grab.target is .Some(mark) && d.app_draws(mark.id, ADD) {
+                let error = d.error(ADD)
+                std.test.assert_eq("layout shift $i: error $error px", error >= 0.0 && error <= LIMIT_PX, true)
+                worst = std.num.max(worst, error)
+            }
+        }
+        std.sys.Stdio.eprintln("alignment bloodcell | layout shift, 40 frames | $worst px")
+    }
+}
+
+/// Whether the node with this id is the box in this colour.
+fn Desk.app_draws(d: Desk, id: ui.Id, rgb: u32) -> bool {
+    let .Some(node) = d.surface.win.slab.v.decl.find(id) else { return false }
+    let bg = d.surface.win.slab.v.decl.style_of(node.to_u64()).bg
+    if bg is .Some(color) { let want = ui.Color.from_rgb(rgb, 1.0); is_near(color.r, want.r) && is_near(color.g, want.g) && is_near(color.b, want.b) } else { false }
+}
+
+test "the outline follows a resize" {
+    provide { std.sys.Host } {
+        let d = open()?
+        d.toggle()
+        d.mouse(ui.engine.EV_MOVE, d.key_at("add"))
+        d.run(10)
+        for w in [300.0f32, 211.0, 60.0, 480.0] {
+            d.send(ui.engine.EV_RESIZE, 0, (w * 16.0).to_i32(), 700 * 16)
+            d.run(2)
+            d.aligned("resize to $w", ADD)
+        }
+    }
+}
+
+test "the outline follows scrolling and is clipped" {
+    provide { std.sys.Host } {
+        let d = open()?
+        let text = d.text_at("Row 2")
+        let at = (d.drawn(ROW_2)[0].x + 4.0, text.1)
+        d.toggle()
+        d.mouse(ui.engine.EV_MOVE, at)
+        d.run(10)
+        d.aligned("before scrolling", ROW_2)
+        for step in [3i32, 5, 7] {
+            d.surface.win.eph.pointer_x = at.0
+            d.surface.win.eph.pointer_y = at.1
+            d.send(ui.engine.EV_SCROLL, 0, 0, 0 - step * 16)
+            d.run(1)
+            if d.grab.target is .Some(mark) && d.app_draws(mark.id, ROW_2) { d.aligned("scrolled by $step more", ROW_2) }
+        }
+    }
+}
+
+test "the outline goes with its element" {
+    provide { std.sys.Host } {
+        let d = open()?
+        d.toggle()
+        d.mouse(ui.engine.EV_MOVE, d.text_at("Row 2"))
+        d.run(10)
+        assert d.grab.target is .Some(_)
+        d.app.shop.rows = []
+        d.app.compose(360.0, 640.0)
+        d.surface.win.invalidate()
+        d.run(1)
+        assert d.drawn(ROW_2).is_empty()
+        if d.grab.target is .Some(mark) { assert d.surface.win.slab.v.decl.find(mark.id) is .Some(_) }
+    }
+}

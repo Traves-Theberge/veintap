@@ -1,0 +1,65 @@
+/// A shopping list drawn with Ichor.
+namespace veintap.ichor.app
+
+@derive(Eq)
+pub struct Shop {
+    pub count: u64 = 0
+    pub is_wide: bool = false
+    pub has_notice: bool = false
+    pub is_open: bool = false
+    pub is_on: bool = false
+    pub filter: str = ""
+    pub level: f32 = 0.5
+    pub rows: Vec<u64> = [1, 2, 3, 4, 5, 6, 7, 8]
+}
+
+const BOX: ichor.Style = ichor.Style { width: .Fixed(60.0), height: .Fixed(20.0) }
+pub const ADD: u32 = 0x112233
+pub const COPY: u32 = 0x445566
+pub const MOVING: u32 = 0x778899
+pub const ROW: u32 = 0x330000
+
+fn filled(color: u32, width: f32 = 60.0) -> ichor.Style { ichor.Style { width: .Fixed(width), fill: ichor.Color.hex(color), ..BOX } }
+
+fn moves_style() -> ichor.Style { ichor.Style { pad: ichor.Edges.all(3.0) } }
+
+fn heading(mut ui: ichor.Ui, title: str) {
+    ui.text(title, text_size: 14.0)
+}
+
+pub fn draw(mut ui: ichor.Ui, mut shop: Shop) {
+    try {
+        ui.column(width: .Fill(1.0), height: .Fill(1.0), pad: ichor.Edges.all(10.0), gap: 5.0, text_size: 10.0) { ui =>
+            heading(mut ui, "Shopping")
+            if shop.has_notice { ui.text("Saved", height: .Fixed(33.0)) }
+            ui.row(gap: 5.0) { ui =>
+                ui.button("Add", style: filled(ADD, if shop.is_wide { 90.0 } else { 60.0 })) { shop.count += 1 }?
+                ui.button("More", style: BOX) { shop.is_open = !shop.is_open }?
+                ui.text("Count ${shop.count}")
+            }
+            if shop.is_open {
+                ui.popover() { ui =>
+                    ui.animate(enter: .Some(ichor.motion.Look { scale: 0.5, offset: ichor.Point { x: 0.0, y: 30.0 } }))
+                    ui.on_dismiss() { shop.is_open = false }?
+                    ui.button("Copy list", style: filled(COPY)) { shop.count += 10 }?
+                }
+            }
+            ui.column(moves_style()) { ui =>
+                ui.animate(moves: true)
+                ui.button("Moving", style: filled(MOVING, if shop.is_wide { 120.0 } else { 60.0 })) { shop.count += 1000 }?
+            }
+            ui.checkbox("Only new", mut shop.is_on)?
+            ui.slider("Level", mut shop.level)?
+            ui.field("Filter", mut shop.filter)?
+            ui.column(width: .Fill(1.0), height: .Fixed(90.0), scroll_y: true) { ui =>
+                ui.text("Before the rows", height: .Fixed(30.0))
+                ui.column(width: .Fill(1.0), height: .Fixed(60.0), scroll_y: true) { ui =>
+                    for i in 0..shop.rows.len() {
+                        ui.keyed(shop.rows[i]) { ui => ui.button("Row ${shop.rows[i]}", style: filled(ROW + shop.rows[i].to_u32())) { shop.count += 100 }? }
+                    }
+                }
+                ui.text("After the rows", height: .Fixed(80.0))
+            }
+        }
+    } catch { ichor.Done {} => return }
+}

@@ -1,0 +1,55 @@
+/// A shopping list written with bloodcell.
+namespace veintap.bloodcell.app
+
+pub struct Shop {
+    pub count: i64 = 0
+    pub has_notice: bool = false
+    pub shift: f32 = 0.0
+    pub is_asking: bool = false
+    pub is_loud: bool = false
+    pub name: str = ""
+    pub volume: f32 = 0.3
+    pub rows: Vec<i64> = [1, 2, 3, 4, 5, 6]
+}
+
+fn heading(mut ui: cell.Ui, text: str) {
+    ui.title(text)
+}
+
+impl cell.App for Shop {
+    fn view(s: Self, mut ui: cell.Ui) {
+        ui.col(cell.Layout { gap: 6.0, pad: 12.0 }) { mut ui =>
+            heading(mut ui, "Shopping")
+            if s.has_notice { ui.caption("Saved") }
+            if s.shift > 0.0 { ui.col(cell.Layout { height: s.shift }) { mut _ui => () } }
+            ui.row(cell.Layout { gap: 8.0 }) { mut ui =>
+                ui.primary("add", "Add")
+                ui.style("backgroundColor", "#112233")
+                ui.button("ask", "Ask")
+                ui.badge("${s.count} in total")
+            }
+            ui.caption("First note")
+            ui.caption("Second note")
+            ui.text_box("name", s.name, "Your name")
+            ui.switch("loud", "Loud", s.is_loud)
+            ui.slider("volume", s.volume, 0.0, 1.0)
+            ui.card() { mut ui =>
+                ui.label("In a card")
+                ui.scroll(cell.Layout { height: 110.0, gap: 4.0 }) { mut ui =>
+                    ui.caption("Before the rows")
+                    for row in s.rows {
+                        ui.button("row$row", "Row $row")
+                        ui.style("backgroundColor", if row == 2 { "#334400" } else { "#330000" })
+                    }
+                }
+            }
+            ui.dialog("sure", s.is_asking, "Clear the list?", "This can't be undone.", "Cancel\nClear")
+        }
+    }
+
+    fn on(mut s: Self, e: cell.Event) {
+        if e.pressed("add") { s.count += 1 }
+        if e.pressed("ask") { s.is_asking = true }
+        if e.pressed("loud") { s.is_loud = !s.is_loud }
+    }
+}

@@ -1,0 +1,80 @@
+namespace veintap.blood_native.gallery.tests
+
+struct Phone { t: native.Test<veintap.blood_native.Inspected<veintap.blood_native.gallery.Page>, veintap.blood_native.gallery.Msg> }
+
+fn open(move page: veintap.blood_native.gallery.Page, platform: native.Platform = .Ios) -> Phone needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let source = veintap.native.Source {}
+    source.scan("src/gallery.blood", std.sys.Fs.read_text("packages/native-blood-native/app/gallery.blood")?, veintap.blood_native.dialect())
+    Phone { t: native.Test.open_in(veintap.blood_native.inspect(move page, move source), native.Env { platform }, veintap.blood_native.draw, veintap.blood_native.on) }
+}
+
+/// One touch event, as the phone sends it, through the adapter's `step`.
+fn Phone.touch(mut p: Phone, name: u32, slot: u32) {
+    let words: Vec<u32> = [
+        (p.t.now & 0xffff_ffff).to_u32(), (p.t.now >> 32).to_u32(), 0, native.EV_NATIVE, name, slot
+        4, 1, (1.0f32).to_bits(), 1, (0.0f32).to_bits(), 1, (5.0f32).to_bits(), 1, (5.0f32).to_bits()
+    ]
+    let bytes: Vec<u8> = []
+    for word in words { for k in 0..4 { bytes.push(((word >> (k * 8).to_u32()) & 255).to_u8()) } }
+    veintap.blood_native.step(mut p.t.app, bytes.view_of())
+    p.t.screen.run(p.t.app.out.words)
+}
+
+fn Phone.slot_of(p: Phone, id: u64) -> u32 {
+    let at = p.t.app.view.tree.find(native.Id { bits: id })
+    if at == native.NONE { native.NONE } else { p.t.app.view.tree.nodes[at.to_u64()].slot }
+}
+
+/// Puts a finger on each view that draws something, as the phone would report it, and counts what comes to
+/// be marked. What the phone reports for a point can't be tried without one.
+fn Phone.survey(mut p: Phone, case: str) needs { std.test.Asserts, std.sys.Stdio } {
+    let panel = p.slot_of(native.ROOT.child(veintap.blood_native.PANEL).bits)
+    p.touch(native.E_TOUCH_START, panel)
+    p.touch(native.E_TOUCH_END, panel)
+    let shot = veintap.blood_native.shot(p.t.app.state.picker.source, p.t.app.view)
+    let seen: u64 = 0
+    let picked: u64 = 0
+    let known: u64 = 0
+    let missed: Vec<str> = []
+    let unknown: Vec<str> = []
+    for i in 0..shot.items.len() {
+        if !shot.items[i].is_painted { continue }
+        seen += 1
+        p.touch(native.E_TOUCH_START, p.slot_of(shot.items[i].id))
+        let name = "${shot.items[i].tag} \"${shot.items[i].label}\""
+        if p.t.app.state.picker.target == .Some(shot.items[shot.control_of(i)].id) { picked += 1 } else { missed.push(name.clone()) }
+        if shot.element(p.t.app.state.picker.source, i).found.places.len() == 1 { known += 1 } else { unknown.push(move name) }
+        p.touch(native.E_TOUCH_CANCEL, p.slot_of(shot.items[i].id))
+    }
+    std.sys.Stdio.eprintln("parts blood-native | $case | seen $seen | picked $picked | with one source $known | missed $missed | without $unknown")
+    std.test.assert_eq("missed", missed, [])
+    std.test.assert_eq("without one source", unknown, [])
+    assert p.t.app.state.app.noted.is_empty()
+}
+
+test "every visible part of the page can be picked by itself" {
+    provide { std.sys.Host } {
+        for (case, platform) in [("page, iOS", native.Platform.Ios), ("page, Android", .Android)] {
+            let p = open(veintap.blood_native.gallery.Page {}, platform)?
+            p.survey(case)
+        }
+    }
+}
+
+test "every visible part of a sheet and a toast can be picked by itself" {
+    provide { std.sys.Host } {
+        let p = open(veintap.blood_native.gallery.Page { has_dialog: true, toast: "Saved" })?
+        p.survey("sheet and toast")
+    }
+}
+
+test "a switch under a cover that catches the finger is picked, and not the cover" {
+    provide { std.sys.Host } {
+        let p = open(veintap.blood_native.gallery.Page {})?
+        let panel = p.slot_of(native.ROOT.child(veintap.blood_native.PANEL).bits)
+        p.touch(native.E_TOUCH_START, panel)
+        p.touch(native.E_TOUCH_END, panel)
+        p.touch(native.E_TOUCH_START, p.slot_of(native.Id.of("page/loud/control/cover").bits))
+        assert p.t.app.state.picker.target == .Some(native.Id.of("page/loud/control/switch").bits)
+    }
+}

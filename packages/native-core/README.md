@@ -1,0 +1,35 @@
+# veintap.native
+
+What the adapters for UI libraries that don't draw through Blood's `ui` have in common. It is for writing an adapter, not for use in an app. Development only.
+
+It holds three things:
+
+- **`Source`** reads an app's source and finds the calls that declare elements. A `Dialect` says what the library's view and methods are called.
+- **`Shot`** is one drawn frame: each element with its place, its parent and the calls that could have made it. `finish` rules out the calls that don't fit. `pick` finds the innermost visible part at a point, `neighbour` steps to the part around it, in it or beside it, and `survey` counts which visible parts can be picked.
+- **`Picker`** hears the pointer and keys, and says what to outline and copy. It draws nothing.
+
+```blood
+let source = veintap.native.Source {}
+source.scan("src/app.blood", TEXT, veintap.native.Dialect { views: ["native.View"] })
+let picker = veintap.native.Picker.new(move source)
+```
+
+An adapter turns each frame into a `Shot`, passes events to `Picker.hear`, draws `Picker.mark` and hands `Picker.take_copy` to the clipboard.
+
+## Used by
+
+| Adapter | Library |
+|---|---|
+| [native-ichor](../native-ichor/README.md) | ichor, by pc-style |
+| [native-blood-native](../native-blood-native/README.md) | blood-native, with rubro |
+| [native-bloodcell](../native-bloodcell/README.md) | bloodcell, which only uses `Source` and `Shot` |
+
+## Tested
+
+Through those adapters, with Blood 0.0.25 on Linux. It has no tests of its own.
+
+`fetch.sh` downloads a library at a fixed commit for their tests. It needs git and a network the first time, and runs nothing from the library.
+
+## Missing
+
+The toolbar, menus, comments, dragging and picking several elements. Those are in [`veintap.overlay`](../overlay/README.md), which only works where the library draws through `ui`.

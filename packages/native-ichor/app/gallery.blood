@@ -1,0 +1,219 @@
+/// The sample page of `docs/audit/sample-components.md`, drawn with Ichor.
+namespace veintap.ichor.gallery
+
+pub struct Page {
+    pub log: Vec<str> = []
+    pub seconds: u64 = 0
+    pub name: str = ""
+    pub size: u64 = 1
+    pub note: ichor.edit.Document
+    pub agrees: bool = true
+    pub is_loud: bool = false
+    pub level: f32 = 0.4
+    pub tab: u64 = 1
+    pub rows: Vec<u64> = [1, 2, 3]
+    pub columns: ichor.Columns<u8> = ichor.Columns.new()
+    pub split: f32 = 120.0
+    pub has_dialog: bool = false
+    pub has_menu: bool = false
+    pub has_toast: bool = false
+}
+
+pub fn Page.new() -> Page { Page { note: ichor.edit.Document.new("Two loaves\nand butter") } }
+
+const INVOICES: [(str, str, str, str); 4] = [("INV-1", "Ada", "Paid", "$250"), ("INV-2", "Grace", "Open", "$150"), ("INV-3", "Alan", "Late", "$350"), ("INV-4", "Edsger", "Paid", "$450")]
+const COLUMNS: [ichor.Column<u8>; 4] = [ichor.Column { id: 1, name: "Invoice" }, ichor.Column { id: 2, name: "Customer" }, ichor.Column { id: 3, name: "Status" }, ichor.Column { id: 4, name: "Amount" }]
+const BRANCHES: [str; 3] = ["src", "app.blood", "main.blood"]
+
+const RED: ichor.Color = ichor.Color.hex(0xb3001b)
+const SOFT: ichor.Color = ichor.Color.hex(0xeeeeee)
+const GREEN: ichor.Color = ichor.Color.hex(0x1f7a4d)
+
+fn box(fill: ichor.Color, border: f32 = 0.0) -> ichor.Style {
+    ichor.Style { pad: ichor.Edges.xy(10.0, 5.0), fill, border, border_color: ichor.Color.hex(0x888888), radius: 5.0 }
+}
+
+fn card() -> ichor.Style { ichor.Style { pad: ichor.Edges.all(10.0), gap: 6.0, width: .Fill(1.0), ..box(ichor.Color.hex(0xffffff), 1.0) } }
+
+fn heading(mut ui: ichor.Ui, title: str) { ui.text(title, text_size: 16.0) }
+
+fn badge(mut ui: ichor.Ui, label: str, fill: ichor.Color, is_live: bool) {
+    ui.row(fill: fill, pad: ichor.Edges.xy(6.0, 2.0), gap: 4.0, radius: 8.0, align_y: .Center) { ui =>
+        if is_live { ui.stack(width: .Fixed(6.0), height: .Fixed(6.0), radius: 3.0, fill: GREEN) { _ => () } }
+        ui.text(label)
+    }
+}
+
+fn counter(mut ui: ichor.Ui, label: str, value: u64, change: str) {
+    ui.column(card()) { ui =>
+        ui.text(label)
+        ui.text("$value", text_size: 20.0)
+        ui.text(change)
+    }
+}
+
+fn bars(mut ui: ichor.Ui, seconds: u64) {
+    ui.canvas(width: .Fixed(80.0), height: .Fixed(24.0)) { scene =>
+        for i in 0..8u64 {
+            let h = 4.0 + ((i * 5 + seconds * 3) % 20).to_f32()
+            scene.quad(.window(), ichor.scene.Quad { fill: .Solid(RED), ..ichor.scene.Quad.at(ichor.Rect { x: i.to_f32() * 10.0, y: 24.0 - h, w: 7.0, h }) })
+        }
+    }
+}
+
+pub fn draw(mut ui: ichor.Ui, mut page: Page) {
+    try {
+        ui.column(width: .Fill(1.0), height: .Fill(1.0), pad: ichor.Edges.all(16.0), gap: 10.0, scroll_y: true, text_size: 12.0) { ui =>
+            heading(mut ui, "Buttons")
+            ui.row(gap: 6.0) { ui =>
+                ui.button("Default") { page.log.push("default") }?
+                ui.button("Secondary", style: box(SOFT)) { page.log.push("secondary") }?
+                ui.button("Outline", style: box(ichor.Color {}, 1.0)) { page.log.push("outline") }?
+                ui.button("Ghost", style: box(ichor.Color {})) { page.log.push("ghost") }?
+                ui.button("Danger", style: box(RED)) { page.log.push("danger") }?
+            }
+            ui.row(gap: 6.0) { ui =>
+                ui.close_button("Close") { page.log.push("close") }?
+                ui.row(box(SOFT)) { ui =>
+                    ui.on_click() { page.log.push("download") }?
+                    ui.text("↓")
+                    ui.text("Download")
+                }
+                ui.button("Off", disabled: true) { page.log.push("off") }?
+            }
+            heading(mut ui, "Badges")
+            ui.row(gap: 6.0) { ui =>
+                badge(mut ui, "New", SOFT, false)
+                badge(mut ui, "Paid", ichor.Color.hex(0xccf0dd), false)
+                badge(mut ui, "Late", ichor.Color.hex(0xf5c2c7), false)
+                badge(mut ui, "Live", SOFT, true)
+            }
+            heading(mut ui, "Live data")
+            ui.row(gap: 6.0, width: .Fill(1.0)) { ui =>
+                counter(mut ui, "Visitors", 1200 + page.seconds, "+4%")
+                counter(mut ui, "Orders", 87, "-1%")
+                counter(mut ui, "Errors", 3, "0%")
+            }
+            ui.text("12:00:${page.seconds}")
+            heading(mut ui, "Motion")
+            ui.row(gap: 6.0) { ui =>
+                bars(mut ui, page.seconds)
+                ui.stack(width: .Fixed(20.0), height: .Fixed(20.0), fill: RED) { ui => ui.animate(moves: true) }
+                ui.text("Ticker ${page.seconds % 7}")
+            }
+            heading(mut ui, "Media card")
+            ui.column(card()) { ui =>
+                ui.text("Night drive")
+                ui.text("The Couriers")
+                bars(mut ui, 2)
+                ui.row(gap: 6.0) { ui =>
+                    ui.button("◀") { page.log.push("back") }?
+                    ui.button("▶") { page.log.push("play") }?
+                    ui.button("■") { page.log.push("stop") }?
+                }
+            }
+            heading(mut ui, "Loading")
+            ui.stack(width: .Fixed(180.0), height: .Fixed(12.0), fill: SOFT, radius: 4.0) { _ => () }
+            ui.progress("Upload", 0.6)
+            ui.text("Loading…")
+            heading(mut ui, "Form")
+            ui.text("Name")
+            ui.field("Name", mut page.name, placeholder: .Some("Your name"))?
+            ui.select("Size", mut page.size, [(1u64, "Small"), (2, "Large")])?
+            ui.editor("Note", mut page.note, style: ichor.Style { height: .Fixed(60.0), ..ichor.EDITOR })?
+            ui.checkbox("I agree", mut page.agrees)?
+            ui.switch("Loud", mut page.is_loud)?
+            ui.slider("Level", mut page.level)?
+            ui.radios("Speed", mut page.size, [(1u64, "Slow"), (2, "Fast")])?
+            heading(mut ui, "Tabs")
+            ui.tabs("Account", mut page.tab, [(1u64, "Profile"), (2, "Billing"), (3, "Team")])?
+            ui.text(if page.tab == 1 { "Your profile" } else if page.tab == 2 { "Your bills" } else { "Your team" })
+            heading(mut ui, "Table")
+            ui.table("Invoices", style: ichor.Style { width: .Fixed(440.0), height: .Fixed(130.0) }) { ui =>
+                let cells = ui.cells(page.columns, COLUMNS)
+                ui.heads(mut page.columns, COLUMNS, cells)?
+                for invoice in INVOICES {
+                    ui.keyed(invoice.0) { ui =>
+                        ui.row(height: .Fixed(22.0)) { ui =>
+                            ui.cell(cells, 0, invoice.0)
+                            ui.cell(cells, 1, invoice.1)
+                            ui.cell_box(cells, 2) { ui => badge(mut ui, invoice.2, SOFT, false) }
+                            ui.cell(cells, 3, invoice.3)
+                        }
+                    }
+                }
+            }
+            heading(mut ui, "Overlays")
+            ui.row(gap: 6.0) { ui =>
+                ui.button("Open dialog") { page.has_dialog = true }?
+                ui.menu("Menu") { ui =>
+                    ui.entry("Rename") { page.log.push("rename") }?
+                    ui.entry("Delete") { page.log.push("delete") }?
+                }
+                ui.stack() { ui =>
+                    ui.text("Hover me")
+                    ui.tooltip("A tooltip")
+                }
+                ui.button("Toast") { page.has_toast = true }?
+            }
+            if page.has_dialog {
+                ui.modal("Delete the list?", style: card()) { ui =>
+                    ui.on_dismiss() { page.has_dialog = false }?
+                    ui.text("Delete the list?")
+                    ui.text("This can't be undone.")
+                    ui.row(gap: 6.0) { ui =>
+                        ui.button("Cancel") { page.has_dialog = false }?
+                        ui.button("Delete it", style: box(RED)) { page.has_dialog = false }?
+                    }
+                }
+            }
+            if page.has_menu {
+                ui.popover(style: card()) { ui =>
+                    ui.on_dismiss() { page.has_menu = false }?
+                    ui.text("In a popover")
+                    ui.button("Do it") { page.log.push("popover") }?
+                }
+            }
+            if page.has_toast { ui.row(box(GREEN)) { ui => ui.text("Saved") } }
+            heading(mut ui, "List")
+            for i in 0..page.rows.len() {
+                let row = page.rows[i]
+                ui.keyed(row) { ui =>
+                    ui.row(gap: 6.0) { ui =>
+                        ui.text("Task $row")
+                        ui.button("Done $row") { page.log.push("done $row") }?
+                    }
+                }
+            }
+            ui.button("Add a task") { page.rows.push(page.rows.len() + 1) }?
+            heading(mut ui, "Nesting")
+            ui.column(card()) { ui =>
+                ui.text("Outer")
+                ui.column(card()) { ui => ui.text("Innermost") }
+            }
+            ui.column(width: .Fixed(200.0), height: .Fixed(50.0), scroll_y: true) { ui =>
+                for i in 0..6u64 { ui.keyed(i) { ui => ui.text("Clipped $i", height: .Fixed(20.0)) } }
+            }
+            heading(mut ui, "Text")
+            ui.paragraph() { ui =>
+                ui.span("A paragraph with ")
+                ui.link("a link") { page.log.push("link") }?
+                ui.span(" in it.")
+            }
+            ui.text("let x = 1", font: .Mono)
+            ui.row(box(SOFT, 1.0)) { ui => ui.text("Ctrl") }
+            heading(mut ui, "Ichor's own")
+            ui.row(height: .Fixed(60.0), width: .Fixed(300.0)) { ui =>
+                ui.column(width: .Fixed(page.split), fill: SOFT) { ui => ui.text("Left pane") }
+                ui.divider("Left pane", mut page.split)?
+                ui.text("Right pane")
+            }
+            ui.tab_bar("Files") { ui =>
+                for i in 1..4u64 { ui.keyed(i) { ui => ui.tab("File $i", page.tab == i) { ui => ui.on_choose() { _ => page.tab = i }? } } }
+            }
+            ui.tree("Folder", style: ichor.Style { width: .Fixed(200.0), height: .Fixed(70.0) }) { ui =>
+                for name in BRANCHES { ui.keyed(name) { ui => ui.row(height: .Fixed(20.0)) { ui => ui.text(name) } } }
+            }
+        }
+    } catch { ichor.Done {} => return }
+}

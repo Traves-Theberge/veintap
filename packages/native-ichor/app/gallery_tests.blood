@@ -1,0 +1,114 @@
+namespace veintap.ichor.gallery.tests
+
+const SIZE: ichor.Size = ichor.Size { w: 520.0, h: 2200.0 }
+const FRAME_NS: u64 = 16000000
+
+struct Desk {
+    app: ichor.Ui
+    page: veintap.ichor.gallery.Page
+    scene: ichor.scene.Scene
+    picker: veintap.native.Picker
+    now: u64 = 1000000000
+}
+
+fn open(move page: veintap.ichor.gallery.Page = veintap.ichor.gallery.Page.new(), size: ichor.Size = SIZE) -> Desk needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let source = veintap.native.Source {}
+    let _ = veintap.ichor.mark(mut source, "src/gallery.blood", std.sys.Fs.read_text("original/gallery.blood")?, "ichor.Site")
+    let d = Desk { app: ichor.Ui.new(size), page: move page, scene: ichor.scene.Scene.new(size), picker: veintap.native.Picker.new(source) }
+    d.build()
+    d
+}
+
+fn Desk.build(mut d: Desk) {
+    d.app.build(mut d.page, veintap.ichor.gallery.draw)
+    for _ in 0..60 {
+        d.now += FRAME_NS
+        d.app.paint(mut d.scene, .Some(d.now))
+        d.app.textures.clear()
+    }
+}
+
+fn Desk.send(mut d: Desk, what: ichor.event.WindowEvent) {
+    if !veintap.ichor.hear(mut d.picker, d.app, d.scene.size, what) { d.app.handle(mut d.page, d.now, what, veintap.ichor.gallery.draw) }
+}
+
+fn Desk.press(mut d: Desk, name: ichor.event.KeyName) { d.send(.Key(ichor.event.Key { down: true, name })) }
+
+fn Desk.toggle(mut d: Desk) {
+    let mods = if d.app.mac_keys { ichor.event.Mods { meta: true } } else { ichor.event.Mods { ctrl: true } }
+    d.send(.Key(ichor.event.Key { down: true, name: .Char, base: "c", mods }))
+}
+
+fn Desk.move_to(mut d: Desk, x: f32, y: f32) { d.send(.Pointer(ichor.event.Pointer { kind: .Move, at: ichor.Point { x, y } })) }
+
+/// Moves the pointer over everything that is painted, and counts what comes to be marked.
+fn Desk.survey(mut d: Desk, case: str) needs { std.test.Asserts, std.sys.Stdio } {
+    let shot = veintap.ichor.shot(d.app, d.scene.size)
+    d.toggle()
+    let source = veintap.native.Source {}
+    std.mem.swap(mut source, mut d.picker.source)
+    source = { let copy = veintap.native.Source { index: veintap.index.Index { sites: source.index.sites.clone() }, draws: source.draws.clone(), functions: source.functions.clone() }; std.mem.swap(mut source, mut d.picker.source); copy }
+    let result = shot.survey(source) { x, y =>
+        d.move_to(x, y)
+        d.picker.target
+    }
+    d.press(.Escape)
+    let covered = result.covered.len()
+    result.covered.truncate(8)
+    std.sys.Stdio.eprintln("parts ichor | $case | seen ${result.seen} | picked ${result.picked} | with a source ${result.known} | covered $covered ${result.covered} | missed ${result.missed}")
+    std.test.assert_eq("missed", result.missed, [])
+    std.test.assert_eq("with a source", result.known, result.picked)
+}
+
+test "every visible part of the page can be picked by itself" {
+    provide { std.sys.Host } {
+        let d = open()?
+        d.survey("page")
+        assert d.page.log.is_empty()
+    }
+}
+
+test "every visible part of a dialog, a popover and a toast can be picked" {
+    provide { std.sys.Host } {
+        for (case, has_dialog, has_menu) in [("dialog and toast", true, false), ("popover", false, true)] {
+            let page = veintap.ichor.gallery.Page.new()
+            page.has_dialog = has_dialog
+            page.has_toast = has_dialog
+            page.has_menu = has_menu
+            let d = open(move page)?
+            d.survey(case)
+        }
+    }
+}
+
+test "Up goes to what is around a part, up to the page" {
+    provide { std.sys.Host } {
+        let d = open()?
+        let at = d.app.rect(d.app.find(.Text, "Innermost") ?? d.app.tree.root())
+        d.toggle()
+        d.move_to(at.x + 2.0, at.y + 2.0)
+        let seen: Vec<str> = []
+        for _ in 0..4 {
+            let shot = veintap.ichor.shot(d.app, d.scene.size)
+            let .Some(id) = d.picker.target else { break }
+            seen.push(shot.items[shot.find(id) ?? 0].tag.clone())
+            d.press(.Up)
+        }
+        std.test.assert_eq("way out", seen, ["text", "column", "column", "column"])
+        d.press(.Down)
+        d.press(.Enter)
+        assert (d.picker.take_copy() ?? "").starts_with("[<")
+    }
+}
+
+test "a part that the library repeats says which one it is" {
+    provide { std.sys.Host } {
+        let d = open()?
+        let at = d.app.rect(d.app.find(.Tab, "Billing") ?? d.app.tree.root())
+        d.toggle()
+        d.move_to(at.x + 2.0, at.y + at.h / 2.0)
+        d.press(.Enter)
+        let text = d.picker.take_copy() ?? ""
+        std.test.assert_eq("text:\n$text", text.contains("Billing") && text.contains("item 2") && text.contains("ui.tabs"), true)
+    }
+}

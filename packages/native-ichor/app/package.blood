@@ -1,0 +1,22 @@
+/// A small app on pc-style/ichor, picked by Veintap without a screen.
+Package {
+    name: "veintap.ichor.app"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs, .Stdio]
+    deps: [
+        Dep { name: "veintap" }
+        Dep { name: "veintap.ichor" }
+        Dep { name: "veintap.native" }
+        Dep { name: "ichor" }
+        Dep { name: "ichor.access" }
+        Dep { name: "ichor.core" }
+        Dep { name: "ichor.event" }
+        Dep { name: "ichor.layout" }
+        Dep { name: "ichor.motion" }
+        Dep { name: "ichor.scene" }
+        Dep { name: "ichor.site" }
+        Dep { name: "ichor.tree" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

@@ -1,0 +1,164 @@
+namespace veintap.blood_native.app.tests
+
+const FILE: str = "src/app.blood"
+const SOURCE: str = "packages/native-blood-native/app/app.blood"
+
+struct Phone {
+    t: native.Test<veintap.blood_native.Inspected<veintap.blood_native.app.Shop>, veintap.blood_native.app.Msg>
+    text: str
+}
+
+fn open(env: native.Env = native.Env {}) -> Phone needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(SOURCE)?
+    let source = veintap.native.Source {}
+    source.scan(FILE, text, veintap.blood_native.dialect())
+    let page = veintap.blood_native.inspect(veintap.blood_native.app.Shop {}, move source)
+    Phone { t: native.Test.open_in(move page, env, veintap.blood_native.draw, veintap.blood_native.on), text: move text }
+}
+
+/// One touch event, as the phone sends it, through the adapter's `step`.
+fn Phone.touch(mut p: Phone, name: u32, path: str) {
+    let at = p.t.app.view.tree.find(native.Id.of(path))
+    assert at != native.NONE
+    let words: Vec<u32> = [
+        (p.t.now & 0xffff_ffff).to_u32(), (p.t.now >> 32).to_u32(), 0, native.EV_NATIVE, name, p.t.app.view.tree.nodes[at.to_u64()].slot
+        4, 1, (1.0f32).to_bits(), 1, (0.0f32).to_bits(), 1, (5.0f32).to_bits(), 1, (5.0f32).to_bits()
+    ]
+    let bytes: Vec<u8> = []
+    for word in words { for k in 0..4 { bytes.push(((word >> (k * 8).to_u32()) & 255).to_u8()) } }
+    veintap.blood_native.step(mut p.t.app, bytes.view_of())
+    p.t.screen.run(p.t.app.out.words)
+}
+
+fn Phone.tap(mut p: Phone, path: str) { p.touch(native.E_TOUCH_START, path); p.touch(native.E_TOUCH_END, path) }
+
+fn Phone.copy_at(mut p: Phone, path: str) -> str {
+    p.tap("veintap")
+    p.tap(path)
+    p.t.called("clipboard", "copy")
+}
+
+fn Phone.line_of(p: Phone, needle: str) -> str {
+    let at = p.text.find(needle) ?? 0
+    let line: u64 = 1
+    let start: u64 = 0
+    for i in 0..at { if p.text.byte(i) == '\n' { line += 1; start = i + 1 } }
+    "$FILE:$line:${at - start + 1}"
+}
+
+fn Phone.expect(mut p: Phone, path: str, needle: str) needs { std.test.Asserts } {
+    let text = p.copy_at(path)
+    let first = text.split("\\u000a")[0].clone()
+    std.test.assert_eq("$path should be at ${p.line_of(needle)}:\n$text", first.contains(p.line_of(needle)) && !text.contains("\\u000a  or "), true)
+}
+
+test "blood-native's own views copy the line that made them" {
+    provide { std.sys.Host } {
+        let p = open()?
+        for (path, needle) in [
+            ("page/title", "heading(mut v, \"title\""), ("page/bar/add", "v.button(\"add\""), ("page/bar/count", "v.text(\"count\""), ("page/bar/loud", "v.switch(")
+            ("page/bar", "v.row(\"bar\""), ("page/rows/before", "v.text(\"before\""), ("page/rows/row2", "v.col(\"row")
+        ] { p.expect(path, needle) }
+        // The only label of something to press leads to that.
+        p.expect("page/rows/row2/name", "v.col(\"row")
+        p.expect("page/bar/add/label", "v.button(\"add\"")
+        assert p.t.app.state.app.count == 0
+    }
+}
+
+test "rubro's components, and what they draw, lead to the app's call" {
+    provide { std.sys.Host } {
+        let p = open()?
+        for (path, needle) in [
+            ("page/card", "app.rubro.card("), ("page/card/head", "app.rubro.card_header("), ("page/card/head/title", "app.rubro.card_header("), ("page/card/head/text", "app.rubro.card_header(")
+            ("page/card/clear", "app.rubro.button("), ("page/card/clear/label", "app.rubro.button("), ("page/card/kinds", "app.rubro.chips(")
+            ("page/card/kinds/fruit", "app.rubro.chip(mut v, \"fruit\""), ("page/card/kinds/bread/pill/label", "app.rubro.chip(mut v, \"bread\""), ("page/rows/more/texts/title", "app.rubro.item(")
+        ] { p.expect(path, needle) }
+        assert p.t.app.state.app.rows.len() == 4
+    }
+}
+
+test "the copied text goes to the phone's clipboard with the calls around the element" {
+    provide { std.sys.Host } {
+        let p = open()?
+        let text = p.copy_at("page/bar/add")
+        let owner = "veintap.blood_native.app.draw"
+        let want = "[<col \\\"Add\\\"> in $owner (at ${p.line_of("v.button(\"add\"")})]\\u000a  in $owner v.row \\\"bar\\\" (at ${p.line_of("v.row(\"bar\"")})\\u000a  in $owner v.col \\\"page\\\" (at ${p.line_of("v.col(\"page\"")})"
+        std.test.assert_eq("text:\n$text\nwant:\n$want", text.contains(want), true)
+    }
+}
+
+test "a part of a component is marked by itself, and a bare label as its control" {
+    provide { std.sys.Host } {
+        let p = open()?
+        p.tap("veintap")
+        p.touch(native.E_TOUCH_START, "page/card/kinds/bread/pill")
+        assert p.t.has("page/card/kinds/bread/pill/veintap") && !p.t.has("page/card/kinds/bread/veintap")
+        p.touch(native.E_TOUCH_CANCEL, "page/card/kinds/bread")
+        p.touch(native.E_TOUCH_START, "page/bar/add/label")
+        assert p.t.has("page/bar/add/veintap")
+    }
+}
+
+test "Up copies what is around the last copied part, up to the page" {
+    provide { std.sys.Host } {
+        let p = open()?
+        let _ = p.copy_at("page/card/kinds/bread/pill/label")
+        for (path, needle) in [("page/card/kinds/bread/pill", "app.rubro.chip(mut v, \"bread\""), ("page/card/kinds/bread", "app.rubro.chip(mut v, \"bread\""), ("page/card/kinds", "app.rubro.chips("), ("page/card", "app.rubro.card("), ("page", "v.col(\"page\"")] {
+            p.tap("veintap/up")
+            assert p.t.has("$path/veintap")
+            let text = p.t.called("clipboard", "copy")
+            std.test.assert_eq("$path: $text", text.contains(p.line_of(needle)), true)
+        }
+        // The next touch is the app's again, and takes the outline away.
+        p.tap("page/bar/add")
+        assert p.t.app.state.app.count == 1 && !p.t.has("page/veintap")
+    }
+}
+
+test "the app hears touches only while the picker is off" {
+    provide { std.sys.Host } {
+        let p = open()?
+        p.tap("page/bar/add")
+        assert p.t.app.state.app.count == 1
+        let _ = p.copy_at("page/bar/add")
+        assert p.t.app.state.app.count == 1
+        p.tap("page/bar/add")
+        assert p.t.app.state.app.count == 2
+    }
+}
+
+test "the outline is a part of its element and covers it with its border" {
+    provide { std.sys.Host } {
+        let p = open()?
+        p.tap("veintap")
+        p.touch(native.E_TOUCH_START, "page/bar")
+        for (side, value) in [("left", "-5.0"), ("right", "-2.0"), ("top", "-2.0"), ("bottom", "-2.0"), ("position", "absolute"), ("pointerEvents", "none")] {
+            std.test.assert_eq("$side", p.t.prop("page/bar/veintap", side), value)
+        }
+        // Without the picker, the views are the app's own.
+        p.touch(native.E_TOUCH_CANCEL, "page/bar")
+        assert !p.t.has("page/bar/veintap")
+        p.touch(native.E_TOUCH_START, "page/bar/count")
+        assert !p.t.prop("page/bar/count", "backgroundColor").is_empty()
+        assert !p.t.has("page/bar/count/veintap")
+    }
+}
+
+test "the outline stays with a view that moves on and goes with one that disappears" {
+    provide { std.sys.Host } {
+        let p = open()?
+        p.tap("veintap")
+        p.touch(native.E_TOUCH_START, "page/rows/row3")
+        assert p.t.has("page/rows/row3/veintap")
+        p.t.app.state.app.has_notice = true
+        p.t.app.state.app.rows = [9, 8, 3]
+        p.t.app.dirty = true
+        p.t.step(native.Wire {})
+        assert p.t.has("page/rows/row3/veintap") && !p.t.has("page/rows/row9/veintap")
+        p.t.app.state.app.rows = [9, 8]
+        p.t.app.dirty = true
+        p.t.step(native.Wire {})
+        assert !p.t.has("page/rows/row3") && !p.t.sketch().contains("pointerEvents=none")
+    }
+}

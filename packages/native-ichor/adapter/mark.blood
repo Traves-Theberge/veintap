@@ -1,0 +1,113 @@
+/// Gives every call its number, in a development copy of the app's source.
+///
+/// Ichor keeps the call site of every node, but Blood 0.0.25 doesn't fill `@caller` in. The copy of Ichor that
+/// 0.0.25 accepts has it as an ordinary parameter, last or before the block, and `Ui.site` gives back
+/// what was passed.
+namespace veintap.ichor
+
+/// A method of `Ui` with a call site, from ichor 9efb932.
+struct Method {
+    name: str
+    /// Arguments before the options.
+    plain: u64
+    /// The options' type, or "" when it takes none.
+    options: str = ""
+    /// What it takes when a call gives no options.
+    fallback: str = ""
+}
+
+fn methods() -> Vec<Method> {
+    [
+        Method { name: "row", plain: 0, options: "ichor.Style" }
+        Method { name: "column", plain: 0, options: "ichor.Style" }
+        Method { name: "stack", plain: 0, options: "ichor.Style" }
+        Method { name: "open", plain: 1, options: "ichor.Style" }
+        Method { name: "local", plain: 0 }
+        Method { name: "keyed", plain: 1 }
+        Method { name: "text", plain: 1, options: "ichor.Style" }
+        Method { name: "write", plain: 0, options: "ichor.Style" }
+        Method { name: "button", plain: 1, options: "ichor.ButtonOptions" }
+        Method { name: "paragraph", plain: 0, options: "ichor.Style" }
+        Method { name: "link", plain: 1, options: "ichor.Style", fallback: "ichor.LINK" }
+        Method { name: "image", plain: 2, options: "ichor.ImageOptions" }
+        Method { name: "select", plain: 3, options: "ichor.SelectOptions" }
+        Method { name: "finder", plain: 3, options: "ichor.FinderOptions" }
+        Method { name: "tab_bar", plain: 1, options: "ichor.TabBarOptions" }
+        Method { name: "tab", plain: 2, options: "ichor.BarTabOptions" }
+        Method { name: "close_button", plain: 1, options: "ichor.CloseButtonOptions" }
+        Method { name: "divider", plain: 2, options: "ichor.DividerOptions" }
+        Method { name: "tree", plain: 1, options: "ichor.TableOptions" }
+        Method { name: "branch", plain: 1 }
+        Method { name: "editor", plain: 2, options: "ichor.EditorOptions" }
+        Method { name: "cell", plain: 3, options: "ichor.Style" }
+        Method { name: "write_cell", plain: 2, options: "ichor.Style" }
+        Method { name: "cell_box", plain: 2, options: "ichor.Style", fallback: "ichor.Style { align_y: .Center }" }
+        Method { name: "heads", plain: 3, options: "ichor.HeadsOptions" }
+        Method { name: "table", plain: 1, options: "ichor.TableOptions" }
+        Method { name: "list", plain: 3, options: "ichor.ListOptions" }
+        Method { name: "radios", plain: 3, options: "ichor.RadioOptions" }
+        Method { name: "tabs", plain: 3, options: "ichor.TabOptions" }
+        Method { name: "slider", plain: 2, options: "ichor.SliderOptions" }
+        Method { name: "progress", plain: 2, options: "ichor.ProgressOptions" }
+        Method { name: "default_button", plain: 1, options: "ichor.DefaultButtonOptions" }
+        Method { name: "canvas", plain: 0, options: "ichor.Style" }
+        Method { name: "checkbox", plain: 2, options: "ichor.CheckboxOptions" }
+        Method { name: "switch", plain: 2, options: "ichor.SwitchOptions" }
+        Method { name: "icon", plain: 2, options: "ichor.IconOptions" }
+        Method { name: "field", plain: 2, options: "ichor.FieldOptions" }
+        Method { name: "menu", plain: 1, options: "ichor.MenuOptions" }
+        Method { name: "entry", plain: 1, options: "ichor.EntryOptions" }
+        Method { name: "action_entry", plain: 2, options: "ichor.EntryOptions" }
+        Method { name: "submenu", plain: 1, options: "ichor.SubmenuOptions" }
+        Method { name: "popover", plain: 0, options: "ichor.PopoverOptions" }
+        Method { name: "modal", plain: 1, options: "ichor.ModalOptions" }
+        Method { name: "tooltip", plain: 1, options: "ichor.TooltipOptions" }
+        Method { name: "open_files", plain: 0, options: "ichor.OpenOptions" }
+        Method { name: "save_file", plain: 1, options: "ichor.SaveOptions" }
+    ]
+}
+
+pub fn dialect() -> veintap.native.Dialect {
+    veintap.native.Dialect { views: ["ichor.Ui"], plain: [each.name.clone() for each in methods()] }
+}
+
+struct Edit { at: u64, text: str }
+
+/// Reads `text` into `source` and returns it with a call site in each call. No line moves.
+pub fn mark(mut source: veintap.native.Source, file: str, text: str, site_type: str) -> str {
+    let from = source.index.sites.len()
+    source.scan(file, text, dialect())
+    let edits: Vec<Edit> = []
+    let known = methods()
+    for i in from..source.index.sites.len() {
+        let call = source.index.sites[i].call.clone()
+        for method in known {
+            if source.index.sites[i].component || !call.ends_with(".${method.name}") { continue }
+            let site = "$site_type { raw: ${i + 1} }"
+            let end = source.args_end[i]
+            let count = source.plain_args[i]
+            if source.labels_at[i] is .Some(labels) {
+                edits.push(Edit { at: labels, text: "${method.options} { " })
+                edits.push(Edit { at: end, text: " }, $site" })
+                break
+            }
+            let gap = if count > 0 { ", " } else { "" }
+            let options = if method.options.is_empty() || count > method.plain { "" }
+                else if method.fallback.is_empty() { "${method.options} {}, " }
+                else { "${method.fallback}, " }
+            let added = "$gap$options$site"
+            edits.push(Edit { at: end, text: if text.byte(end) == '{' { "($added) " } else { added } })
+            break
+        }
+    }
+    edits.sort_by { a, b => a.at.cmp(b.at) }
+    let out = ""
+    let at: u64 = 0
+    for edit in edits {
+        out.push(text[at..edit.at])
+        out.push(edit.text)
+        at = edit.at
+    }
+    out.push(text[at..text.len()])
+    out
+}

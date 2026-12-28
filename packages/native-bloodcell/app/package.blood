@@ -1,0 +1,16 @@
+/// A small bloodcell app, picked by Veintap without a window.
+Package {
+    name: "veintap.bloodcell.app"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs, .Stdio]
+    deps: [
+        Dep { name: "bloodcell", source: .Path { path: "../../../library" } }
+        Dep { name: "veintap" }
+        Dep { name: "veintap.bloodcell" }
+        Dep { name: "veintap.native" }
+        Dep { name: "veintap.overlay" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.web", source: .Blood, allow_ffi: true }
+    ]
+}
