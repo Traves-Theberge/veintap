@@ -1,11 +1,36 @@
-namespace hemostat
+namespace hemostat.resolve_tests
 
 @derive(Copy, Eq)
 enum Msg { Add }
 @derive(Copy)
 struct State { count: u64 = 0 }
 
-fn draw(s: State, mut v: ui.View<Msg>) {
+/// A site at `src/main.blood:line:5`; `parent` counts from zero in the list it is put in.
+fn at(line: u32, owner: str, call: str, key: str, kind: hemostat.index.KeyKind, parent: Option<u32>) -> hemostat.index.Site {
+    hemostat.index.Site { file: "src/main.blood", line, col: 5, call: call.clone(), key: key.clone(), kind, owner: owner.clone(), parent }
+}
+
+fn resolver(move sites: Vec<hemostat.index.Site>) -> hemostat.Resolver {
+    hemostat.Resolver.new(hemostat.index.Index { sites: move sites })
+}
+
+fn scene(draw: |State, mut ui.View<Msg>| -> () from { draw }) -> ui.Scene<Msg> {
+    let w = ui.Scene.open<Msg>(64, 320.0, 240.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State { count: 2 }, mut sh, ui.OutlineText {}, draw)
+    w
+}
+
+fn text_of(r: hemostat.Resolver, w: ui.Scene<Msg>, id: ui.Id) -> str {
+    let .Some(node) = w.slab.v.decl.find(id) else { return "no such node" }
+    r.format([r.element(w, node.to_u64())], "", hemostat.DEFAULT_CONTEXT_LINES)
+}
+
+fn lines_of(r: hemostat.Resolver, w: ui.Scene<Msg>, node: u64) -> Vec<u32> {
+    [r.index.sites[place.site.to_u64()].line for place in r.resolve(w.slab.v.decl, node).places]
+}
+
+fn counter(s: State, mut v: ui.View<Msg>) {
     v.col("root", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
         v.text("count", "Clicked ${s.count} times", ui.StyleId.none())
         v.row("buttons", ui.Box { gap: 8.0 }) { mut v =>
@@ -14,24 +39,287 @@ fn draw(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-test "names a node of an unmodified app from its live id" {
-    let w = ui.Scene.open<Msg>(64, 320.0, 160.0)
-    let sh = ui.FakeShell {}
-    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, draw)
-    let keys: Vec<str> = ["count", "add", "buttons", "root"]
-    let named: u64 = 0
-    for i in 0..w.slab.v.decl.len() {
-        let p = w.slab.v.decl.parent[i]
-        let parent = if p == ui.NO_NODE { ui.Id.root() } else { w.slab.v.decl.id[p.to_u64()] }
-        if hemostat.key_under(parent, w.slab.v.decl.id[i], keys) is .Some(_) { named += 1 }
-    }
-    assert w.slab.v.decl.len() == 4
-    assert named == 4
+fn counter_sites() -> Vec<hemostat.index.Site> {
+    [
+        at(3, "counter.draw", "v.col", "root", .Named, .None),
+        at(4, "counter.draw", "v.text", "count", .Named, .Some(0)),
+        at(5, "counter.draw", "v.row", "buttons", .Named, .Some(0)),
+        at(6, "counter.draw", "v.button", "add", .Named, .Some(2)),
+    ]
 }
 
-test "a key under the wrong parent is not a match" {
-    let keys: Vec<str> = ["add"]
-    let real = ui.key("root").child("buttons").child("add")
-    assert hemostat.key_under(ui.key("root").child("buttons"), real, keys) is .Some(_)
-    assert hemostat.key_under(ui.key("root"), real, keys) is .None
+test "names every node of an unmodified app" {
+    let w = scene(counter)
+    let r = resolver(counter_sites())
+    assert lines_of(r, w, 0) == [3u32]
+    assert lines_of(r, w, 1) == [4u32]
+    assert lines_of(r, w, 2) == [5u32]
+    assert lines_of(r, w, 3) == [6u32]
+    let add = ui.key("root").child("buttons").child("add")
+    assert text_of(r, w, add) == """
+[<button "Add one"> in counter.draw (at src/main.blood:6:5)]
+  in counter.draw v.row "buttons" (at src/main.blood:5:5)
+  in counter.draw v.col "root" (at src/main.blood:3:5)
+""".trim()
+}
+
+test "says so when the source is unknown" {
+    let w = scene(counter)
+    let add = ui.key("root").child("buttons").child("add")
+    assert text_of(resolver([]), w, add) == "[<button \"Add one\"> (source unknown)]"
+    let sites = counter_sites()
+    let _ = sites.pop()?
+    assert text_of(resolver(move sites), w, add) == """
+[<button "Add one"> (source unknown)]
+  in counter.draw v.row "buttons" (at src/main.blood:5:5)
+  in counter.draw v.col "root" (at src/main.blood:3:5)
+""".trim()
+    assert !resolver(counter_sites()).resolve(w.slab.v.decl, 99).is_known()
+}
+
+test "a key written under another block is not a match" {
+    let w = scene(counter)
+    let r = resolver([
+        at(3, "counter.draw", "v.col", "root", .Named, .None),
+        at(5, "counter.draw", "v.row", "buttons", .Named, .Some(0)),
+        at(9, "counter.draw", "v.row", "footer", .Named, .Some(0)),
+        at(10, "counter.draw", "v.button", "add", .Named, .Some(2)),
+    ])
+    assert lines_of(r, w, 3).is_empty()
+}
+
+fn rows(_s: State, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box {}) { mut v =>
+        for i in 0..3u64 {
+            v.row_ix(i, ui.Box {}) { mut v => v.text("name", "n", ui.StyleId.none()) }
+            v.row_at("item", i, ui.Box {}) { mut v => v.text("name", "n", ui.StyleId.none()) }
+        }
+        v.vstack(0.0) { mut v =>
+            v.label("one")
+            v.label("two")
+        }
+    }
+}
+
+test "resolves indexed, named and indexed, and unkeyed nodes" {
+    let w = scene(rows)
+    let r = resolver([
+        at(2, "a.rows", "v.col", "root", .Named, .None),
+        at(4, "a.rows", "v.row_ix", "", .Indexed, .Some(0)),
+        at(5, "a.rows", "v.text", "name", .Named, .Some(1)),
+        at(6, "a.rows", "v.row_at", "item", .NamedIndexed, .Some(0)),
+        at(7, "a.rows", "v.text", "name", .Named, .Some(3)),
+        at(8, "a.rows", "v.vstack", "", .Auto, .Some(0)),
+        at(9, "a.rows", "v.label", "", .Auto, .Some(5)),
+        at(10, "a.rows", "v.label", "", .Auto, .Some(5)),
+    ])
+    let got = [lines_of(r, w, i) for i in 0..w.node_count()]
+    let want: Vec<Vec<u32>> = [[2], [4], [5], [6], [7], [4], [5], [6], [7], [4], [5], [6], [7], [8], [9], [10]]
+    assert got == want
+}
+
+test "unkeyed calls that can't be told apart are all listed" {
+    let w = scene({ (_s: State, mut v: ui.View<Msg>) -> () => v.col("root", ui.Box {}) { mut v => v.label("one") } })
+    let r = resolver([
+        at(2, "a.draw", "v.col", "root", .Named, .None),
+        at(3, "a.draw", "v.label", "", .Auto, .Some(0)),
+        at(4, "a.draw", "v.label", "", .Auto, .Some(0)),
+        at(5, "a.draw", "v.vstack", "", .Auto, .Some(0)),
+    ])
+    assert text_of(r, w, w.slab.v.decl.id[1]) == """
+[<text "one"> in a.draw (at src/main.blood:3:5)]
+  or in a.draw (at src/main.blood:4:5)
+  in a.draw v.col "root" (at src/main.blood:2:5)
+""".trim()
+}
+
+fn scoped(_s: State, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box {}) { mut v =>
+        v.scope("left", { (move m: Msg) -> Msg => m }) { (mut v: ui.View<Msg>) -> () =>
+            v.button("save", "L", .Add)
+            v.scope("deep", { (move m: Msg) -> Msg => m }) { (mut v: ui.View<Msg>) -> () => v.button("save", "D", .Add) }
+        }
+        v.scope("right", { (move m: Msg) -> Msg => m }) { (mut v: ui.View<Msg>) -> () => v.button("save", "R", .Add) }
+        v.button("save", "none", .Add)
+    }
+}
+
+test "scopes are part of the path without having a node" {
+    let w = scene(scoped)
+    let r = resolver([
+        at(2, "a.draw", "v.col", "root", .Named, .None),
+        at(3, "a.draw", "v.scope", "left", .Scope, .Some(0)),
+        at(4, "a.draw", "v.button", "save", .Named, .Some(1)),
+        at(5, "a.draw", "v.scope", "deep", .Scope, .Some(1)),
+        at(6, "a.draw", "v.button", "save", .Named, .Some(3)),
+        at(7, "a.draw", "v.scope", "right", .Scope, .Some(0)),
+        at(8, "a.draw", "v.button", "save", .Named, .Some(5)),
+        at(9, "a.draw", "v.button", "save", .Named, .Some(0)),
+    ])
+    assert [lines_of(r, w, i) for i in 0..w.node_count()] == [[2u32], [4u32], [6u32], [8u32], [9u32]]
+}
+
+fn save_button(mut v: ui.View<Msg>) { v.button("save", "Save", .Add) }
+
+test "a block's own key wins over the same key elsewhere, and a called function over its caller" {
+    let w = scene({ (_s: State, mut v: ui.View<Msg>) -> () =>
+        v.col("own", ui.Box {}) { mut v => v.button("save", "Save", .Add) }
+        v.col("called", ui.Box {}) { mut v => save_button(mut v) }
+    })
+    let r = resolver([
+        at(2, "a.draw", "v.col", "own", .Named, .None),
+        at(3, "a.draw", "v.button", "save", .Named, .Some(0)),
+        at(4, "a.draw", "v.col", "called", .Named, .None),
+        at(8, "a.draw", "v.button", "save", .Named, .None),
+        at(20, "a.save_button", "v.button", "save", .Named, .None),
+        at(30, "b.save_button", "v.button", "save", .Named, .None),
+    ])
+    assert lines_of(r, w, 1) == [3u32]
+    assert lines_of(r, w, 3) == [20u32, 30u32]
+}
+
+test "equal outer calls are decided by what is inside them" {
+    let w = scene({ (_s: State, mut v: ui.View<Msg>) -> () =>
+        v.row("bar", ui.Box {}) { mut v => v.button("undo", "Undo", .Add) }
+    })
+    let r = resolver([
+        at(2, "a.draw", "v.row", "bar", .Named, .None),
+        at(3, "a.draw", "v.button", "redo", .Named, .Some(0)),
+        at(7, "b.draw", "v.row", "bar", .Named, .None),
+        at(8, "b.draw", "v.button", "undo", .Named, .Some(2)),
+    ])
+    assert text_of(r, w, ui.key("bar").child("undo")) == """
+[<button "Undo"> in b.draw (at src/main.blood:8:5)]
+  in b.draw v.row "bar" (at src/main.blood:7:5)
+""".trim()
+    assert lines_of(r, w, 0) == [2u32, 7u32]
+}
+
+test "a block opened by hand holds later calls of the same function" {
+    let w = scene({ (_s: State, mut v: ui.View<Msg>) -> () =>
+        let g = v.open_row("bar", ui.Box {})
+        v.button("undo", "Undo", .Add)
+        v.end(move g)
+    })
+    let r = resolver([
+        at(2, "a.draw", "v.open_row", "bar", .Named, .None),
+        at(3, "a.draw", "v.button", "undo", .Named, .None),
+        at(9, "b.draw", "v.button", "undo", .Named, .None),
+    ])
+    assert lines_of(r, w, 1) == [3u32]
+}
+
+/// Stands in for a library: its nodes are never in the app's index.
+fn chip(mut v: ui.View<Msg>, key: str, label: str) {
+    v.row(key, ui.Box {}) { mut v => v.text("label", label, ui.StyleId.none()) }
+}
+
+fn card(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box {}) { mut v => v.col("body", ui.Box {}) { mut v => body(mut v) } }
+}
+
+fn with_library(_s: State, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box {}) { mut v =>
+        chip(mut v, "new", "New")
+        card(mut v, "card") { mut v => v.text("title", "Hello", ui.StyleId.none()) }
+    }
+}
+
+fn library_sites() -> Vec<hemostat.index.Site> {
+    [
+        at(2, "a.draw", "v.col", "root", .Named, .None),
+        at(3, "a.draw", "kit.chip", "new", .Named, .Some(0)),
+        at(4, "a.draw", "ui.kit.card", "card", .Named, .Some(0)),
+        at(5, "a.draw", "v.text", "title", .Named, .Some(2)),
+    ]
+}
+
+test "a node inside a library component leads to the app's call" {
+    let w = scene(with_library)
+    let r = resolver(library_sites())
+    let chip_id = ui.key("root").child("new")
+    assert text_of(r, w, chip_id.child("label")) == """
+[<text "New"> in a.draw kit.chip "new" (at src/main.blood:3:5)]
+  in a.draw v.col "root" (at src/main.blood:2:5)
+""".trim()
+    let card_id = ui.key("root").child("card")
+    assert text_of(r, w, card_id).starts_with("[<ui.kit.card \"Hello\"> in a.draw (at src/main.blood:4:5)]")
+    assert text_of(r, w, card_id.child("body")).starts_with("[<col \"Hello\"> in a.draw ui.kit.card \"card\" (at src/main.blood:4:5)]")
+    assert text_of(r, w, card_id.child("body").child("title")) == """
+[<text "Hello"> in a.draw (at src/main.blood:5:5)]
+  in a.draw ui.kit.card "card" (at src/main.blood:4:5)
+  in a.draw v.col "root" (at src/main.blood:2:5)
+""".trim()
+}
+
+test "a library's key that an app function also uses lists both" {
+    let w = scene(with_library)
+    let sites = library_sites()
+    sites.push(at(40, "a.other", "v.text", "label", .Named, .None))
+    let r = resolver(move sites)
+    assert text_of(r, w, ui.key("root").child("new").child("label")) == """
+[<text "New"> in a.other (at src/main.blood:40:5)]
+  or in a.draw kit.chip "new" (at src/main.blood:3:5)
+  in a.draw v.col "root" (at src/main.blood:2:5)
+""".trim()
+}
+
+test "a container with a key made at run time doesn't hide what is inside" {
+    let w = scene({ (s: State, mut v: ui.View<Msg>) -> () =>
+        v.col("root", ui.Box {}) { mut v =>
+            v.row("row-${s.count}", ui.Box {}) { mut v => v.text("name", "n", ui.StyleId.none()) }
+        }
+    })
+    let r = resolver([
+        at(2, "a.draw", "v.col", "root", .Named, .None),
+        at(3, "a.draw", "v.row", "row-$${s.count}", .Named, .Some(0)),
+        at(4, "a.draw", "v.text", "name", .Named, .Some(1)),
+    ])
+    assert lines_of(r, w, 1).is_empty()
+    assert lines_of(r, w, 2) == [4u32]
+}
+
+test "several elements and a comment" {
+    let w = scene(counter)
+    let r = resolver(counter_sites())
+    let both = [r.element(w, 1), r.element(w, 3)]
+    assert r.format(both, "  Make these bigger \n", 1) == """
+Make these bigger
+
+[<text "Clicked 2 times"> in counter.draw (at src/main.blood:4:5)]
+  in counter.draw v.col "root" (at src/main.blood:3:5)
+[<button "Add one"> in counter.draw (at src/main.blood:6:5)]
+  in counter.draw v.row "buttons" (at src/main.blood:5:5)
+""".trim()
+    assert r.paths(both) == "src/main.blood:4:5\nsrc/main.blood:6:5"
+}
+
+test "labels are one line, short, and escaped" {
+    let w = scene({ (_s: State, mut v: ui.View<Msg>) -> () =>
+        v.text("quote", "say \"hi\"\n  now", ui.StyleId.none())
+        v.text("long", "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé", ui.StyleId.none())
+    })
+    let r = resolver([])
+    assert r.element(w, 0).label == "say \\\"hi\\\" now"
+    assert r.element(w, 1).label.ends_with("...")
+    assert r.element(w, 1).label.len() == 103
+}
+
+test "an empty key never matches, whatever the kind of call" {
+    let w = scene({ (_s: State, mut v: ui.View<Msg>) -> () =>
+        v.col("root", ui.Box {}) { mut v =>
+            v.row_at("", 1, ui.Box {}) { mut v => v.button("a", "A", .Add) }
+            v.scope("", { (move m: Msg) -> Msg => m }) { mut v => v.button("b", "B", .Add) }
+        }
+    })
+    let r = resolver([
+        at(3, "app.draw", "v.col", "root", .Named, .None),
+        at(4, "app.draw", "v.row_at", "", .NamedIndexed, .Some(0)),
+        at(5, "app.draw", "v.scope", "", .Scope, .Some(0)),
+        at(6, "app.draw", "v.button", "b", .Named, .Some(2)),
+        at(7, "app.draw", "v.button", "", .Named, .Some(0)),
+    ])
+    let root = ui.key("root")
+    assert text_of(r, w, root.child("").index(1)).contains("(source unknown)")
+    assert text_of(r, w, root.child("").child("b")).contains("(source unknown)")
 }

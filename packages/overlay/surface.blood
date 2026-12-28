@@ -1,0 +1,25 @@
+/// Attaches the overlay to a browser app.
+namespace hemostat.overlay
+
+/// Takes the place of `surface.step_with(..)`: same arguments, with the overlay in front. Read
+/// `g.take_copy()` afterwards.
+@inline
+pub fn step<A, Msg: std.Clone + std.Storable>(
+    mut g: Grab,
+    mut s: ui.web.Surface<Msg>,
+    mut app: A,
+    now_ns: u64,
+    kind: u32,
+    mods: u32,
+    a: i32,
+    b: i32,
+    draw: |A, mut ui.View<Msg>| -> () from { draw },
+    on: |mut A, move Msg, move ui.Cmds<Msg>| -> ui.Cmds<Msg> from { s, on },
+) -> ui.web.FrameHeader {
+    let is_taken = g.input(mut s.win, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns })
+    g.before_step(mut s.win, now_ns)
+    let header = s.step_with(mut app, now_ns, if is_taken { 0 } else { kind }, if is_taken { 0 } else { mods }, if is_taken { 0 } else { a }, if is_taken { 0 } else { b },
+        { (app: A, mut v: ui.View<Msg>) -> () => draw(app, mut v); g.paint(mut v) }, on)
+    if !header.quit { header.wakeup = sooner(header.wakeup, g.after_step(s.win)) }
+    header
+}

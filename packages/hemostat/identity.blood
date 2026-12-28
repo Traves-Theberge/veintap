@@ -1,0 +1,40 @@
+/// Reads back how a live `ui.Id` was derived from its parent.
+///
+/// `child(key)`, `index(n)` and the unkeyed nodes all store `rotl(parent, 13) ^ mix(tag, value)`.
+/// `mix` is a bijection, so for indexes and ordinals the value itself can be recovered. The
+/// constants repeat private ones in `ui` 0.0.25; `identity_tests.blood` fails if they change.
+namespace hemostat
+
+const MIX_STEP: u64 = 11400714819323198485
+const UNMIX_A: u64 = 10871156337175269513
+const UNMIX_B: u64 = 3573116690164977347
+const TAG_INDEX: u64 = 2
+const TAG_AUTO: u64 = 3
+
+/// A name's hash inverts to a random 64-bit value, so a small one identifies an index or ordinal.
+const MAX_ORDINAL: u64 = 4294967295
+
+/// The part of `id` that its own key contributed.
+fn local_hash(parent: ui.Id, id: ui.Id) -> u64 {
+    id.bits ^ std.u64.rotate_left(parent.bits, 13)
+}
+
+fn key_hash(key: str) -> u64 { local_hash(ui.Id.root(), ui.Id.root().child(key)) }
+
+/// `parent.child(key)` when only `key_hash(key)` is at hand.
+fn descend(parent: ui.Id, hash: u64) -> ui.Id {
+    let bits = std.u64.rotate_left(parent.bits, 13) ^ hash
+    ui.Id { bits: if bits == 0 { 1 } else { bits } }
+}
+
+fn unmix(tag: u64, hash: u64) -> Option<u64> {
+    let c = (hash ^ (hash >> 31) ^ (hash >> 62)).wrapping_mul(UNMIX_B)
+    let b = (c ^ (c >> 27) ^ (c >> 54)).wrapping_mul(UNMIX_A)
+    let a = b ^ (b >> 30) ^ (b >> 60)
+    let value = a.wrapping_sub(MIX_STEP) ^ tag.wrapping_mul(MIX_STEP)
+    if value <= MAX_ORDINAL { .Some(value) } else { .None }
+}
+
+fn index_of(hash: u64) -> Option<u64> { unmix(TAG_INDEX, hash) }
+
+fn ordinal_of(hash: u64) -> Option<u64> { unmix(TAG_AUTO, hash) }

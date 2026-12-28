@@ -1,0 +1,51 @@
+/// The comment being typed. The overlay edits it itself: a `ui` field would need a message of the
+/// app's own type.
+namespace hemostat.overlay
+
+struct Note { text: str = "", caret: u64 = 0 }
+
+fn Note.insert(mut n: Note, text: str) {
+    let after = n.text[n.caret..n.text.len()].clone()
+    n.text = n.text[0..n.caret].clone()
+    n.text.push(text)
+    n.caret = n.text.len()
+    n.text.push(after)
+}
+
+fn Note.before(n: Note) -> u64 {
+    if n.caret == 0 { 0 } else { ui.prev_utf8_cluster(std.bytes.of_str(n.text).view_of(), 0, n.caret) }
+}
+
+fn Note.after(n: Note) -> u64 {
+    if n.caret >= n.text.len() { n.text.len() } else { ui.next_utf8_cluster(std.bytes.of_str(n.text).view_of(), n.caret, n.text.len()) }
+}
+
+fn Note.cut(mut n: Note, from: u64, to: u64) {
+    let rest = n.text[to..n.text.len()].clone()
+    n.text = n.text[0..from].clone()
+    n.text.push(rest)
+    n.caret = from
+}
+
+/// Applies an editing key; other keys do nothing.
+fn Note.key(mut n: Note, key: ui.KeyIn, mods: ui.Mods) {
+    let is_chord = mods.cmd || mods.ctrl
+    match key {
+        .Backspace => n.cut(n.before(), n.caret)
+        .Delete => n.cut(n.caret, n.after())
+        .Left => n.caret = n.before()
+        .Right => n.caret = n.after()
+        .Home | .Up => n.caret = 0
+        .End | .Down => n.caret = n.text.len()
+        .Enter => n.insert("\n")
+        .Space => n.insert(" ")
+        .Char { ch } if !is_chord && ch >= 32u32 => {
+            if std.text.Char.check(ch) is .Some(char) {
+                let typed = ""
+                typed.push_char(char)
+                n.insert(typed)
+            }
+        }
+        _ => ()
+    }
+}

@@ -1,0 +1,49 @@
+/// Copying the text selected in a field is still an ordinary copy.
+namespace hemostat.overlay_field_tests
+
+enum Msg { Changed(str) }
+struct Form { name: str = "Ada" }
+
+fn draw(m: Form, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box { h: .Fill, pad: ui.Insets.all(20.0) }) { mut v =>
+        v.field("name", "Name", m.name, ui.FieldSpec {}, { (move text: str) -> Msg => .Changed(move text) })
+    }
+}
+
+fn on(mut m: Form, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg { .Changed(text) => m.name = move text }
+    move cmds
+}
+
+test "the copy chord activates only when no text is selected" {
+    let g = hemostat.overlay.Grab.new(hemostat.index.Index { sites: [] }, hemostat.overlay.Options {})
+    let s = ui.web.Surface.open<Msg>(400.0, 200.0, true)
+    let m = Form {}
+    let now: u64 = 1000000000
+    let events = [
+        (0u32, 0u32, 0i32, 0i32),
+        (ui.engine.EV_KEY, 0u32, 9, 0),
+        (ui.engine.EV_KEY, 1u32, 97, 0),
+        (ui.engine.EV_KEY, 1u32, 99, 0),
+    ]
+    for (kind, mods, a, b) in events {
+        now += 16000000
+        let _ = hemostat.overlay.step(mut g, mut s, mut m, now, kind, mods, a, b, draw, on)
+    }
+    assert !s.win.eph.focus.is_none()
+    assert !g.is_active()
+    let after = [
+        (ui.engine.EV_KEY, 0u32, 63235i32, 0i32),
+        (ui.engine.EV_KEY, 1u32, 99, 0),
+        (ui.engine.EV_KEY, 0u32, 120, 0),
+        (ui.engine.EV_KEY, 0u32, 27, 0),
+    ]
+    for i in 0..after.len() {
+        let (kind, mods, a, b) = after[i]
+        now += 16000000
+        let _ = hemostat.overlay.step(mut g, mut s, mut m, now, kind, mods, a, b, draw, on)
+        if i == 1 { assert g.is_active() }
+    }
+    assert !g.is_active()
+    assert m.name == "Ada"
+}

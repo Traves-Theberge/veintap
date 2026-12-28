@@ -1,0 +1,44 @@
+/// Drives the desktop loop's turns on a window without a screen.
+namespace hemostat.overlay_native_tests
+
+@derive(Copy, Eq)
+enum Msg { Add }
+@derive(Copy)
+struct Model { count: u64 = 0 }
+
+impl ui.App<Msg> for Model {
+    fn draw(m: Model, mut v: ui.View<Msg>) {
+        v.col("root", ui.Box { h: .Fill }) { mut v => v.button("add", "Add ${m.count}", .Add) }
+    }
+    fn on(mut m: Model, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Add => m.count += 1 } }
+}
+
+fn event(kind: u32, mods: u32, a: i32, b: i32) -> ui.engine.HostEvent {
+    ui.engine.HostEvent { kind, mods, a, b, t_ns: 1000000000 }
+}
+
+test "the desktop loop lets the app work, then inspects it" {
+    provide { ui.WindowHost } {
+        let grab = hemostat.overlay.Grab.new(hemostat.index.Index { sites: [] }, hemostat.overlay.Options {})
+        let s = hemostat.overlay.Inspected { app: Model {}, grab: move grab }
+        let sh = ui.Window.headless(.Dark)
+        let w = ui.Scene.open<Msg>(64, 320.0, 200.0)
+        let none: Vec<ui.engine.HostEvent> = []
+        assert hemostat.overlay.turn(mut s, mut sh, mut w, none)
+        let nodes = w.slab.v.decl.len()
+        let click = [event(ui.engine.EV_MOVE, 0, 160, 160), event(ui.engine.EV_DOWN, 0, 160, 160), event(ui.engine.EV_UP, 0, 160, 160)]
+        assert hemostat.overlay.turn(mut s, mut sh, mut w, click)
+        assert s.app.count == 1
+        assert w.slab.v.decl.len() == nodes
+        assert hemostat.overlay.turn(mut s, mut sh, mut w, [event(ui.engine.EV_KEY, 1, 99, 0)])
+        assert s.grab.is_active()
+        assert w.slab.v.decl.len() > nodes
+        assert hemostat.overlay.turn(mut s, mut sh, mut w, click)
+        assert s.app.count == 1
+        assert !s.grab.is_active()
+        // A headless window has no clipboard.
+        assert s.grab.take_copy() is .None
+        assert s.grab.message() == "Couldn't copy"
+        assert !hemostat.overlay.turn(mut s, mut sh, mut w, [event(ui.engine.EV_QUIT, 0, 0, 0)])
+    }
+}

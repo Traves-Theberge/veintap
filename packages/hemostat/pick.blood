@@ -1,0 +1,219 @@
+/// Finds nodes by where the last presented frame showed them.
+namespace hemostat
+
+/// Below this opacity a surface can't be seen.
+const MIN_ALPHA: f32 = 0.02
+/// A drag selects what it covers by this much, and never what fills the window.
+const DRAG_COVERAGE: f32 = 0.75
+const WINDOW_COVERAGE: f32 = 0.9
+
+fn live_count<Msg>(w: ui.Scene<Msg>) -> u64 {
+    std.num.min(w.slab.v.decl.len(), std.num.min(w.slab.shown.exiting_from.to_u64(), w.slab.shown.presented.len()))
+}
+
+fn overlap(a: ui.Rect, b: ui.Rect) -> Option<ui.Rect> {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    let w = std.num.min(a.right(), b.right()) - x
+    let h = std.num.min(a.bottom(), b.bottom()) - y
+    if w > 0.0 && h > 0.0 { .Some(ui.Rect { x, y, w, h }) } else { .None }
+}
+
+/// Where a node's content is: a text node is as wide as its container, but its ink is not.
+fn content_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> ui.Rect {
+    let rect = w.slab.shown.presented[node]
+    let d = w.slab.v.decl
+    if !(d.kind[node] is ui.engine.Kind.Text) || has_surface(w, node) || node >= w.slab.laid.line.len() { return rect }
+    let pad = d.pad_of(node)
+    let ink = w.slab.laid.line[node] * w.slab.shown.scale_at(node)
+    let room = rect.w - pad.left - pad.right
+    if !(ink > 0.0) || ink >= room { return rect }
+    let slack = match d.style_of(node).text_align ?? d.font[node].align {
+        .Left => 0.0
+        .Center => (room - ink) / 2.0
+        .Right => room - ink
+    }
+    ui.Rect { x: rect.x + pad.left + slack, y: rect.y, w: ink, h: rect.h }
+}
+
+/// The part of a live node that can be seen, or `.None` when it is hidden, clipped away, scrolled
+/// out or outside the window.
+pub fn visible_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.Rect> {
+    if node >= live_count(w) || !(w.slab.shown.alpha[node] > MIN_ALPHA) { return .None }
+    let size = w.vp()
+    let seen = overlap(content_rect(w, node), ui.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h })?
+    let clip = w.slab.shown.clip[node]
+    if ui.engine.is_no_clip(clip) { .Some(seen) } else { overlap(seen, clip) }
+}
+
+fn is_opaque(color: Option<ui.Color>) -> bool { if color is .Some(c) { c.a > MIN_ALPHA } else { false } }
+
+fn has_surface<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
+    let s = w.slab.v.decl.style_of(node)
+    is_opaque(s.bg) || (s.border_w > 0.0 && is_opaque(s.border)) || s.gradient is .Some(_)
+        || s.vibrancy || s.frost > 0.0 || s.shadow_alpha > 0.0 || !(s.glass is ui.Glass.Flat)
+}
+
+/// Whether the node itself draws something, rather than only holding others.
+fn is_painted<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
+    let d = w.slab.v.decl
+    if has_surface(w, node) || d.text_len[node] > 0u32 { return true }
+    match d.kind[node] {
+        .Icon | .Surface { .. } => true
+        .Button => d.style_of(node).bg is .None
+        _ => {
+            let at = node.to_u32()
+            for item in d.canvases { if item.node == at { return true } }
+            for item in d.images { if item.node == at { return true } }
+            for item in d.tris { if item.node == at { return true } }
+            for item in d.paints { if item.node == at { return true } }
+            for item in d.paint_texts { if item.node == at { return true } }
+            false
+        }
+    }
+}
+
+/// Whether `node` is `root` or inside it.
+pub fn is_within(d: ui.engine.Decl, node: u64, root: u64) -> bool { node >= root && node < d.end[root].to_u64() }
+
+fn is_in_overlay(d: ui.engine.Decl, node: u64) -> bool {
+    let at = node
+    loop {
+        if d.is_overlay(at) { return true }
+        if d.parent[at] == ui.NO_NODE { return false }
+        at = d.parent[at].to_u64()
+    }
+}
+
+/// The nodes shown at a point, back to front.
+fn stack_at<Msg>(w: ui.Scene<Msg>, x: f32, y: f32, skip: ui.Id) -> Vec<u64> {
+    let d = w.slab.v.decl
+    let base: Vec<u64> = []
+    let over: Vec<u64> = []
+    let node: u64 = 0
+    while node < live_count(w) {
+        if d.id[node] == skip { node = d.end[node].to_u64(); continue }
+        if visible_rect(w, node) is .Some(rect) && rect.contains(x, y) {
+            if is_in_overlay(d, node) { over.push(node) } else { base.push(node) }
+        }
+        node += 1
+    }
+    base.append_move(move over)
+    base
+}
+
+/// The frontmost element at a point. An empty container that merely lies over something visible,
+/// such as the full-window frame of a popover, doesn't hide it. The subtree of `skip` is ignored.
+pub fn pick<Msg>(w: ui.Scene<Msg>, x: f32, y: f32, skip: ui.Id) -> Option<u64> {
+    let d = w.slab.v.decl
+    let stack = stack_at(w, x, y, skip)
+    let i = stack.len()
+    while i > 0 {
+        i -= 1
+        let node = stack[i]
+        if is_painted(w, node) { return .Some(node) }
+        if d.kind[node] is ui.engine.Kind.Spacer { continue }
+        let is_covering = false
+        for j in 0..i {
+            let under = stack[i - 1 - j]
+            if !is_painted(w, under) { continue }
+            is_covering = !is_within(d, node, under)
+            break
+        }
+        if !is_covering { return .Some(node) }
+    }
+    .None
+}
+
+fn gap_between(rect: ui.Rect, x: f32, y: f32) -> f32 {
+    let dx = std.num.max(std.num.max(rect.x - x, x - rect.right()), 0.0)
+    let dy = std.num.max(std.num.max(rect.y - y, y - rect.bottom()), 0.0)
+    dx * dx + dy * dy
+}
+
+/// The elements a dragged rectangle covers, outermost first and without their descendants, or the
+/// one nearest to where the drag ended (`x`, `y`) when it covers none of those it touches.
+pub fn pick_rect<Msg>(w: ui.Scene<Msg>, area: ui.Rect, x: f32, y: f32, skip: ui.Id) -> Vec<u64> {
+    let d = w.slab.v.decl
+    let size = w.vp()
+    let picked: Vec<u64> = []
+    let nearest = Option<u64>.None
+    let nearest_gap: f32 = 0.0
+    let nearest_size: f32 = 0.0
+    let node: u64 = 0
+    while node < live_count(w) {
+        let at = node
+        node += 1
+        if d.id[at] == skip { node = d.end[at].to_u64(); continue }
+        let .Some(rect) = visible_rect(w, at) else { continue }
+        if rect.w >= size.w * WINDOW_COVERAGE && rect.h >= size.h * WINDOW_COVERAGE { continue }
+        if d.kind[at] is ui.engine.Kind.Spacer && !is_painted(w, at) { continue }
+        let .Some(shared) = overlap(rect, area) else { continue }
+        let .Some(front) = pick(w, shared.x + shared.w / 2.0, shared.y + shared.h / 2.0, skip) else { continue }
+        if is_in_overlay(d, front) != is_in_overlay(d, at) { continue }
+        let whole = content_rect(w, at)
+        if shared.w * shared.h >= whole.w * whole.h * DRAG_COVERAGE {
+            picked.push(at)
+            node = d.end[at].to_u64()
+            continue
+        }
+        let gap = gap_between(rect, x, y)
+        if nearest is .None || gap < nearest_gap || (gap == nearest_gap && rect.w * rect.h <= nearest_size) {
+            nearest = .Some(at)
+            nearest_gap = gap
+            nearest_size = rect.w * rect.h
+        }
+    }
+    if picked.is_empty() && nearest is .Some(at) { picked.push(at) }
+    picked
+}
+
+@derive(Copy, Eq, Show)
+pub enum Way { Out, In, Next, Previous }
+
+fn is_reachable<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
+    visible_rect(w, node) is .Some(_) && !(w.slab.v.decl.kind[node] is ui.engine.Kind.Spacer && !is_painted(w, node))
+}
+
+/// The visible neighbour of `node` in the tree. Going in prefers the child at the middle of `node`.
+pub fn neighbour<Msg>(w: ui.Scene<Msg>, node: u64, way: Way, skip: ui.Id) -> Option<u64> {
+    let d = w.slab.v.decl
+    let count = live_count(w)
+    if node >= count { return .None }
+    if way is .Out {
+        let at = node
+        while d.parent[at] != ui.NO_NODE {
+            at = d.parent[at].to_u64()
+            if is_reachable(w, at) { return .Some(at) }
+        }
+        return .None
+    }
+    let is_in = way is .In
+    let parent = if is_in { node.to_u32() } else { d.parent[node] }
+    let middle = visible_rect(w, node) ?? ui.Rect.zero()
+    let first = Option<u64>.None
+    let before = Option<u64>.None
+    let is_past = false
+    let at = if parent == ui.NO_NODE { 0 } else { parent.to_u64() + 1 }
+    let end = if parent == ui.NO_NODE { count } else { d.end[parent.to_u64()].to_u64() }
+    while at < end {
+        let child = at
+        at = d.end[at].to_u64()
+        if d.id[child] == skip { continue }
+        if child == node {
+            if way is .Previous { return before }
+            is_past = true
+            continue
+        }
+        if !is_reachable(w, child) { continue }
+        if is_past { return .Some(child) }
+        before = .Some(child)
+        if is_in {
+            if first is .None { first = before }
+            if visible_rect(w, child) is .Some(rect) && rect.contains(middle.x + middle.w / 2.0, middle.y + middle.h / 2.0) {
+                return before
+            }
+        }
+    }
+    first
+}

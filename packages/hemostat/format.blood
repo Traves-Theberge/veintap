@@ -1,0 +1,142 @@
+/// Writes the text that is copied for a coding agent.
+namespace hemostat
+
+const LABEL_MAX_BYTES: u64 = 100
+const ALTERNATIVES_MAX: u64 = 8
+
+/// Enclosing calls written after an element, unless the caller asks for another number.
+pub const DEFAULT_CONTEXT_LINES: u64 = 3
+
+pub struct Element {
+    /// `button`, `text`, `row`, or the call of a library component, such as `hero.button`.
+    pub tag: str
+    pub label: str
+    pub found: Found
+}
+
+fn kind_tag(kind: ui.engine.Kind) -> str {
+    match kind {
+        .Row { .. } => "row"
+        .Col { .. } => "col"
+        .Stack => "stack"
+        .Grid { .. } => "grid"
+        .Scroll => "scroll"
+        .List { .. } => "list"
+        .Text => "text"
+        .Button => "button"
+        .Spacer => "spacer"
+        .Icon => "icon"
+        .Surface { .. } => "surface"
+    }
+}
+
+/// One line, cut at a character boundary, with quotes escaped.
+fn tidy(bytes: [u8]) -> str {
+    let raw = std.text.from_utf8_lossy(bytes)
+    let out = ""
+    let is_gap = false
+    for c in raw.trim().chars() {
+        if c <= 32u32 { is_gap = true; continue }
+        if out.len() >= LABEL_MAX_BYTES { out.push("..."); break }
+        if is_gap { out.push(" ") }
+        is_gap = false
+        if c == 34u32 { out.push("\\\"") } else { out.push_char(c) }
+    }
+    out
+}
+
+fn is_field<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
+    for field in w.slab.v.fields { if field.node.to_u64() == node { return true } }
+    false
+}
+
+/// The node's own text, or that of the only text inside it.
+fn label_of(d: ui.engine.Decl, node: u64) -> str {
+    let from = Option<u64>.None
+    for i in node..d.end[node].to_u64() {
+        if d.text_len[i] == 0u32 || d.kind[i] is ui.engine.Kind.Icon { continue }
+        if from is .Some(_) { return "" }
+        from = .Some(i)
+        if i == node { break }
+    }
+    let .Some(i) = from else { return "" }
+    let at = d.text_at[i].to_u64()
+    tidy(d.bytes.view_of()[at..at + d.text_len[i].to_u64()])
+}
+
+/// Describes a live node of the last presented frame.
+pub fn Resolver.element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Element {
+    let d = w.slab.v.decl
+    let found = r.resolve(d, node)
+    let tag = if is_field(w, node) { "field" } else { kind_tag(d.kind[node]) }
+    if found.places.len() == 1 && !found.places[0].inside {
+        let call = r.index.sites[found.places[0].site.to_u64()].call
+        if dots_in(call) > 1 { tag = call.clone() }
+    }
+    Element { tag: move tag, label: label_of(d, node), found: move found }
+}
+
+/// `src/main.blood:17:13`.
+pub fn Resolver.location(r: Resolver, site: u32) -> str {
+    let s = r.index.sites[site.to_u64()]
+    "${s.file}:${s.line}:${s.col}"
+}
+
+fn call_text(r: Resolver, site: u32) -> str {
+    let s = r.index.sites[site.to_u64()]
+    if s.key.is_empty() { "${s.owner} ${s.call}" } else { "${s.owner} ${s.call} \"${s.key}\"" }
+}
+
+fn place_text(r: Resolver, place: Place) -> str {
+    let who = if place.inside { call_text(r, place.site) } else { r.index.sites[place.site.to_u64()].owner.clone() }
+    "$who (at ${r.location(place.site)})"
+}
+
+fn push_others(mut out: str, others: [str]) {
+    for i in 0..others.len() {
+        if i == ALTERNATIVES_MAX { out.push("\n  or ${others.len() - i} more"); break }
+        out.push("\n  or in ${others[i]}")
+    }
+}
+
+fn push_element(mut out: str, r: Resolver, element: Element, context_lines: u64) {
+    out.push("[<${element.tag}")
+    if !element.label.is_empty() { out.push(" \"${element.label}\"") }
+    out.push(">")
+    let texts = [place_text(r, place) for place in element.found.places]
+    if texts.is_empty() {
+        out.push(" (source unknown)]")
+    } else {
+        out.push(" in ${texts[0]}]")
+        push_others(mut out, texts[1..texts.len()])
+    }
+    for i in 0..std.num.min(context_lines, element.found.around.len()) {
+        let calls = ["${call_text(r, place.site)} (at ${r.location(place.site)})" for place in element.found.around[i]]
+        out.push("\n  in ${calls[0]}")
+        push_others(mut out, calls[1..calls.len()])
+    }
+}
+
+/// The copied text: the comment, if any, then one block for each element.
+pub fn Resolver.format(r: Resolver, elements: [Element], comment: str, context_lines: u64) -> str {
+    let out = ""
+    let note = comment.trim()
+    if !note.is_empty() { out.push("$note\n\n") }
+    for i in 0..elements.len() {
+        if i > 0 { out.push("\n") }
+        push_element(mut out, r, elements[i], context_lines)
+    }
+    out
+}
+
+/// The locations alone, one a line and each once; empty when no source is known.
+pub fn Resolver.paths(r: Resolver, elements: [Element]) -> str {
+    let seen: Vec<str> = []
+    for element in elements {
+        for place in element.found.places {
+            let at = r.location(place.site)
+            if !seen.contains(at) { seen.push(move at) }
+        }
+    }
+    std.text.join(seen, "\n")
+}

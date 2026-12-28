@@ -1,0 +1,50 @@
+/// What the text of a call says about the node it declares.
+namespace hemostat
+
+fn method_of(call: str) -> str {
+    let from: u64 = 0
+    for i in 0..call.len() { if call.byte(i) == 46u8 { from = i + 1 } }
+    call[from..call.len()].clone()
+}
+
+fn dots_in(call: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..call.len() { if call.byte(i) == 46u8 { n += 1 } }
+    n
+}
+
+fn without_suffix(name: str) -> str {
+    for suffix in ["_ctx", "_bytes", "_rev", "_box", "_ix", "_at", "_styled"] {
+        if name.len() > suffix.len() && name.ends_with(suffix) {
+            return name[0..name.len() - suffix.len()].clone()
+        }
+    }
+    name.clone()
+}
+
+/// Whether `call` is one of `ui.View`'s own containers, whose children are written in its block.
+fn is_view_container(call: str) -> bool {
+    if dots_in(call) != 1 { return false }
+    let method = method_of(call)
+    let base = without_suffix(if method.starts_with("open_") { method[5..method.len()].clone() } else { method })
+    for name in ["row", "col", "stack", "scroll", "grid", "list", "vstack", "hstack", "zstack"] {
+        if base == name { return true }
+    }
+    false
+}
+
+fn opens_by_hand(call: str) -> bool { method_of(call).starts_with("open_") }
+
+/// Whether a node of `kind` could come from `call`. Only names that `ui.View` alone uses for a
+/// kind decide; anything else may be a library component and passes.
+fn could_declare(call: str, kind: ui.engine.Kind) -> bool {
+    match without_suffix(method_of(call)) {
+        "vstack" | "col" => kind is ui.engine.Kind.Col { .. }
+        "hstack" | "row" => kind is ui.engine.Kind.Row { .. }
+        "zstack" | "stack" => kind is ui.engine.Kind.Stack
+        "label" | "item" | "text" => kind is ui.engine.Kind.Text
+        "action" => kind is ui.engine.Kind.Button
+        "space" => kind is ui.engine.Kind.Spacer
+        _ => true
+    }
+}

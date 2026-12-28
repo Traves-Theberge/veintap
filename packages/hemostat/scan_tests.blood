@@ -1,0 +1,96 @@
+/// Resolves a live scene against the scanner's own index of the source that drew it.
+namespace hemostat.scan_tests
+
+@derive(Copy, Eq)
+enum Msg { Go }
+@derive(Copy)
+struct State {}
+
+/// The same calls as in `draw`, line by line.
+const SOURCE: str = """
+namespace app
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let row_key = std.text.join(["row", "2"], "-")
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        v.text("title", "Title", ui.StyleId.none())
+        v.row(row_key, ui.Box {}) { mut v =>
+            v.button("save", "Save", .Go)
+        }
+        v.row("", ui.Box {}) { mut v => v.button("odd", "Odd", .Go) }
+        let bar = v.open_row("bar", ui.Box {})
+        v.button("open", "Open", .Go)
+        v.end(move bar)
+        for i in 0..2 {
+            v.row_at("item", i, ui.Box {}) { mut v => v.label("Item") }
+        }
+        note(mut v, "Some text")
+    }
+}
+fn note(mut v: ui.View<Msg>, text: str) { v.text("note", text, ui.StyleId.none()) }
+"""
+
+fn note(mut v: ui.View<Msg>, text: str) { v.text("note", text, ui.StyleId.none()) }
+
+fn draw(_s: State, mut v: ui.View<Msg>) {
+    let row_key = std.text.join(["row", "2"], "-")
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        v.text("title", "Title", ui.StyleId.none())
+        v.row(row_key, ui.Box {}) { mut v =>
+            v.button("save", "Save", .Go)
+        }
+        v.row("", ui.Box {}) { mut v => v.button("odd", "Odd", .Go) }
+        let bar = v.open_row("bar", ui.Box {})
+        v.button("open", "Open", .Go)
+        v.end(move bar)
+        for i in 0..2 {
+            v.row_at("item", i, ui.Box {}) { mut v => v.label("Item") }
+        }
+        note(mut v, "Some text")
+    }
+}
+
+fn text_at(id: ui.Id) -> str {
+    let w = ui.Scene.open<Msg>(64, 320.0, 240.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, draw)
+    let index = hemostat.index.Index {}
+    hemostat.index.scan("src/main.blood", SOURCE, mut index)
+    let r = hemostat.Resolver.new(move index)
+    let .Some(node) = w.slab.v.decl.find(id) else { return "no such node" }
+    r.format([r.element(w, node.to_u64())], "", 3)
+}
+
+fn root() -> ui.Id { ui.key("root") }
+
+test "the scanner's index names the nodes of the scene its source draws" {
+    std.test.assert_eq("title", text_at(root().child("title")), """
+[<text "Title"> in app.draw (at src/main.blood:5:9)]
+  in app.draw v.col "root" (at src/main.blood:4:5)
+""".trim())
+    std.test.assert_eq("open", text_at(root().child("bar").child("open")), """
+[<button "Open"> in app.draw (at src/main.blood:11:9)]
+  in app.draw v.row "bar" (at src/main.blood:10:19)
+  in app.draw v.col "root" (at src/main.blood:4:5)
+""".trim().replace("v.row \"bar\"", "v.open_row \"bar\""))
+    assert text_at(root().child("item").index(1)).starts_with("[<row \"Item\"> in app.draw (at src/main.blood:14:13)]")
+    std.test.assert_eq("note", text_at(root().child("note")), """
+[<text "Some text"> in app.note (at src/main.blood:19:43)]
+  in app.draw v.col "root" (at src/main.blood:4:5)
+""".trim())
+}
+
+test "a key that the source doesn't spell out is context, never a match" {
+    std.test.assert_eq("inside", text_at(root().child("row-2").child("save")), """
+[<button "Save"> in app.draw (at src/main.blood:7:13)]
+  in app.draw v.row (at src/main.blood:6:9)
+  in app.draw v.col "root" (at src/main.blood:4:5)
+""".trim())
+    std.test.assert_eq("itself", text_at(root().child("row-2")), """
+[<row "Save"> (source unknown)]
+  in app.draw v.col "root" (at src/main.blood:4:5)
+""".trim())
+    std.test.assert_eq("keyed with nothing", text_at(root().child("")), """
+[<row "Odd"> (source unknown)]
+  in app.draw v.col "root" (at src/main.blood:4:5)
+""".trim())
+}

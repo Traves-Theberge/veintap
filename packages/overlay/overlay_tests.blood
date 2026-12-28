@@ -1,0 +1,510 @@
+/// Drives the overlay through `ui.web.Surface` with a browser host's events.
+namespace hemostat.overlay_tests
+
+@derive(Copy, Eq)
+enum Msg { Add, Reset, Name }
+
+struct Model { count: u64 = 0, has_reset: bool = true, name: str = "Ada" }
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+        v.text("count", "Clicked ${m.count} times", ui.StyleId.none())
+        v.row("buttons", ui.Box { gap: 8.0 }) { mut v =>
+            v.button("add", "Add one", .Add)
+            if m.has_reset { v.button("reset", "Reset", .Reset) }
+        }
+        v.scroll("list", ui.Box { w: ui.Sizing.fixed(200.0), h: ui.Sizing.fixed(60.0) }) { mut v =>
+            for i in 0..5 {
+                v.row_at("item", i, ui.Box { h: ui.Sizing.fixed(24.0) }) { mut v => v.text("name", "Item $i", ui.StyleId.none()) }
+            }
+        }
+    }
+}
+
+fn on(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Add => m.count += 1
+        .Reset => m.has_reset = false
+        .Name => ()
+    }
+    move cmds
+}
+
+fn site(line: u32, call: str, key: str, kind: hemostat.index.KeyKind, parent: Option<u32>) -> hemostat.index.Site {
+    hemostat.index.Site { file: "src/main.blood", line, col: 9, call: call.clone(), key: key.clone(), kind, owner: "counter.draw", parent }
+}
+
+fn sites() -> hemostat.index.Index {
+    hemostat.index.Index { sites: [
+        site(3, "v.col", "root", .Named, .None),
+        site(4, "v.text", "count", .Named, .Some(0)),
+        site(5, "v.row", "buttons", .Named, .Some(0)),
+        site(6, "v.button", "add", .Named, .Some(2)),
+        site(7, "v.button", "reset", .Named, .Some(2)),
+        site(9, "v.scroll", "list", .Named, .Some(0)),
+        site(10, "v.row_at", "item", .NamedIndexed, .Some(5)),
+    ] }
+}
+
+struct Rig {
+    g: hemostat.overlay.Grab
+    s: ui.web.Surface<Msg>
+    m: Model = Model {}
+    now: u64 = 1000000000
+    wakeup: ui.Wakeup = .Idle
+}
+
+const SHIFT: u32 = 2
+const CMD: u32 = 1
+const RIGHT: u32 = 65536
+
+fn Rig.send(mut r: Rig, kind: u32, mods: u32, a: i32, b: i32) {
+    r.now += 16000000
+    r.wakeup = hemostat.overlay.step(mut r.g, mut r.s, mut r.m, r.now, kind, mods, a, b, draw, on).wakeup
+}
+
+/// Runs the frames that the app and the overlay ask for.
+fn Rig.settle(mut r: Rig) {
+    for _ in 0..4 { r.send(0, 0, 0, 0) }
+}
+
+fn rig_with(move index: hemostat.index.Index, options: hemostat.overlay.Options, is_reduced: bool) -> Rig {
+    let r = Rig { g: hemostat.overlay.Grab.new(move index, options), s: ui.web.Surface.open<Msg>(480.0, 360.0, is_reduced) }
+    r.settle()
+    r
+}
+
+fn rig() -> Rig { rig_with(sites(), hemostat.overlay.Options {}, false) }
+
+fn active() -> Rig {
+    let r = rig()
+    r.chord()
+    r
+}
+
+fn Rig.key(mut r: Rig, code: i32, mods: u32) {
+    r.send(ui.engine.EV_KEY, mods, code, 0)
+    r.settle()
+}
+fn Rig.chord(mut r: Rig) { r.key(99, CMD) }
+fn Rig.type_text(mut r: Rig, text: str) { for byte in std.bytes.of_str(text) { r.key(byte.to_i32(), 0) } }
+
+fn Rig.mouse(mut r: Rig, kind: u32, mods: u32, x: f32, y: f32) {
+    r.send(kind, mods, (x * 16.0).to_i32(), (y * 16.0).to_i32())
+    r.settle()
+}
+fn Rig.move_to(mut r: Rig, x: f32, y: f32) { r.mouse(ui.engine.EV_MOVE, 0, x, y) }
+fn Rig.click(mut r: Rig, mods: u32, x: f32, y: f32) {
+    r.mouse(ui.engine.EV_MOVE, mods, x, y)
+    r.mouse(ui.engine.EV_DOWN, mods, x, y)
+    r.mouse(ui.engine.EV_UP, mods, x, y)
+}
+
+fn root() -> ui.Id { ui.key("root") }
+fn add() -> ui.Id { root().child("buttons").child("add") }
+fn reset() -> ui.Id { root().child("buttons").child("reset") }
+
+fn Rig.rect(r: Rig, id: ui.Id) -> ui.Rect {
+    let .Some(node) = r.s.win.slab.v.decl.find(id) else { return ui.Rect.zero() }
+    hemostat.visible_rect(r.s.win, node.to_u64()) ?? ui.Rect.zero()
+}
+fn Rig.center(r: Rig, id: ui.Id) -> (f32, f32) {
+    let rect = r.rect(id)
+    (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)
+}
+fn Rig.click_on(mut r: Rig, mods: u32, id: ui.Id) {
+    let (x, y) = r.center(id)
+    r.click(mods, x, y)
+}
+fn Rig.hover(mut r: Rig, id: ui.Id) {
+    let (x, y) = r.center(id)
+    r.move_to(x, y)
+}
+
+fn Rig.target(r: Rig) -> ui.Id { if r.g.target is .Some(mark) { mark.id } else { ui.Id.none() } }
+fn Rig.copied(mut r: Rig) -> str { r.g.take_copy() ?? "" }
+fn Rig.nodes(r: Rig) -> u64 { r.s.win.slab.v.decl.id.len() }
+fn Rig.has(r: Rig, id: ui.Id) -> bool { r.s.win.slab.v.decl.find(id) is .Some(_) }
+fn layer() -> ui.Id { ui.key("hemostat.overlay") }
+fn Rig.says(r: Rig, text: str) -> bool {
+    let decl = r.s.win.slab.v.decl
+    std.text.from_utf8_lossy(decl.bytes.view_of()).contains(text)
+}
+/// Where the overlay laid one of its boxes.
+fn Rig.box_of(r: Rig, key: str) -> ui.Rect { r.rect(layer().child(key).index(0).child("box")) }
+
+fn add_text() -> str {
+    """
+[<button "Add one"> in counter.draw (at src/main.blood:6:9)]
+  in counter.draw v.row "buttons" (at src/main.blood:5:9)
+  in counter.draw v.col "root" (at src/main.blood:3:9)
+""".trim().clone()
+}
+
+test "an inactive overlay adds no nodes and no frames" {
+    let r = rig()
+    let plain = ui.web.Surface.open<Msg>(480.0, 360.0, false)
+    let m = Model {}
+    for i in 0..5 { let _ = plain.step_with(mut m, 1000000000 + i * 16000000, 0, 0, 0, 0, draw, on) }
+    assert r.nodes() == plain.win.slab.v.decl.id.len()
+    assert !r.has(layer())
+    assert r.wakeup == plain.wakeup()
+    r.click_on(0, add())
+    assert r.m.count == 1
+    assert r.copied() == ""
+}
+
+test "the copy chord activates and Escape cancels without a trace" {
+    let r = rig()
+    let before = r.nodes()
+    r.chord()
+    assert r.g.is_active()
+    assert r.has(layer())
+    r.key(27, 0)
+    assert !r.g.is_active()
+    assert r.nodes() == before
+    assert r.copied() == ""
+    r.click_on(0, add())
+    assert r.m.count == 1
+}
+
+test "hovering outlines the element and names its source" {
+    let r = active()
+    r.hover(add())
+    assert r.target() == add()
+    assert r.box_of("target") == r.rect(add())
+    assert r.says("src/main.blood:6:9")
+    r.hover(reset())
+    assert r.target() == reset()
+    assert r.box_of("target") == r.rect(reset())
+}
+
+test "a click copies, says so for a moment, and doesn't reach the app" {
+    let r = active()
+    r.click_on(0, add())
+    assert r.copied() == add_text()
+    assert r.copied() == ""
+    assert r.m.count == 0
+    assert !r.g.is_active()
+    assert r.g.message() == "Copied"
+    assert r.says("Copied")
+    assert r.wakeup is .At { .. }
+    for _ in 0..100 { r.send(0, 0, 0, 0) }
+    assert r.g.message() == ""
+    assert !r.has(layer())
+    r.click_on(0, add())
+    assert r.m.count == 1
+}
+
+test "a host that can't write the clipboard can say so" {
+    let r = active()
+    r.click_on(0, add())
+    r.g.copy_failed()
+    r.settle()
+    assert r.says("Couldn't copy")
+}
+
+test "Shift+click collects elements and copies them when Shift is released" {
+    let r = active()
+    r.click_on(SHIFT, add())
+    r.click_on(SHIFT, reset())
+    assert r.g.picked.len() == 2
+    assert r.copied() == ""
+    r.send(ui.engine.EV_MODS, 0, 0, 0)
+    let text = r.copied()
+    assert text.starts_with(add_text())
+    assert text.contains("[<button \"Reset\"> in counter.draw (at src/main.blood:7:9)]")
+    assert r.m.count == 0 && r.m.has_reset
+}
+
+test "Shift+click again drops an element" {
+    let r = active()
+    r.click_on(SHIFT, add())
+    r.click_on(SHIFT, reset())
+    r.click_on(SHIFT, add())
+    assert r.g.picked.len() == 1
+    r.send(ui.engine.EV_MODS, 0, 0, 0)
+    let text = r.copied()
+    assert text.starts_with("[<button \"Reset\">")
+    assert !text.contains("Add one")
+}
+
+test "dragging copies the elements in the rectangle" {
+    let r = active()
+    let from = r.rect(add())
+    let to = r.rect(reset())
+    r.move_to(from.x - 4.0, from.y - 4.0)
+    r.mouse(ui.engine.EV_DOWN, 0, from.x - 4.0, from.y - 4.0)
+    r.mouse(ui.engine.EV_MOVE, 0, to.right() + 3.0, to.bottom() + 3.0)
+    assert r.g.mode is .Drag { .. }
+    assert r.g.covered.len() == 2
+    assert r.says("2 elements")
+    r.mouse(ui.engine.EV_UP, 0, to.right() + 3.0, to.bottom() + 3.0)
+    let text = r.copied()
+    assert text.contains("Add one") && text.contains("Reset")
+    assert r.m.count == 0
+}
+
+test "Escape during a drag keeps the overlay and copies nothing" {
+    let r = active()
+    let from = r.rect(add())
+    r.mouse(ui.engine.EV_DOWN, 0, from.x, from.y)
+    r.mouse(ui.engine.EV_MOVE, 0, from.right(), from.bottom())
+    r.key(27, 0)
+    assert r.g.mode == .Pick
+    r.mouse(ui.engine.EV_UP, 0, from.right(), from.bottom())
+    assert r.copied() == ""
+    assert r.g.is_active()
+}
+
+test "arrow keys walk the tree" {
+    let r = active()
+    r.hover(add())
+    r.key(63235, 0)
+    assert r.target() == reset()
+    r.key(63234, 0)
+    assert r.target() == add()
+    r.key(63235, 0)
+    r.key(63232, 0)
+    assert r.target() == root().child("buttons")
+    r.key(63233, 0)
+    assert r.target() == reset()
+    r.key(63232, 0)
+    r.key(63232, 0)
+    assert r.target() == root()
+    r.key(63232, 0)
+    assert r.target() == root()
+    let (x, y) = r.center(add())
+    r.move_to(x + 1.0, y)
+    assert r.target() == add()
+}
+
+test "Enter takes a comment that is put before the source" {
+    let r = active()
+    r.hover(add())
+    r.key(13, 0)
+    assert r.g.mode == .Comment
+    assert r.says("What should change?")
+    r.type_text("Make it rex")
+    r.key(127, 0)
+    r.type_text("d")
+    assert r.g.comment() == "Make it red"
+    assert r.says("Make it red|")
+    r.key(13, 0)
+    assert r.copied() == "Make it red\n\n${add_text()}"
+    assert r.m.count == 0
+}
+
+test "the comment can be edited anywhere, and Escape drops it" {
+    let r = active()
+    r.hover(add())
+    r.key(13, 0)
+    r.type_text("bc")
+    r.key(63273, 0)
+    r.type_text("a")
+    r.key(63272, 0)
+    r.key(13, SHIFT)
+    assert r.g.comment() == "a\nc"
+    assert r.g.insert_text("é👍🏽")
+    r.key(127, 0)
+    assert r.g.comment() == "a\néc"
+    r.key(27, 0)
+    assert r.g.mode == .Pick
+    assert r.copied() == ""
+    assert !r.g.insert_text("late")
+    r.key(13, 0)
+    assert r.g.comment() == ""
+    r.key(13, 0)
+    assert r.g.mode == .Pick
+    assert r.copied() == ""
+}
+
+test "a comment covers every chosen element" {
+    let r = active()
+    r.click_on(SHIFT, add())
+    r.click_on(SHIFT, reset())
+    r.key(13, SHIFT)
+    r.send(ui.engine.EV_MODS, 0, 0, 0)
+    r.type_text("both")
+    r.key(13, 0)
+    let text = r.copied()
+    assert text.starts_with("both\n\n[<button \"Add one\">")
+    assert text.contains("Reset")
+}
+
+test "leaving a comment on chosen elements doesn't copy them" {
+    let r = active()
+    r.click_on(SHIFT, add())
+    r.key(13, SHIFT)
+    r.send(ui.engine.EV_MODS, 0, 0, 0)
+    r.key(27, 0)
+    r.hover(reset())
+    assert r.copied() == ""
+    assert r.g.is_active()
+}
+
+test "the context menu copies the element or its path" {
+    let r = active()
+    let (x, y) = r.center(add())
+    r.move_to(x, y)
+    r.mouse(ui.engine.EV_DOWN, RIGHT, x, y)
+    r.mouse(ui.engine.EV_UP, RIGHT, x, y)
+    assert r.g.mode is .Menu { .. }
+    assert r.says("Copy path")
+    let menu = r.box_of("menu")
+    r.click(0, menu.x + 20.0, menu.bottom() - 12.0)
+    assert r.copied() == "src/main.blood:6:9"
+    assert r.m.count == 0
+    r.chord()
+    r.move_to(x, y)
+    r.mouse(ui.engine.EV_DOWN, RIGHT, x, y)
+    r.mouse(ui.engine.EV_UP, RIGHT, x, y)
+    r.click(0, menu.x + 20.0, menu.y + 12.0)
+    assert r.copied() == add_text()
+}
+
+test "the context menu works from the keyboard and closes" {
+    let r = active()
+    let (x, y) = r.center(add())
+    r.move_to(x, y)
+    r.mouse(ui.engine.EV_DOWN, RIGHT, x, y)
+    r.mouse(ui.engine.EV_UP, RIGHT, x, y)
+    r.key(27, 0)
+    assert r.g.mode == .Pick
+    r.mouse(ui.engine.EV_DOWN, RIGHT, x, y)
+    r.mouse(ui.engine.EV_UP, RIGHT, x, y)
+    r.click(0, 470.0, 10.0)
+    assert r.g.mode == .Pick
+    assert r.copied() == ""
+    r.mouse(ui.engine.EV_DOWN, RIGHT, x, y)
+    r.mouse(ui.engine.EV_UP, RIGHT, x, y)
+    r.key(63233, 0)
+    r.key(13, 0)
+    assert r.copied() == "src/main.blood:6:9"
+}
+
+test "the toolbar toggles the overlay" {
+    let r = rig_with(sites(), hemostat.overlay.Options { toolbar: .Always }, false)
+    assert !r.g.is_active()
+    let bar = r.box_of("toolbar")
+    assert bar.w > 0.0 && bar.bottom() < 360.0
+    r.click(0, bar.x + 10.0, bar.y + 10.0)
+    assert r.g.is_active()
+    r.click(0, bar.x + 10.0, bar.y + 10.0)
+    assert !r.g.is_active()
+    assert r.copied() == ""
+    r.click_on(0, add())
+    assert r.m.count == 1
+}
+
+test "without an index the text still names the element" {
+    let r = rig_with(hemostat.index.Index { sites: [] }, hemostat.overlay.Options {}, false)
+    r.chord()
+    r.hover(add())
+    assert r.says("no source index")
+    r.click_on(0, add())
+    assert r.copied() == "[<button \"Add one\"> (source unknown)]"
+}
+
+test "Copy path does nothing when the source is unknown" {
+    let r = rig_with(hemostat.index.Index { sites: [site(3, "v.col", "other", .Named, .None)] }, hemostat.overlay.Options {}, false)
+    r.chord()
+    let (x, y) = r.center(add())
+    r.move_to(x, y)
+    assert r.says("source unknown")
+    r.mouse(ui.engine.EV_DOWN, RIGHT, x, y)
+    r.mouse(ui.engine.EV_UP, RIGHT, x, y)
+    r.key(63233, 0)
+    r.key(13, 0)
+    assert r.g.mode is .Menu { .. }
+    assert r.copied() == ""
+}
+
+test "a point outside the window has no element" {
+    let r = active()
+    r.hover(add())
+    r.click(0, 900.0, 700.0)
+    assert r.target() == ui.Id.none()
+    assert r.copied() == ""
+    assert r.g.is_active()
+    r.key(13, 0)
+    assert r.g.mode == .Pick
+}
+
+test "a clipped row can't be hit, and scrolling moves the target" {
+    let r = active()
+    let list = r.rect(root().child("list"))
+    r.move_to(list.x + 10.0, list.bottom() + 6.0)
+    assert r.target() == root()
+    r.move_to(list.x + 150.0, list.y + 6.0)
+    let first = r.target()
+    assert first == root().child("list").child("item").index(0)
+    r.send(ui.engine.EV_SCROLL, 0, 0, 0 - 40 * 16)
+    r.settle()
+    assert r.target() != first
+    assert r.box_of("target").y >= list.y
+}
+
+test "a chosen element that goes away is dropped" {
+    let r = active()
+    r.click_on(SHIFT, reset())
+    r.m.has_reset = false
+    r.s.win.invalidate()
+    r.settle()
+    assert r.g.picked.is_empty()
+    r.send(ui.engine.EV_MODS, 0, 0, 0)
+    assert r.copied() == ""
+}
+
+test "a press that the app got is released to the app" {
+    let r = rig()
+    let (x, y) = r.center(add())
+    r.move_to(x, y)
+    r.mouse(ui.engine.EV_DOWN, 0, x, y)
+    r.chord()
+    r.mouse(ui.engine.EV_UP, 0, x, y)
+    assert r.g.is_active()
+    assert r.copied() == ""
+    assert r.s.win.eph.press == ui.Id.none()
+}
+
+test "Tab, Space and Enter don't operate the app while it is inspected" {
+    let r = active()
+    r.key(9, 0)
+    r.key(32, 0)
+    assert r.m.count == 0
+    assert r.s.win.eph.focus == ui.Id.none()
+}
+
+test "labels stay inside a small window" {
+    let r = rig()
+    r.send(ui.engine.EV_RESIZE, 0, 160 * 16, 120 * 16)
+    r.settle()
+    r.chord()
+    r.move_to(30.0, 30.0)
+    let label = r.box_of("source")
+    assert label.x >= 0.0 && label.right() <= r.s.win.vp().w + 0.5
+}
+
+test "reduced motion removes the fade" {
+    let r = rig_with(sites(), hemostat.overlay.Options {}, true)
+    r.chord()
+    let (x, y) = r.center(add())
+    r.click(0, x, y)
+    assert r.wakeup is .At { .. }
+    let deadline: u64 = 0
+    if r.wakeup is .At { deadline_ns } { deadline = deadline_ns }
+    r.now = deadline
+    r.settle()
+    assert !r.has(layer())
+}
+
+test "a lost release doesn't swallow the next click" {
+    let r = active()
+    let (x, y) = r.center(add())
+    r.move_to(x, y)
+    r.mouse(ui.engine.EV_DOWN, RIGHT, x, y)
+    r.key(27, 0)
+    r.click(0, x, y)
+    assert r.copied() == add_text()
+}

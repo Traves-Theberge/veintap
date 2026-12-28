@@ -1,0 +1,328 @@
+/// The overlay's state, and what it does with the elements it finds.
+namespace hemostat.overlay
+
+const COPIED_NS: u64 = 1500000000
+const FADE_NS: u64 = 125000000
+
+/// When the toolbar shows. Only `Always` adds nodes to an app that isn't being inspected.
+@derive(Copy, Eq, Show)
+pub enum Toolbar { WhileActive, Always, Never }
+
+@derive(Copy)
+pub struct Options {
+    pub toolbar: Toolbar = .WhileActive
+    /// Enclosing calls written after each element.
+    pub context_lines: u64 = hemostat.DEFAULT_CONTEXT_LINES
+}
+
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    Off
+    /// Following the pointer or the arrow keys.
+    Pick
+    /// The button is down but hasn't moved.
+    Press { x: f32, y: f32 }
+    Drag { x: f32, y: f32 }
+    /// Typing a comment.
+    Comment
+    /// The context menu, opened at this point; `row` is the one that Enter runs.
+    Menu { x: f32, y: f32, row: u64 }
+}
+
+/// An element that the overlay points out.
+pub struct Mark {
+    pub id: ui.Id
+    /// What can be seen of it, in the window's points; empty while it is scrolled out.
+    pub rect: ui.Rect
+    pub tag: str
+    /// Its source location, or why there is none.
+    pub source: str
+    pub is_known: bool
+}
+
+struct Flash { marks: Vec<Mark> = [], message: str = "", until_ns: u64 = 0 }
+
+/// One per window.
+pub struct Grab {
+    pub options: Options
+    pub mode: Mode = .Off
+    /// The element under the pointer or reached with the arrow keys.
+    pub target: Option<Mark> = .None
+    /// The elements chosen with Shift.
+    pub picked: Vec<Mark> = []
+    /// The elements in the dragged rectangle.
+    pub covered: Vec<Mark> = []
+    priv resolver: hemostat.Resolver
+    priv note: Note = Note {}
+    priv flash: Flash = Flash {}
+    priv copied: Option<str> = .None
+    priv trail: Vec<ui.Id> = []
+    priv is_keyboard: bool = false
+    priv x: f32 = -1.0
+    priv y: f32 = -1.0
+    priv app_holds_pointer: bool = false
+    priv ignores_release: bool = false
+    priv now_ns: u64 = 0
+    priv seen_frame: u64 = 0
+    priv is_reduced: bool = false
+    priv is_dirty: bool = false
+}
+
+pub fn Grab.new(move index: hemostat.index.Index, options: Options) -> Grab {
+    Grab { options, resolver: hemostat.Resolver.new(move index) }
+}
+
+pub fn Grab.is_active(g: Grab) -> bool { !(g.mode is .Off) }
+
+/// The text to put on the clipboard, once.
+pub fn Grab.take_copy(mut g: Grab) -> Option<str> { std.mem.replace(mut g.copied, .None) }
+
+/// The message over the last copied elements, while it shows.
+pub fn Grab.message(g: Grab) -> str { g.flash.message.clone() }
+
+/// The comment typed so far.
+pub fn Grab.comment(g: Grab) -> str { g.note.text.clone() }
+
+/// Tells the user that the host couldn't write the clipboard.
+pub fn Grab.copy_failed(mut g: Grab) {
+    if g.flash.marks.is_empty() { return }
+    g.flash.message = "Couldn't copy"
+    g.flash.until_ns = g.now_ns + COPIED_NS
+    g.is_dirty = true
+}
+
+/// Adds text that didn't arrive as keys, such as a paste or an input method's, to the comment.
+pub fn Grab.insert_text(mut g: Grab, text: str) -> bool {
+    if !(g.mode is .Comment) { return false }
+    g.note.insert(text.replace("\r\n", "\n"))
+    g.is_dirty = true
+    true
+}
+
+pub fn Grab.activate<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
+    if g.is_active() { return }
+    g.flash = Flash {}
+    g.set_mode(.Pick)
+    g.follow_pointer(w)
+}
+
+pub fn Grab.deactivate(mut g: Grab) {
+    if !g.is_active() { return }
+    g.set_mode(.Off)
+    g.target = .None
+    g.picked.clear()
+    g.covered.clear()
+    g.trail.clear()
+    g.is_keyboard = false
+}
+
+pub fn Grab.toggle<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
+    if g.is_active() { g.deactivate() } else { g.activate(w) }
+}
+
+fn Grab.set_mode(mut g: Grab, mode: Mode) {
+    if g.mode == mode { return }
+    g.mode = mode
+    g.is_dirty = true
+}
+
+fn layer_id() -> ui.Id { ui.key(LAYER_KEY) }
+
+fn mark_of<Msg>(r: hemostat.Resolver, w: ui.Scene<Msg>, node: u64) -> Mark {
+    let element = r.element(w, node)
+    let places = element.found.places
+    let source = if places.len() == 1 {
+        r.location(places[0].site)
+    } else if !places.is_empty() {
+        "${places.len()} possible sources"
+    } else if r.index.sites.is_empty() {
+        "no source index"
+    } else {
+        "source unknown"
+    }
+    Mark {
+        id: w.slab.v.decl.id[node]
+        rect: hemostat.visible_rect(w, node) ?? ui.Rect.zero()
+        tag: element.tag.clone()
+        is_known: !places.is_empty()
+        source: move source
+    }
+}
+
+fn node_of<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> Option<u64> {
+    if w.slab.v.decl.find(id) is .Some(node) { .Some(node.to_u64()) } else { .None }
+}
+
+fn Grab.aim<Msg>(mut g: Grab, w: ui.Scene<Msg>, node: Option<u64>) {
+    let .Some(at) = node else {
+        if g.target is .Some(_) { g.target = .None; g.is_dirty = true }
+        return
+    }
+    if g.target is .Some(mark) && mark.id == w.slab.v.decl.id[at] { return }
+    g.target = .Some(mark_of(g.resolver, w, at))
+    g.is_dirty = true
+}
+
+fn Grab.follow_pointer<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
+    g.is_keyboard = false
+    g.trail.clear()
+    g.aim(w, hemostat.pick(w, g.x, g.y, layer_id()))
+}
+
+/// Out remembers the way back, as in React Grab: In returns to where Out came from.
+fn Grab.walk<Msg>(mut g: Grab, w: ui.Scene<Msg>, way: hemostat.Way) {
+    let .Some(mark) = g.target else { return }
+    let id = mark.id
+    let .Some(node) = node_of(w, id) else { return }
+    if way is .In && !g.trail.is_empty() {
+        let back = g.trail[g.trail.len() - 1]
+        g.trail.truncate(g.trail.len() - 1)
+        if node_of(w, back) is .Some(at) { g.aim(w, .Some(at)); return }
+    }
+    let .Some(next) = hemostat.neighbour(w, node, way, layer_id()) else { return }
+    match way {
+        .Out => g.trail.push(id)
+        .Next | .Previous => g.trail.clear()
+        .In => ()
+    }
+    g.is_keyboard = true
+    g.aim(w, .Some(next))
+}
+
+fn drag_rect(x0: f32, y0: f32, x1: f32, y1: f32) -> ui.Rect {
+    let x = std.num.min(x0, x1)
+    let y = std.num.min(y0, y1)
+    ui.Rect { x, y, w: std.num.max(x0, x1) - x, h: std.num.max(y0, y1) - y }
+}
+
+fn Grab.cover<Msg>(mut g: Grab, w: ui.Scene<Msg>, x0: f32, y0: f32) {
+    let nodes = hemostat.pick_rect(w, drag_rect(x0, y0, g.x, g.y), g.x, g.y, layer_id())
+    let is_same = nodes.len() == g.covered.len()
+    for i in 0..std.num.min(nodes.len(), g.covered.len()) {
+        if g.covered[i].id != w.slab.v.decl.id[nodes[i]] { is_same = false }
+    }
+    if !is_same { g.covered = [mark_of(g.resolver, w, node) for node in nodes] }
+    g.is_dirty = true
+}
+
+/// What Enter, the menu and a comment act on: the chosen elements, or else the target.
+fn Grab.subject(g: Grab) -> Vec<ui.Id> {
+    if !g.picked.is_empty() { return [mark.id for mark in g.picked] }
+    if g.target is .Some(mark) { [mark.id] } else { [] }
+}
+
+/// Copies the elements that are still there and leaves the overlay; with none left it stays.
+fn Grab.take<Msg>(mut g: Grab, w: ui.Scene<Msg>, ids: [ui.Id], comment: str, is_path: bool) {
+    let elements: Vec<hemostat.Element> = []
+    let marks: Vec<Mark> = []
+    for id in ids {
+        let .Some(node) = node_of(w, id) else { continue }
+        elements.push(g.resolver.element(w, node))
+        marks.push(mark_of(g.resolver, w, node))
+    }
+    let text = if is_path { g.resolver.paths(elements) } else { g.resolver.format(elements, comment, g.options.context_lines) }
+    if elements.is_empty() || text.is_empty() { g.set_mode(.Pick); return }
+    g.deactivate()
+    g.copied = .Some(move text)
+    g.flash = Flash { marks: move marks, message: "Copied", until_ns: g.now_ns + COPIED_NS }
+    g.is_dirty = true
+}
+
+fn Grab.copy_picked<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
+    let ids = [mark.id for mark in g.picked]
+    g.take(w, ids, "", false)
+}
+
+/// Adds the element, or removes it when it was chosen already.
+fn Grab.choose(mut g: Grab, mark: Mark) {
+    let count = g.picked.len()
+    g.picked.retain({ other => other.id != mark.id })
+    if g.picked.len() == count { g.picked.push(mark.clone()) }
+    g.is_dirty = true
+}
+
+fn Grab.start_comment(mut g: Grab) {
+    if g.subject().is_empty() { return }
+    g.note = Note {}
+    g.set_mode(.Comment)
+}
+
+fn move_marks<Msg>(mut marks: Vec<Mark>, w: ui.Scene<Msg>) -> bool {
+    let count = marks.len()
+    marks.retain({ mark => w.slab.v.decl.find(mark.id) is .Some(_) })
+    let did_change = marks.len() != count
+    for i in 0..marks.len() {
+        let .Some(node) = node_of(w, marks[i].id) else { continue }
+        let rect = hemostat.visible_rect(w, node) ?? ui.Rect.zero()
+        if rect != marks[i].rect { marks[i].rect = rect; did_change = true }
+    }
+    did_change
+}
+
+/// Keeps every mark on its element after the app has moved.
+fn Grab.follow_app<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
+    if !g.is_visible() || g.seen_frame == w.frames { return }
+    g.seen_frame = w.frames
+    let did_change = move_marks(mut g.picked, w)
+    if move_marks(mut g.covered, w) { did_change = true }
+    if move_marks(mut g.flash.marks, w) { did_change = true }
+    if g.target is .Some(mark) {
+        let one: Vec<Mark> = [mark.clone()]
+        if move_marks(mut one, w) {
+            did_change = true
+            g.target = try { .Some(one.pop()?) } catch { std.NotFound => .None }
+        }
+    }
+    if g.mode is .Pick {
+        let is_shown = if g.target is .Some(mark) { mark.rect.w > 0.0 } else { false }
+        if !g.is_keyboard || !is_shown { g.follow_pointer(w) }
+    } else if g.mode is .Drag { x, y } {
+        g.cover(w, x, y)
+    } else if g.mode is .Comment | .Menu { .. } {
+        if g.subject().is_empty() { g.set_mode(.Pick) }
+    }
+    if did_change { g.is_dirty = true }
+}
+
+fn Grab.is_visible(g: Grab) -> bool {
+    g.is_active() || !g.flash.marks.is_empty() || g.options.toolbar is .Always
+}
+
+fn Grab.fade_start(g: Grab) -> u64 { std.u64.saturating_sub(g.flash.until_ns, if g.is_reduced { 0 } else { FADE_NS }) }
+
+/// Prepares the scene for the next frame: redraws the app when the overlay changed.
+pub fn Grab.before_step<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, now_ns: u64) {
+    g.now_ns = std.num.max(g.now_ns, now_ns)
+    g.is_reduced = !(w.motion.pref is .Full)
+    if !g.flash.marks.is_empty() {
+        if g.now_ns >= g.flash.until_ns {
+            g.flash = Flash {}
+            g.is_dirty = true
+        } else if g.now_ns >= g.fade_start() {
+            g.is_dirty = true
+        }
+    }
+    g.follow_app(w)
+    // A field edit declares the app without the overlay, so its draft can't be shown.
+    if g.is_dirty || (w.staged && g.is_visible()) { w.invalidate() }
+    g.is_dirty = false
+}
+
+/// Measures the frame just shown, and says when the overlay needs the next one.
+pub fn Grab.after_step<Msg>(mut g: Grab, w: ui.Scene<Msg>) -> ui.Wakeup {
+    g.follow_app(w)
+    if g.is_dirty { return .Now }
+    if g.flash.marks.is_empty() { return .Idle }
+    if g.now_ns >= g.fade_start() { .Now } else { .At { deadline_ns: g.fade_start() } }
+}
+
+/// The sooner of two wakeups.
+pub fn sooner(a: ui.Wakeup, b: ui.Wakeup) -> ui.Wakeup {
+    match (a, b) {
+        (.Now, _) => .Now
+        (_, .Now) => .Now
+        (.Idle, _) => b
+        (_, .Idle) => a
+        (.At { deadline_ns: x }, .At { deadline_ns: y }) => .At { deadline_ns: std.num.min(x, y) }
+    }
+}

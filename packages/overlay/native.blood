@@ -1,0 +1,68 @@
+/// Attaches the overlay to a desktop app. `ui.run` and `ui.app.run` show neither their events nor
+/// their scene, so `run` here is the same loop built from the parts that `ui` makes public. Blood
+/// can't pass a block that wraps `draw` to those parts, so the app has to be a `ui.App`.
+namespace hemostat.overlay
+
+const POLL_MS: u64 = 16
+const EVENTS_MAX: u64 = 32
+
+/// Text that reaches the window without being typed: a finished input method, or a paste.
+fn outside_text(g: Grab, sh: ui.Window, ev: ui.engine.HostEvent) -> Option<str> needs { ui.WindowHost } {
+    if !(g.mode is .Comment) { return .None }
+    if ev.kind == ui.engine.EV_COMMIT {
+        return if sh.event_input(ev, g.x, g.y) is .Some(input) && input is .Commit { text } { .Some(text.clone()) } else { .None }
+    }
+    if ev.kind == ui.engine.EV_KEY && ui.engine.mac_mods(ev.mods).cmd && ev.a == 118 { sh.clipboard_read() } else { .None }
+}
+
+/// An app with the overlay in front.
+pub struct Inspected<A> { pub app: A, pub grab: Grab }
+
+impl<Msg, A: ui.App<Msg>> ui.App<Msg> for Inspected<A> {
+    fn draw(s: Inspected<A>, mut v: ui.View<Msg>) {
+        ui.App.draw(s.app, mut v)
+        s.grab.paint(mut v)
+    }
+    fn on(mut s: Inspected<A>, msg: Msg, mut cmds: ui.Cmds<Msg>) { ui.App.on(mut s.app, msg, mut cmds) }
+}
+
+fn show<A: ui.App<Msg>, Msg: std.Clone>(mut s: Inspected<A>, mut sh: ui.Window, mut w: ui.Scene<Msg>) needs { ui.WindowHost } {
+    s.grab.before_step(mut w, s.grab.now_ns)
+    let kind = w.step_host(s, mut sh)
+    let is_waiting = !(s.grab.after_step(w) is .Idle)
+    let _ = sh.present(mut w, kind, w.wants_frame() || is_waiting)
+}
+
+/// Handles `events`, then draws and presents one frame. Returns `false` when the window should close.
+pub fn turn<A: ui.App<Msg>, Msg: std.Clone>(
+    mut s: Inspected<A>, mut sh: ui.Window, mut w: ui.Scene<Msg>, events: [ui.engine.HostEvent],
+) -> bool needs { ui.WindowHost } {
+    for i in 0..events.len() {
+        // Keys go to what earlier events of the batch focused or opened.
+        if i > 0 && ui.engine.ev_needs_routes(events[i]) { show(mut s, mut sh, mut w) }
+        if outside_text(s.grab, sh, events[i]) is .Some(text) { let _ = s.grab.insert_text(text); continue }
+        if s.grab.input(mut w, events[i]) { continue }
+        if !sh.route_event(events[i], mut w, mut s) { return false }
+    }
+    show(mut s, mut sh, mut w)
+    if s.grab.take_copy() is .Some(text) && !sh.clipboard_write(text) { s.grab.copy_failed() }
+    !w.quit
+}
+
+/// Runs `app` in a window until it closes, with the overlay in front. Returns 2 when the window
+/// can't be opened.
+pub fn run<A: ui.App<Msg>, Msg: std.Clone>(
+    move grab: Grab, title: str, width: f32, height: f32, move app: A,
+) -> u8 needs { ui.WindowHost } {
+    let sh = ui.Window.open(width, height, title, .Dark, .Standard {})
+    if !sh.is_open() { return 2 }
+    defer sh.close()
+    let w = ui.Scene.new<Msg>(width, height)
+    let s = Inspected { app: move app, grab: move grab }
+    let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 } for _ in 0..EVENTS_MAX]
+    let count: u64 = 0
+    while turn(mut s, mut sh, mut w, events[0..count]) {
+        count = sh.poll_window(POLL_MS, mut events[0..EVENTS_MAX], mut w, ui.OutlineText {})
+    }
+    0
+}

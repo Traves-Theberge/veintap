@@ -1,9 +1,10 @@
-/// Element picking and source resolution for any app drawn with `ui.View`.
+/// Element picking, source resolution and the copied text, for any app drawn with `ui.View`.
 Package {
     name: "hemostat"
     version: "0.1.0"
     caps: []
     deps: [
+        Dep { name: "hemostat.index" }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]
 }

@@ -1,0 +1,243 @@
+/// Draws the overlay after the app, in the app's own scene.
+///
+/// The scene gives the whole window to its first top-level node and nothing to later ones, so
+/// everything here has a fixed size and an offset from the window's corner.
+namespace hemostat.overlay
+
+const LAYER_KEY: str = "hemostat.overlay"
+
+const EDGE: f32 = 8.0
+const GAP: f32 = 6.0
+const PAD: f32 = 8.0
+const LABEL_H: f32 = 24.0
+const RADIUS: f32 = 6.0
+const NOTE_W: f32 = 280.0
+const NOTE_LINE_H: f32 = 17.0
+const NOTE_FRAME_H: f32 = 62.0
+const NOTE_ROOM: f32 = 256.0
+const MENU_W: f32 = 148.0
+const MENU_ROW_H: f32 = 28.0
+const MENU_PAD: f32 = 4.0
+const MENU_ROWS: u64 = 2
+const MENU_COPY_PATH: u64 = 1
+const TOOLBAR_W: f32 = 104.0
+const TOOLBAR_H: f32 = 30.0
+const TOOLBAR_MARGIN: f32 = 12.0
+const SOURCE_MAX_BYTES: u64 = 52
+
+/// A dark panel with a light rim stands out on light and dark apps alike.
+fn blood() -> ui.Color { ui.Color.from_rgb(0xD3132Cu32, 1.0) }
+fn panel() -> ui.Color { ui.Color.from_rgb(0x17181Cu32, 0.97) }
+fn rim() -> ui.Color { ui.Color.from_rgb(0xFFFFFFu32, 0.16) }
+fn ink() -> ui.Color { ui.Color.from_rgb(0xF6F6F7u32, 1.0) }
+fn faint_ink() -> ui.Color { ui.Color.from_rgb(0xB4B7C0u32, 1.0) }
+
+fn strong_font() -> ui.Font { ui.Font.sized(12.0, ui.FACE_SEMIBOLD) }
+fn small_font() -> ui.Font { ui.Font.sized(11.0, ui.FACE_REGULAR) }
+
+/// Browsers estimate widths, and the estimate cuts the last letter of semibold text.
+fn strong_width<Msg>(mut v: ui.View<Msg>, text: str) -> f32 { v.measure_text(text, strong_font()) * 1.08 + 2.0 }
+
+fn within(at: f32, size: f32, room: f32) -> f32 {
+    std.num.max(EDGE, std.num.min(at, room - size - EDGE))
+}
+
+/// Below the element, above it when there is no room, or else inside its lower edge.
+fn beside(rect: ui.Rect, w: f32, h: f32, vp: ui.Size) -> ui.Rect {
+    let y = if rect.bottom() + GAP + h <= vp.h - EDGE {
+        rect.bottom() + GAP
+    } else if rect.y - GAP - h >= EDGE {
+        rect.y - GAP - h
+    } else {
+        rect.bottom() - GAP - h
+    }
+    ui.Rect { x: within(rect.x, w, vp.w), y: within(y, h, vp.h), w, h }
+}
+
+fn toolbar_rect(vp: ui.Size) -> ui.Rect {
+    ui.Rect { x: (vp.w - TOOLBAR_W) / 2.0, y: vp.h - TOOLBAR_H - TOOLBAR_MARGIN, w: TOOLBAR_W, h: TOOLBAR_H }
+}
+
+fn Grab.has_toolbar(g: Grab) -> bool {
+    match g.options.toolbar {
+        .Always => true
+        .WhileActive => g.is_active()
+        .Never => false
+    }
+}
+
+fn menu_rect(x: f32, y: f32, vp: ui.Size) -> ui.Rect {
+    let h = MENU_ROW_H * MENU_ROWS.to_f32() + MENU_PAD * 2.0
+    ui.Rect { x: within(x, MENU_W, vp.w), y: within(y, h, vp.h), w: MENU_W, h }
+}
+
+fn menu_row_at(x: f32, y: f32, vp: ui.Size, px: f32, py: f32) -> Option<u64> {
+    let rect = menu_rect(x, y, vp).inset(MENU_PAD)
+    if rect.contains(px, py) { .Some(((py - rect.y) / MENU_ROW_H).to_u64()) } else { .None }
+}
+
+fn Grab.subject_rect(g: Grab) -> ui.Rect {
+    if !g.picked.is_empty() { return g.picked[g.picked.len() - 1].rect }
+    if g.target is .Some(mark) { mark.rect } else { ui.Rect.zero() }
+}
+
+/// The room is an estimate from the length of the text: the exact wrapping is known only later.
+fn Grab.note_rect(g: Grab, vp: ui.Size) -> ui.Rect {
+    let lines: u64 = 0
+    for line in g.note.text.split("\n") { lines += 1 + line.len() / 36 }
+    beside(g.subject_rect(), NOTE_W, NOTE_FRAME_H + NOTE_LINE_H * lines.to_f32(), vp)
+}
+
+fn text_style(color: ui.Color, font: ui.Font) -> ui.Style { ui.Style { color: .Some(color), font } }
+
+fn panel_style() -> ui.Style {
+    ui.Style {
+        bg: .Some(panel()), border: .Some(rim()), border_w: 1.0, radius: RADIUS
+        shadow_blur: 14.0, shadow_dy: 3.0, shadow_alpha: 0.28
+    }
+}
+
+/// Puts a box at an absolute place.
+@inline
+fn put<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, style: ui.Style, body: |mut ui.View<Msg>| -> ()) {
+    let vp = v.vp()
+    let place = ui.Box {
+        w: ui.Sizing.fixed(vp.w), h: ui.Sizing.fixed(vp.h)
+        pad: ui.Insets { left: rect.x, top: rect.y, right: 0.0, bottom: 0.0 }
+    }
+    v.stack_at(key, ix, place) { mut v =>
+        let look = v.style(style)
+        v.stack("box", ui.Box { w: ui.Sizing.fixed(rect.w), h: ui.Sizing.fixed(rect.h), style: look }) { mut v => body(mut v) }
+    }
+}
+
+fn outline<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, fill: f32, alpha: f32) {
+    if !(rect.w > 0.0 && rect.h > 0.0) { return }
+    let style = ui.Style {
+        bg: .Some(blood().with_alpha(fill * alpha)), border: .Some(blood().with_alpha(alpha)), border_w: 1.5, radius: 3.0
+    }
+    put(mut v, key, ix, rect, style) { _v => () }
+}
+
+/// A path keeps its end, which names the file and the line.
+fn short(source: str) -> str {
+    if source.len() <= SOURCE_MAX_BYTES { return source.clone() }
+    "...${source[source.floor_char_boundary(source.len() - SOURCE_MAX_BYTES + 3)..source.len()]}"
+}
+
+/// A strong word and a faint one on a panel beside `rect`.
+fn caption<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, strong: str, faint: str, alpha: f32) {
+    if !(rect.w > 0.0 && rect.h > 0.0) { return }
+    let tail = short(faint)
+    let strong_w = strong_width(mut v, strong)
+    let tail_w = v.measure_text(tail, small_font())
+    let gap = if tail.is_empty() { 0.0 } else { PAD }
+    let vp = v.vp()
+    let width = std.num.min(strong_w + gap + tail_w + PAD * 2.0 + 2.0, std.num.max(vp.w - EDGE * 2.0, 0.0))
+    let spot = beside(rect, width, LABEL_H, vp)
+    put(mut v, key, ix, spot, ui.Style { opacity: alpha, clip_children: true, ..panel_style() }) { mut v =>
+        let line = ui.Box { h: .Fill, gap, align: .Center, pad: ui.Insets.xy(PAD, 0.0) }
+        v.row("line", line) { mut v =>
+            v.text_box("strong", strong, ui.Sizing.fixed(strong_w), .Hug, v.style(text_style(ink(), strong_font())))
+            if !tail.is_empty() { v.text_box("faint", tail, .Hug, .Hug, v.style(text_style(faint_ink(), small_font()))) }
+        }
+    }
+}
+
+fn Grab.paint_toolbar<Msg>(g: Grab, mut v: ui.View<Msg>) {
+    let is_on = g.is_active()
+    put(mut v, "toolbar", 0, toolbar_rect(v.vp()), ui.Style { radius: TOOLBAR_H / 2.0, ..panel_style() }) { mut v =>
+        v.row("line", ui.Box { h: .Fill, gap: PAD, align: .Center, justify: .Center }) { mut v =>
+            let drop = v.style(ui.Style {
+                radius: 5.0, border_w: 1.5, border: .Some(blood())
+                bg: .Some(if is_on { blood() } else { ui.Color.clear() })
+            })
+            v.rect("drop", ui.Box { style: drop, w: ui.Sizing.fixed(10.0), h: ui.Sizing.fixed(10.0) })
+            let name_w = strong_width(mut v, "Hemostat")
+            v.text_box("name", "Hemostat", ui.Sizing.fixed(name_w), .Hug, v.style(text_style(ink(), strong_font())))
+        }
+    }
+}
+
+fn Grab.paint_menu<Msg>(g: Grab, mut v: ui.View<Msg>, x: f32, y: f32, row: u64) {
+    put(mut v, "menu", 0, menu_rect(x, y, v.vp()), panel_style()) { mut v =>
+        v.col("rows", ui.Box { h: .Fill, pad: ui.Insets.all(MENU_PAD) }) { mut v =>
+            for i in 0..MENU_ROWS {
+                let is_path = i == MENU_COPY_PATH
+                let is_enabled = !is_path || g.can_copy_path()
+                let back = v.style(ui.Style {
+                    radius: 4.0, bg: .Some(if i == row && is_enabled { blood() } else { ui.Color.clear() })
+                })
+                let color = if is_enabled { ink() } else { faint_ink().with_alpha(0.5) }
+                let line = ui.Box { h: ui.Sizing.fixed(MENU_ROW_H), align: .Center, style: back, pad: ui.Insets.xy(PAD, 0.0) }
+                v.row_ix(i, line) { mut v =>
+                    let name = if is_path { "Copy path" } else { "Copy" }
+                    v.text_box("name", name, .Fill, .Hug, v.style(text_style(color, ui.Font.sized(12.0, ui.FACE_REGULAR))))
+                }
+            }
+        }
+    }
+}
+
+fn Grab.paint_note<Msg>(g: Grab, mut v: ui.View<Msg>) {
+    put(mut v, "note", 0, g.note_rect(v.vp()), ui.Style { clip_children: true, ..panel_style() }) { mut v =>
+        v.col("lines", ui.Box { h: .Fill, gap: 6.0, pad: ui.Insets.xy(12.0, 10.0) }) { mut v =>
+            let count = g.subject().len()
+            let about = if count > 1 {
+                "$count elements"
+            } else if g.target is .Some(mark) {
+                "${mark.tag}  ${short(mark.source)}"
+            } else { "" }
+            v.text_box("about", about, ui.Sizing.fixed(NOTE_ROOM), .Hug, v.style(text_style(faint_ink(), small_font())))
+            let caret = g.note.caret
+            let is_empty = g.note.text.is_empty()
+            let shown = if is_empty {
+                "| What should change?"
+            } else {
+                "${g.note.text[0..caret]}|${g.note.text[caret..g.note.text.len()]}"
+            }
+            let color = if is_empty { faint_ink() } else { ink() }
+            v.text_box("text", shown, ui.Sizing.fixed(NOTE_ROOM), .Hug, v.style(text_style(color, ui.Font.sized(13.0, ui.FACE_REGULAR))))
+            v.space()
+            v.text_box("hint", "Enter copies, Esc goes back", .Hug, .Hug, v.style(text_style(faint_ink(), small_font())))
+        }
+    }
+}
+
+fn Grab.flash_alpha(g: Grab) -> f32 {
+    let from = g.fade_start()
+    if g.now_ns <= from { return 1.0 }
+    if g.now_ns >= g.flash.until_ns { return 0.0 }
+    (g.flash.until_ns - g.now_ns).to_f32() / FADE_NS.to_f32()
+}
+
+/// Adds the overlay to a frame. Call it last in `draw`; it adds no nodes when nothing shows.
+pub fn Grab.paint<Msg>(g: Grab, mut v: ui.View<Msg>) {
+    if !g.is_visible() || v.is_probe { return }
+    let vp = ui.Size { w: v.width(), h: v.height() }
+    let layer = v.style(ui.Style { overlay: true, blocks_input: false })
+    v.stack(LAYER_KEY, ui.Box { style: layer, w: ui.Sizing.fixed(vp.w), h: ui.Sizing.fixed(vp.h) }) { mut v =>
+        let alpha = g.flash_alpha()
+        for i in 0..g.flash.marks.len() {
+            outline(mut v, "copied", i, g.flash.marks[i].rect, 0.1, alpha)
+            caption(mut v, "message", i, g.flash.marks[i].rect, g.flash.message, "", alpha)
+        }
+        for i in 0..g.picked.len() {
+            outline(mut v, "picked", i, g.picked[i].rect, 0.14, 1.0)
+            caption(mut v, "picked-tag", i, g.picked[i].rect, g.picked[i].tag, "", 1.0)
+        }
+        if g.mode is .Drag { x, y } {
+            for i in 0..g.covered.len() { outline(mut v, "covered", i, g.covered[i].rect, 0.1, 0.9) }
+            let area = drag_rect(x, y, g.x, g.y)
+            outline(mut v, "area", 0, area, 0.05, 0.55)
+            let count = g.covered.len()
+            if count > 0 { caption(mut v, "count", 0, area, if count == 1 { "1 element" } else { "$count elements" }, "", 1.0) }
+        } else if g.target is .Some(mark) {
+            outline(mut v, "target", 0, mark.rect, 0.09, 1.0)
+            if !(g.mode is .Comment | .Menu { .. }) { caption(mut v, "source", 0, mark.rect, mark.tag, mark.source, 1.0) }
+        }
+        if g.has_toolbar() { g.paint_toolbar(mut v) }
+        if g.mode is .Menu { x, y, row } { g.paint_menu(mut v, x, y, row) }
+        if g.mode is .Comment { g.paint_note(mut v) }
+    }
+}
