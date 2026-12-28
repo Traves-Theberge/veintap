@@ -255,14 +255,12 @@ priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
         v.class("section")
         v.id("quick-start")
         v.h2 { v => v.text("Quick start") }
-        v.p { v => whole_names("For websites, and for apps made with ui. You need Blood 0.0.25 or newer, Clang, wasm-ld, Git and curl, on Linux or in WSL. After the install command above, make a development copy:", mut v) }
+        v.p { v => whole_names("For websites, and for apps made with ui. You need Blood 0.0.25 or newer, Clang, wasm-ld, Git and curl, on Linux, WSL or a Mac with Apple Silicon. After the install command above, make a development copy:", mut v) }
         code_block(QUICK_START, true, mut v)
         v.p { v =>
             v.text("Build and open the copy as you do your own. Hold Ctrl+C (⌘C on a Mac), click an element, and paste into your agent. Your own source never changes, and nothing of Veintap is in what you publish. The ")
             v.a("${links.home}guide/") { v => v.class("link"); v.text("guide") }
-            v.text(" has every step, and tells how to add the picker to a terminal app. macOS and Windows itself ")
-            link("https://github.com/Traves-Theberge/veintap/issues/18", "come next", mut v)
-            v.text(".")
+            v.text(" has every step, and tells how to install on Windows itself, and how to add the picker to a terminal app.")
         }
     }
 }
@@ -270,7 +268,7 @@ priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
 priv fn status(source: str, mut v: web.View<web.NoMsg>) {
     section("What works today", mut v) { v =>
         v.id("libraries")
-        v.p { v => v.text("The libraries marked Works are ready to use. Those marked Tested pass our tests, but something is still missing, such as an update that their author hasn’t merged yet. Veintap supports Blood 0.0.25 and newer. Both are young, so they can change without notice.") }
+        v.p { v => v.text("The libraries marked Works are ready to use. Those marked Tested pass our tests, but something is still missing, such as an update that their author hasn’t merged yet. Veintap supports Blood 0.0.25 and newer, but some libraries aren’t on 0.0.26 yet. Blood and Veintap are both young, so they can change without notice.") }
         for group in library_groups(source) {
             v.h3 { v => v.class("status__group"); draw_spans(group.title, mut v) }
             v.dl { v =>

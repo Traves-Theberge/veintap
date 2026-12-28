@@ -20,11 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - blood: 0.0.25
-            sha256: 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
-          - blood: 0.0.26
-            sha256: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+        blood: [0.0.25, 0.0.26]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     permissions:
@@ -33,20 +29,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install Clang and wasm-ld
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends clang lld rsync
-      - name: Install Blood ${{ matrix.blood }}
-        env:
-          SHA256: ${{ matrix.sha256 }}
-        run: |
-          archive="$RUNNER_TEMP/blood.tar.gz"
-          curl -fsSL --retry 3 -o "$archive" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
-          echo "$SHA256  $archive" | sha256sum --check
-          mkdir -p "$HOME/toolchains/blood-$BLOOD_VERSION"
-          tar -xzf "$archive" -C "$HOME/toolchains/blood-$BLOOD_VERSION"
-          echo "$HOME/toolchains/blood-$BLOOD_VERSION" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/blood
+        with:
+          version: ${{ matrix.blood }}
       - run: ./scripts/blood.sh pkg lock
       - run: ./scripts/blood.sh check
       - run: ./scripts/blood.sh lint
@@ -54,4 +39,57 @@ jobs:
       - name: Install the command and use it
         run: |
           ./scripts/install.sh
-          "$HOME/.local/bin/veintap" help
+          VEINTAP="$HOME/.local/bin/veintap" ./tests/guide/command.sh
+
+  # The command on the other systems that Blood has releases for.
+  systems:
+    name: ${{ matrix.system }}, Blood ${{ matrix.blood }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos-15, windows-2025]
+        blood: [0.0.25, 0.0.26]
+    env:
+      BLOOD_TOOLCHAIN: local
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: ${{ matrix.blood }}
+      # As scripts/blood.sh does on Linux: Blood builds only what is pinned to its own version.
+      - name: Pin Blood ${{ matrix.blood }}
+        if: matrix.blood != '0.0.25'
+        env:
+          VERSION: ${{ matrix.blood }}
+        run: |
+          grep -rlF --include='*.blood' 'toolchain: "0.0.25"' . | xargs perl -pi -e 's/toolchain: "0\.0\.25"/toolchain: "$ENV{VERSION}"/'
+          rm package.lock
+      - run: blood pkg lock
+      - run: blood check
+      - run: blood test
+      - name: Install the command
+        if: runner.os != 'Windows'
+        run: |
+          ./scripts/install.sh
+          echo "VEINTAP=$HOME/.local/bin/veintap" >> "$GITHUB_ENV"
+          echo "INSTALLED=$HOME/.local/share/veintap" >> "$GITHUB_ENV"
+      # Windows PowerShell 5.1, which every Windows has.
+      - name: Install the command
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          .\scripts\install.ps1
+          "VEINTAP=$env:LOCALAPPDATA\Programs\Veintap\veintap.exe", "INSTALLED=$env:LOCALAPPDATA\Programs\Veintap" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
+      - name: Use the command
+        run: ./tests/guide/command.sh
+      - name: Pack the command as a release does, and use what was packed
+        run: ./scripts/pack.sh "$INSTALLED" veintap-test dist && ./tests/guide/packed.sh dist

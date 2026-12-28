@@ -2,7 +2,7 @@
 /// window, or around its `ui.web.Surface`.
 namespace veintap.cli
 
-/// The packages that the copy builds, put beside the program by `scripts/install.sh`.
+/// The packages that the copy builds, put beside the program by the install scripts.
 priv const UI_PACKAGES: [str; 3] = ["index", "veintap", "overlay"]
 
 priv struct Splice { lo: u64, hi: u64, text: str }
@@ -29,7 +29,7 @@ struct UiResult {
     pages: Vec<str> = []
 }
 
-fn add_ui_picker(root: str, target: str, files: Vec<str>, settings: Vec<Setting>) -> UiResult needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+fn add_ui_picker(root: str, target: str, files: Vec<str>, settings: Vec<Setting>) -> UiResult needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let found: Vec<UiFile> = []
     for file in files {
         if !file.ends_with(".blood") { continue }
@@ -46,7 +46,7 @@ fn add_ui_picker(root: str, target: str, files: Vec<str>, settings: Vec<Setting>
 
     let from = std.path.join(program_folder(), "packages")
     if !std.sys.Fs.exists(std.path.join(from, "overlay/package.blood"))? {
-        fail Failed { message: "the copy has no picker, because its packages are not beside the veintap program: run scripts/install.sh in Veintap's folder, or use --no-picker" }
+        fail Failed { message: "the copy has no picker, because its packages are not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" }
     }
     let homes: Vec<str> = []
     let done: Vec<str> = []
@@ -381,7 +381,7 @@ priv fn ui_index(root: str, home: str, files: Vec<str>) -> veintap.index.Index n
         std.sys.Stdio.eprintln("veintap: there is no $lock, so a copy can't say where a library draws a part. Run blood pkg lock in your app, then this again.")
         return index
     }
-    let cache = package_cache()
+    let cache = package_cache(std.path.host_flavor())
     let named: Vec<str> = []
     let missing: Vec<str> = []
     for library in locked_libraries(read_source(std.path.join(root, lock))?) {
@@ -429,10 +429,13 @@ fn locked_libraries(lock: str) -> Vec<Locked> {
     out
 }
 
-priv fn package_cache() -> str needs { std.sys.Env } {
+/// Where Blood keeps the source of locked packages.
+fn package_cache(flavor: std.path.PathFlavor) -> str needs { std.sys.Env } {
     if std.sys.Env.var_non_empty("BLOOD_PKG_CACHE") is .Some(folder) { return folder }
-    if std.sys.Env.var_non_empty("XDG_CACHE_HOME") is .Some(folder) { return std.path.join(folder, "blood/v1/pkgs") }
-    if std.sys.Env.var_non_empty("HOME") is .Some(folder) { return std.path.join(folder, ".cache/blood/v1/pkgs") }
+    let places: Vec<(str, str)> = if flavor is .Windows { [("LOCALAPPDATA", "blood/cache"), ("USERPROFILE", ".cache/blood"), ("HOME", ".cache/blood")] } else { [("XDG_CACHE_HOME", "blood"), ("HOME", ".cache/blood")] }
+    for (name, below) in places {
+        if std.sys.Env.var_non_empty(name) is .Some(folder) { return "${std.path.join(folder, below)}/v1/pkgs" }
+    }
     ""
 }
 

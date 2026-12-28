@@ -1,0 +1,56 @@
+name: Install Blood
+description: Installs a release of Blood, checked by its SHA-256, and the linkers that it needs, on Linux, macOS and Windows.
+inputs:
+  version:
+    description: The version, such as 0.0.25
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install Clang and wasm-ld
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes --no-install-recommends clang lld rsync
+    # Apple's Clang builds no WebAssembly.
+    - name: Install LLVM and wasm-ld
+      if: runner.os == 'macOS'
+      shell: bash
+      run: brew install --quiet llvm lld
+    # The Windows image has LLVM, but not on the PATH of every shell.
+    - name: Find LLVM
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        "/c/Program Files/LLVM/bin/clang.exe" --version
+        "/c/Program Files/LLVM/bin/wasm-ld.exe" --version
+    - name: Install Blood
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SYSTEM: ${{ runner.os }}-${{ runner.arch }}
+      run: |
+        case "$SYSTEM-$VERSION" in
+          Linux-X64-0.0.25) file=linux-x86_64.tar.gz sum=0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84 ;;
+          Linux-X64-0.0.26) file=linux-x86_64.tar.gz sum=48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6 ;;
+          macOS-ARM64-0.0.25) file=macos-arm64.tar.gz sum=d480f13c805a11a829297fd5dcc9cb0cef71fbcbbacae87725dd3edaabdbe566 ;;
+          macOS-ARM64-0.0.26) file=macos-arm64.tar.gz sum=d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028 ;;
+          Windows-X64-0.0.25) file=windows-x86_64.zip sum=5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914 ;;
+          Windows-X64-0.0.26) file=windows-x86_64.zip sum=99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb ;;
+          *) echo "No Blood $VERSION is known for $SYSTEM" >&2; exit 1 ;;
+        esac
+        archive="blood-download.${file#*.}"
+        cd "$RUNNER_TEMP"
+        curl -fsSL --retry 3 -o "$archive" "https://github.com/anomalyco/blood/releases/download/v$VERSION/blood-$VERSION-$file"
+        if command -v sha256sum >/dev/null; then got="$(sha256sum "$archive")"; else got="$(shasum -a 256 "$archive")"; fi
+        [ "${got%% *}" = "$sum" ] || { echo "The archive's SHA-256 is $got, not $sum" >&2; exit 1; }
+        # Where scripts/blood.sh looks for it.
+        home="$HOME/toolchains/blood-$VERSION"
+        mkdir -p "$home"
+        case "$file" in
+          # Windows has a tar that reads zip files. Git Bash has no unzip.
+          *.zip) "$(cygpath -S)/tar.exe" -xf "$archive" -C "$home"; cygpath -w "$home/bin" >> "$GITHUB_PATH" ;;
+          *) tar -xzf "$archive" -C "$home"; echo "$home" >> "$GITHUB_PATH" ;;
+        esac
+        rm "$archive"

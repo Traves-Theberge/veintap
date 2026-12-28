@@ -8,6 +8,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- The `veintap` command works on macOS with Apple Silicon and on Windows itself, where `scripts/install.ps1` installs it. Terminal pickers and `ui` windows aren't tried there yet.
 - Blood 0.0.26 works. Veintap supports Blood 0.0.25 and every newer version, and is tested on each.
 - The site shows the picker in a terminal. The app in those pictures is a new sample: `bash examples/terminal/run.sh harbor`.
 - The picker for web pages opens an element's source in your editor, from the menu, with Ctrl+O or by a click on its name. Set `--option editor-url=…` for it.
