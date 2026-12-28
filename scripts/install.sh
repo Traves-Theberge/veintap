@@ -41,6 +41,14 @@ if ! echo "$sum  $dom" | sha256sum --check --status 2>/dev/null; then
 fi
 cp packages/web/js/veintap.js LICENSE "$work/built/"
 
+# The source of the picker for apps made with ui: Blood builds it into the development copy.
+for name in index veintap overlay; do
+  mkdir -p "$work/built/packages/$name"
+  find "packages/$name" -maxdepth 1 -name '*.blood' ! -name '*_tests.blood' -exec cp {} "$work/built/packages/$name/" \;
+done
+mkdir "$work/built/packages/overlay/js"
+cp packages/overlay/js/overlay.js "$work/built/packages/overlay/js/"
+
 (
   cd "$work"
   blood pkg lock
@@ -50,8 +58,8 @@ cp packages/web/js/veintap.js LICENSE "$work/built/"
 
 mkdir -p "$share" "$prefix/bin"
 # A running program can't be written over, but it can be replaced.
-rm -f "$share/veintap"
-cp "$work/built/"* "$share/"
+rm -rf "$share/veintap" "$share/packages"
+cp -r "$work/built/"* "$share/"
 ln -sfn "$share/veintap" "$prefix/bin/veintap"
 echo "Installed veintap in $prefix/bin."
 case ":$PATH:" in *":$prefix/bin:"*) ;; *) echo "Add it to your PATH: export PATH=\"$prefix/bin:\$PATH\"" ;; esac

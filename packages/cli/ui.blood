@@ -1,0 +1,475 @@
+/// Puts the picker in the development copy of an app made with `ui`: in the call that opens its
+/// window, or around its `ui.web.Surface`.
+namespace veintap.cli
+
+/// The packages that the copy builds, put beside the program by `scripts/install.sh`.
+priv const UI_PACKAGES: [str; 3] = ["index", "veintap", "overlay"]
+
+priv struct Splice { lo: u64, hi: u64, text: str }
+
+/// How far the picker could be put in one file.
+@derive(Copy, Eq, Show)
+enum Reach {
+    /// It opens nothing.
+    None
+    Window
+    Surface
+    /// What to do by hand is printed.
+    Runner
+    Loop
+    Shape
+}
+
+struct UiFile { file: str, text: str, reach: Reach }
+
+/// What was done, for the pages and the notes that follow.
+struct UiResult {
+    is_found: bool = false
+    /// Pages that got the overlay's script, and so need no picker of their own.
+    pages: Vec<str> = []
+}
+
+fn add_ui_picker(root: str, target: str, files: Vec<str>, settings: Vec<Setting>) -> UiResult needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let found: Vec<UiFile> = []
+    for file in files {
+        if !file.ends_with(".blood") { continue }
+        let text = read_source(std.path.join(target, file))?
+        if text.contains("veintap.overlay") {
+            std.sys.Stdio.eprintln("$file already names veintap.overlay, so the picker was not added to any window.")
+            return UiResult {}
+        }
+        if is_manifest(file) { continue }
+        let changed = change_ui(text)
+        if !(changed.reach is .None) { found.push(UiFile { file: file.clone(), ..move changed }) }
+    }
+    if found.len() == 0 { return UiResult {} }
+
+    let from = std.path.join(program_folder(), "packages")
+    if !std.sys.Fs.exists(std.path.join(from, "overlay/package.blood"))? {
+        fail Failed { message: "the copy has no picker, because its packages are not beside the veintap program: run scripts/install.sh in Veintap's folder, or use --no-picker" }
+    }
+    let homes: Vec<str> = []
+    let done: Vec<str> = []
+    let has_surface = false
+    for entry in found {
+        let .Some(package) = folder_with("package.blood", entry.file, files) else {
+            std.sys.Stdio.eprintln("veintap: ${entry.file} is in no package, so it gets no picker")
+            continue
+        }
+        let home = folder_with("workspace.blood", entry.file, files) ?? package.clone()
+        let is_browser = entry.reach is .Surface | .Shape
+        if is_browser { has_surface = true }
+        if !homes.contains(home) { homes.push(home.clone()) }
+        if !done.contains(package) {
+            let manifest = std.path.join(target, std.path.join(package, "package.blood"))
+            std.sys.Fs.write_atomic(manifest, with_deps(read_source(manifest)?, is_browser))?
+            done.push(package.clone())
+        }
+        std.sys.Fs.write_atomic(std.path.join(target, entry.file), entry.text)?
+        report(entry)
+    }
+    for home in homes { add_packages(Folders { from: from.clone(), root: root.clone(), target: target.clone() }, home, files, settings, has_surface)? }
+    let pages: Vec<str> = []
+    if has_surface { pages = add_host_script(from, target, files)? }
+    UiResult { is_found: homes.len() > 0, pages }
+}
+
+priv fn is_manifest(file: str) -> bool {
+    file == "package.blood" || file == "workspace.blood" || file.ends_with("/package.blood") || file.ends_with("/workspace.blood")
+}
+
+priv fn report(entry: UiFile) needs { std.sys.Stdio } {
+    let file = entry.file
+    std.sys.Stdio.eprintln(match entry.reach {
+        .None => return
+        .Window => "Added the picker to the window that $file opens."
+        .Surface => "Added the picker to the ui.web.Surface of $file."
+        .Runner => "veintap: $file opens its windows with ui.app.Runner, which has no place for the picker. To pick in one of them, open it in the copy with veintap.overlay.run_app(veintap.setup.grab(), ..), which then takes what ui.app.run takes."
+        .Loop => "veintap: $file runs its window in a loop of its own. In the copy, keep let grab = veintap.setup.grab() beside the scene, and call veintap.overlay.turn_with(mut grab, mut state, mut window, mut scene, events, draw, on) for each turn."
+        .Shape => "veintap: $file keeps its ui.web.Surface in a way that Veintap doesn't know. In the copy, keep veintap.setup.browser_grab() beside it, call veintap.overlay.step(mut grab, mut surface, ..) for surface.step_with(..), and export overlay_call, as packages/overlay/README.md shows."
+    })
+}
+
+/// `text` with the picker in the calls that open a window or step a surface. No line moves.
+fn change_ui(text: str) -> UiFile {
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let splices: Vec<Splice> = []
+    let reach: Reach = .None
+    for i in 0..tokens.len() {
+        if i > 0 && tokens[i - 1].mark == '.' { continue }
+        if is_path(text, tokens, i, "ui", "app") && is_path(text, tokens, i + 2, "app", "run") {
+            let open = opening(text, tokens, i + 5)
+            if open is .None { continue }
+            splices.push(Splice { lo: tokens[i].lo, hi: tokens[i + 4].hi, text: "veintap.overlay.run_app" })
+            splices.push(after_open(tokens, open ?? 0))
+            reach = .Window
+        } else if is_path(text, tokens, i, "ui", "run") {
+            let .Some(open) = opening(text, tokens, i + 3) else { continue }
+            if argument_count(tokens, pairs, open) != 6 { continue }
+            splices.push(Splice { lo: tokens[i].lo, hi: tokens[i + 2].hi, text: "veintap.overlay.run_ui" })
+            splices.push(after_open(tokens, open))
+            reach = .Window
+        }
+    }
+    if reach is .Window { return UiFile { file: "", text: splice(text, splices), reach } }
+    let is_drawn = false
+    for i in 0..tokens.len() {
+        if i > 0 && tokens[i - 1].mark == '.' { continue }
+        if is_path(text, tokens, i, "ui", "app") && is_path(text, tokens, i + 2, "app", "Runner") && is_path(text, tokens, i + 4, "Runner", "open") { return UiFile { file: "", text: text.clone(), reach: .Runner } }
+        if is_path(text, tokens, i, "ui", "Window") && is_path(text, tokens, i + 2, "Window", "open") { return UiFile { file: "", text: text.clone(), reach: .Loop } }
+        if is_path(text, tokens, i, "ui", "web") && is_path(text, tokens, i + 2, "web", "Surface") { is_drawn = true }
+    }
+    if !is_drawn { return UiFile { file: "", text: text.clone(), reach: .None } }
+    if change_surface(text, tokens, pairs) is .Some(copy) { return UiFile { file: "", text: copy, reach: .Surface } }
+    UiFile { file: "", text: text.clone(), reach: .Shape }
+}
+
+/// The `(` of a call whose name ends before token `at`, past its type arguments.
+priv fn opening(text: str, tokens: [veintap.index.Token], at: u64) -> Option<u64> {
+    let depth: u64 = 0
+    for i in at..tokens.len() {
+        let mark = tokens[i].mark
+        if mark == '<' { depth += 1 }
+        else if mark == '>' { if depth == 0 { return .None }; depth -= 1 }
+        else if depth == 0 { return if mark == '(' && !text[tokens[at - 1].hi..tokens[i].lo].contains("\n") { .Some(i) } else { .None } }
+        else if mark == ';' || mark == '{' { return .None }
+    }
+    .None
+}
+
+priv fn after_open(tokens: [veintap.index.Token], open: u64) -> Splice {
+    Splice { lo: tokens[open].hi, hi: tokens[open].hi, text: "veintap.setup.grab(), " }
+}
+
+priv fn argument_count(tokens: [veintap.index.Token], pairs: [u64], open: u64) -> u64 {
+    let end = if pairs[open] < tokens.len() { pairs[open] } else { return 0 }
+    let count: u64 = 0
+    let is_new = true
+    let i = open + 1
+    while i < end {
+        if tokens[i].mark == ',' { is_new = true } else if is_new { count += 1; is_new = false }
+        i = if pairs[i] > i && pairs[i] < end { pairs[i] + 1 } else { i + 1 }
+    }
+    count
+}
+
+/// Sets up the shape that Blood's own browser example has: a struct that holds the surface, kept in a
+/// `std.hot` box, with exports that take it out. `.None` for any other.
+priv fn change_surface(text: str, tokens: [veintap.index.Token], pairs: [u64]) -> Option<str> {
+    let namespaces: u64 = 0
+    let held: Option<(u64, str, str)> = .None
+    for i in 0..tokens.len() {
+        if tokens[i].kind == .Word && word(text, tokens, i) == "namespace" { namespaces += 1 }
+        if i < 2 || tokens[i - 1].mark != ':' || !is_path(text, tokens, i, "ui", "web") || !is_path(text, tokens, i + 2, "web", "Surface") { continue }
+        let .Some(open) = holder(text, tokens, pairs, i) else { continue }
+        if held is .Some(_) { return .None }
+        held = .Some((open, word(text, tokens, open - 1), word(text, tokens, i - 2)))
+    }
+    let .Some((open, state, field)) = held else { return .None }
+    if namespaces != 1 || !text.contains("box_take<$state>(") { return .None }
+    let splices: Vec<Splice> = [Splice { lo: tokens[open].hi, hi: tokens[open].hi, text: " veintap_grab: veintap.overlay.Grab = veintap.setup.browser_grab()," }]
+    for i in 0..tokens.len() {
+        if i > 0 && tokens[i - 1].mark == '.' || i + 5 >= tokens.len() { continue }
+        if tokens[i].kind != .Word || tokens[i + 5].mark != '(' || !is_path(text, tokens, i, word(text, tokens, i), field) { continue }
+        let call = if is_path(text, tokens, i + 2, field, "step_with") { "step" } else if is_path(text, tokens, i + 2, field, "step") { "step_app" } else { continue }
+        let owner = word(text, tokens, i)
+        splices.push(Splice { lo: tokens[i].lo, hi: tokens[i + 5].hi, text: "veintap.overlay.$call(mut $owner.veintap_grab, mut $owner.$field, " })
+    }
+    if splices.len() == 1 { return .None }
+    let out = splice(text, splices)
+    if !out.ends_with("\n") { out.push("\n") }
+    out.push("""
+
+        @export("overlay_call")
+        pub fn veintap_overlay_call(handle: u64, call: u32, mods: u32, code: i32, data: [u8], mut out: [u8]) -> u32 {
+            let .Some(s) = std.hot.try_box_take<$state>(handle) else { return 0u32 }
+            defer { std.hot.box_put<$state>(handle, move s) }
+            let len = out.len()
+            s.veintap_grab.host_call(call, mods, code, data, mut out[0..len])
+        }
+
+        """)
+    .Some(out)
+}
+
+/// The `{` of the plain struct whose fields hold token `at`.
+priv fn holder(text: str, tokens: [veintap.index.Token], pairs: [u64], at: u64) -> Option<u64> {
+    let open = at
+    while open > 1 {
+        open -= 1
+        if tokens[open].mark != '{' || pairs[open] < at { continue }
+        if tokens[open - 1].kind != .Word || word(text, tokens, open - 2) != "struct" { return .None }
+        // Whatever the struct derives, the picker's state may not have.
+        let start = open - 2
+        while start > 0 && tokens[start - 1].kind == .Word { start -= 1 }
+        return if start > 0 && tokens[start - 1].mark == ')' && derives(text, tokens, pairs, start - 1) { .None } else { .Some(open) }
+    }
+    .None
+}
+
+priv fn derives(text: str, tokens: [veintap.index.Token], pairs: [u64], close: u64) -> bool {
+    let open = pairs[close]
+    open > 0 && open < close && word(text, tokens, open - 1) == "derive"
+}
+
+priv fn splice(text: str, splices: Vec<Splice>) -> str {
+    let out: str = ""
+    let from: u64 = 0
+    for part in splices {
+        out.push(text[from..part.lo])
+        out.push(part.text)
+        from = part.hi
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+/// The nearest folder at or above `file` that has `name`, relative to the root, which is "".
+priv fn folder_with(name: str, file: str, files: Vec<str>) -> Option<str> {
+    let folder = file.clone()
+    loop {
+        folder = std.path.parent(folder) ?? ""
+        if folder == "." { folder = "" }
+        if files.contains(std.path.join(folder, name)) { return .Some(folder) }
+        if folder.is_empty() { return .None }
+    }
+}
+
+/// The first token of the value of a field of the manifest's outermost `{ }`.
+priv fn field_value(text: str, tokens: [veintap.index.Token], pairs: [u64], name: str, open: u64) -> Option<u64> {
+    let end = if pairs[open] <= tokens.len() { pairs[open] } else { tokens.len() }
+    let i = open + 1
+    while i + 2 < end {
+        if tokens[i].kind == .Word && tokens[i + 1].mark == ':' && word(text, tokens, i) == name { return .Some(i + 2) }
+        i = if pairs[i] > i && pairs[i] < end { pairs[i] + 1 } else { i + 1 }
+    }
+    .None
+}
+
+priv fn first_brace(tokens: [veintap.index.Token]) -> Option<u64> {
+    for i in 0..tokens.len() { if tokens[i].mark == '{' { return .Some(i) } }
+    .None
+}
+
+/// `package.blood` with what the changed calls need.
+fn with_deps(manifest: str, is_browser: bool) -> str {
+    let tokens = veintap.index.lex(manifest)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let .Some(open) = first_brace(tokens) else { return manifest.clone() }
+    let deps = "Dep { name: \"veintap.overlay\" }, Dep { name: \"veintap.setup\" },"
+    let splices: Vec<Splice> = []
+    if is_browser { for i in open..tokens.len() {
+        if word(manifest, tokens, i) == "symbols" && i + 2 < tokens.len() && tokens[i + 2].mark == '[' { splices.push(Splice { lo: tokens[i + 2].hi, hi: tokens[i + 2].hi, text: "\"overlay_call\", " }) }
+    } }
+    let at = splices.len()
+    if field_value(manifest, tokens, pairs, "deps", open) is .Some(list) {
+        let hi = tokens[list].hi
+        splices.push(Splice { lo: hi, hi, text: "\n        $deps" })
+    } else {
+        let hi = tokens[open].hi
+        splices.push(Splice { lo: hi, hi, text: "\n    deps: [$deps]\n" })
+    }
+    if at == 1 && splices[0].lo > splices[1].lo { splices.swap(0, 1) }
+    splice(manifest, splices)
+}
+
+/// The folders of one run: the packages beside the program, the source and its copy.
+priv struct Folders { from: str, root: str, target: str }
+
+/// Writes the picker's packages in the folder of a workspace or of an app without one, and makes them its members.
+priv fn add_packages(at: Folders, home: str, files: Vec<str>, settings: Vec<Setting>, has_surface: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let folder = std.path.join(std.path.join(at.target, home), "veintap")
+    for package in UI_PACKAGES {
+        let source = std.path.join(at.from, package)
+        for file in list_files(source)? {
+            if !file.ends_with(".blood") || (!has_surface && file == "surface.blood") { continue }
+            let to = std.path.join(std.path.join(folder, package), file)
+            std.sys.Fs.make_dir_all(std.path.parent(to) ?? "")?
+            let text = read_source(std.path.join(source, file))?
+            // Without a browser surface the app's lock file may not have ui.web, and nothing needs it.
+            if !has_surface && file == "package.blood" { text = without_line(text, "\"ui.web\"") }
+            std.sys.Fs.write_atomic(to, text)?
+        }
+    }
+    let setup = std.path.join(folder, "setup")
+    std.sys.Fs.make_dir_all(setup)?
+    std.sys.Fs.write_atomic(std.path.join(setup, "package.blood"), """
+        Package {
+            name: "veintap.setup"
+            caps: []
+            deps: [Dep { name: "veintap.index" }, Dep { name: "veintap.overlay" }]
+        }
+
+        """)?
+    std.sys.Fs.write_atomic(std.path.join(setup, "setup.blood"), setup_source(veintap.index.encode(ui_index(at.root, home, files)?), settings))?
+
+    let members = "\"veintap/index\", \"veintap/veintap\", \"veintap/overlay\", \"veintap/setup\""
+    let workspace = std.path.join(std.path.join(at.target, home), "workspace.blood")
+    if files.contains(std.path.join(home, "workspace.blood")) {
+        let text = read_source(workspace)?
+        let tokens = veintap.index.lex(text)
+        let open = first_brace(tokens) ?? 0
+        let .Some(list) = field_value(text, tokens, veintap.index.pair_brackets(tokens), "members", open) else {
+            fail Failed { message: "${std.path.join(home, "workspace.blood")} has no list of members to add the picker to" }
+        }
+        let hi = tokens[list].hi
+        std.sys.Fs.write_atomic(workspace, splice(text, [Splice { lo: hi, hi, text: "$members, " }]))?
+        return
+    }
+    // A member of a workspace leaves these two fields to it.
+    let path = std.path.join(std.path.join(at.target, home), "package.blood")
+    let text = read_source(path)?
+    let moved: str = ""
+    for name in ["grants", "toolchain"] {
+        let tokens = veintap.index.lex(text)
+        let pairs = veintap.index.pair_brackets(tokens)
+        let .Some(value) = field_value(text, tokens, pairs, name, first_brace(tokens) ?? 0) else { continue }
+        let end = if pairs[value] > value && pairs[value] < tokens.len() { pairs[value] } else { value }
+        moved.push("    ${text[tokens[value - 2].lo..tokens[end].hi]}\n")
+        let hi = if end + 1 < tokens.len() && tokens[end + 1].mark == ',' { tokens[end + 1].hi } else { tokens[end].hi }
+        text = splice(text, [Splice { lo: tokens[value - 2].lo, hi, text: "" }])
+    }
+    std.sys.Fs.write_atomic(path, text)?
+    std.sys.Fs.write_atomic(workspace, "Workspace {\n    members: [\".\", $members]\n$moved}\n")?
+}
+
+priv fn without_line(text: str, part: str) -> str {
+    let kept: Vec<str> = []
+    for line in text.split("\n") { if !line.contains(part) { kept.push(line.clone()) } }
+    std.text.join(kept, "\n")
+}
+
+/// The generated package that the changed calls get their picker from.
+priv fn setup_source(index: str, settings: Vec<Setting>) -> str {
+    let fields = ui_options(settings)
+    let options = if fields.is_empty() { "{}" } else { "{ $fields }" }
+    let browser_options = if fields.is_empty() { "{ confirms_copy: true }" } else { "{ confirms_copy: true, $fields }" }
+    """
+        /// Made by veintap dev. The next run writes it again.
+        namespace veintap.setup
+
+        const INDEX: str = "${literal(index).replace("\n", "\\n").replace("\t", "\\t")}"
+
+        fn index() -> veintap.index.Index { try { veintap.index.decode(INDEX)? } catch { _ => veintap.index.Index {} } }
+
+        /// The picker of a window.
+        pub fn grab() -> veintap.overlay.Grab {
+            veintap.overlay.Grab.new(index(), veintap.overlay.Options $options)
+        }
+
+        /// The picker of a browser surface, where overlay.js answers each copy.
+        pub fn browser_grab() -> veintap.overlay.Grab {
+            veintap.overlay.Grab.new(index(), veintap.overlay.Options $browser_options)
+        }
+
+        """
+}
+
+/// The app's own source, and that of the libraries it draws with.
+priv fn ui_index(root: str, home: str, files: Vec<str>) -> veintap.index.Index needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let index = veintap.index.Index {}
+    let has_kit = false
+    for file in files {
+        if !file.ends_with(".blood") || is_manifest(file) { continue }
+        let text = read_source(std.path.join(root, file))?
+        if text.contains("ui.kit.") { has_kit = true }
+        veintap.index.scan(file, text, mut index)
+    }
+    let lock = std.path.join(home, "package.lock")
+    if !files.contains(lock) {
+        std.sys.Stdio.eprintln("veintap: there is no $lock, so a copy can't say where a library draws a part. Run blood pkg lock in your app, then this again.")
+        return index
+    }
+    let cache = package_cache()
+    let named: Vec<str> = []
+    let missing: Vec<str> = []
+    for library in locked_libraries(read_source(std.path.join(root, lock))?) {
+        // Of ui itself, only the ready-made parts say something: the rest draws the app's own calls.
+        let is_kit = library.name == "ui"
+        if is_kit && !has_kit { continue }
+        let name = if is_kit { "ui.kit" } else { library.name.clone() }
+        let folder = std.path.join(cache, if is_kit { "${library.hash}/kit" } else { library.hash.clone() })
+        if cache.is_empty() || !std.sys.Fs.exists(folder)? { missing.push(move name); continue }
+        for file in list_files(folder)? {
+            if !file.ends_with(".blood") || is_manifest(file) { continue }
+            let text = read_source(std.path.join(folder, file))?
+            if text.contains("ui.kit.") { has_kit = true }
+            veintap.index.scan_library("$name/$file", text, mut index)
+        }
+        named.push(move name)
+    }
+    if named.len() > 0 { std.sys.Stdio.eprintln("A copy can also say where ${std.text.join(named, ", ")} draws a part.") }
+    if missing.len() > 0 { std.sys.Stdio.eprintln("veintap: Blood's package cache has no source of ${std.text.join(missing, ", ")}, so a copy can't say where it draws a part. Run blood pkg lock in your app, then this again.") }
+    index
+}
+
+struct Locked { name: str, hash: str }
+
+/// The locked packages that draw with `ui`, with `ui` itself last.
+fn locked_libraries(lock: str) -> Vec<Locked> {
+    let tokens = veintap.index.lex(lock)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<Locked> = []
+    let own: Vec<Locked> = []
+    for i in 0..tokens.len() {
+        if i + 1 >= tokens.len() || tokens[i + 1].mark != '{' || word(lock, tokens, i) != "LockedDep" { continue }
+        let .Some(name) = field_value(lock, tokens, pairs, "name", i + 1) else { continue }
+        let .Some(hash) = field_value(lock, tokens, pairs, "hash", i + 1) else { continue }
+        let entry = Locked { name: veintap.index.plain_text(word(lock, tokens, name)) ?? "", hash: (veintap.index.plain_text(word(lock, tokens, hash)) ?? "").replace("blake3:", "") }
+        if entry.name == "ui" { own.push(move entry); continue }
+        if entry.name.starts_with("ui.") { continue }
+        let .Some(deps) = field_value(lock, tokens, pairs, "deps", i + 1) else { continue }
+        for at in deps..tokens.len() {
+            if tokens[at].mark == ']' { break }
+            if word(lock, tokens, at) == "\"ui\"" { out.push(move entry); break }
+        }
+    }
+    out.append_move(move own)
+    out
+}
+
+priv fn package_cache() -> str needs { std.sys.Env } {
+    if std.sys.Env.var_non_empty("BLOOD_PKG_CACHE") is .Some(folder) { return folder }
+    if std.sys.Env.var_non_empty("XDG_CACHE_HOME") is .Some(folder) { return std.path.join(folder, "blood/v1/pkgs") }
+    if std.sys.Env.var_non_empty("HOME") is .Some(folder) { return std.path.join(folder, ".cache/blood/v1/pkgs") }
+    ""
+}
+
+/// Loads overlay.js before host.js on every page that has it, and returns those pages.
+priv fn add_host_script(from: str, target: str, files: Vec<str>) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let script = std.path.join(from, "overlay/js/overlay.js")
+    let pages: Vec<str> = []
+    for file in files {
+        if !veintap.html.is_html(file) { continue }
+        let text = std.sys.Fs.read_text(std.path.join(target, file)) catch { std.Malformed { .. } => continue, _ => ? }
+        let .Some((at, prefix)) = host_script(text) else { continue }
+        std.sys.Fs.write_atomic(std.path.join(target, file), "${text[0..at]}<script type=\"module\" src=\"${prefix}overlay.js\"></script>${text[at..text.len()]}")?
+        let folder = std.path.join(target, std.path.join(std.path.parent(file) ?? "", prefix))
+        std.sys.Fs.make_dir_all(folder)?
+        let _ = std.sys.Fs.copy_file(script, std.path.join(folder, "overlay.js"))?
+        pages.push(file.clone())
+    }
+    if pages.len() > 0 {
+        std.sys.Stdio.eprintln("Added overlay.js to ${std.text.join(pages, ", ")}. If your build copies host.js somewhere else, copy overlay.js with it.")
+        return pages
+    }
+    let folder = std.path.join(target, "veintap")
+    std.sys.Fs.make_dir_all(folder)?
+    let _ = std.sys.Fs.copy_file(script, std.path.join(folder, "overlay.js"))?
+    std.sys.Stdio.eprintln("veintap: no page here loads Blood's host.js. Put $folder/overlay.js beside it, and add this to your page, before the line that loads host.js:\n  <script type=\"module\" src=\"overlay.js\"></script>")
+    pages
+}
+
+/// Where the first script that names host.js starts, and the path before that name. `.None` for a page without
+/// one, and for one that loads it from an address of its own.
+fn host_script(page: str) -> Option<(u64, str)> {
+    let at = page.find("host.js") catch { NotFound { .. } => return .None }
+    let before = page[0..at].clone()
+    let tag = before.rfind("<script") catch { NotFound { .. } => return .None }
+    let quote = std.num.max<u64>(before.rfind("\"") ?? 0, before.rfind("'") ?? 0)
+    if quote < tag { return .None }
+    let prefix = before[quote + 1..at].clone()
+    if prefix.starts_with("/") || prefix.contains(":") || !prefix.is_empty() && !prefix.ends_with("/") { return .None }
+    .Some((tag, prefix))
+}
