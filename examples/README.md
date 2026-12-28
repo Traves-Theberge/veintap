@@ -26,7 +26,7 @@ You need what [CONTRIBUTING.md](../CONTRIBUTING.md) lists, and git. From the rep
 ./scripts/blood.sh exec bash examples/build.sh ui_kit
 ```
 
-The page goes to `dist/examples/ui_kit`. The first build fetches Blood's repository at v0.0.25 into `~/.cache/veintap-examples`. To use a checkout of your own, set `BLOOD_REPO` to its folder.
+The page goes to `dist/examples/ui_kit`. The first build fetches Blood's repository at your version into `~/.cache/veintap-examples`. To use a checkout of your own, set `BLOOD_REPO` to its folder.
 
 ## Try it
 
@@ -66,6 +66,8 @@ The last run, on Blood 0.0.25. A part is a text, an icon or a filled shape. A kn
 | bloodcn | 319 of 319 | 133 of 133 | 41 of 41 | 1 |
 | TOTEMui | 337 of 337 | 179 of 179 | 41 of 41 | 1 |
 | Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |
+
+On Blood 0.0.26, `ui.kit`, bloodmagic, Hemocharts, TOTEMui and Harmo build. All 1,426 of their parts can be picked, every outline is within 0.5 px, and the live checks pass, with the same known limit. The other four libraries don't compile there yet.
 
 - bloodcn: the check "a checkbox says whether it's checked" can't pass, because shadcn.checkbox gives its state to a row, and ui takes it from a button only.
 - TOTEMui: the check "a disabled button says so" can't pass, because totem.button says nothing to screen readers when it is off.
