@@ -1,0 +1,14 @@
+/// Recovers the string key a live `ui` node was declared with.
+///
+/// `ui.Id` keeps only a hash of the key path, but a child id is a pure function of its parent id
+/// and its own key. Testing each known key against a node's parent therefore names the node, and
+/// the inspected app needs no changes.
+namespace hemostat
+
+/// The first of `keys` that yields `id` when declared directly under `parent`.
+pub fn key_under(parent: ui.Id, id: ui.Id, keys: [str]) -> Option<u64> {
+    for i in 0..keys.len() {
+        if parent.child(keys[i]) == id { return .Some(i) }
+    }
+    .None
+}

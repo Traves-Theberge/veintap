@@ -1,0 +1,37 @@
+namespace hemostat
+
+@derive(Copy, Eq)
+enum Msg { Add }
+@derive(Copy)
+struct State { count: u64 = 0 }
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box { h: .Fill, gap: 12.0 }) { mut v =>
+        v.text("count", "Clicked ${s.count} times", ui.StyleId.none())
+        v.row("buttons", ui.Box { gap: 8.0 }) { mut v =>
+            v.button("add", "Add one", .Add)
+        }
+    }
+}
+
+test "names a node of an unmodified app from its live id" {
+    let w = ui.Scene.open<Msg>(64, 320.0, 160.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, draw)
+    let keys: Vec<str> = ["count", "add", "buttons", "root"]
+    let named: u64 = 0
+    for i in 0..w.slab.v.decl.len() {
+        let p = w.slab.v.decl.parent[i]
+        let parent = if p == ui.NO_NODE { ui.Id.root() } else { w.slab.v.decl.id[p.to_u64()] }
+        if hemostat.key_under(parent, w.slab.v.decl.id[i], keys) is .Some(_) { named += 1 }
+    }
+    assert w.slab.v.decl.len() == 4
+    assert named == 4
+}
+
+test "a key under the wrong parent is not a match" {
+    let keys: Vec<str> = ["add"]
+    let real = ui.key("root").child("buttons").child("add")
+    assert hemostat.key_under(ui.key("root").child("buttons"), real, keys) is .Some(_)
+    assert hemostat.key_under(ui.key("root"), real, keys) is .None
+}

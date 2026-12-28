@@ -1,0 +1,39 @@
+/// The shared vocabulary between the scanner, which writes an index, and the resolver, which reads it.
+namespace hemostat.index
+
+/// How a call site derives the `ui.Id` of the node it declares, relative to the enclosing node.
+@derive(Copy, Eq, Show)
+pub enum KeyKind {
+    /// `parent.child(key)`: `v.col("root", ..)`, `hero.button(mut v, "save", ..)`.
+    Named
+    /// `parent.index(n)`: `v.row_ix(i, ..)`; `key` is empty.
+    Indexed
+    /// `parent.child(key).index(n)`: `v.row_at("item", i, ..)`.
+    NamedIndexed
+    /// Declared in order without a key: `v.label(..)`, `v.vstack(..)`; `key` is empty.
+    Auto
+    /// `v.scope("panel", ..)`: declares no node, but its key joins the path of the nodes inside.
+    Scope
+}
+
+/// One call in the source that declares a node.
+@derive(Eq)
+pub struct Site {
+    /// Path relative to the indexed root, with forward slashes.
+    pub file: str
+    /// 1-based position of the call.
+    pub line: u32
+    pub col: u32
+    /// The callee as written, such as `v.button` or `hero.button`.
+    pub call: str
+    pub key: str
+    pub kind: KeyKind
+    /// The enclosing function with its namespace, such as `counter.draw`.
+    pub owner: str
+    /// Position in `Index.sites` of the call whose block lexically contains this one.
+    pub parent: Option<u32>
+}
+
+pub struct Index {
+    pub sites: Vec<Site> = []
+}
