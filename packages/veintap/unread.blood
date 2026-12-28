@@ -28,7 +28,11 @@ fn shows_any(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> bool {
 /// Whether the call is given a key that has nothing to do with `node`: it would have been found by it.
 fn is_keyed_elsewhere(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> bool {
     let s = r.index.sites[site.to_u64()]
-    !s.key.is_empty() && !shows(d, node, tidy(std.bytes.of_str(s.key)))
+    if s.key.is_empty() { return false }
+    let key = tidy(std.bytes.of_str(s.key))
+    // `move_buttons(mut v, "Report", ..)` shows "Move up Report".
+    for i in node..d.end[node].to_u64() { if d.text_len[i] > 0u32 && text_at(d, i).contains(key) { return false } }
+    true
 }
 
 fn without_keyed(r: Resolver, d: ui.engine.Decl, node: u64, move sites: Vec<u32>) -> Vec<u32> {
@@ -40,6 +44,13 @@ fn without_keyed(r: Resolver, d: ui.engine.Decl, node: u64, move sites: Vec<u32>
 fn holds_block(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> bool {
     for i in node + 1..d.end[node].to_u64() { for fit in raw_fits(r, d, i) { if fit.lexical == .Some(site) { return true } } }
     false
+}
+
+/// Any string in a component's call may be its key, but the first one most likely is.
+fn by_own_key(r: Resolver, d: ui.engine.Decl, node: u64, fits: [Fit]) -> Vec<Fit> {
+    let hash = local_hash(parent_id(d, node), d.id[node])
+    let own: Vec<Fit> = [fit for fit in fits if key_hash(r.index.sites[fit.site.to_u64()].key) == hash]
+    if own.is_empty() { [fit for fit in fits] } else { own }
 }
 
 /// Equal keys, as in the branches of a condition, are told apart by the text that is shown.

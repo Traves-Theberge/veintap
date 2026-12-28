@@ -352,6 +352,18 @@ fn is_recursive(r: Resolver, owner: str) -> bool {
     false
 }
 
+/// Whether `node` holds something with a key that is written in the block of `site`, if any is.
+fn has_content_of(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> bool {
+    let is_any = false
+    for one in r.index.sites {
+        if one.parent != .Some(site) || !(one.kind is .Named) || one.key.is_empty() || one.component { continue }
+        is_any = true
+        let hash = key_hash(one.key)
+        for i in node + 1..d.end[node].to_u64() { if local_hash(parent_id(d, i), d.id[i]) == hash { return true } }
+    }
+    !is_any
+}
+
 /// Whether a function that nothing in the index calls drew `node` from its call `site`. It may be dead,
 /// or be handed on as a value (`shell(mut v, "shell", page)`): then what is written around and beside
 /// `site` is live as well.
@@ -364,6 +376,7 @@ fn is_live(r: Resolver, d: ui.engine.Decl, node: u64, site: u32, steps: [Step]) 
         for outer in enclosing { if is_call_of(call, r.index.sites[outer.site.to_u64()].owner) { return true } }
         return false
     }
+    if !has_content_of(r, d, node, site) { return false }
     let keys: Vec<u64> = []
     for i in 0..r.index.sites.len() {
         let other = r.index.sites[i]
@@ -448,8 +461,17 @@ fn narrow(r: Resolver, d: ui.engine.Decl, node: u64, fits: [Fit], enclosing: [Fi
     let is_any_live = false
     for fit in out { if !r.is_dead[fit.site.to_u64()] { is_any_live = true } }
     // With unknown nodes between, the key may be one that a component uses too: then the text decides.
-    if gap > 0 && d.text_len[node] > 0u32 {
+    let has_text = false
+    for i in node..d.end[node].to_u64() { if d.text_len[i] > 0u32 && !(d.kind[i] is .Icon) { has_text = true } }
+    if gap > 0 && has_text {
         out.retain({ fit => fit.is_nested || r.index.sites[fit.site.to_u64()].texts.is_empty() || shows_any(r, d, node, fit.site) })
+    }
+    // A text that the component around was given is the component's, unless a call in its block has it too.
+    if gap > 0 && has_text && !out.is_empty() {
+        let is_given = false
+        for outer in enclosing { if r.index.sites[outer.site.to_u64()].component && shows_any(r, d, node, outer.site) { is_given = true } }
+        for fit in out { if shows_any(r, d, node, fit.site) { is_given = false } }
+        if is_given { return [] }
     }
     if is_any_live { out.retain({ fit => !r.is_dead[fit.site.to_u64()] }) }
     out
@@ -575,6 +597,24 @@ pub fn Resolver.resolve(r: Resolver, d: ui.engine.Decl, node: u64) -> Found {
     move t.found
 }
 
+/// A key that fits only by name may belong to a component of the library as well. Which of the two
+/// drew `node` can be read in the library's source, when the index has it. `is_apart` says that unknown
+/// nodes lie between `around` and `node`.
+fn Resolver.ask_library(r: Resolver, d: ui.engine.Decl, node: u64, mut fits: Vec<Fit>, around: Step, is_apart: bool) {
+    if r.library.is_empty() || fits.is_empty() { return }
+    if !is_apart { for fit in fits { if fit.is_nested { return } } }
+    let hides = false
+    for outer in around.fits { if hides_nodes(r, outer.site, d.kind[around.node]) { hides = true } }
+    if !hides { return }
+    let by_app = false
+    let by_library = false
+    for place in r.library[0].resolve(d, node).places {
+        if r.library[0].index.sites[place.site.to_u64()].library { by_library = true } else if !place.inside { by_app = true } else { return }
+    }
+    if by_library && !by_app { fits.clear() }
+    if by_app && !by_library { for i in 0..fits.len() { fits[i].is_nested = true } }
+}
+
 fn trace(r: Resolver, d: ui.engine.Decl, node: u64) -> Trace {
     let root = node
     if node >= d.len() || r.index.sites.is_empty() { return Trace { root } }
@@ -587,7 +627,8 @@ fn trace(r: Resolver, d: ui.engine.Decl, node: u64) -> Trace {
         if fits.len() > 1 && ordinal_of(local_hash(parent_id(d, at), d.id[at])) is .Some(_) {
             if by_order(r, d, at, fits) is .Some(fit) { fits = [fit] }
         }
-        if fits.len() > 1 { fits = by_text(r, d, at, fits) }
+        if fits.len() > 1 { fits = by_text(r, d, at, by_own_key(r, d, at, fits)) }
+        if !steps.is_empty() { r.ask_library(d, at, mut fits, steps[steps.len() - 1], gap > 0) }
         if fits.is_empty() { gap += 1; continue }
         steps.push(Step { node: at, fits: move fits })
         gap = 0

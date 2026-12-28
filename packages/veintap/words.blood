@@ -45,9 +45,53 @@ fn painted(d: ui.engine.Decl, node: u64) -> Option<ui.engine.PaintTextAt> {
     .None
 }
 
-fn word_text(d: ui.engine.Decl, node: u64) -> str {
-    let .Some(item) = painted(d, node) else { return "" }
+fn painted_text(d: ui.engine.Decl, item: ui.engine.PaintTextAt) -> str {
     tidy(d.bytes.view_of()[item.byte_off.to_u64()..item.byte_off.to_u64() + item.byte_len.to_u64()])
+}
+
+/// How far apart, in letter sizes, two letters of one word or two words of one text can stand.
+const LETTER_REACH: f32 = 2.2
+
+/// Whether `next` goes on with the text of `item`: a library may paint a text letter by letter.
+fn goes_on(d: ui.engine.Decl, item: ui.engine.PaintTextAt, next: ui.engine.PaintTextAt) -> bool {
+    let step = next.x - item.x
+    if next.node != item.node || next.flags != item.flags || !(step > 0.0 && step < LETTER_REACH * item.size_pt) { return false }
+    if std.f32.abs(next.y - item.y) > 0.5 || next.size_pt != item.size_pt { return false }
+    letter_count(painted_text(d, item)) == 1 && letter_count(painted_text(d, next)) == 1
+}
+
+/// The letters painted one by one that start with the word `node`, or the word alone.
+fn letters_of(d: ui.engine.Decl, node: u64) -> Vec<ui.engine.PaintTextAt> {
+    let out: Vec<ui.engine.PaintTextAt> = []
+    let left = node >> WORD_SHIFT
+    for item in d.paint_texts {
+        if item.node.to_u64() != host_of(node) { continue }
+        if left > 1 { left -= 1; continue }
+        if !out.is_empty() && !goes_on(d, out[out.len() - 1], item) { break }
+        out.push(item)
+    }
+    out
+}
+
+/// How wide one of the letters is.
+fn letter_step(letters: [ui.engine.PaintTextAt]) -> f32 {
+    let least: f32 = 0.0
+    for i in 1..letters.len() {
+        let step = letters[i].x - letters[i - 1].x
+        if i == 1 || step < least { least = step }
+    }
+    least
+}
+
+fn word_text(d: ui.engine.Decl, node: u64) -> str {
+    let letters = letters_of(d, node)
+    let step = letter_step(letters)
+    let out = ""
+    for i in 0..letters.len() {
+        if i > 0 && letters[i].x - letters[i - 1].x > step * 1.5 { out.push(" ") }
+        out.push(painted_text(d, letters[i]))
+    }
+    tidy(std.bytes.of_str(out))
 }
 
 fn pinned(code: u8, room: f32) -> f32 { if code == 1u8 { room / 2.0 } else if code == 2u8 { room } else { 0.0 } }
@@ -70,7 +114,13 @@ fn word_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.Rect> {
     let item = painted(w.slab.v.decl, node)?
     if host >= live_count(w) || !(w.slab.shown.alpha[host] * item.color_a > MIN_ALPHA) { return .None }
     let size = w.vp()
-    let seen = overlap(painted_rect(w, item), ui.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h })?
+    let whole = painted_rect(w, item)
+    let letters = letters_of(w.slab.v.decl, node)
+    if letters.len() > 1 {
+        let last = painted_rect(w, letters[letters.len() - 1])
+        whole.w = last.x + letter_step(letters) * w.slab.shown.scale_at(host) - whole.x
+    }
+    let seen = overlap(whole, ui.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h })?
     let clip = w.slab.shown.clip[host]
     if !ui.engine.is_no_clip(clip) { seen = overlap(seen, clip)? }
     if w.slab.shown.style[host].clip_children { overlap(seen, w.slab.shown.presented[host]) } else { .Some(seen) }
@@ -80,10 +130,14 @@ fn word_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.Rect> {
 fn words_on<Msg>(w: ui.Scene<Msg>, host: u64) -> Vec<u64> {
     let out: Vec<u64> = []
     let number: u64 = 0
+    let before = Option<ui.engine.PaintTextAt>.None
     for item in w.slab.v.decl.paint_texts {
         if item.node.to_u64() != host { continue }
         let word = word_of(host, number)
         number += 1
+        let is_inside = if before is .Some(last) { goes_on(w.slab.v.decl, last, item) } else { false }
+        before = .Some(item)
+        if is_inside { continue }
         if !word_text(w.slab.v.decl, word).is_empty() && word_rect(w, word) is .Some(_) { out.push(word) }
     }
     out

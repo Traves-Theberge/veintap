@@ -67,6 +67,8 @@ fn is_field<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
 /// in a field is never a label.
 fn label_of<Msg>(w: ui.Scene<Msg>, node: u64) -> str {
     let d = w.slab.v.decl
+    let word = letters_in(w, node)
+    if !word.is_empty() { return word }
     let out = ""
     let count: u64 = 0
     for i in node..d.end[node].to_u64() {
@@ -92,12 +94,15 @@ pub fn Resolver.element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Elemen
     let call = ""
     let key = ""
     let is_whole = false
+    // A string that a component shows is its label, though it may be written where others take a key.
+    let is_called = false
     let is_part = false
     if !t.found.places.is_empty() {
         let first = t.found.places[0]
         let site = r.index.sites[first.site.to_u64()]
         let is_one = true
         let has_one_key = true
+        is_called = site.component && !first.inside
         for place in t.found.places {
             let other = r.index.sites[place.site.to_u64()]
             if other.call != site.call || place.inside != first.inside { is_one = false }
@@ -131,9 +136,13 @@ pub fn Resolver.element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Elemen
             if e.label.is_empty() { e.label = first_text(w, t.root) }
             has_role = false
         }
+    } else if is_part && !has_role && toggle_over(w, node, t.root, call, true) is .Some(one) {
+        sem = .Some(one)
+        word = role_word(one, call)
+        has_role = !word.is_empty()
     }
     let attributes: Vec<str> = []
-    if !key.is_empty() && !(is_whole && key == e.label) { attributes.push(attribute("key", key)) }
+    if !key.is_empty() && !(is_called && key == e.label) { attributes.push(attribute("key", key)) }
     if has_role { attributes.push(attribute("role", word)) }
     if sem is .Some(one) && one.label_len > 0u32 && !(d.kind[node] is .Text) {
         let name = name_bytes_of(w, one.label_at, one.label_len, ATTRIBUTE_MAX_BYTES)

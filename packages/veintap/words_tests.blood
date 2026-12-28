@@ -115,3 +115,29 @@ test "a hidden node is passed over, and what is in it isn't" {
     assert veintap.neighbour(w, inner, .Previous, none, r.hidden) == .Some(card)
     assert veintap.neighbour(w, card, .Next, none, r.hidden) == .Some(inner)
 }
+
+fn draw_letters(_m: u32, mut v: ui.View<u32>) {
+    let paint = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x336699u32, 1.0)) })
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        v.stack("card", ui.Box { w: ui.Sizing.fixed(200.0), h: ui.Sizing.fixed(50.0), style: paint }) { _v => () }
+        v.stack("flag", ui.Box { w: ui.Sizing.fixed(200.0), h: ui.Sizing.fixed(50.0) }) { mut v =>
+            let text = "GO ON"
+            for i in 0..text.len() { if text[i..i + 1] != " " { let _ = v.paint_text(text[i..i + 1], mark(20.0 + 8.0 * i.to_f32(), 10.0, 16.0)) } }
+            let _ = v.paint_text("X", mark(120.0, 10.0, 16.0))
+        }
+    }
+}
+
+test "a text that is painted letter by letter is one word, and what is under it can be picked beside it" {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw_letters)
+    let r = resolver()
+    let none = ui.Id.none()
+    let node = r.pick(w, 47.0, 16.0, none) ?? 0
+    std.test.assert_eq("text", r.element(w, node).label, "GO ON")
+    assert veintap.visible_rect(w, node) == .Some(ui.Rect { x: 20.0, y: 10.0, w: 40.0, h: 12.0 })
+    assert veintap.find(w, veintap.id_of(w, node)) == .Some(node)
+    std.test.assert_eq("next", r.element(w, veintap.neighbour(w, node, .Next, none) ?? 0).label, "X")
+    assert veintap.id_of(w, r.pick(w, 90.0, 40.0, none) ?? 0) == ui.key("root").child("card")
+}

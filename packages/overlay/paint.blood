@@ -396,7 +396,7 @@ fn Grab.paint_note<Msg>(g: Grab, mut v: ui.View<Msg>) {
     let spot = callout(rect, .Some(x_at(rect, g.anchor)), w, h, arrow_size(w), EDGE, vp)
     let size = spot.room()
     paint_panel(mut v, "note", 0, spot, g.panel_look("note", 0, spot), LABEL_RADIUS, 1.0) { mut v =>
-        write_tag(mut v, size, tag)
+        write(mut v, "tag", size, PAD_X, PAD_Y, size.w - PAD_X, "${tag.first}${tag.rest}", TEXT_PT, soft(), .Left)
         v.stack("lines", ui.Box { w: ui.Sizing.fixed(size.w), h: ui.Sizing.fixed(size.h) }) { mut v =>
             for i in from..to {
                 let (a, b) = lines[i]

@@ -281,3 +281,97 @@ test "what a function draws in a box with the key that it was given is found" {
 [<col "Dot" key="path"> in app.draw (at app.blood:8:42)]
 """.trim())
 }
+
+/// Boxes that act as controls, words spelled letter by letter, records by number, and an option that
+/// reads like another call's key.
+const MORE: str = """
+namespace app
+fn draw(mut v: ui.View<Msg>) {
+    v.col("root", b) { mut v =>
+        lib.press(mut v, "save", "Save")
+        lib.checkbox(mut v, "terms", "Accept")
+        lib.spaced(mut v, "band", "NEWS")
+        for ix in 0..3 { v.row_at("person", people[ix].id, b) { mut v => v.text("name", people[ix].name, s) } }
+        section(mut v, "List") { mut v => v.text("task", "Label the tube", s) }
+        lib.choice(mut v, "view", ["List", "Board"])
+        lib.heading(mut v, "title", "Tasks")
+        lib.panel(mut v, "panel", "INVOICES") { mut v => v.text("text", list[0].customer, s) }
+    }
+}
+fn section(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(title, b) { mut v => v.text("title", title, s); body(mut v) }
+}
+"""
+
+fn draw_more(_s: State, mut v: ui.View<Msg>) {
+    let hug = ui.Box { h: .Hug }
+    let plain = ui.StyleId.none()
+    let red = v.style(ui.Style { bg: .Some(ui.Color { r: 0.8, g: 0.0, b: 0.0, a: 1.0 }) })
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        v.row("save", ui.Box { h: .Hug, w: .Hug, pad: ui.Insets.all(8.0) }) { mut v => v.text("label", "Save", plain); v.on_click(.Go); v.describe(ui.SELECTABLE, "") }
+        v.describe(ui.SELECTABLE, "")
+        v.stack("terms", hug) { mut v =>
+            v.row("line", hug) { mut v => v.rect("box", ui.Box { style: red, ..ui.Box.fixed(12.0, 12.0) }); v.text("label", "Accept", plain) }
+            v.describe(ui.CHECKED, "")
+        }
+        v.describe(ui.CHECKED, "")
+        v.row("band", hug) { mut v => for i in 0..4 { v.text("l$i", ["N", "E", "W", "S"][i], plain) } }
+        for id in [2u64, 1, 3] { v.row_at("person", id, hug) { mut v => v.text("name", "of $id", plain) } }
+        section(mut v, "List") { mut v => v.text("task", "Label the tube", plain) }
+        v.col("title", hug) { mut v => v.text("words", "Tasks", plain) }
+        v.col("panel", hug) { mut v => v.stack("head", hug) { mut v => v.text("text", "INVOICES", plain) }; v.col("body", hug) { mut v => v.text("text", "Acme", plain) } }
+        v.row("view", hug) { mut v => v.button("one", "List", .Go); v.button("two", "Board", .Go) }
+    }
+    // A sheet that its library keeps at the root of the tree.
+    v.stack("layers", hug) { mut v => v.col("bar", hug) { mut v => v.col("title", hug) { mut v => v.text("words", "New task", plain) } } }
+}
+
+fn more(id: ui.Id) -> str {
+    let w = ui.Scene.open<Msg>(64, 320.0, 640.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, draw_more)
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", MORE, mut index)
+    let r = veintap.Resolver.new(move index)
+    let d = w.slab.v.decl
+    let rect = veintap.visible_rect(w, (d.find(id) ?? 0).to_u64()) ?? ui.Rect.zero()
+    if rect.w == 0.0 { return r.format([r.element(w, (d.find(id) ?? 0).to_u64())], "", 0) }
+    let .Some(node) = r.pick(w, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0, ui.Id.none()) else { return "nothing" }
+    r.format([r.element(w, node)], "", 0)
+}
+
+test "a section isn't taken for a component that has its title among its options" {
+    let got = more(ui.key("root").child("List").child("task"))
+    std.test.assert_eq("\n$got\n", got, "[<text \"Label the tube\" key=\"task\"> in app.draw (at app.blood:8:43)]")
+}
+
+test "rows with the numbers of records are counted as they are shown" {
+    let got = more(ui.key("root").child("person").index(1).child("name"))
+    std.test.assert_eq("\n$got\n", got, "[<text \"of 1\" key=\"name\"> in row 2 in app.draw (at app.blood:7:74)]")
+}
+
+test "letters that a component sets one by one are one word" {
+    let got = more(ui.key("root").child("band").child("l2"))
+    std.test.assert_eq("\n$got\n", got, "[<lib.spaced \"NEWS\" key=\"band\"> in app.draw (at app.blood:6:9)]")
+}
+
+test "the label of a control that is a plain box is the control, and that beside a box says its state" {
+    let button = more(ui.key("root").child("save").child("label"))
+    std.test.assert_eq("\n$button\n", button, "[<lib.press \"Save\" key=\"save\"> in app.draw (at app.blood:4:9)]")
+    let tick = more(ui.key("root").child("terms").child("line").child("label"))
+    std.test.assert_eq("\n$tick\n", tick, "[<text \"Accept\" role=\"checkbox\" checked> inside <lib.checkbox \"terms\"> in app.draw (at app.blood:5:9)]")
+}
+
+test "a title in a popup that isn't known isn't taken for the page's, whose text is another" {
+    let page = more(ui.key("root").child("title").child("words"))
+    assert page.contains("<lib.heading \"title\"> in app.draw") || page.contains("<lib.heading \"Tasks\"")
+    let sheet = more(ui.key("layers").child("bar").child("title").child("words"))
+    std.test.assert_eq("\n$sheet\n", sheet.contains("app.blood"), false)
+}
+
+test "the title that a panel was given isn't taken for a text in its block with the same key" {
+    let panel = ui.key("root").child("panel")
+    let got = more(panel.child("head").child("text"))
+    std.test.assert_eq("\n$got\n", got, "[<text \"INVOICES\"> inside <lib.panel \"panel\"> in app.draw (at app.blood:11:9)]")
+    assert more(panel.child("body").child("text")).starts_with("[<text \"Acme\" key=\"text\"> in app.draw (at app.blood:11:")
+}
