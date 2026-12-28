@@ -24,7 +24,7 @@ mkdir -p "$tools/packages" "$source" "$parts"
 workspace() {
   local members
   members=$(printf '"%s", ' "${@:2}")
-  printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n}\n' "${members%, }" > "$1/workspace.blood"
+  printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n%s\n}\n' "${members%, }" "$grants" > "$1/workspace.blood"
   cp "$lock" "$1/package.lock"
 }
 
@@ -57,7 +57,10 @@ use() {
 use cli
 use web
 cp -r "${used[@]}" "$tools/packages/"
+# What the program's web server needs. The site itself gets none of it.
+grants=$(sed -n '/^    grants: \[/,/^    \]/p' workspace.blood)
 workspace "$tools" "${used[@]}"
+grants=
 cd "$tools"
 blood pkg lock
 blood build veintap.cli.main -o "$work/veintap"

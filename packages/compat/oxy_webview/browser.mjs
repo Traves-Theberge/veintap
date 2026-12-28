@@ -41,8 +41,7 @@ after(() => app.close());
 
 const check = async (selector, written, first, at) => {
   const place = `${app.file}:${placeOf(app.source, written)}`;
-  const { label, text } = await app.pick(selector, at);
-  assert.equal(label, place);
+  const { text } = await app.pick(selector, at);
   assert.equal(text.split("\n")[0], `[${first} (at ${place})]`);
   checkPlaces(text, app.sources);
   assert.deepEqual(app.problems, []);
@@ -50,36 +49,36 @@ const check = async (selector, written, first, at) => {
 };
 
 test("the page's own elements", async () => {
-  await check(".title", '<span class="title"', '<span "Tasks & notes"> in index');
-  await check("header button", '<button aria-label="Close"', '<button "✕"> in index');
-  await check(".add", '<button class="add" title', '<button "Add"> in index');
-  await check("[name=text]", '<input name="text"', '<input "New task"> in index');
-  await check(".count", '<p class="count"', '<p "Open:"> in index', [100, 0]);
-  await check(".knob", '<circle class="knob"', "<circle> in index");
+  await check(".title", '<span class="title"', '<span class="title">Tasks &amp; notes</span> in index');
+  await check("header button", '<button aria-label="Close"', '<button aria-label="Close">✕</button> in index');
+  await check(".add", '<button class="add" title', '<button class="add" title="a &gt; b">Add</button> in index');
+  await check("[name=text]", '<input name="text"', '<input aria-label="New task" name="text" placeholder="New task" /> in index');
+  await check(".count", '<p class="count"', '<p class="count">Open:</p> in index', [100, 0]);
+  await check(".knob", '<circle class="knob"', '<circle class="knob" /> in index');
   assert.deepEqual(await app.page.evaluate(() => window.sent), [], "the page got no click");
 });
 
 test("rows made in a loop from a <template>, also after the state changes", async () => {
   for (const row of [1, 2, 3]) {
-    await check(`li:nth-child(${row}) .done`, '<button class="done"', '<button "Done"> in task');
+    await check(`li:nth-child(${row}) .done`, '<button class="done"', '<button class="done">Done</button> in task');
   }
-  await check("li:nth-child(2) .text", '<label class="text"', '<label "Test"> in task');
+  await check("li:nth-child(2) .text", '<label class="text"', '<label class="text">Test</label> in task');
   await app.page.fill("[name=text]", "Rest");
   await app.page.click(".add");
   await app.page.click("li:nth-child(1) .done");
-  await check("li:nth-child(3) .text", '<label class="text"', '<label "Rest"> in task');
+  await check("li:nth-child(3) .text", '<label class="text"', '<label class="text">Rest</label> in task');
 });
 
 test("components inside components, through shadow roots", async () => {
-  const text = await check("li:nth-child(2) .badge", '<b class="badge"', '<b "New"> in task-badge');
+  const text = await check("li:nth-child(2) .badge", '<b class="badge"', '<b class="badge">New</b> in task-badge');
   assert.match(text, /\n  in task <task-badge> .*\n  in task <li> .*\n  in index <ul> /);
-  await check(".heading", '<h2 class="heading"', '<h2 "Tip"> in info-card');
-  await check(".tip em", "<em>", '<em "Drag"> in index');
+  await check(".heading", '<h2 class="heading"', '<h2 class="heading">Tip</h2> in info-card');
+  await check(".tip em", "<em>", '<em>Drag</em> in index');
 });
 
 test("what a script makes has no source of its own: its ancestor's is named, and said to be", async () => {
   const { text } = await app.pick(".made i");
-  assert.equal(text.split("\n")[0], `[<i "a script"> inside <main> in index (ancestor's source, at ${app.file}:${placeOf(app.source, "<main>")})]`);
+  assert.equal(text.split("\n")[0], `[<i>a script</i> inside <main> in index (ancestor's source, at ${app.file}:${placeOf(app.source, "<main>")})]`);
   assert.deepEqual((await checkMarks(app.page, app.sources)).unmarked.filter((tag) => tag === "p" || tag === "i"), ["p", "i"]);
 });
 
@@ -90,8 +89,8 @@ for (const name of (await readdir(join(built, "copy"))).filter((name) => name.st
       const { marked, unmarked } = await checkMarks(example.page, example.sources);
       assert.ok(marked > 2);
       assert.deepEqual([...new Set(unmarked)].filter((tag) => !/^(html|head|body|meta|title|style|script|link)$/.test(tag)), []);
-      const { label, text } = await example.pick("button[data-veintap] >> visible=true");
-      assert.ok(text.includes(`(at ${label})`) && label.startsWith(example.file));
+      const { text } = await example.pick("button[data-veintap] >> visible=true");
+      assert.ok(text.split("\n")[0].includes(` in index (at ${example.file}:`), text);
       checkPlaces(text, example.sources);
       assert.deepEqual(example.problems, []);
     } finally {

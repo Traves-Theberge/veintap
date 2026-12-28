@@ -17,14 +17,20 @@ Usage:
       --option sets one of its options, such as toolbar=off.
       Build and run the copy; <dir> is never changed.
       Files you delete from <dir> later stay in <outdir>: delete it to start afresh.
+  veintap serve <dir> [--port <number>] [--base <path>]
+      Show a built site at http://localhost:8000, for this computer only. --base is
+      the path that the site was built for, such as /docs. Ctrl+C stops it.
   veintap help
       Show this text.
 
-Both commands skip .blood, .git, dist, target, *_tests.blood and symbolic links.
+index and instrument skip .blood, .git, dist, target, *_tests.blood and symbolic links.
 """
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } { run(std.os.args()) }
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() > 0 && args[0] == "serve" && !args.contains("--help") && !args.contains("-h") { serve(args[1..args.len()]) } else { run(args) }
+    }
 }
 
 /// Runs one command and returns the exit status: 0 done, 1 failed, 2 called wrongly.
@@ -73,7 +79,7 @@ pub struct Failed { pub message: str }
 pub fn parse(args: [str]) -> Command fails { Usage } {
     if args.len() == 0 { fail Usage { message: "no command given" } }
     let name = args[0]
-    if name == "help" || name == "--help" || name == "-h" { return .Help }
+    if name == "help" || name == "--help" || name == "-h" || name == "serve" { return .Help }
     if name != "index" && name != "instrument" { fail Usage { message: "unknown command: $name" } }
     let dir: Option<str> = .None
     let out: Option<str> = .None

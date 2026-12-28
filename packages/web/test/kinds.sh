@@ -6,7 +6,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)" out="$1"
 work="$HOME/.cache/veintap-web-kinds"
 mkdir -p "$work/packages/kinds" "$work/app/src"
 for package in cli html index term; do rsync -a --delete --exclude package.lock --exclude '*_tests.blood' "${VEINTAP_PACKAGES:-$root/packages}/$package/" "$work/packages/$package/"; done
-printf 'Workspace {\n    members: ["packages/*"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/*"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
 sed -e '/^\/\/\//d' -e 's/name: "veintap.web"/name: "shop.kinds"/' -e 's/entry: .*/entry: "shop.kinds.main"/' -e 's/caps: \[\]$/caps: [.Stdio]/' -e '/ffi:/d; /test_caps/d' "$root/packages/web/package.blood" > "$work/packages/kinds/package.blood"
 cd "$work"
 cp "$root/packages/web/test/kinds.blood.in" app/src/main.blood

@@ -27,7 +27,7 @@ use web
 mkdir "$work/packages" "$work/built"
 cp -r "${used[@]}" "$work/packages/"
 members=$(printf '"%s", ' "${used[@]}")
-printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n}\n' "${members%, }" > "$work/workspace.blood"
+printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n%s\n}\n' "${members%, }" "$(sed -n '/^    grants: \[/,/^    \]/p' workspace.blood)" > "$work/workspace.blood"
 if [ -f package.lock ]; then cp package.lock "$work/"; fi
 
 # blood-web's browser file, from the revision that the picker is built with.

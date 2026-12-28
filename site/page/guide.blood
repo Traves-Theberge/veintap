@@ -148,7 +148,7 @@ pub fn library_groups(source: str) -> Vec<LibraryGroup> {
             .Heading(_, text) => { title = text.clone() },
             .Table(table) => {
                 let rows: Vec<LibraryRow> = []
-                for status in ["Works", "In progress", "Planned"] {
+                for status in ["Works", "Tested", "In progress", "Planned"] {
                     let names: Vec<str> = []
                     for i in 1..table.len() {
                         // A link's text is plain here, so the marks for code would show.

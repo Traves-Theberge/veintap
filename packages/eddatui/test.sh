@@ -19,7 +19,7 @@ for package in index term html tui eddatui; do rsync -a --delete --exclude packa
 rsync -a --delete --exclude package.lock --exclude test "${VEINTAP_CLI_SOURCE:-$root/packages/cli}/" "$work/packages/cli/"
 rsync -a --delete --exclude '*_tests.blood' "$EDDATUI/pkg/eddatui/" "$work/eddatui/"
 rsync -a --delete --exclude package.lock --exclude desk_tests.blood "$root/packages/eddatui/test/app/" "$work/source/"
-printf 'Workspace {\n    members: ["packages/*", "eddatui", "app"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/*", "eddatui", "app"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
 
 cd "$work"
 rm -rf app

@@ -8,7 +8,7 @@ mkdir -p "$work/packages" "$work/source"
 for package in index term html tui; do rsync -a --delete --exclude package.lock --exclude test "$root/packages/$package/" "$work/packages/$package/"; done
 rsync -a --delete --exclude package.lock --exclude test "${VEINTAP_CLI_SOURCE:-$root/packages/cli}/" "$work/packages/cli/"
 rsync -a --delete --exclude package.lock --exclude board_tests.blood "$root/packages/tui/test/app/" "$work/source/"
-printf 'Workspace {\n    members: ["packages/*", "app"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/*", "app"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
 
 cd "$work"
 rm -rf app

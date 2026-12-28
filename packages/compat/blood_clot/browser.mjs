@@ -26,8 +26,7 @@ after(async () => {
 /** Points at `selector` and copies; the answer must be the place where the source has `written`. */
 const check = async (app, selector, written, first, at) => {
   const place = `${app.file}:${placeOf(app.source, written)}`;
-  const { label, text } = await app.pick(selector, at);
-  assert.equal(label, place);
+  const { text } = await app.pick(selector, at);
   assert.equal(text.split("\n")[0], `[${first} (at ${place})]`);
   checkPlaces(text, app.sources);
   assert.deepEqual(app.problems, []);
@@ -43,28 +42,28 @@ test("board: every element of the template is marked, and only the compiler's ow
 test("board: elements, nested elements and text with bindings", async () => {
   const app = apps.board;
   const own = "in board.Board";
-  await check(app, "h1", "<h1>", `<h1 "Release"> ${own}`, [-30, 0]);
-  await check(app, "em", "<em>", `<em "2.0"> ${own}`);
-  await check(app, ".toggle", '<button class="toggle"', `<button "Details"> ${own}`);
-  await check(app, ".count", '<p class="count"', `<p "Done 0 of many"> ${own}`);
-  await check(app, ".add", '<button class="add"', `<button "Add"> ${own}`);
+  await check(app, "h1", "<h1>", `<h1>Release</h1> ${own}`, [-30, 0]);
+  await check(app, "em", "<em>", `<em>2.0</em> ${own}`);
+  await check(app, ".toggle", '<button class="toggle"', `<button class="toggle">Details</button> ${own}`);
+  await check(app, ".count", '<p class="count"', `<p class="count busy">Done 0 of many</p> ${own}`);
+  await check(app, ".add", '<button class="add"', `<button class="add" title="a &gt; b, &lt;b&gt;">Add</button> ${own}`);
 });
 
 test("board: elements inside nested @if and @else, before and after they switch", async () => {
   const app = apps.board;
   const own = "in board.Board";
-  await check(app, ".details h2", "<h2>", `<h2 "Details"> ${own}`);
-  await check(app, "strong", "<strong>", `<strong "left"> ${own}`);
-  await check(app, ".dot", '<span class="dot"', `<span> ${own}`);
-  await check(app, ".note", '<input class="note"', `<input "Note"> ${own}`);
+  await check(app, ".details h2", "<h2>", `<h2>Details</h2> ${own}`);
+  await check(app, "strong", "<strong>", `<strong>left</strong> ${own}`);
+  await check(app, ".dot", '<span class="dot"', `<span class="dot" /> ${own}`);
+  await check(app, ".note", '<input class="note"', `<input class="note" placeholder="Note" /> ${own}`);
   await app.page.click(".finish");
   await app.page.click(".finish");
-  await check(app, ".ready", '<p class="ready"', `<p "Ready to ship"> ${own}`);
-  await check(app, ".finish", '<button class="finish"', `<button "Finish"> ${own}`);
+  await check(app, ".ready", '<p class="ready"', `<p class="ready">Ready to ship</p> ${own}`);
+  await check(app, ".finish", '<button class="finish"', `<button class="finish" disabled>Finish</button> ${own}`);
   await app.page.click(".toggle");
-  await check(app, ".hidden-short", '<p class="hidden-short"', `<p "Details hidden"> ${own}`);
+  await check(app, ".hidden-short", '<p class="hidden-short"', `<p class="hidden-short">Details hidden</p> ${own}`);
   await app.page.click(".add");
-  await check(app, ".hidden-long", '<p class="hidden-long"', `<p "Many tasks, details hidden"> ${own}`);
+  await check(app, ".hidden-long", '<p class="hidden-long"', `<p class="hidden-long">Many tasks, details hidden</p> ${own}`);
 });
 
 test("board: the copied context leads up through the template to the page", async () => {
@@ -77,10 +76,10 @@ test("counter, the library's own example", async () => {
   const app = apps.counter;
   const own = "in counter.Counter";
   await checkMarks(app.page, app.sources);
-  await check(app, "h1", "<h1>", `<h1 "Blood Counter"> ${own}`);
-  await check(app, ".primary", '<button class="primary"', `<button "Increment"> ${own}`);
-  await check(app, ".hint >> visible=true", '<p class="hint">Press', `<p "Press Increment to start."> ${own}`);
+  await check(app, "h1", "<h1>", `<h1>Blood Counter</h1> ${own}`);
+  await check(app, ".primary", '<button class="primary"', `<button class="primary">Increment</button> ${own}`);
+  await check(app, ".hint >> visible=true", '<p class="hint">Press', `<p class="hint">Press Increment to start.</p> ${own}`);
   await app.page.click(".primary");
-  await check(app, ".value", '<p class="value"', `<p "Count: 1"> ${own}`);
-  await check(app, ".hint >> visible=true", '<p class="hint">Nice', `<p "Nice — it moves!"> ${own}`);
+  await check(app, ".value", '<p class="value"', `<p class="value bump">Count: 1</p> ${own}`);
+  await check(app, ".hint >> visible=true", '<p class="hint">Nice', `<p class="hint">Nice — it moves!</p> ${own}`);
 });

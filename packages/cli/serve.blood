@@ -1,0 +1,117 @@
+/// `veintap serve`: a small web server for looking at a built site on this computer.
+namespace veintap.cli
+
+priv const PORT: u16 = 8000
+/// A film or a wasm file of a debug build is larger than the 16 MiB that `http` allows by itself.
+priv const FILE_MAX_BYTES: u64 = 268_435_456
+
+/// What to serve, and below which path.
+@derive(Eq, Show)
+pub struct Serving { pub dir: str, pub port: u16 = PORT, pub base: str = "/" }
+
+pub fn parse_serve(args: [str]) -> Serving fails { Usage } {
+    let dir: Option<str> = .None
+    let port: Option<u16> = .None
+    let base: Option<str> = .None
+    let i: u64 = 0
+    while i < args.len() {
+        let arg = args[i]
+        if arg == "--port" || arg == "--base" {
+            if i + 1 == args.len() { fail Usage { message: "$arg needs a value after it" } }
+            let value = args[i + 1]
+            i += 2
+            if arg == "--base" {
+                if base is .Some(_) { fail Usage { message: "--base is given twice" } }
+                base = .Some(base_path(value)?)
+                continue
+            }
+            if port is .Some(_) { fail Usage { message: "--port is given twice" } }
+            port = .Some(port_number(value)?)
+            continue
+        }
+        if arg.starts_with("-") { fail Usage { message: "unknown option: $arg" } }
+        if arg.is_empty() || dir is .Some(_) { fail Usage { message: "serve takes one directory" } }
+        dir = .Some(arg.clone())
+        i += 1
+    }
+    let .Some(from) = dir else { fail Usage { message: "serve needs a directory" } }
+    Serving { dir: move from, port: port ?? PORT, base: base ?? "/" }
+}
+
+priv fn port_number(text: str) -> u16 fails { Usage } {
+    let number = std.num.parse_u16(text) catch { _ => fail Usage { message: "--port needs a number from 1 to 65535, not $text" } }
+    if number == 0 { fail Usage { message: "--port needs a number from 1 to 65535, not $text" } }
+    number
+}
+
+/// `docs`, `/docs` and `/docs/` are all `/docs/`.
+priv fn base_path(text: str) -> str fails { Usage } {
+    let parts = [part.clone() for part in std.text.split(text, "/") if !part.is_empty()]
+    for part in parts {
+        for byte in std.bytes.of_str(part) {
+            let is_plain = (byte >= '0' && byte <= '9') || (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') || byte == '-' || byte == '_' || byte == '.' || byte == '~'
+            if !is_plain { fail Usage { message: "--base takes letters, digits and -_.~ between its slashes, not $text" } }
+        }
+        if part == "." || part == ".." { fail Usage { message: "--base can't hold $part" } }
+    }
+    if parts.is_empty() { "/" } else { "/${std.text.join(parts, "/")}/" }
+}
+
+/// Answers with the files below `root`. Nothing is cached, so a new build shows after a reload.
+pub layer Files(root: std.path.OsPath, base: str): http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/*path", 1)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        let path = std.text.from_utf8_lossy(req.path())
+        if !path.starts_with(base) {
+            if "$path/" == base || path == "/" { return http.Response.status(302).with_header("Location", base) }
+            return missing(root, req)
+        }
+        let answer = http.serve_file(root, path[base.len() - 1..path.len()], req, options())
+        if answer.status == 404 { missing(root, req) } else { answer }
+    }
+}
+
+priv fn options() -> http.FileOptions { http.FileOptions { cache_control: .Some("no-store"), max_buffered_bytes: FILE_MAX_BYTES } }
+
+/// The site's own page for an unknown address, as on GitHub Pages.
+priv fn missing(root: std.path.OsPath, req: http.Request) -> http.Response needs { std.sys.Fs } {
+    let page = http.serve_file(root, "/404.html", req, options())
+    if page.status != 200 { return http.Response.status(404) }
+    page.status = 404
+    page
+}
+
+/// Serves until Ctrl+C. Only this computer can reach it.
+fn serve(args: [str]) -> u8 needs { std.sys.Host } {
+    try {
+        let site = parse_serve(args)?
+        let root = std.sys.Fs.resolve(source_dir(site.dir)?)?
+        provide { Files(std.path.OsPath.from_str(root), site.base) } {
+            let listener = http.listen(site.port)?
+            defer { std.sys.Net.close(move listener) ?? () }
+            let signals = std.sys.Signals.open([.Int, .Term])?
+            defer signals.close() ?? ()
+            std.sys.Stdio.eprintln("Serving ${site.dir} at http://localhost:${site.port}${site.base}\nCtrl+C stops it.")
+            http.serve_on_signals(listener, signals, http.ServeOptions { drain_ms: 500 }, { _ => .Continue })?
+        }
+        0
+    } catch {
+        Usage { message } => { std.sys.Stdio.eprintln("veintap: $message\nRun veintap help to see how to use it."); 2 },
+        Failed { message } => { std.sys.Stdio.eprintln("veintap: $message"); 1 },
+        http.RouteConflict.Duplicate
+            | http.RouteConflict.AmbiguousParam
+            | http.RouteConflict.AmbiguousAffix
+            | http.RouteConflict.DuplicateRouteId
+            | http.RouteConflict.InvalidPattern
+            | http.RouteConflict.BacktrackLimitExceeded => { std.sys.Stdio.eprintln("veintap: the server couldn't start"); 1 },
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln(if path.is_empty() { "veintap: ${kind.message()}: is the port already in use? Try --port" } else { "veintap: $path: ${kind.message()}" })
+            1
+        },
+    }
+}

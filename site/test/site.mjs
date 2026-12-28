@@ -624,7 +624,7 @@ test("with less motion each use case is a finished picture", async () => {
 
 test("every library is there under its status, and a missing one can be asked for by keyboard", async () => {
   await open();
-  const rows = [...readFileSync(join(repository, "docs/libraries.md"), "utf8").matchAll(/^\| \[(.+?)\]\((.+?)\).*?\| \**(Works|In progress|Planned)\** \|/gm)];
+  const rows = [...readFileSync(join(repository, "docs/libraries.md"), "utf8").matchAll(/^\| \[(.+?)\]\((.+?)\).*?\| \**(Works|Tested|In progress|Planned)\** \|/gm)];
   assert.ok(rows.length > 30);
   const wanted = rows.map(([, name, url, status]) => [name.replaceAll("`", ""), url, status].join(" ")).sort();
   const shown = await page.locator(".status__row dd").evaluateAll((all) =>

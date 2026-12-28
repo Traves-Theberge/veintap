@@ -1,0 +1,64 @@
+namespace veintap.cli
+
+fn told(args: [str]) -> str { try { let _ = parse_serve(args)?; "" } catch { Usage { message } => message } }
+
+test "serve takes a folder, a port and a path" {
+    assert parse_serve(["site"])? == Serving { dir: "site" }
+    assert parse_serve(["--port", "9000", "site", "--base", "docs/v2"])? == Serving { dir: "site", port: 9000, base: "/docs/v2/" }
+    for base in ["/", "docs", "/docs", "/docs/", "//docs//"] {
+        std.test.assert_eq(base, parse_serve(["site", "--base", base.clone()])?.base, if base == "/" { "/" } else { "/docs/" })
+    }
+}
+
+test "serve says what is wrong" {
+    assert told([]) == "serve needs a directory"
+    assert told(["a", "b"]) == "serve takes one directory"
+    assert told(["a", "--port"]) == "--port needs a value after it"
+    for port in ["0", "65536", "-1", "web"] { assert told(["a", "--port", port.clone()]).starts_with("--port needs a number") }
+    assert told(["a", "--base", "/../x"]) == "--base can't hold .."
+    assert told(["a", "--base", "/a b"]).starts_with("--base takes letters")
+    assert told(["a", "--open"]) == "unknown option: --open"
+}
+
+fn body_of(res: http.Response) -> str { try { std.text.from_utf8_slice(res.body.as_bytes())? } catch { std.Malformed { .. } => "<not text>" } }
+
+fn answer(path: str) -> (u16, str) needs { http.App } {
+    let got = http.call(.Get, path)
+    (got.status, body_of(got))
+}
+
+test "pages, folders, types and the site's own page for an unknown address" {
+    provide { std.sys.MemFs } {
+        put("/dist/index.html", "home")?
+        put("/dist/guide/index.html", "guide")?
+        put("/dist/app.wasm", "\u{0}asm")?
+        put("/dist/404.html", "not here")?
+        put("/secret.txt", "secret")?
+        provide { Files(std.path.OsPath.from_str("/dist"), "/") } {
+            let home = answer("/")
+            std.test.assert_eq_str("home", "${home.0} ${home.1}", "200 home")
+            std.test.assert_eq("folder", answer("/guide/"), (200, "guide"))
+            std.test.assert_eq("unknown", answer("/nothing"), (404, "not here"))
+            for path in ["/../secret.txt", "/%2e%2e/secret.txt", "/guide/../../secret.txt"] { assert !answer(path).1.contains("secret") }
+            let wasm = http.call(.Get, "/app.wasm")
+            assert wasm.content_type == "application/wasm"
+            assert wasm.header("cache-control") == .Some("no-store")
+        }
+    }
+}
+
+test "a site below a path" {
+    provide { std.sys.MemFs } {
+        put("/dist/index.html", "home")?
+        put("/dist/a/b.txt", "b")?
+        provide { Files(std.path.OsPath.from_str("/dist"), "/docs/") } {
+            std.test.assert_eq("home", answer("/docs/"), (200, "home"))
+            std.test.assert_eq("file", answer("/docs/a/b.txt"), (200, "b"))
+            std.test.assert_eq("outside", answer("/a/b.txt").0, 404)
+            for path in ["/", "/docs"] {
+                let to = http.call(.Get, path)
+                assert to.status == 302 && to.header("location") == .Some("/docs/")
+            }
+        }
+    }
+}
