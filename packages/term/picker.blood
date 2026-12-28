@@ -23,6 +23,10 @@ pub struct Options {
     /// Enclosing calls written after each element.
     pub context_lines: u64 = DEFAULT_CONTEXT_LINES
     pub is_enabled: bool = true
+    /// The toolbar, which also shows while nobody picks.
+    pub toolbar: bool = true
+    /// Blood runs down the screen when picking starts.
+    pub motion: bool = true
 }
 
 @derive(Copy, Eq, Show)
@@ -57,7 +61,7 @@ pub enum Mode {
 @derive(Copy, Eq, Show)
 enum Action { Copy, Comment, CopyPath }
 
-const MENU: [(Action, str); 3] = [(.Copy, " Copy       c "), (.Comment, " Comment    Enter "), (.CopyPath, " Copy path  p ")]
+const MENU: [(Action, str, str); 3] = [(.Copy, " Copy", "   C "), (.Comment, " Comment", "   Enter "), (.CopyPath, " Copy path", "   P ")]
 
 pub struct Picker {
     pub options: Options
@@ -83,14 +87,30 @@ pub struct Picker {
     priv swallows_key: u32 = 0
     priv swallows_release: bool = false
     priv is_dirty: bool = false
+    /// The toolbar's place, and the size of the window it was found for.
+    priv spot: Option<Spot> = .None
+    priv settled_for: Spot = Spot { x: 0, y: 0 }
+    priv is_spot_chosen: bool = false
+    /// Where the pointer holds the toolbar, and whether it has moved it.
+    priv grip: Option<Spot> = .None
+    priv has_dragged: bool = false
+    priv drip_from: Option<u64> = .None
+    /// The time of the last event or tick.
+    priv now: u64 = 0
 }
 
 pub fn Picker.new(options: Options) -> Picker { Picker { options, frame: Frame.new(0, 0) } }
 
 pub fn Picker.is_active(p: Picker) -> bool { !(p.mode is .Off) }
 
-/// Whether it draws anything, so that the app's frames have to be read.
-pub fn Picker.is_shown(p: Picker) -> bool { p.is_active() || !p.copied.is_empty() }
+/// Whether it may draw anything.
+pub fn Picker.is_shown(p: Picker) -> bool { p.is_active() || !p.copied.is_empty() || p.is_dripping() || (p.options.is_enabled && p.options.toolbar) }
+
+/// Whether `patches` needs the app's frame, for a window of this size. The toolbar alone doesn't, once it has
+/// its place, so that an app in which nobody picks isn't slowed down.
+pub fn Picker.needs_frame(p: Picker, cols: u64, rows: u64) -> bool {
+    p.is_active() || !p.copied.is_empty() || p.frame.cols.to_u64() != cols || p.frame.rows.to_u64() != rows
+}
 
 /// The text for the clipboard, once.
 pub fn Picker.take_copy(mut p: Picker) -> Option<str> { std.mem.replace(mut p.outbox, .None) }
@@ -101,11 +121,18 @@ pub fn Picker.take_dirty(mut p: Picker) -> bool { std.mem.replace(mut p.is_dirty
 /// The comment typed so far.
 pub fn Picker.comment(p: Picker) -> str { p.note.text.clone() }
 
-/// When "Copied" has to go, or 0.
-pub fn Picker.deadline(p: Picker) -> u64 { if p.copied.is_empty() { 0 } else { p.copied_until } }
+/// When `tick` has something to do, or 0.
+pub fn Picker.deadline(p: Picker) -> u64 {
+    if p.is_dripping() { p.now + DRIP_FRAME_NS } else if p.copied.is_empty() { 0 } else { p.copied_until }
+}
 
 /// Drops what is over by now.
 pub fn Picker.tick(mut p: Picker, now_ns: u64) {
+    p.now = now_ns
+    if p.drip_from is .Some(_) {
+        if !p.is_dripping() { p.drip_from = .None }
+        p.is_dirty = true
+    }
     if !p.copied.is_empty() && now_ns >= p.copied_until {
         p.copied.clear()
         p.is_dirty = true
@@ -115,6 +142,7 @@ pub fn Picker.tick(mut p: Picker, now_ns: u64) {
 /// Takes the frame that is about to be shown. What is gone from it is no longer pointed at.
 pub fn Picker.show(mut p: Picker, move frame: Frame) {
     p.frame = move frame
+    p.settle()
     let f = p.frame
     p.chosen.retain({ ident => f.find(ident) is .Some(_) })
     p.covered.retain({ ident => f.find(ident) is .Some(_) })
@@ -159,7 +187,7 @@ fn Picker.aim(mut p: Picker, node: Option<u32>) {
 fn Picker.follow_pointer(mut p: Picker) {
     p.trail.clear()
     p.is_keyboard = p.x < 0
-    p.aim(if p.x < 0 { p.frame.first() } else { p.frame.pick(p.x, p.y) })
+    p.aim(if p.x < 0 { p.frame.first() } else if p.is_on_toolbar() { .None } else { p.frame.pick(p.x, p.y) })
 }
 
 fn Picker.cover(mut p: Picker, x: i32, y: i32) {
@@ -239,6 +267,7 @@ fn Chord.is(c: Chord, pressed: Chord) -> bool {
 
 /// Handles one event. `false` means that it is the app's.
 pub fn Picker.input(mut p: Picker, input: Input, now_ns: u64) -> bool {
+    p.now = now_ns
     match input {
         .Key { code, ctrl, alt, shift } => p.key(Chord { code, ctrl, alt, shift }, now_ns)
         .KeyUp { code } => {
@@ -269,13 +298,20 @@ pub fn Picker.input(mut p: Picker, input: Input, now_ns: u64) -> bool {
     }
 }
 
+/// What the chord and a click on the toolbar do.
+fn Picker.toggle(mut p: Picker) {
+    if p.mode is .Comment && !p.asks_discard { p.asks_discard = true; p.is_dirty = true; return }
+    if p.is_active() { p.deactivate(); return }
+    p.activate()
+    if p.options.motion { p.drip_from = .Some(p.now) }
+}
+
 fn Picker.key(mut p: Picker, pressed: Chord, now_ns: u64) -> bool {
     let code = pressed.code
     if p.options.is_enabled && p.options.chord.is(pressed) {
         if p.focused_at is .Some(at) && now_ns < at + FOCUS_NS { return true }
         p.swallows_key = code
-        if p.mode is .Comment && !p.asks_discard { p.asks_discard = true; p.is_dirty = true }
-        else if p.is_active() { p.deactivate() } else { p.activate() }
+        p.toggle()
         return true
     }
     if !p.is_active() { return false }
@@ -350,6 +386,10 @@ fn Picker.comment_key(mut p: Picker, pressed: Chord, now_ns: u64) {
 fn Picker.press(mut p: Picker, button: Button, x: i32, y: i32, shift: bool, now_ns: u64) -> bool {
     p.x = x
     p.y = y
+    if p.is_on_toolbar() {
+        if button is .Left { p.grip = .Some(Spot { x, y }); p.has_dragged = false } else { p.swallows_release = true }
+        return true
+    }
     p.swallows_release = p.is_active()
     match p.mode {
         .Off => return false
@@ -370,6 +410,7 @@ fn Picker.move_to(mut p: Picker, x: i32, y: i32) -> bool {
     if x == p.x && y == p.y { return p.is_active() }
     p.x = x
     p.y = y
+    if p.grip is .Some(from) { p.drag_toolbar(from, x, y); return true }
     match p.mode {
         .Off => return p.swallows_release
         .Pick => p.follow_pointer()
@@ -386,6 +427,11 @@ fn Picker.move_to(mut p: Picker, x: i32, y: i32) -> bool {
 }
 
 fn Picker.release(mut p: Picker, x: i32, y: i32, now_ns: u64) -> bool {
+    if p.grip is .Some(_) {
+        p.grip = .None
+        if !p.has_dragged { p.toggle() }
+        return true
+    }
     let is_ours = p.is_active() || p.swallows_release
     p.swallows_release = false
     match p.mode {

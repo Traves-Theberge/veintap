@@ -2,30 +2,47 @@
 namespace veintap.tui
 
 const ACCENT: u32 = 0xd3132c
-const DARK: u32 = 0x161616
 const WHITE: u32 = 0xffffff
+const PALE: u32 = 0xffe9eb
+const BRIGHT: u32 = 0xff5a6c
+const QUIET: u32 = 0xd09aa2
+const CLOT: u32 = 0x8f0f22
+const BRAND: u32 = 0xa81226
+const WASH: u32 = 0x3b0d15
+const PANEL: u32 = 0x1a0a0d
 
 fn style_of(look: veintap.term.Look, depth: terminal.ColorDepth) -> terminal.Style {
     if depth is .Mono {
         let attr = match look {
-            .Lit => terminal.attr_with(terminal.ATTR_BOLD, terminal.ATTR_UNDERLINE)
+            .Lit | .Brand => terminal.attr_with(terminal.ATTR_BOLD, terminal.ATTR_UNDERLINE)
             .Chosen => terminal.attr_with(terminal.ATTR_REVERSE, terminal.ATTR_UNDERLINE)
             _ => terminal.ATTR_REVERSE
         }
         return terminal.style_full(.Default, .Default, attr)
     }
-    let is_basic = depth is .C16
-    let white = if is_basic { terminal.ansi(terminal.ANSI_BRIGHT_WHITE) } else { terminal.hex_color(WHITE) }
-    let dark = if is_basic { terminal.ansi(terminal.ANSI_BLACK) } else { terminal.hex_color(DARK) }
-    let (fg, bg) = match look {
-        .Outline => (white, if is_basic { terminal.ansi(terminal.ANSI_RED) } else { terminal.hex_color(ACCENT) })
-        .Chosen => (white, if is_basic { terminal.ansi(terminal.ANSI_MAGENTA) } else { terminal.hex_color(0x8a1f6e) })
-        .Drag => (white, if is_basic { terminal.ansi(terminal.ANSI_BLUE) } else { terminal.hex_color(0x4a5568) })
-        .Copied => (white, if is_basic { terminal.ansi(terminal.ANSI_GREEN) } else { terminal.hex_color(0x15803d) })
-        .Panel => (white, dark)
-        .Lit => (dark, white)
+    if depth is .C16 {
+        let white = terminal.ansi(terminal.ANSI_BRIGHT_WHITE)
+        let red = terminal.ansi(terminal.ANSI_RED)
+        let black = terminal.ansi(terminal.ANSI_BLACK)
+        let (fg, bg) = match look {
+            .Outline | .Copied | .Brand | .Lit | .Drip => (white, red)
+            .Chosen => (white, terminal.ansi(terminal.ANSI_MAGENTA))
+            .Line | .Edge => (red, black)
+            .Wash | .Panel | .Quiet => (white, black)
+        }
+        return terminal.style_full(fg, bg, terminal.ATTR_NONE)
     }
-    terminal.style_full(fg, bg, terminal.ATTR_NONE)
+    let (fg, bg) = match look {
+        .Outline | .Copied | .Lit => (WHITE, ACCENT)
+        .Brand => (WHITE, BRAND)
+        .Chosen | .Drip => (WHITE, CLOT)
+        .Line => (BRIGHT, WASH)
+        .Wash => (PALE, WASH)
+        .Panel => (WHITE, PANEL)
+        .Edge => (BRIGHT, PANEL)
+        .Quiet => (QUIET, PANEL)
+    }
+    terminal.style_full(terminal.hex_color(fg), terminal.hex_color(bg), terminal.ATTR_NONE)
 }
 
 /// Gives one cell other colours. Its glyph, weight and link stay.
@@ -57,6 +74,8 @@ pub fn apply(patches: [veintap.term.Patch], mut g: terminal.Grid, depth: termina
     terminal.reset_clips(mut g)
     for patch in patches {
         match patch {
+            // Without colours it would only flicker.
+            .Tint { look: .Drip, .. } if depth is .Mono => ()
             .Tint { x, y, w, look } => tint(mut g, x, y, w, style_of(look, depth), depth is .Mono)
             .Put { x, y, w, text, look } => {
                 if x < 0 || y < 0 || w <= 0 || y.to_u64() >= g.rows { continue }

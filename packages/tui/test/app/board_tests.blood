@@ -14,7 +14,7 @@ struct Stage {
 
 fn stage_with(config: tui.RunConfig, cols: u16, rows: u16, is_mono: bool) -> Stage {
     let caps = if is_mono { terminal.caps_for_env("dumb", "", .None, .None, true) } else { terminal.caps_for_env("xterm-256color", "truecolor", .None, .Some("ghostty"), false) }
-    let s = Stage { rt: tui.Runtime.new<Msg>(cols, rows, ui.tokens.Theme.Dark, caps, config), p: veintap.term.Picker.new(veintap.term.Options {}) }
+    let s = Stage { rt: tui.Runtime.new<Msg>(cols, rows, ui.tokens.Theme.Dark, caps, config), p: veintap.term.Picker.new(veintap.term.Options { toolbar: false }) }
     s.draw()
     s
 }
@@ -205,29 +205,24 @@ fn Stage.bare(s: Stage) -> Cells {
     cells_of(rt)
 }
 
-/// Checks that exactly the cells in `want` have the outline's colour, and that no glyph outside the
+/// Checks that exactly the cells in `want` have the outline's colours, and that no glyph outside the
 /// label changed. Returns how many cells the outline has.
 fn Stage.check(s: Stage, want: veintap.term.Rect) -> u64 {
     let bare = s.bare()
-    let accent = terminal.pack_cell_b(terminal.hex_color(0xffffff), terminal.hex_color(0xd3132c))
-    let panel = terminal.pack_cell_b(terminal.hex_color(0xffffff), terminal.hex_color(0x161616))
+    let marked = terminal.hex_color(if want.w < 3 || want.h < 3 { 0xd3132c } else { 0x3b0d15 })
+    let panel = terminal.hex_color(0x1a0a0d)
+    let brand = terminal.hex_color(0xa81226)
     let cols = s.rt.grid.cols
     let count: u64 = 0
-    let is_small = want.w < 3 || want.h < 3
     for i in 0..bare.a.len() {
-        let x = (i % cols).to_i32()
-        let y = (i / cols).to_i32()
-        let look = s.rt.grid.next_b.get(i)
-        let is_in = want.has(x, y)
-        if look == panel { assert !is_in; continue }
-        let half = i > 0 && terminal.unpack_width(bare.a[i]) == 0u8
-        let is_edge = is_in && (is_small || x == want.x || y == want.y || x == want.right() - 1 || y == want.bottom() - 1)
-        if is_edge { assert look == accent; count += 1 }
-        // The inner half of a wide character on the edge may go with it, but nothing outside the element.
-        else if look == accent { assert is_in && (half || terminal.unpack_width(bare.a[i]) == 2u8); count += 1 }
-        else { assert look == bare.b[i] }
-        // Behind the label a wide character of something else may lose its half, which leaves a blank.
-        if terminal.unpack_glyph(s.rt.grid.next_a.get(i)) != terminal.unpack_glyph(bare.a[i]) { assert !is_in }
+        let is_in = want.has((i % cols).to_i32(), (i / cols).to_i32())
+        let back = terminal.unpack_bg(s.rt.grid.next_b.get(i))
+        if back == panel || back == brand { assert !is_in; continue }
+        if is_in { assert back == marked; count += 1 } else { assert s.rt.grid.next_b.get(i) == bare.b[i] }
+        // A line is only drawn over a blank. Behind the label a wide character of something else may lose
+        // its half, which leaves a blank.
+        let old = terminal.unpack_glyph(bare.a[i])
+        if terminal.unpack_glyph(s.rt.grid.next_a.get(i)) != old { assert !is_in || old == 32u32 || old == 0u32 }
     }
     count
 }

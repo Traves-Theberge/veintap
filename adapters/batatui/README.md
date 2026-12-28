@@ -22,12 +22,12 @@ Press Ctrl+G, click something, and paste. `q` quits.
            rev: "<a commit of Veintap>"
            path: "adapters/batatui"
        }
-       caps: []
+       caps: [.Clock, .Stdio, .Tty]
        allow_ffi: true
    }
    ```
 
-   `allow_ffi` is for Blood's own terminal calls. batatui's own loop needs it too.
+   `caps` and `allow_ffi` let the picker read the keys and the mouse and draw, as batatui's own loop does.
 
 2. Call `veintap.batatui.run_app` where you called `batatui.run_app`. It takes the same arguments.
 3. Make a development copy of the app, and build and run it in `my-app-dev`:

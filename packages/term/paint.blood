@@ -1,21 +1,31 @@
 /// What the picker puts on the screen, as changes to the finished frame.
 ///
-/// An outline only changes the colours of cells that belong to the element. It replaces no glyph,
-/// so it can't cover text, and it is worked out from the frame it is drawn on, so it can't be off.
+/// An outline lies on the element's own cells and is worked out from the frame it is drawn on, so it can't be
+/// off. It draws a line only along a side that is blank and recolours the rest, so it can't cover text.
 namespace veintap.term
 
 @derive(Copy, Eq, Show)
 pub enum Look {
-    /// The element under the pointer.
+    /// An element too small to draw a line around: the one under the pointer, a chosen one, a copied one.
     Outline
     Chosen
-    /// The dragged rectangle.
-    Drag
     Copied
-    /// The label, the menu and the comment.
+    /// The line around a larger element or the dragged rectangle.
+    Line
+    /// What is inside that line.
+    Wash
+    /// The label, the toolbar, the menu and the comment.
     Panel
+    /// The line around a panel.
+    Edge
+    /// Hints and places in a panel.
+    Quiet
+    /// The part of a panel that stands out.
+    Brand
     /// The menu's current row, and the caret.
     Lit
+    /// The blood that runs down when picking starts.
+    Drip
 }
 
 pub enum Patch {
@@ -27,20 +37,62 @@ pub enum Patch {
 
 const MAX_NOTE_LINES: u64 = 4
 const NOTE_WIDTH: i32 = 32
+/// A panel with a line around it needs a window this high.
+const PANEL_MIN_ROWS: i32 = 8
 
-/// The border of the element's cells, or all of them when it is too small to have an inside.
-fn Frame.outline(f: Frame, node: u32, look: Look, mut out: Vec<Patch>) {
-    let r = f.nodes[node.to_u64()].area
-    let is_small = r.w < 3 || r.h < 3
+/// Recolours the cells of `r` that show `node`.
+fn Frame.fill(f: Frame, node: u32, r: Rect, look: Look, mut out: Vec<Patch>) {
     for y in r.y..r.bottom() {
         let from: i32 = -1
         for x in r.x..r.right() + 1 {
-            let is_edge = is_small || y == r.y || y == r.bottom() - 1 || x == r.x || x == r.right() - 1
-            let is_ours = x < r.right() && is_edge && f.shows(node, x, y)
+            let is_ours = x < r.right() && f.shows(node, x, y)
             if is_ours && from < 0 { from = x }
             if !is_ours && from >= 0 { out.push(.Tint { x: from, y, w: x - from, look }); from = -1 }
         }
     }
+}
+
+/// What the app drew along one side of a rectangle.
+@derive(Copy, Eq, Show)
+enum Side { Blank, Mixed, Full }
+
+fn Frame.side(f: Frame, r: Rect) -> Side {
+    if r.is_empty() || f.ink.is_empty() { return .Mixed }
+    let count: i64 = 0
+    for y in r.y..r.bottom() { for x in r.x..r.right() { if f.has_ink(Rect { x, y, w: 1, h: 1 }) { count += 1 } } }
+    if count == 0 { .Blank } else if count == r.cells() { .Full } else { .Mixed }
+}
+
+/// A line along the inner edge of `r`, where `node` shows, or everywhere for `NONE`. A side that holds a
+/// border of the app takes the line's colour, and one that holds text only that of the inside.
+fn Frame.ring(f: Frame, node: u32, r: Rect, mut out: Vec<Patch>) {
+    if r.is_empty() { return }
+    let top = f.side(Rect { x: r.x, y: r.y, w: r.w, h: 1 })
+    let bottom = f.side(Rect { x: r.x, y: r.bottom() - 1, w: r.w, h: 1 })
+    let left = f.side(Rect { x: r.x, y: r.y, w: 1, h: r.h })
+    let right = f.side(Rect { x: r.right() - 1, y: r.y, w: 1, h: r.h })
+    for y in r.y..r.bottom() {
+        for x in r.x..r.right() {
+            let across: Option<Side> = if y == r.y { .Some(top) } else if y == r.bottom() - 1 { .Some(bottom) } else { .None }
+            let down: Option<Side> = if x == r.x { .Some(left) } else if x == r.right() - 1 { .Some(right) } else { .None }
+            if (across is .None && down is .None) || (node != NONE && !f.shows(node, x, y)) { continue }
+            let has_across = across is .Some(.Blank)
+            let has_down = down is .Some(.Blank)
+            let glyph = if r.w < 2 || r.h < 2 { "" } else if has_across && has_down {
+                if y == r.y { if x == r.x { "╭" } else { "╮" } } else if x == r.x { "╰" } else { "╯" }
+            } else if has_across { "─" } else if has_down { "│" } else { "" }
+            let is_border = across is .Some(.Full) || down is .Some(.Full)
+            if !glyph.is_empty() { out.push(.Put { x, y, w: 1, text: glyph, look: .Line }) } else { out.push(.Tint { x, y, w: 1, look: if is_border || node == NONE { .Line } else { .Wash } }) }
+        }
+    }
+}
+
+/// A line around the element, or all of its cells when it is too small to have an inside.
+fn Frame.outline(f: Frame, node: u32, look: Look, mut out: Vec<Patch>) {
+    let r = f.nodes[node.to_u64()].area
+    if r.w < 3 || r.h < 3 { f.fill(node, r, look, mut out); return }
+    if !(look is .Chosen) { f.fill(node, r.inset(1), .Wash, mut out) }
+    f.ring(node, r, mut out)
 }
 
 fn Frame.has_ink(f: Frame, r: Rect) -> bool {
@@ -54,12 +106,14 @@ fn Frame.has_ink(f: Frame, r: Rect) -> bool {
 }
 
 /// A place for a panel of `w` by `h` cells beside `avoid`: below, above, right or left of it. When
-/// it fills the screen the panel goes over blank cells of it, or, with none, at the far edge.
-fn Frame.place(f: Frame, avoid: Rect, w: i32, h: i32) -> Rect {
+/// it fills the screen the panel goes over blank cells of it, or, with none, at the far edge. It stays off
+/// the toolbar if it can.
+fn Frame.place(f: Frame, avoid: Rect, toolbar: Rect, w: i32, h: i32) -> Rect {
     let x = std.num.max(std.num.min(avoid.x, f.cols - w), 0)
     let y = std.num.max(std.num.min(avoid.y, f.rows - h), 0)
     let screen = Rect { w: f.cols, h: f.rows }
     let spots = [Rect { x, y: avoid.bottom(), w, h }, Rect { x, y: avoid.y - h, w, h }, Rect { x: avoid.right(), y, w, h }, Rect { x: avoid.x - w, y, w, h }]
+    for spot in spots { if spot.overlap(screen) == spot && spot.overlap(avoid).is_empty() && spot.overlap(toolbar).is_empty() { return spot } }
     for spot in spots { if spot.overlap(screen) == spot && spot.overlap(avoid).is_empty() { return spot } }
     let row = f.rows - h
     while row >= 0 {
@@ -81,14 +135,15 @@ fn last_name(owner: str) -> str {
     owner[from..owner.len()].clone()
 }
 
-/// ` button in draw src/main.blood:17:13 `.
-fn Frame.tag_of(f: Frame, node: u32) -> str {
+/// ` button  in draw  src/main.blood:17:13 `.
+fn Frame.tag_of(f: Frame, node: u32) -> Vec<Part> {
     let e = f.element(node)
-    if e.found.places.is_empty() { return " ${e.tag} (source unknown) " }
+    let tag = Part { text: " ${e.tag} ", look: .Brand }
+    if e.found.places.is_empty() { return [move tag, Part { text: " source unknown ", look: .Quiet }] }
     let place = e.found.places[0]
     let site = f.index.sites[place.site.to_u64()]
     let who = if place.inside { site.call.clone() } else { last_name(site.owner) }
-    " ${e.tag} in $who ${location(f.index, place.site)} "
+    [move tag, Part { text: " in $who ", look: .Panel }, Part { text: "${location(f.index, place.site)} ", look: .Quiet }]
 }
 
 /// The cells around everything the panel stands beside.
@@ -103,65 +158,87 @@ fn Picker.ground(p: Picker, idents: [u64]) -> Rect {
     all
 }
 
+/// How far a panel's rows lie inside its line. A low window has no room for one.
+fn Picker.border(p: Picker) -> i32 { if p.frame.rows >= PANEL_MIN_ROWS { 1 } else { 0 } }
+
 fn Picker.menu_rect(p: Picker) -> Rect {
     let w: i32 = 0
-    for item in MENU { w = std.num.max(w, width_of(item.1)) }
-    p.frame.place(p.ground(p.subject()), std.num.min(w, p.frame.cols), MENU.len().to_i32())
+    for item in MENU { w = std.num.max(w, width_of(item.1) + width_of(item.2)) }
+    let border = p.border() * 2
+    p.frame.place(p.ground(p.subject()), p.toolbar_rect(), std.num.min(w + border, p.frame.cols), MENU.len().to_i32() + border)
 }
 
 fn Picker.menu_row(p: Picker, x: i32, y: i32) -> Option<u64> {
-    let r = p.menu_rect()
+    let r = p.menu_rect().inset(p.border())
     if r.has(x, y) { .Some((y - r.y).to_u64()) } else { .None }
+}
+
+/// The line around a panel, with its title in it.
+fn box(r: Rect, title: str, mut out: Vec<Patch>) {
+    let inner = std.num.max(r.w - 2, 0)
+    let name = cut_to(title, inner - 1, .Right)
+    let rest = std.num.max(inner - 1 - width_of(name), 0).to_u64()
+    out.push(.Put { x: r.x, y: r.y, w: r.w, text: "╭─$name${"─".repeat(rest)}╮", look: .Edge })
+    for y in r.y + 1..r.bottom() - 1 {
+        out.push(.Put { x: r.x, y, w: 1, text: "│", look: .Edge })
+        out.push(.Put { x: r.right() - 1, y, w: 1, text: "│", look: .Edge })
+    }
+    out.push(.Put { x: r.x, y: r.bottom() - 1, w: r.w, text: "╰${"─".repeat(inner.to_u64())}╯", look: .Edge })
+}
+
+fn Picker.menu(p: Picker, current: Option<u64>, mut out: Vec<Patch>) {
+    let r = p.menu_rect()
+    if p.border() > 0 { box(r, " Veintap ", mut out) }
+    let inner = r.inset(p.border())
+    for i in 0..MENU.len() {
+        let y = inner.y + i.to_i32()
+        let is_current = current == .Some(i)
+        let hint = std.num.min(width_of(MENU[i].2), inner.w)
+        out.push(.Put { x: inner.x, y, w: inner.w, text: cut_to(MENU[i].1, inner.w, .Right), look: if is_current { .Lit } else { .Panel } })
+        out.push(.Put { x: inner.right() - hint, y, w: hint, text: cut_to(MENU[i].2, hint, .Right), look: if is_current { .Lit } else { .Quiet } })
+    }
 }
 
 /// Everything to change on the frame passed to `show`, in order.
 pub fn Picker.patches(p: Picker) -> Vec<Patch> {
     let out: Vec<Patch> = []
     let f = p.frame
+    p.drips(mut out)
     if !p.is_active() {
         for ident in p.copied { if f.find(ident) is .Some(node) { f.outline(node, .Copied, mut out) } }
+        p.toolbar(mut out)
         let ground = p.ground(p.copied)
-        if !ground.is_empty() { p.line(ground, " Copied: sent to the terminal ", .Copied, mut out) }
+        if !ground.is_empty() { p.line(ground, [Part { text: " ✓ ", look: .Brand }, Part { text: " Copied ", look: .Panel }, Part { text: "sent to the terminal ", look: .Quiet }], mut out) }
         return out
     }
     for ident in p.chosen { if f.find(ident) is .Some(node) { f.outline(node, .Chosen, mut out) } }
     if p.mode is .Drag { x, y, held: _ } {
         for ident in p.covered { if f.find(ident) is .Some(node) { f.outline(node, .Chosen, mut out) } }
-        let r = between(x, y, p.x, p.y).overlap(Rect { w: f.cols, h: f.rows })
-        for y in r.y..r.bottom() {
-            if y == r.y || y == r.bottom() - 1 || r.w < 3 { out.push(.Tint { x: r.x, y, w: r.w, look: .Drag }); continue }
-            out.push(.Tint { x: r.x, y, w: 1, look: .Drag })
-            out.push(.Tint { x: r.right() - 1, y, w: 1, look: .Drag })
-        }
+        f.ring(NONE, between(x, y, p.x, p.y).overlap(Rect { w: f.cols, h: f.rows }), mut out)
+        p.toolbar(mut out)
         return out
     }
     let node = f.find(p.target)
     if node is .Some(at) { f.outline(at, .Outline, mut out) }
+    p.toolbar(mut out)
     match p.mode {
         .Comment => p.comment_box(mut out)
-        .Menu { row } => {
-            let r = p.menu_rect()
-            for i in 0..MENU.len() {
-                out.push(.Put { x: r.x, y: r.y + i.to_i32(), w: r.w, text: cut_to(MENU[i].1, r.w, .Right), look: if row == .Some(i) { .Lit } else { .Panel } })
-            }
-        }
-        _ => if node is .Some(at) && !f.nodes[at.to_u64()].area.is_empty() {
-            let count = if p.chosen.is_empty() { "" } else { " ${p.chosen.len()} chosen, Enter copies |" }
-            p.line(f.nodes[at.to_u64()].area, "$count${f.tag_of(at)}", .Panel, mut out)
-        }
+        .Menu { row } => p.menu(row, mut out)
+        _ => if node is .Some(at) && !f.nodes[at.to_u64()].area.is_empty() { p.line(f.nodes[at.to_u64()].area, f.tag_of(at), mut out) }
     }
     out
 }
 
-fn Picker.line(p: Picker, beside: Rect, text: str, look: Look, mut out: Vec<Patch>) {
-    let w = std.num.min(width_of(text), p.frame.cols)
-    let r = p.frame.place(beside, w, 1)
-    out.push(.Put { x: r.x, y: r.y, w, text: cut_to(text, w, .Middle), look })
+/// One row of parts beside an element.
+fn Picker.line(p: Picker, beside: Rect, parts: [Part], mut out: Vec<Patch>) {
+    let w = std.num.min(width_of_all(parts), p.frame.cols)
+    let r = p.frame.place(beside, p.toolbar_rect(), w, 1)
+    put_parts(r, parts, mut out)
 }
 
 fn Picker.comment_box(p: Picker, mut out: Vec<Patch>) {
     let beside = p.ground(p.subject())
-    if p.asks_discard { p.line(beside, " Discard?  Enter yes, or type on ", .Panel, mut out); return }
+    if p.asks_discard { p.line(beside, [Part { text: " Discard? ", look: .Brand }, Part { text: " Enter yes, or type on ", look: .Panel }], mut out); return }
     let from = p.note.line_start()
     let end = p.note.line_end()
     let lines: Vec<str> = [line.clone() for line in p.note.text.split("\n")]
@@ -170,24 +247,28 @@ fn Picker.comment_box(p: Picker, mut out: Vec<Patch>) {
     let shown = std.num.max(std.num.min(lines.len(), MAX_NOTE_LINES), 1)
     let top = if row >= shown { row - shown + 1 } else { 0 }
     let w = NOTE_WIDTH
-    for line in lines { w = std.num.max(w, width_of(line) + 3) }
-    w = std.num.min(w, p.frame.cols)
-    let r = p.frame.place(beside, w, std.num.min(shown.to_i32(), p.frame.rows))
+    for line in lines { w = std.num.max(w, width_of(line) + 4) }
+    let border = p.border()
+    w = std.num.min(w + border * 2, p.frame.cols)
+    let outer = p.frame.place(beside, p.toolbar_rect(), w, std.num.min(shown.to_i32() + border * 2, p.frame.rows))
+    if border > 0 { box(outer, " Comment ", mut out) }
+    let r = outer.inset(border)
+    w = r.w
     for i in 0..r.h.to_u64() {
         let y = r.y + i.to_i32()
-        out.push(.Put { x: r.x, y, w, text: if i == 0 && top == 0 { ">" } else { " " }, look: .Panel })
-        let room = w - 3
+        out.push(.Put { x: r.x, y, w, text: if i == 0 && top == 0 { " >" } else { " " }, look: .Panel })
+        let room = w - 4
         if room <= 0 { continue }
-        if top + i != row { if top + i < lines.len() { out.push(.Put { x: r.x + 2, y, w: room, text: cut_to(lines[top + i], room, .Right), look: .Panel }) }; continue }
+        if top + i != row { if top + i < lines.len() { out.push(.Put { x: r.x + 3, y, w: room, text: cut_to(lines[top + i], room, .Right), look: .Panel }) }; continue }
         let before = cut_to(p.note.text[from..p.note.caret].clone(), room - 2, .Left)
-        let x = r.x + 2 + width_of(before)
-        if !before.is_empty() { out.push(.Put { x: r.x + 2, y, w: width_of(before), text: before.clone(), look: .Panel }) }
+        let x = r.x + 3 + width_of(before)
+        if !before.is_empty() { out.push(.Put { x: r.x + 3, y, w: width_of(before), text: before.clone(), look: .Panel }) }
         let next = std.num.min(p.note.after(), end)
         let under = if p.note.caret < end { p.note.text[p.note.caret..next].clone() } else { " " }
         let caret_w = std.num.max(width_of(under), 1)
         let rest = if p.note.text.is_empty() { "Add a comment" } else if next < end { p.note.text[next..end].clone() } else { "" }
         let left = r.right() - x - caret_w
-        if left > 0 { out.push(.Put { x: x + caret_w, y, w: left, text: cut_to(rest, left, .Right), look: .Panel }) }
+        if left > 0 { out.push(.Put { x: x + caret_w, y, w: left, text: cut_to(rest, left, .Right), look: if p.note.text.is_empty() { .Quiet } else { .Panel } }) }
         out.push(.Put { x, y, w: caret_w, text: move under, look: .Lit })
     }
 }

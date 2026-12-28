@@ -19,6 +19,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 - In `ui` apps, the app holds still while you pick, and goes on where it was. `freezes: false` turns that off.
 - The picker for `ui` apps can be controlled from your own code: turn it on and off, change its options and what is copied, add rows to its menu, and hear what happens. `hue` changes its colours.
 - A picker for terminal apps made with batatui, with a sample to try.
+- The pickers for terminal apps have a toolbar that you can click and drag, a menu and a comment box with a frame, thinner outlines, and blood that runs down when picking starts.
 
 ### Changed
 

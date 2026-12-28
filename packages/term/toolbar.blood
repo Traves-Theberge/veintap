@@ -1,0 +1,134 @@
+/// The toolbar, which says what the keys do, and the blood that runs down when picking starts.
+namespace veintap.term
+
+/// In a smaller window the toolbar would hide too much of the app.
+const TOOLBAR_MIN_ROWS: i32 = 6
+const TOOLBAR_MIN_COLS: i32 = 24
+const DRIP_NS: u64 = 900_000_000
+const DRIP_FRAME_NS: u64 = 33_000_000
+const DRIP_STEPS: u64 = 1000
+
+/// A piece of a one-row panel.
+struct Part { text: str, look: Look }
+
+fn width_of_all(parts: [Part]) -> i32 {
+    let w: i32 = 0
+    for part in parts { w += width_of(part.text) }
+    w
+}
+
+/// Writes the parts one after another into the first row of `r`. The last one that has no room is cut.
+fn put_parts(r: Rect, parts: [Part], mut out: Vec<Patch>) {
+    let x = r.x
+    for part in parts {
+        let w = std.num.min(width_of(part.text), r.right() - x)
+        if w <= 0 { return }
+        out.push(.Put { x, y: r.y, w, text: cut_to(part.text, w, .Middle), look: part.look })
+        x += w
+    }
+}
+
+/// `Ctrl+G`.
+fn Chord.name(c: Chord) -> str {
+    let out = ""
+    if c.ctrl { out.push("Ctrl+") }
+    if c.alt { out.push("Alt+") }
+    if c.shift { out.push("Shift+") }
+    if c.code >= ui.tokens.KEY_F1 && c.code < ui.tokens.KEY_F1 + 12u32 { out.push("F${c.code - ui.tokens.KEY_F1 + 1u32}") }
+    else if c.code == 32u32 { out.push("Space") }
+    else if std.text.Char.check(if c.code >= 97u32 && c.code <= 122u32 { c.code - 32u32 } else { c.code }) is .Some(char) { out.push_char(char) }
+    out
+}
+
+/// Where the toolbar's middle is.
+@derive(Copy, Eq, Show)
+struct Spot { x: i32, y: i32 }
+
+fn Picker.has_toolbar(p: Picker) -> bool { p.options.is_enabled && p.options.toolbar && p.frame.rows >= TOOLBAR_MIN_ROWS && p.frame.cols >= TOOLBAR_MIN_COLS }
+
+fn Picker.toolbar_parts(p: Picker) -> Vec<Part> {
+    let out: Vec<Part> = [Part { text: " ◆ ", look: .Brand }]
+    if !p.is_active() {
+        out.push(Part { text: " Veintap ", look: .Panel })
+        out.push(Part { text: "${p.options.chord.name()} ", look: .Quiet })
+        return out
+    }
+    let (title, hints): (str, Vec<str>) = match p.mode {
+        .Comment => (" Comment ", ["Enter copy ", "Esc stop ", "Alt+Enter new line "])
+        .Menu { .. } => (" Menu ", ["Enter run ", "Esc back "])
+        .Drag { .. } => (" Dragging ", ["Let go to copy ", "Esc back ", "Space move "])
+        _ => if p.chosen.is_empty() { (" Picking ", ["Click copy ", "Esc stop ", "Enter comment ", "M menu ", "Space add "]) } else { (" ${p.chosen.len()} chosen ", ["Enter copy ", "Esc stop ", "Space add ", "M menu "]) }
+    }
+    out.push(Part { text: move title, look: .Panel })
+    let room = p.frame.cols - 2 - width_of_all(out)
+    for hint in hints {
+        let text = " $hint"
+        room -= width_of(text)
+        if room < 0 { break }
+        out.push(Part { text: move text, look: .Quiet })
+    }
+    out
+}
+
+/// The toolbar's cells, or none when there is no toolbar.
+fn Picker.toolbar_rect(p: Picker) -> Rect {
+    if !p.has_toolbar() { return Rect {} }
+    let .Some(spot) = p.spot else { return Rect {} }
+    let w = std.num.min(width_of_all(p.toolbar_parts()), p.frame.cols)
+    Rect { x: std.num.max(std.num.min(spot.x - w / 2, p.frame.cols - w), 0), y: std.num.max(std.num.min(spot.y, p.frame.rows - 1), 0), w, h: 1 }
+}
+
+fn Picker.toolbar(p: Picker, mut out: Vec<Patch>) {
+    let r = p.toolbar_rect()
+    if !r.is_empty() { put_parts(r, p.toolbar_parts(), mut out) }
+}
+
+/// Finds the toolbar a place over blank cells, the first time and when the window has another size. It stays
+/// there, so that it doesn't jump about as the app draws.
+fn Picker.settle(mut p: Picker) {
+    let size = Spot { x: p.frame.cols, y: p.frame.rows }
+    if !p.has_toolbar() || (p.spot is .Some(_) && p.settled_for == size) { return }
+    p.settled_for = size
+    // Someone put it there.
+    if p.is_spot_chosen { return }
+    let w = width_of_all(p.toolbar_parts())
+    let bottom = p.frame.rows - 1
+    let middle = p.frame.cols / 2
+    p.spot = .Some(Spot { x: middle, y: bottom })
+    for y in [bottom, 0, bottom - 1] {
+        for x in [middle, p.frame.cols - w / 2 - 1, w / 2] {
+            p.spot = .Some(Spot { x, y })
+            if !p.frame.has_ink(p.toolbar_rect()) { return }
+        }
+    }
+    p.spot = .Some(Spot { x: middle, y: bottom })
+}
+
+fn Picker.is_on_toolbar(p: Picker) -> bool { p.toolbar_rect().has(p.x, p.y) }
+
+/// Moves the toolbar along with the pointer that holds it.
+fn Picker.drag_toolbar(mut p: Picker, from: Spot, x: i32, y: i32) {
+    let .Some(spot) = p.spot else { return }
+    p.spot = .Some(Spot { x: spot.x + x - from.x, y: spot.y + y - from.y })
+    p.grip = .Some(Spot { x, y })
+    p.is_spot_chosen = true
+    p.has_dragged = true
+    p.is_dirty = true
+}
+
+fn Picker.is_dripping(p: Picker) -> bool { p.drip_from is .Some(from) && p.now >= from && p.now - from < DRIP_NS }
+
+/// Blood runs down some columns and drains away. It only recolours, so the app stays readable.
+fn Picker.drips(p: Picker, mut out: Vec<Patch>) {
+    let .Some(from) = p.drip_from else { return }
+    if !p.is_dripping() { return }
+    let step = (p.now - from) * DRIP_STEPS / DRIP_NS
+    let head = std.num.min(step * 2, DRIP_STEPS)
+    let tail = if step * 2 > DRIP_STEPS { step * 2 - DRIP_STEPS } else { 0 }
+    let rows = p.frame.rows.to_u64()
+    for x in 0..p.frame.cols {
+        let chance = mix(x.to_u64(), 5) % 100
+        let length = if chance < 5 { rows * 2 / 3 } else if chance < 13 { rows / 3 } else if chance < 45 { 2 } else { 1 }
+        for y in length * tail / DRIP_STEPS..length * head / DRIP_STEPS { out.push(.Tint { x, y: y.to_i32(), w: 1, look: .Drip }) }
+    }
+}

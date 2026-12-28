@@ -5,14 +5,19 @@ const ALL_BITS: u64 = 511
 
 fn style_of(look: veintap.term.Look) -> batatui.Style {
     let white: batatui.Color = .Rgb(255, 255, 255)
-    let dark: batatui.Color = .Rgb(22, 22, 22)
+    let bright: batatui.Color = .Rgb(255, 90, 108)
+    let accent: batatui.Color = .Rgb(211, 19, 44)
+    let wash: batatui.Color = .Rgb(59, 13, 21)
+    let panel: batatui.Color = .Rgb(26, 10, 13)
     let (fg, bg): (batatui.Color, batatui.Color) = match look {
-        .Outline => (white, .Rgb(211, 19, 44))
-        .Chosen => (white, .Rgb(138, 31, 110))
-        .Drag => (white, .Rgb(74, 85, 104))
-        .Copied => (white, .Rgb(21, 128, 61))
-        .Panel => (white, dark)
-        .Lit => (dark, white)
+        .Outline | .Copied | .Lit => (white, accent)
+        .Brand => (white, .Rgb(168, 18, 38))
+        .Chosen | .Drip => (white, .Rgb(143, 15, 34))
+        .Line => (bright, wash)
+        .Wash => (.Rgb(255, 233, 235), wash)
+        .Panel => (white, panel)
+        .Edge => (bright, panel)
+        .Quiet => (.Rgb(208, 154, 162), panel)
     }
     batatui.Style { fg, bg }
 }
@@ -56,7 +61,7 @@ pub fn apply(patches: [veintap.term.Patch], mut b: batatui.Buffer) {
 /// Lays the picker's marks over a drawn frame. For an app with a loop of its own; `run_app` does it too.
 pub fn mark(mut p: veintap.term.Picker, mut f: batatui.Frame) {
     if p.is_shown() {
-        p.show(read_frame(f.buffer))
+        if p.needs_frame(f.buffer.area.w, f.buffer.area.h) { p.show(read_frame(f.buffer)) }
         apply(p.patches(), mut f.buffer)
         if p.is_active() { f.cursor = .None }
     }

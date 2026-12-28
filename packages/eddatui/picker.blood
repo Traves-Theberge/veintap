@@ -23,7 +23,7 @@ pub fn Picker.present(mut p: Picker, mut screen: terminal.Screen, rev: u64) -> u
     let had_cursor = screen.grid.cursor_visible
     if is_marked {
         for i in 0..count { a.push(screen.grid.next_a.get(i)); b.push(screen.grid.next_b.get(i)) }
-        p.picker.show(read_frame(screen.grid))
+        if p.picker.needs_frame(screen.grid.cols, screen.grid.rows) { p.picker.show(read_frame(screen.grid)) }
         veintap.tui.apply(p.picker.patches(), mut screen.grid, screen.look.depth)
         if p.picker.is_active() { terminal.hide_cursor(mut screen.grid) }
     }
@@ -48,14 +48,14 @@ pub fn Picker.read_event(mut p: Picker, mut screen: terminal.Screen, input: [u8]
     loop {
         let ev = screen.read_event(input)
         let .Some(own) = veintap.tui.input_of(ev, screen.rx.view_of()) else { return ev }
-        if !p.picker.is_shown() && own is .Key { .. } { p.picker.show(read_frame(screen.grid)) }
+        if !p.picker.is_active() && own is .Key { .. } | .Press { .. } { p.picker.show(read_frame(screen.grid)) }
         let is_taken = p.picker.input(own, std.perf.now_ns())
         if p.picker.take_copy() is .Some(text) { p.copy.push(veintap.tui.clip_bytes(text, screen.caps.mux)) }
         if !is_taken { return ev }
     }
 }
 
-/// `screen.wait_deadline(deadline)`, woken as well when "Copied" has to go.
+/// `screen.wait_deadline(deadline)`, woken as well when the picker has to draw.
 pub fn Picker.wait_deadline(p: Picker, screen: terminal.Screen, deadline: u64) -> u64 {
     let own = p.picker.deadline()
     screen.wait_deadline(if own == 0 { deadline } else if deadline == 0 { own } else { std.num.min(own, deadline) })

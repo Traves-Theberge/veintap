@@ -40,12 +40,15 @@ Press Ctrl+G, click something, and paste. `q` quits.
 
 | Do | Result |
 | --- | --- |
-| **Ctrl+G** | Start or stop picking. Ctrl+C can't do it, because it quits terminal apps |
+| **Ctrl+G**, or click the toolbar | Start or stop picking. Ctrl+C can't do it, because it quits terminal apps |
 | Click | Copy the part |
 | **Shift** + click | Choose several; **Enter** ends the choosing |
 | **Enter** | Add a comment for your agent |
 | Right-click | Open the menu |
 | Arrow keys | Move to the parent, child or neighbour |
 | **Esc** | Go back, then stop |
+| Drag the toolbar | Move it to another place |
+
+The toolbar needs a window of at least 24 by 6 cells, and clicks reach it only while the app listens to the mouse. To leave it out, or the blood that runs down when picking starts, call `veintap.tui.run_with` with `veintap.term.Options { toolbar: false, motion: false }`.
 
 While you pick, the app stands still. The copy goes through the terminal, so your terminal must allow programs to write the clipboard (OSC 52). In tmux, turn on `set-clipboard` or `allow-passthrough`.
