@@ -12,12 +12,14 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+<p>
 <a href="https://traves-theberge.github.io/veintap/#film">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/loop-still.webp">
     <img src="docs/media/loop.webp" width="100%" alt="Someone holds Ctrl+C, clicks the number 1,284 on a page, and pastes into a coding agent. The agent gets the line src/main.blood:7:9.">
   </picture>
 </a>
+</p>
 
 Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, and paste it into your coding agent. The agent gets the file, the line and the function that drew it, so it doesn't have to search. It works on web pages, in apps made with Blood's `ui`, and in terminal apps.
 
@@ -50,7 +52,7 @@ git clone https://github.com/Traves-Theberge/veintap.git
 
 ### A website
 
-For pages made with blood-web, or plain `.html` pages.
+For pages made with blood-web or blood-clot, or plain `.html` pages.
 
 **1. Make a development copy.** This writes `my-site-dev` beside your site. It has the picker on its pages. Your own source never changes. Run this again after each edit.
 
