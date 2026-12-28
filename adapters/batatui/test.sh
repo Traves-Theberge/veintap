@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Marks the test kitchen as `veintap instrument` does and tests the copy, in a workspace of its own.
 #
-# batatui itself is unmodified and gets no FFI grant. Only its own terminal loop needs one, and the adapter's
-# loop takes its place.
+# batatui itself is unmodified. It needs allow_ffi for its own terminal loop, which calls Blood's terminal functions.
 # Run it as: ./scripts/blood.sh exec bash adapters/batatui/test.sh [test | terminal | build | check]
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -12,7 +11,7 @@ for package in index term html; do rsync -a --delete --exclude package.lock --ex
 rsync -a --delete --exclude package.lock --exclude test "${VEINTAP_CLI_SOURCE:-$root/packages/cli}/" "$work/packages/cli/"
 rsync -a --delete --exclude package.lock --exclude test "$root/adapters/batatui/" "$work/adapter/"
 rsync -a --delete --exclude package.lock --exclude kitchen_tests.blood "$root/adapters/batatui/test/app/" "$work/source/"
-printf 'Workspace {\n    members: ["packages/*", "adapter", "app"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/*", "adapter", "app"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
 
 cd "$work"
 rm -rf app
