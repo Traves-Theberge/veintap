@@ -231,7 +231,7 @@ priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
 
 priv fn status(source: str, mut v: web.View<web.NoMsg>) {
     section("What works today", mut v) { v =>
-        v.p { v => v.text("Pages made with blood-web work today. The rest is on its way. Veintap is new and Blood is pre-alpha, so both can change without notice.") }
+        v.p { v => v.text("You can use Veintap today on pages made with blood-web and in terminal apps. In the libraries marked Tested, it finds the parts in our tests, and the command that sets it up in your app comes next. Veintap is new and Blood is pre-alpha, so both can change without notice.") }
         for group in library_groups(source) {
             v.h3 { v => v.class("status__group"); draw_spans(group.title, mut v) }
             v.dl { v =>

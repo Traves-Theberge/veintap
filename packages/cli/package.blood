@@ -3,8 +3,9 @@ Package {
     name: "veintap.cli"
     version: "0.1.0"
     entry: "veintap.cli.main"
-    caps: [.Env, .Fs, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio, .Tty]
     deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "veintap.html", caps: [] }
         Dep { name: "veintap.index", caps: [] }
         Dep { name: "veintap.term", caps: [] }

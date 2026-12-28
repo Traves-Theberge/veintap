@@ -8,6 +8,7 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ### Added
 
+- `veintap serve` shows a built site on your computer. It is written in Blood, on Blood's own web server.
 - Tests for 16 UI libraries, with [their results](packages/compat/README.md), one component at a time.
 - The first pickers for libraries with a renderer of their own: ichor by pc-style, blood-native with rubro, and bloodcell. They work in our tests, not yet in a real app.
 

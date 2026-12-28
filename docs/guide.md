@@ -67,7 +67,7 @@ blood build shop.main -o target/shop
 Serve the result, and open <http://localhost:8000> in Chrome:
 
 ```sh
-python3 -m http.server 8000 --directory dist
+veintap serve dist
 ```
 
 A small toolbar appears at the bottom of the page. Hold **Ctrl+C** (**⌘C** on a Mac) for a moment, point at an element, and click. Its source is on your clipboard.
@@ -94,7 +94,7 @@ For plain pages, serving the copy is all there is to do:
 
 ```sh
 veintap instrument my-pages -o my-pages-dev
-python3 -m http.server 8000 --directory my-pages-dev
+veintap serve my-pages-dev
 ```
 
 These get no picker, and the command says so: pages with a `<base>` tag, and pages made with Vite. If your source already names `veintap.js`, Veintap takes it that you set up the picker yourself, and adds nothing.

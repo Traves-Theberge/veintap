@@ -44,13 +44,20 @@ export const openPage = async ({ folder, csp, init }) => {
   const problems = [];
   page.on("pageerror", (error) => problems.push(String(error)));
   page.on("console", (message) => message.type() === "error" && !/favicon/.test(message.location().url) && problems.push(message.text()));
-  await page.goto(origin);
-  await page.locator("veintap-picker .say").waitFor({ state: "attached" });
-  await page.evaluate(async () => (await import("/veintap/veintap.js")).ready);
+  const close = async () => { await browser.close(); server.close(); };
+  try {
+    await page.goto(origin);
+    await page.locator("veintap-picker .say").waitFor({ state: "attached" });
+    await page.evaluate(async () => (await import("/veintap/veintap.js")).ready);
 
-  // The toolbar slides in from the top left, over the page. Playwright waits until an element stops moving.
-  await page.locator("veintap-picker #bar .panel").hover();
-  await page.mouse.move(0, 0);
+    // The toolbar slides in from the top left, over the page. Playwright waits until an element stops moving.
+    await page.locator("veintap-picker #bar .panel").hover();
+    await page.mouse.move(0, 0);
+  } catch (error) {
+    // An open browser would keep the test running for ever.
+    await close();
+    throw error;
+  }
 
   const ui = (selector) => page.locator(`veintap-picker ${selector}`);
   const middle = async (selector) => {
@@ -75,13 +82,13 @@ export const openPage = async ({ folder, csp, init }) => {
     const point = at ? [x + at[0], y + at[1]] : [x, y];
     await page.mouse.move(...point);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    const label = await ui(".label .where").textContent();
+    const label = await ui("#label .line").textContent();
     await page.mouse.click(...point);
     await ui(".label .where", { hasText: "Copied" }).waitFor();
     const text = await page.evaluate(() => navigator.clipboard.readText());
     return { label, text: text.replaceAll("\r\n", "\n") };
   };
-  return { page, problems, pick, close: async () => { await browser.close(); server.close(); } };
+  return { page, problems, pick, close };
 };
 
 /** `line:col` of the only place in `source` where `text` is. */
