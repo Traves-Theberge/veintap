@@ -5,10 +5,10 @@ namespace veintap.cli
 /// that don't load blood-web's own copy of it.
 priv const PICKER_FILES: [str; 3] = ["veintap.js", "veintap.wasm", "blood-dom.min.js"]
 
-/// Set with `--option`. A page takes the first seven as attributes of the picker's script tag, and an app
+/// Set with `--option`. A page takes the first nine as attributes of the picker's script tag, and an app
 /// made with `ui` all but `runtime` and `wasm`.
-priv const OPTIONS: [str; 11] = ["activation-mode", "allow-activation-inside-input", "context-lines", "key-hold-duration", "runtime", "toolbar", "wasm", "editor-url", "freezes", "hue", "shortcut"]
-priv const PAGE_OPTIONS: u64 = 7
+priv const OPTIONS: [str; 11] = ["activation-mode", "allow-activation-inside-input", "context-lines", "editor-url", "freezes", "key-hold-duration", "runtime", "toolbar", "wasm", "hue", "shortcut"]
+priv const PAGE_OPTIONS: u64 = 9
 
 /// An option and its value, which `setting` has checked.
 @derive(Eq, Show)
