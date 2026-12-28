@@ -48,7 +48,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | Library | Status | Notes |
 | --- | --- | --- |
 | [`tui`](https://github.com/anomalyco/blood) | **Works** | [Try it](../packages/tui/README.md) |
-| [batatui](https://github.com/orhun/batatui) | In progress | |
+| [batatui](https://github.com/orhun/batatui) | **Works** | [Try it](../adapters/batatui/README.md) |
 | [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | **Works** | [Try it](../packages/eddatui/README.md) |
 | [`ui.terminal`](https://github.com/anomalyco/blood) | Planned | |
 
