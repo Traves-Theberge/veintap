@@ -1,0 +1,37 @@
+namespace veintap.compat.bugs
+
+@derive(Copy, Eq)
+pub enum Msg { Save }
+
+@derive(Copy)
+pub struct App {}
+
+impl ui.App<Msg> for App {
+    fn draw(_a: App, mut v: ui.View<Msg>) {
+        let lamps: [veintap.compat.bugs.kit.Lamp; 2] = [veintap.compat.bugs.kit.Lamp {}, veintap.compat.bugs.kit.Lamp {}]
+        v.col("root", ui.Box { h: .Fill, gap: 8.0 }) { mut v =>
+            veintap.compat.bugs.kit.button(mut v, veintap.compat.bugs.kit.Theme {}, "save", "Save", .Save)
+            veintap.compat.bugs.kit.title(mut v, "Team")
+            v.stack("sales", ui.Box.fixed(100.0, 40.0)) { mut v =>
+                veintap.compat.bugs.kit.paint(mut v, veintap.compat.bugs.kit.Chart {})
+            }
+            veintap.compat.bugs.kit.card(mut v, "card") { mut v =>
+                veintap.compat.bugs.kit.content(mut v, "body") { mut v => v.text("note", "Note", ui.StyleId.none()) }
+            }
+            for i in 0..2 { v.row_ix(i, ui.Box { h: .Hug }) { mut v => lamps[i].show(mut v, "lamp", "Lamp $i") } }
+            veintap.compat.bugs.kit.Sheet { title: "Session" }.render(mut v, "session")
+            veintap.compat.bugs.kit.frame(mut v, "tasks") { mut v =>
+                for i in 0..2 { veintap.compat.bugs.kit.badge(mut v, "task_$i", "Task $i") }
+            }
+            match lamps.len() {
+                0 => veintap.compat.bugs.kit.badge(mut v, "none", "None")
+                _ => veintap.compat.bugs.kit.captions(mut v)
+            }
+            veintap.compat.bugs.kit.badge(mut v, "state", "Draft")
+            veintap.compat.bugs.kit.dialog(mut v, "confirm") { mut v =>
+                veintap.compat.bugs.kit.heading(mut v, "head", "Sure?")
+            }
+        }
+    }
+    fn on(mut _a: App, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

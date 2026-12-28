@@ -1,0 +1,40 @@
+namespace veintap.compat.ichor.tests
+
+const FILE: str = "packages/compat/ichor/app.blood"
+
+fn open(move app: veintap.compat.ichor.App) -> ichor.Rig<veintap.compat.ichor.App, veintap.compat.ichor.Msg> {
+    let r = ichor.Rig.new<veintap.compat.ichor.App, veintap.compat.ichor.Msg>(move app, 620.0, 900.0)
+    r.settle()
+    r
+}
+
+test "components lead to the calls that drew them" {
+    provide { std.sys.Host } {
+        let r = open(veintap.compat.ichor.App {})
+        let j = veintap.compat.Judge.new(FILE, std.sys.Fs.read_text(FILE)?)
+        j.expect(r.w, "tab", j.text(r.w, "Activity"), j.line_of("ichor.tabs(mut v, \"views\"", 0))
+        j.expect(r.w, "title", j.text(r.w, "Details"), j.line_of("ichor.text(mut v, \"title\"", 0))
+        j.expect(r.w, "badge", j.text(r.w, "Draft"), j.line_of("ichor.badge(mut v, \"state\"", 0))
+        j.expect(r.w, "input", j.text(r.w, "Name"), j.line_of("ichor.input(mut v, \"name\"", 0))
+        j.expect(r.w, "switch", j.text(r.w, "Public"), j.line_of("ichor.switch(mut v, \"public\"", 0))
+        j.expect(r.w, "select", j.text(r.w, "Free"), j.line_of("ichor.select(mut v, \"plan\"", 0))
+        j.expect(r.w, "button", j.text(r.w, "Save"), j.line_of("ichor.button(mut v, \"save\"", 0))
+    }
+}
+
+test "repeated rows lead to the lines in the loop" {
+    provide { std.sys.Host } {
+        let r = open(veintap.compat.ichor.App {})
+        let j = veintap.compat.Judge.new(FILE, std.sys.Fs.read_text(FILE)?)
+        for i in 0..3 { j.expect(r.w, "count $i", j.text(r.w, "Count $i"), j.line_of("ichor.badge(mut v, \"count\"", 0)) }
+        j.expect(r.w, "row", j.text(r.w, "Tuesday"), j.line_of("ichor.setting_row(mut v, ", 0))
+    }
+}
+
+test "an open select leads to its call" {
+    provide { std.sys.Host } {
+        let j = veintap.compat.Judge.new(FILE, std.sys.Fs.read_text(FILE)?)
+        let r = open(veintap.compat.ichor.App { is_select_open: true })
+        j.expect(r.w, "option", j.text(r.w, "Company"), j.line_of("ichor.select(mut v, \"plan\"", 0))
+    }
+}

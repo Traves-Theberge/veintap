@@ -1,0 +1,12 @@
+/// Pulse. Its pieces are meant to be copied into an app; here they come as a package, from the same files.
+Package {
+    name: "veintap.compat.pulse"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.compat" }
+        Dep { name: "pulse", source: .Git { url: "https://github.com/Ash20pk/pulse-blood", rev: "acd17d07aa29d9405c48aaf39179781ebca270a9", path: "blood" }, caps: [] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

@@ -1,0 +1,51 @@
+namespace veintap.compat.shapes.tests
+
+/// Checks that the scanner finds each call where the source has it. `calls` are the first words of a call.
+fn check(file: str, calls: [str]) needs { std.sys.Fs, std.test.Asserts } fails { std.sys.IoError, std.Malformed } {
+    let source = std.sys.Fs.read_text(file)?
+    let index = veintap.index.Index {}
+    veintap.index.scan(file, source, mut index)
+    let lines = source.lines()
+    for call in calls {
+        let found: Vec<str> = []
+        let want: Vec<str> = []
+        for i in 0..lines.len() {
+            let at = lines[i].find(call) catch { NotFound => continue }
+            want.push("${i + 1}:${at + 1}")
+        }
+        let open = call.find("(") catch { NotFound => call.len() }
+        let parts = call.split("\"")
+        for site in index.sites {
+            if site.call == call[0..open] && site.key == parts[1] { found.push("${site.line}:${site.col}") }
+        }
+        assert !want.is_empty()
+        std.test.assert_eq("$file $call: found ${std.text.join(found, " ")}, want ${std.text.join(want, " ")}", std.text.join(found, " "), std.text.join(want, " "))
+    }
+}
+
+test "bloodcn's calls are found" {
+    provide { std.sys.Host } {
+        check("apps/bloodcn.txt", ["shadcn.card(mut v, \"card\"", "shadcn.button(mut v, \"delete\"", "shadcn.badge(mut v, \"name\"",
+            "shadcn.dropdown_menu(mut v, \"more\"", "shadcn.menu_item(mut v, \"rename\"", "shadcn.select(mut v, \"city\"", "shadcn.alert_dialog(mut v, \"confirm\""])?
+    }
+}
+
+test "TOTEMui's calls are found" {
+    provide { std.sys.Host } {
+        check("apps/totem.txt", ["totem.fader(mut v, \"gain\"", "totem.selector(mut v, \"source\"", "totem.panel(mut v, \"deck\"",
+            "totem.button(mut v, \"fire\"", "totem.chip(mut v, \"name\""])?
+    }
+}
+
+test "Harmo's calls are found" {
+    provide { std.sys.Host } {
+        check("apps/harmo.txt", ["harmo.card(mut v, \"hero\"", "harmo.badge(mut v, \"speed\"", "harmo.button(mut v, \"save\"",
+            "harmo.segmented(mut v, \"view\"", "harmo.dialog(mut v, \"confirm\"", "harmo.button(mut v, \"delete\""])?
+    }
+}
+
+test "ichor's calls are found, though its view has a type of its own" {
+    provide { std.sys.Host } {
+        check("packages/compat/shapes/ichor.txt", ["ichor.scroll(mut v, \"page\"", "ichor.card(mut v, \"plan\"", "ichor.button(mut v, \"save\""])?
+    }
+}

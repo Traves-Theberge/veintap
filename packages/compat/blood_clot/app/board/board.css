@@ -1,0 +1,7 @@
+.board { max-width: 480px; margin: 24px; font: 16px/1.5 system-ui; }
+header, .actions { display: flex; gap: 12px; align-items: center; }
+h1, h2, p { margin: 8px 0; }
+button { padding: 6px 12px; }
+.busy { font-weight: 600; }
+.details { padding: 12px; border: 1px solid #888; }
+.dot { display: inline-block; width: 12px; height: 12px; margin-right: 8px; background: #c33; }

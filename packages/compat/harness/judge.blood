@@ -1,0 +1,214 @@
+/// Checks what Veintap says about a scene, with any copy of `ui`.
+///
+/// Every check compares Veintap's text with a line found by searching the app's source, so
+/// Veintap can't confirm its own answer.
+namespace veintap.compat
+
+const OUTLINE_PT: f32 = 0.5
+
+@derive(Copy)
+pub struct Point { pub x: f32, pub y: f32 }
+
+/// Compares what Veintap says about a scene with the text of the source that drew it.
+pub struct Judge {
+    resolver: veintap.Resolver
+    pub file: str
+    pub source: str
+}
+
+pub fn Judge.new(file: str, source: str) -> Judge {
+    Judge { resolver: veintap.Resolver.new(index_of(file, source)), file: file.clone(), source: source.clone() }
+}
+
+/// The overlay's own layer, which it skips when it picks.
+fn layer() -> ui.Id { ui.key("veintap.overlay") }
+
+fn index_of(file: str, source: str) -> veintap.index.Index {
+    let index = veintap.index.Index {}
+    veintap.index.scan(file, source, mut index)
+    index
+}
+
+/// Where the app's source has `needle`, counting from 0 when it's there more than once.
+pub fn Judge.line_of(j: Judge, needle: str, nth: u64) -> str {
+    let at: u64 = 0
+    for i in 0..=nth {
+        at = j.source.find_from(needle, if i == 0 { 0 } else { at + 1 }) catch { NotFound => return "not in the source: $needle" }
+    }
+    let line: u64 = 1
+    let start: u64 = 0
+    for i in 0..at { if j.source.byte(i) == '\n' { line += 1; start = i + 1 } }
+    "${j.file}:$line:${at - start + 1}"
+}
+
+/// The visible part of the node with this id, or `.None`.
+pub fn Judge.rect<Msg>(j: Judge, w: ui.Scene<Msg>, id: ui.Id) -> Option<ui.Rect> {
+    let node = w.slab.v.decl.find(id)?
+    veintap.visible_rect(w, node.to_u64())
+}
+
+pub fn Judge.center<Msg>(j: Judge, w: ui.Scene<Msg>, id: ui.Id) -> Point {
+    let .Some(rect) = j.rect(w, id) else { return Point { x: -1.0, y: -1.0 } }
+    Point { x: rect.x + rect.w / 2.0, y: rect.y + rect.h / 2.0 }
+}
+
+/// Just inside the top left corner, for a container whose centre is covered by what it holds.
+pub fn Judge.corner<Msg>(j: Judge, w: ui.Scene<Msg>, id: ui.Id) -> Point {
+    let .Some(rect) = j.rect(w, id) else { return Point { x: -1.0, y: -1.0 } }
+    Point { x: rect.x + rect.w / 2.0, y: rect.y + 3.0 }
+}
+
+/// The centre of the only visible text that reads `text`.
+pub fn Judge.text<Msg>(j: Judge, w: ui.Scene<Msg>, text: str) -> Point {
+    let d = w.slab.v.decl
+    for node in 0..d.len() {
+        let from = d.text_at[node].to_u64()
+        if std.text.from_utf8_lossy(d.bytes.view_of()[from..from + d.text_len[node].to_u64()]) != text { continue }
+        if veintap.visible_rect(w, node) is .Some(rect) {
+            return Point { x: rect.x + rect.w / 2.0, y: rect.y + rect.h / 2.0 }
+        }
+    }
+    Point { x: -1.0, y: -1.0 }
+}
+
+/// Every text the app declared and where it can be seen, for the message of a failed check.
+pub fn Judge.texts<Msg>(j: Judge, w: ui.Scene<Msg>) -> str {
+    let d = w.slab.v.decl
+    let all: Vec<str> = []
+    for node in 0..d.len() {
+        let from = d.text_at[node].to_u64()
+        let text = std.text.from_utf8_lossy(d.bytes.view_of()[from..from + d.text_len[node].to_u64()])
+        if text.is_empty() { continue }
+        let place = if veintap.visible_rect(w, node) is .Some(rect) { "at ${rect.x}, ${rect.y}" } else { "not visible" }
+        all.push("  $text: $place")
+    }
+    std.text.join(all, "\n")
+}
+
+/// The text that Veintap would copy for the element at a point.
+pub fn Judge.context<Msg>(j: Judge, w: ui.Scene<Msg>, at: Point) -> str {
+    let .Some(node) = j.resolver.pick(w, at.x, at.y, layer()) else { return "nothing at ${at.x}, ${at.y}. The app shows:\n${j.texts(w)}" }
+    j.resolver.format([j.resolver.element(w, node)], "", 3)
+}
+
+/// The element at `at` is named with this location and no other.
+pub fn Judge.expect<Msg>(j: Judge, w: ui.Scene<Msg>, label: str, at: Point, location: str) needs { std.test.Asserts } {
+    let text = j.context(w, at)
+    let lines = text.lines()
+    let is_named = lines[0].ends_with("(at $location)]")
+    let is_only = lines.len() < 2 || !lines[1].starts_with("  or ")
+    if !(is_named && is_only) { std.test.assert_eq("$label should be at $location, but Veintap says:\n$text", false, true) }
+}
+
+/// What `Judge.audit` found, over all components of a library.
+pub struct Report { pub right: u64 = 0, pub wrong: u64 = 0, pub lines: Vec<str> = [] }
+
+pub fn Report.text(r: Report) -> str { "${r.right} components right, ${r.wrong} wrong:\n${std.text.join(r.lines, "\n")}" }
+
+fn add(mut problems: Vec<str>, move problem: str) { if !problems.contains(problem) { problems.push(problem) } }
+
+fn is_near(a: ui.Rect, b: ui.Rect) -> bool {
+    std.f32.abs(a.x - b.x) <= OUTLINE_PT && std.f32.abs(a.y - b.y) <= OUTLINE_PT &&
+        std.f32.abs(a.x + a.w - b.x - b.w) <= OUTLINE_PT && std.f32.abs(a.y + a.h - b.y - b.h) <= OUTLINE_PT
+}
+
+fn is_within(part: ui.Rect, whole: ui.Rect) -> bool {
+    part.x >= whole.x - OUTLINE_PT && part.y >= whole.y - OUTLINE_PT && part.right() <= whole.right() + OUTLINE_PT && part.bottom() <= whole.bottom() + OUTLINE_PT
+}
+
+/// All nodes, and all words painted on them, numbered as Veintap does.
+fn parts_of(d: ui.engine.Decl) -> Vec<u64> {
+    let parts: Vec<u64> = []
+    for node in 0..d.len() { parts.push(node) }
+    let host = ui.NO_NODE
+    let number: u64 = 0
+    for item in d.paint_texts {
+        number = if item.node == host { number + 1 } else { 1 }
+        host = item.node
+        parts.push(item.node.to_u64() | number << 32)
+    }
+    parts
+}
+
+/// The box that `node` is in, `depth` levels below the page's own children, and whether there's a
+/// popup on the way. `.None` for one of the boxes above that.
+fn root_of(d: ui.engine.Decl, node: u64, page: ui.Id, depth: u64) -> Option<(u64, bool)> {
+    let at = veintap.host_of(node)
+    let path: Vec<u64> = [at]
+    let is_popup = d.is_overlay(at)
+    while d.parent[at] != ui.NO_NODE && d.id[d.parent[at].to_u64()] != page {
+        at = d.parent[at].to_u64()
+        if d.is_overlay(at) { is_popup = true }
+        path.push(at)
+    }
+    if path.len() <= depth { return .None }
+    .Some((path[path.len() - 1 - depth], is_popup))
+}
+
+/// Climbs from a part, as the arrow keys do, to the element labelled `label`.
+fn climb<Msg>(r: veintap.Resolver, w: ui.Scene<Msg>, from: u64, label: str) -> Option<u64> {
+    let at = from
+    while r.name(r.element(w, at)) != label { at = veintap.neighbour(w, at, .Out, layer())? }
+    .Some(at)
+}
+
+/// Picks the middle of everything that a page shows, as the overlay does. Each part has to say that
+/// it's inside the page's one component, at the line and column that call it, with the label
+/// `component.part`. Its outline has to be around the point and inside the component's. Climbing
+/// from it has to reach the whole component, labelled `draw.component`, with an outline around all
+/// of it. The "Inside" text, which the app draws in the component's block, has to lead to its own
+/// call.
+pub fn Judge.audit<Msg>(j: Judge, w: ui.Scene<Msg>, mut report: Report, call: str) { j.audit_call(w, mut report, call, "$call(mut v, ", "draw", 0) }
+
+/// The same for the call that starts with `needle`, in the function `owner`, with `depth` of the
+/// app's boxes between it and the page.
+pub fn Judge.audit_call<Msg>(j: Judge, w: ui.Scene<Msg>, mut report: Report, call: str, needle: str, owner: str, depth: u64) {
+    let d = w.slab.v.decl
+    let page = ui.key("page")
+    let own = j.line_of(needle, 0)
+    // "file:line:", because a call may have more than one block.
+    let line = own[0..(own.rfind(":") ?? 0) + 1]
+    let component = if call.contains(".") { call[(call.rfind(".") ?? 0) + 1..call.len()] } else { call }
+    let label = "$owner.$component"
+    let tried: u64 = 0
+    let problems: Vec<str> = []
+    for node in parts_of(d) {
+        if d.id[veintap.host_of(node)] == page { continue }
+        let .Some(rect) = veintap.visible_rect(w, node) else { continue }
+        if rect.w < 1.0 || rect.h < 1.0 { continue }
+        let x = rect.x + rect.w / 2.0
+        let y = rect.y + rect.h / 2.0
+        let .Some(hit) = j.resolver.pick(w, x, y, layer()) else { continue }
+        if d.id[veintap.host_of(hit)] == page { continue }
+        let .Some((root, is_popup)) = root_of(d, hit, page, depth) else { continue }
+        tried += 1
+        let element = j.resolver.element(w, hit)
+        let name = j.resolver.name(element)
+        let text = j.resolver.format([move element], "", 0)
+        let said = text.lines()[0].clone()
+        if text.lines().len() > 1 { add(mut problems, move text); continue }
+        if said.starts_with("[<text \"Inside\"") {
+            if !said.contains("(at $line") { add(mut problems, move said) }
+            continue
+        }
+        let is_whole = said.starts_with("[<$call")
+        if !((is_whole || said.contains(" inside <$call")) && said.ends_with("(at $own)]")) { add(mut problems, move said); continue }
+        if !(if is_whole { name == label } else { name.starts_with("$component.") }) { add(mut problems, "the label of $said is $name") }
+        let part = veintap.visible_rect(w, hit) ?? ui.Rect.zero()
+        if x < part.x || x > part.right() || y < part.y || y > part.bottom() { add(mut problems, "the outline of $said isn't around the point") }
+        let .Some(whole) = climb(j.resolver, w, hit, label) else { add(mut problems, "$said doesn't climb to $label"); continue }
+        if is_popup { continue }
+        let want = veintap.visible_rect(w, root) ?? ui.Rect.zero()
+        let outline = veintap.visible_rect(w, whole) ?? ui.Rect.zero()
+        if !is_near(want, outline) { add(mut problems, "the outline is ${outline.w} x ${outline.h}, the component ${want.w} x ${want.h}") }
+        // A painted word has no box of its own that a component could have laid out.
+        if veintap.host_of(hit) != hit { continue }
+        // Some components draw a shadow, a wide target or a scrolled row past their own box on purpose.
+        if !is_within(part, want) && is_within(w.slab.shown.presented[veintap.host_of(hit)], w.slab.shown.presented[root]) { add(mut problems, "$said reaches out of its component") }
+    }
+    if tried == 0 { problems.push("nothing to pick. The page shows:\n${j.texts(w)}") }
+    if problems.is_empty() { report.right += 1; return }
+    report.wrong += 1
+    report.lines.push("$call, at $own")
+    for i in 0..std.num.min(problems.len(), 3) { report.lines.push("    ${problems[i]}") }
+}

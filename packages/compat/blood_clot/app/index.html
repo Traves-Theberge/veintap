@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Board</title>
+  <link rel="stylesheet" href="dist/board.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    import { boot } from "./js/runtime.js";
+    boot({ wasmUrl: "./dist/app.wasm" });
+  </script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+/// TOTEMui for Blood. It paints its own letters, so its components are found by key.
+Package {
+    name: "veintap.compat.totem"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.compat" }
+        Dep { name: "totem" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+}

@@ -1,0 +1,33 @@
+/// A project page drawn with SerumUI.
+namespace veintap.compat.serum
+
+@derive(Copy, Eq)
+pub enum Msg { Publish, Tab { ix: u64 }, Run { ix: u64 }, Close }
+
+pub struct App { pub publishes: u64 = 0, pub is_palette_open: bool = false }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let p = serum.palette(ui.tokens.Theme.Dark, .CrimsonNocturne)
+        v.stack("root", ui.Box.fill()) { mut v =>
+            v.col("page", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+                serum.components.tabs(mut v, "views", ["Overview", "Activity"], 0, 300.0, p, { ix => .Tab { ix } })
+                serum.components.card(mut v, "project", "Project", "Two people", p) { mut v =>
+                    serum.components.button(mut v, "publish", "Publish", serum.components.ButtonSpec { kind: .Primary }, p, .Publish)
+                    serum.components.badge(mut v, "state", "Draft", .Neutral, p)
+                }
+                for i in 0..3 {
+                    v.row_at("stat", i, ui.Box { h: .Hug }) { mut v =>
+                        serum.components.stat_card(mut v, "visits", "Visits $i", "12$i", "", true, p)
+                    }
+                }
+            }
+            if a.is_palette_open {
+                serum.components.command_palette(mut v, "commands", "", ["New file", "Rename"], 0, p, { ix => .Run { ix } }, .Close)
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+        match msg { .Publish => a.publishes += 1, .Close => a.is_palette_open = false, _ => () }
+    }
+}

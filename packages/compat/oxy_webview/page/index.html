@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Tasks</title>
+<style>
+  body { margin: 0; font: 15px/1.5 system-ui; }
+  header { display: flex; height: 40px; align-items: center; padding: 0 14px; background: #ddd; }
+  header span { flex: 1; }
+  main { padding: 20px; }
+  li::before { content: "<li>"; }
+</style>
+<header data-oxy-drag><span class="title">Tasks &amp; notes</span><button aria-label="Close">&#x2715;</button></header>
+<main>
+  <!-- <button class="add">Not this one</button> -->
+  <form><input name="text" aria-label="New task" placeholder="New task"> <button class="add" title="a > b">Add</button></form>
+  <ul class="tasks"></ul>
+  <p class="count">Open: <output></output></p>
+  <info-card class="tip"><em>Drag</em> to sort</info-card>
+  <svg class="chart" width="120" height="40"><rect class="bar" width="60" height="40"/><circle class="knob" cx="90" cy="20" r="18"/></svg>
+</main>
+<template id="task">
+  <li><label class="text"></label> <button class="done">Done</button>
+    <task-badge></task-badge></li>
+</template>
+<template id="task-badge"><b class="badge">New</b></template>
+<template id="info-card">
+  <section class="card"><h2 class="heading">Tip</h2><slot></slot></section>
+</template>
+<script src="app.js"></script>
+</html>

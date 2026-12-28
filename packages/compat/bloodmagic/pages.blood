@@ -1,0 +1,30 @@
+/// Every public component of bloodmagic's `bm_glass`, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.bloodmagic.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 9] = ["bm_glass.draw_badge", "bm_glass.draw_chip", "bm_glass.draw_param_stepper", "bm_glass.draw_hardware_receipt", "bm_glass.shortcut", "bm_glass.choice", "bm_glass.draw_stage", "bm_glass.draw_strip", "bm_glass.draw_brand"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let pal = bm_glass.GlassPalette.from_theme(bm_theme.theme_obsidian_dark())
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => bm_glass.draw_badge(mut v, "the_draw_badge", "Name", ui.Color.srgb(230, 120, 60, 1.0), ui.Color.srgb(230, 120, 60, 1.0), true)
+                1 => bm_glass.draw_chip(mut v, "the_draw_chip", "Name", ui.Color.srgb(230, 120, 60, 1.0))
+                2 => bm_glass.draw_param_stepper(mut v, "the_draw_param_stepper", "Name", "Name", 0.5, 40.0, .Go, .Go, pal)
+                3 => bm_glass.draw_hardware_receipt(mut v, "the_draw_hardware_receipt", bm_glass.ReceiptData { device_name: "Name", unified_memory: true, working_set_mb: 1, max_threads_per_tg: 1, pixel_count: 1, gpu_us: 1, wall_us: 1, target_hz: 1, paused: true, skipped_frames: 1, frame_count: 1 }, pal, 40.0)
+                4 => bm_glass.shortcut(mut v, "the_shortcut", "Name", ui.Color.srgb(230, 120, 60, 1.0), pal)
+                5 => bm_glass.choice(mut v, "the_choice", "Name", ui.StyleId.none(), .Go, pal)
+                6 => bm_glass.draw_stage(mut v, "the_draw_stage", ui.Size { w: 300.0, h: 160.0 }, bm_glass.StageInfo { title: "Name", subject: "Name", mode: "Name", gpu_time: "Name", paused: true, texture: ui.ImageId { raw: 1 } }, pal)
+                7 => bm_glass.draw_strip(mut v, "the_draw_strip", ui.Size { w: 300.0, h: 160.0 }, .Toolbar, pal, { mut v => v.text("in_draw_strip", "Inside", ui.StyleId.none()) })
+                8 => bm_glass.draw_brand(mut v, "Name", pal)
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

@@ -1,0 +1,38 @@
+/// The ways an app can call a component of TOTEMui, one to a page. `forms_tests.blood` picks each.
+namespace veintap.compat.totem.forms
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub struct Forms { pub page: u64 }
+
+fn draw_from_helper(mut v: ui.View<Msg>) {
+    totem.button(mut v, "helped", "Helped", totem.Button {}, .Go)
+}
+
+impl ui.App<Msg> for Forms {
+    fn draw(a: Forms, mut v: ui.View<Msg>) {
+        v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => for i in 0..3 {
+                    v.row_at("line", i, ui.Box { h: .Hug }) { mut v => totem.button(mut v, "tag", "Tag $i", totem.Button {}, .Go) }
+                }
+                1 | 2 => if a.page == 1 {
+                    totem.button(mut v, "yes", "Yes", totem.Button {}, .Go)
+                } else {
+                    totem.button(mut v, "no", "No", totem.Button {}, .Go)
+                }
+                3 | 4 => if a.page == 3 {
+                    totem.button(mut v, "same", "On", totem.Button {}, .Go)
+                } else {
+                    totem.button(mut v, "same", "Off", totem.Button {}, .Go)
+                }
+                _ => {
+                    v.col("left", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                    v.col("right", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                }
+            }
+        }
+    }
+    fn on(mut _a: Forms, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

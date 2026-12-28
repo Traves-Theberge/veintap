@@ -1,0 +1,75 @@
+/// Every public component of TOTEMui, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.totem.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 46] = ["totem.depth", "totem.surface", "totem.chat_output", "totem.marker", "totem.blip", "totem.scale", "totem.meter", "totem.state_lamp", "totem.live", "totem.delta", "totem.counter", "totem.binding", "totem.face_keys", "totem.grid", "totem.movement_trail", "totem.scope", "totem.idea_wheel", "totem.label", "totem.value", "totem.chip", "totem.status", "totem.callout", "totem.data_tag", "totem.frequency_tag", "totem.wheel_slot", "totem.header", "totem.panel", "totem.controls", "totem.time", "totem.playhead", "totem.time_axis", "totem.event_lanes", "totem.sparkline", "totem.text_input", "totem.xy_pad", "totem.button", "totem.switch", "totem.option_row", "totem.selector", "totem.trigger_pad", "totem.transport", "totem.fader", "totem.encoder", "totem.stepper", "totem.scrubber", "totem.range_selector"]
+
+/// These only paint: they add no element, so what is picked is the box that the app gave them.
+pub const PAINTED: [str; 6] = ["on_px", "on_px_faded", "on_outline", "on_sprite", "on_ink", "on_mark"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => totem.depth(mut v, "the_depth", totem.Parallax {}, 40.0, { mut v => v.text("in_depth", "Inside", ui.StyleId.none()) })
+                1 => totem.surface(mut v, "the_surface", 120.0, 24.0, { mut v => v.text("in_surface", "Inside", ui.StyleId.none()) })
+                2 => totem.chat_output(mut v, "the_chat_output", [totem.Run { text: "Name" }], totem.ChatOutput {})
+                3 => totem.marker(mut v, "the_marker", .Square, .Paper)
+                4 => totem.blip(mut v, "the_blip", .Tick, .Paper)
+                5 => totem.scale(mut v, "the_scale", totem.Scale {})
+                6 => totem.meter(mut v, "the_meter", 40.0, totem.Meter {})
+                7 => totem.state_lamp(mut v, "the_state_lamp", .On, totem.StateLamp {})
+                8 => totem.live(mut v, "the_live", .Live, true)
+                9 => totem.delta(mut v, "the_delta", 40.0, 40.0, totem.Delta {})
+                10 => totem.counter(mut v, "the_counter", 40.0, 40.0, totem.Counter {})
+                11 => totem.binding(mut v, "the_binding", totem.Binding { keys: ["K"], channel: "A", action: "Play" })
+                12 => totem.face_keys(mut v, "the_face_keys", [totem.FaceKey { key: "Name" }], "Name", true)
+                13 => totem.grid(mut v, "the_grid", .Some(totem.Point { x: 4.0, y: 6.0 }), totem.Grid {})
+                14 => totem.movement_trail(mut v, "the_movement_trail", [totem.Point { x: 4.0, y: 6.0 }, totem.Point { x: 8.0, y: 2.0 }], totem.MovementTrail {})
+                15 => totem.scope(mut v, "the_scope", [totem.Target { at: totem.Point {} }], totem.Scope {})
+                16 => totem.idea_wheel(mut v, "the_idea_wheel", [totem.WheelItem { name: "One" }, totem.WheelItem { name: "Two" }, totem.WheelItem { name: "Three" }], 1, totem.IdeaWheel {})
+                17 => totem.label(mut v, "the_label", "Name", totem.Label {})
+                18 => totem.value(mut v, "the_value", "Name", totem.Value {})
+                19 => totem.chip(mut v, "the_chip", "Name", "Name", .Inverse)
+                20 => totem.status(mut v, "the_status", [totem.Item { name: "Name", value: "Name" }], totem.Status {})
+                21 => totem.callout(mut v, "the_callout", "Name", "Name", totem.Callout {})
+                22 => totem.data_tag(mut v, "the_data_tag", "Name", totem.DataTag {})
+                23 => totem.frequency_tag(mut v, "the_frequency_tag", "Name", totem.FrequencyTag {})
+                24 => totem.wheel_slot(mut v, "the_wheel_slot", "Name", totem.WheelSlot {})
+                25 => totem.header(mut v, "the_header", "Name", totem.Header {})
+                26 => totem.panel(mut v, "the_panel", "Name", true, { mut v => v.text("in_panel", "Inside", ui.StyleId.none()) })
+                27 => totem.controls(mut v, "the_controls", "Name", "Name", "Name", true)
+                28 => totem.time(mut v, "the_time", .At(40.0), totem.Time {})
+                29 => totem.playhead(mut v, "the_playhead", .Checker, true)
+                30 => totem.time_axis(mut v, "the_time_axis", 4.0, 10.0, totem.TimeAxis {})
+                31 => totem.event_lanes(mut v, "the_event_lanes", [totem.Track { label: "One", events: [totem.LaneEvent { time: 4.0 }] }], totem.Interval { start: 0.0, end: 10.0 }, totem.EventLanes {})
+                32 => totem.sparkline(mut v, "the_sparkline", [10.0, 60.0, 30.0], totem.Sparkline {})
+                33 => totem.text_input(mut v, "the_text_input", "Name", "Name", totem.TextInput {}, { move _x => .Go })
+                34 => totem.xy_pad(mut v, "the_xy_pad", "Name", totem.Setting.at(totem.Point { x: 4.0, y: 6.0 }), totem.XYPad {}, { _x => .Go })
+                35 => totem.button(mut v, "the_button", "Name", totem.Button {}, .Go)
+                36 => totem.switch(mut v, "the_switch", "Name", true, totem.Switch {}, .Go)
+                37 => totem.option_row(mut v, "the_option_row", "Name", true, totem.OptionRow {}, .Go)
+                38 => totem.selector(mut v, "the_selector", "Name", [totem.Choice { name: "One" }, totem.Choice { name: "Two" }], 1, totem.Selector {}, { _x => .Go })
+                39 => totem.trigger_pad(mut v, "the_trigger_pad", "Name", totem.TriggerPad {}, { _x => .Go })
+                40 => totem.transport(mut v, "the_transport", .Stopped, 40.0, 40.0, totem.Transport {}, { _x => .Go })
+                41 => totem.fader(mut v, "the_fader", "Name", totem.Setting.at(40.0), totem.Fader {}, { _x => .Go })
+                42 => totem.encoder(mut v, "the_encoder", "Name", totem.Setting.at(40.0), totem.Encoder {}, { _x => .Go })
+                43 => totem.stepper(mut v, "the_stepper", "Name", 40.0, totem.Stepper {}, { _x => .Go })
+                44 => totem.scrubber(mut v, "the_scrubber", "Name", totem.Setting.at(40.0), 40.0, totem.Scrubber {}, { _x => .Go })
+                45 => totem.range_selector(mut v, "the_range_selector", "Name", totem.Setting.at(totem.Interval { start: 20.0, end: 60.0 }), totem.RangeSelector {}, { _x => .Go })
+                46 => totem.surface(mut v, "on_px", 300.0, 200.0, { mut v => totem.px(mut v, 40.0, 40.0, 40.0, 24.0, .Paper) })
+                47 => totem.surface(mut v, "on_px_faded", 300.0, 200.0, { mut v => totem.px_faded(mut v, 40.0, 40.0, 120.0, 24.0, .Paper, 40.0) })
+                48 => totem.surface(mut v, "on_outline", 300.0, 200.0, { mut v => totem.outline(mut v, 40.0, 40.0, 120.0, 24.0, .Paper) })
+                49 => totem.surface(mut v, "on_sprite", 300.0, 200.0, { mut v => totem.sprite(mut v, 40.0, 40.0, [[0u8, 0u8, 8u8, 2u8], [0u8, 2u8, 2u8, 6u8]], .Paper) })
+                50 => totem.surface(mut v, "on_ink", 300.0, 200.0, { mut v => totem.ink(mut v, 40.0, 40.0, "Name", .Paper) })
+                51 => totem.surface(mut v, "on_mark", 300.0, 200.0, { mut v => totem.mark(mut v, 40.0, 40.0, .Square, .Paper) })
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

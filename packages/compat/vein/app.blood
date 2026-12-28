@@ -1,0 +1,44 @@
+/// A list of tasks drawn with Vein: a screen, rows in a loop, controls, a helper, a menu and a sheet.
+namespace veintap.compat.vein
+
+const TASKS: [str; 3] = ["Buy milk", "Water plants", "Call home"]
+
+@derive(Copy, Eq)
+pub enum Msg { Add, Open, Close, Flip(bool), Pick(u64) }
+
+pub struct App {
+    pub system: vein.System = vein.System {}
+    pub is_sheet_open: bool = false
+    pub is_menu_open: bool = false
+    pub is_on: bool = false
+}
+
+fn footer(mut v: ui.View<Msg>, e: vein.Env, is_on: bool) {
+    if is_on { vein.badge(mut v, e, "state", "Synced") } else { vein.badge(mut v, e, "state", "Offline") }
+}
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let e = a.system.env(vein.Theme {})
+        v.stack("root", ui.Box.fill()) { mut v =>
+            v.col("page", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+                vein.text(mut v, e, "title", "Tasks", .LargeTitle, .Primary)
+                vein.card(mut v, e, "today", vein.CardSpec { title: "Today" }) { mut v =>
+                    for i in 0..TASKS.len() { vein.button(mut v, e, "task_$i", TASKS[i], .Pick(i)) }
+                }
+                vein.toggle(mut v, e, "sync", "Sync", a.is_on, { on => .Flip(on) })
+                footer(mut v, e, a.is_on)
+                vein.button(mut v, e, "add", "Add", .Add)
+            }
+            vein.sheet(mut v, e, "new", a.is_sheet_open, vein.SheetBar { title: "New task", done: "Done" }, { _tap => .Close }) { mut v =>
+                vein.button(mut v, e, "save", "Save task", .Close)
+            }
+            if a.is_menu_open {
+                vein.menu(mut v, e, "more", [vein.Action { words: "Rename" }, vein.Action { words: "Move" }], .Some(ui.Rect { x: 60.0, y: 300.0, w: 80.0, h: 30.0 }), { _pick => .Close })
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+        match msg { .Add | .Open => a.is_sheet_open = true, .Close => { a.is_sheet_open = false; a.is_menu_open = false }, .Flip(on) => a.is_on = on, .Pick(_i) => () }
+    }
+}

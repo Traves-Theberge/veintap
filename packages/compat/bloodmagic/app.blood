@@ -1,0 +1,26 @@
+/// An instrument panel drawn with Bloodmagic's glass parts.
+namespace veintap.compat.bloodmagic
+
+@derive(Copy, Eq)
+pub enum Msg { Render, Less, More }
+
+pub struct App { pub renders: u64 = 0 }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let pal = bm_glass.GlassPalette.from_theme(bm_theme.theme_obsidian_dark())
+        let amber = ui.Color.srgb(240, 180, 60, 1.0)
+        v.col("root", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+            bm_glass.draw_badge(mut v, "status", "Ready", amber, amber, false)
+            bm_glass.draw_strip(mut v, "tools", ui.Size { w: 420.0, h: 60.0 }, .Toolbar, pal) { mut v =>
+                let st = bm_glass.choice_style(mut v, pal, false, amber)
+                bm_glass.choice(mut v, "render", "Render", st, .Render, pal)
+            }
+            bm_glass.draw_param_stepper(mut v, "gain", "Gain", "0.5", 0.5, 200.0, .Less, .More, pal)
+            for i in 0..3 {
+                v.row_at("lens", i, ui.Box { h: .Hug }) { mut v => bm_glass.draw_chip(mut v, "name", "Lens $i", amber) }
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Render => a.renders += 1, _ => () } }
+}

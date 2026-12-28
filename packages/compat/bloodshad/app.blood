@@ -1,0 +1,9 @@
+/// The page from Bloodshad's guide, with rows in a loop.
+namespace veintap.compat.bloodshad
+
+pub fn page(names: [str]) -> html.Html {
+    let favorite = bloodshad.toggle("Favorite", html"Favorite")
+    let rows = html""
+    for name in names { rows = html"$rows<li>$name</li>" }
+    html"<main class=\"bs-stack\">$favorite<ul>$rows</ul></main>"
+}

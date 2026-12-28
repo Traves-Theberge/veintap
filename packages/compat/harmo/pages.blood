@@ -1,0 +1,67 @@
+/// Every public component of Harmo, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.harmo.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 45] = ["harmo.button", "harmo.icon_button", "harmo.close_button", "harmo.accent_swatches", "harmo.mode_picker", "harmo.status", "harmo.tag", "harmo.badge", "harmo.kbd", "harmo.avatar", "harmo.table_header", "harmo.table_cell", "harmo.table_row", "harmo.meter", "harmo.meter_bar", "harmo.banner", "harmo.banner_with_action", "harmo.toaster", "harmo.icon", "harmo.icon_styled", "harmo.field", "harmo.text_input", "harmo.text_area", "harmo.search_input", "harmo.checkbox", "harmo.radio_row", "harmo.radio_group", "harmo.switch", "harmo.setting_switch", "harmo.tabs", "harmo.segmented", "harmo.segmented_sliding", "harmo.sidebar", "harmo.sidebar_section_label", "harmo.sidebar_item", "harmo.dialog", "harmo.drawer_with_footer", "harmo.drawer", "harmo.card", "harmo.section", "harmo.divider", "harmo.stat_group", "harmo.stat_tile", "harmo.empty_state", "harmo.empty_state_with_action"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let t = harmo.Tokens.resolve(.Blood, .Red)
+        let cols = [ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }]
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => harmo.button(mut v, "the_button", "Name", harmo.ButtonSpec {}, t, .Go)
+                1 => harmo.icon_button(mut v, "the_icon_button", harmo.IconButtonSpec { label: "Name", icon: .Close }, t, .Go)
+                2 => harmo.close_button(mut v, "the_close_button", t, .Go)
+                3 => harmo.accent_swatches(mut v, "the_accent_swatches", .Red, t, { _x => .Go })
+                4 => harmo.mode_picker(mut v, "the_mode_picker", .Blood, t, { _x => .Go })
+                5 => harmo.status(mut v, "the_status", "Name", .Neutral, true, t)
+                6 => harmo.tag(mut v, "the_tag", "Name", .Some(t.text), t)
+                7 => harmo.badge(mut v, "the_badge", "Name", .Neutral, t)
+                8 => harmo.kbd(mut v, "the_kbd", "Name", t)
+                9 => harmo.avatar(mut v, "the_avatar", harmo.AvatarSpec { initials: "Name" }, t)
+                10 => harmo.table_header(mut v, "the_table_header", ["One", "Two"], cols, t)
+                11 => harmo.table_cell(mut v, "the_table_cell", { mut v => v.text("in_table_cell", "Inside", ui.StyleId.none()) })
+                12 => harmo.table_row(mut v, "the_table_row", cols, harmo.TableRowSpec {}, t, { mut v => v.text("in_table_row", "Inside", ui.StyleId.none()) })
+                13 => harmo.meter(mut v, "the_meter", harmo.MeterSpec { filled: 2 }, t)
+                14 => harmo.meter_bar(mut v, "the_meter_bar", 0.5, t)
+                15 => harmo.banner(mut v, "the_banner", harmo.BannerSpec { message: "Name" }, t)
+                16 => harmo.banner_with_action(mut v, "the_banner_with_action", harmo.BannerSpec { message: "Name", action_label: "Undo" }, t, .Go)
+                17 => harmo.toaster(mut v, "the_toaster", [harmo.ToastEntry { id: 1, kind: .Neutral, title: "Name", description: "Name" }], true, t, .Go, { _x => .Go }, { _x => .Go })
+                18 => harmo.icon(mut v, "the_icon", .Close, 20.0, t.text)
+                19 => harmo.icon_styled(mut v, "the_icon_styled", .Close, 20.0, t.text, ui.StyleId.none())
+                20 => harmo.field(mut v, "the_field", harmo.FieldSpec { label: "Name" }, t, { mut v => v.text("in_field", "Inside", ui.StyleId.none()) })
+                21 => harmo.text_input(mut v, "the_text_input", harmo.InputSpec { label: "Name", value: "Ada" }, t, { move _x => .Go })
+                22 => harmo.text_area(mut v, "the_text_area", harmo.TextAreaSpec { label: "Name" }, ["One", "Two"], t, { _x0, move _x1 => .Go }, { _x => .Go })
+                23 => harmo.search_input(mut v, "the_search_input", harmo.SearchSpec { value: "Ada" }, t, .Go, { move _x => .Go })
+                24 => harmo.checkbox(mut v, "the_checkbox", harmo.CheckboxSpec { label: "Name" }, t, .Go)
+                25 => harmo.radio_row(mut v, "the_radio_row", harmo.RadioSpec { label: "Name" }, t, .Go)
+                26 => harmo.radio_group(mut v, "the_radio_group", ["One", "Two"], 1, t, { _x => .Go })
+                27 => harmo.switch(mut v, "the_switch", harmo.SwitchSpec { label: "Name" }, t, .Go)
+                28 => harmo.setting_switch(mut v, "the_setting_switch", harmo.SettingSpec { title: "Name" }, t, .Go)
+                29 => harmo.tabs(mut v, "the_tabs", ["One", "Two"], [80.0, 80.0], 1, t, { _x => .Go })
+                30 => harmo.segmented(mut v, "the_segmented", ["One", "Two"], 1, .Default, t, { _x => .Go })
+                31 => harmo.segmented_sliding(mut v, "the_segmented_sliding", ["One", "Two"], 80.0, 1, t, { _x => .Go })
+                32 => harmo.sidebar(mut v, "the_sidebar", harmo.SidebarSpec { brand: "Name" }, t, .Go, { mut v => v.text("in_sidebar", "Inside", ui.StyleId.none()) })
+                33 => harmo.sidebar_section_label(mut v, "the_sidebar_section_label", "Name", false, t)
+                34 => harmo.sidebar_item(mut v, "the_sidebar_item", harmo.SidebarItemSpec { label: "Name" }, t, .Go)
+                35 => harmo.dialog(mut v, "the_dialog", harmo.DialogSpec { open: true, title: "Name" }, t, .Go, { mut v => v.text("in_dialog", "Inside", ui.StyleId.none()) })
+                36 => harmo.drawer_with_footer(mut v, "the_drawer_with_footer", harmo.DrawerSpec { open: true, title: "Name" }, t, .Go, { mut v => v.text("in_drawer_with_footer_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_drawer_with_footer_2", "Inside", ui.StyleId.none()) })
+                37 => harmo.drawer(mut v, "the_drawer", harmo.DrawerSpec { open: true, title: "Name" }, t, .Go, { mut v => v.text("in_drawer", "Inside", ui.StyleId.none()) })
+                38 => harmo.card(mut v, "the_card", .Tinted, t, { mut v => v.text("in_card", "Inside", ui.StyleId.none()) })
+                39 => harmo.section(mut v, "the_section", harmo.SectionSpec { title: "Name" }, t, { mut v => v.text("in_section_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_section_2", "Inside", ui.StyleId.none()) })
+                40 => harmo.divider(mut v, "the_divider", t)
+                41 => harmo.stat_group(mut v, "the_stat_group", t, { mut v => v.text("in_stat_group", "Inside", ui.StyleId.none()) })
+                42 => harmo.stat_tile(mut v, "the_stat_tile", harmo.StatSpec { label: "Name", value: "Name" }, t)
+                43 => harmo.empty_state(mut v, "the_empty_state", harmo.EmptyStateSpec { title: "Name" }, t)
+                44 => harmo.empty_state_with_action(mut v, "the_empty_state_with_action", harmo.EmptyStateSpec { title: "Name", action_label: "Add" }, t, .Go)
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

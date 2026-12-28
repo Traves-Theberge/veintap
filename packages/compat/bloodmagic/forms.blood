@@ -1,0 +1,40 @@
+/// The ways an app can call a component of bloodmagic's `bm_glass`, one to a page. `forms_tests.blood` picks each.
+namespace veintap.compat.bloodmagic.forms
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub struct Forms { pub page: u64 }
+
+fn draw_from_helper(mut v: ui.View<Msg>) {
+    let amber = ui.Color.srgb(240, 180, 60, 1.0)
+    bm_glass.draw_chip(mut v, "helped", "Helped", amber)
+}
+
+impl ui.App<Msg> for Forms {
+    fn draw(a: Forms, mut v: ui.View<Msg>) {
+        let amber = ui.Color.srgb(240, 180, 60, 1.0)
+        v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => for i in 0..3 {
+                    v.row_at("line", i, ui.Box { h: .Hug }) { mut v => bm_glass.draw_chip(mut v, "tag", "Tag $i", amber) }
+                }
+                1 | 2 => if a.page == 1 {
+                    bm_glass.draw_chip(mut v, "yes", "Yes", amber)
+                } else {
+                    bm_glass.draw_chip(mut v, "no", "No", amber)
+                }
+                3 | 4 => if a.page == 3 {
+                    bm_glass.draw_chip(mut v, "same", "On", amber)
+                } else {
+                    bm_glass.draw_chip(mut v, "same", "Off", amber)
+                }
+                _ => {
+                    v.col("left", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                    v.col("right", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                }
+            }
+        }
+    }
+    fn on(mut _a: Forms, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

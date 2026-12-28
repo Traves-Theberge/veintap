@@ -1,0 +1,13 @@
+/// BloodlineUI.
+Package {
+    name: "veintap.compat.bloodline"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.compat" }
+        Dep { name: "bloodlineui", source: .Git { url: "https://github.com/boomytc/BloodlineUI", rev: "8eea19b05c250a8a2e962a8837d75e9d93d3abba", path: "packages/kit" }, caps: [] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+}

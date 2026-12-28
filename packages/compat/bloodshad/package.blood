@@ -1,0 +1,12 @@
+/// Bloodshad draws web pages as HTML, not with `ui`.
+Package {
+    name: "veintap.compat.bloodshad"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.index" }
+        Dep { name: "bloodshad", source: .Git { url: "https://github.com/CleanSlice/bloodshad", rev: "da4e5b812748ab202221ab8cfc2944b5533c53bf", path: "ui" }, caps: [] }
+        Dep { name: "html", source: .Blood }
+    ]
+}

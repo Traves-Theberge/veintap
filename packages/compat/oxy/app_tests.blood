@@ -1,0 +1,35 @@
+namespace veintap.compat.oxy.tests
+
+const FILE: str = "packages/compat/oxy/app.blood"
+
+/// Draws the view into a scene, as `oxy.native.run` does in its window.
+fn shown() -> ui.Scene<oxy.native.Event<veintap.compat.oxy.Msg>> {
+    let shell = ui.FakeShell {}
+    let notes = oxy.native.Notes { testing: true }
+    let w = ui.Scene.open<oxy.native.Event<veintap.compat.oxy.Msg>>(64, 400.0, 600.0)
+    let _ = w.step_with(0i64, mut shell, ui.OutlineText {}, { _s: i64, mut v =>
+        oxy.native.show(veintap.compat.oxy.view(0, oxy.native.Build<veintap.compat.oxy.Msg> {}), oxy.style.Sheet {}, 0, oxy.native.Memory {}, mut notes, mut v)
+    })
+    w
+}
+
+test "elements lead to the lines that make them" {
+    provide { std.sys.Host } {
+        let j = veintap.compat.Judge.new(FILE, std.sys.Fs.read_text(FILE)?)
+        let w = shown()
+        j.expect(w, "button", j.text(w, "Add"), j.line_of("o.button(\"Add\")", 0))
+        j.expect(w, "second button", j.text(w, "Reset"), j.line_of("o.button(\"Reset\")", 0))
+        j.expect(w, "heading", j.text(w, "Count: 0"), j.line_of("o.h1(\"Count", 0))
+        for i in 0..3 { j.expect(w, "row $i", j.text(w, "Row $i"), j.line_of("o.p(\"Row", 0)) }
+    }
+}
+
+test "an element's id is its place among its siblings" {
+    provide { std.sys.Host } {
+        let j = veintap.compat.Judge.new(FILE, std.sys.Fs.read_text(FILE)?)
+        let w = shown()
+        let page = ui.key("window0").child("0").child("0")
+        std.test.assert_eq(j.texts(w), j.rect(w, page.child("1").child("0")) is .Some(_), true)
+        std.test.assert_eq(j.texts(w), j.rect(w, page.child("1").child("1")) is .Some(_), true)
+    }
+}

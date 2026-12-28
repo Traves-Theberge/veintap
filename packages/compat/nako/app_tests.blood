@@ -1,0 +1,35 @@
+namespace veintap.compat.nako.tests
+
+const FILE: str = "packages/compat/nako/app.blood"
+
+fn open(move app: veintap.compat.nako.App) -> veintap.compat.Bench<veintap.compat.nako.App, veintap.compat.nako.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.nako.App, veintap.compat.nako.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 620.0, 640.0)
+}
+
+test "components and repeated rows lead to their calls" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.nako.App {})?
+        b.expect("action", b.text("Save"), b.line_of("nako.ui.action(mut v, \"save\"", 0))
+        b.expect("text in a pressable card", b.text("Shopping"), b.line_of("v.text(\"words\"", 0))
+        for i in 0..3 { b.expect("note $i", b.text("Note $i"), b.line_of("nako.ui.action(mut v, \"open\"", 0)) }
+    }
+}
+
+test "a popup's item leads to its own call" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.nako.App { is_menu_open: true })?
+        b.expect("menu item", b.text("Rename"), b.line_of("nako.ui.menu_item(mut v, \"rename\"", 0))
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.nako.App {})?
+        b.expect_grab("action", b.text("Save"), b.line_of("nako.ui.action(mut v, \"save\"", 0))
+        assert b.app.saves == 0
+        b.click(b.text("Save"))
+        assert b.app.saves == 1
+    }
+}

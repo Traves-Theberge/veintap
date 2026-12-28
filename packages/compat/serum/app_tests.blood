@@ -1,0 +1,66 @@
+namespace veintap.compat.serum.tests
+
+const FILE: str = "packages/compat/serum/app.blood"
+
+fn open(move app: veintap.compat.serum.App) -> veintap.compat.Bench<veintap.compat.serum.App, veintap.compat.serum.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.serum.App, veintap.compat.serum.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 620.0, 640.0)
+}
+
+test "components lead to the calls that drew them" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.serum.App {})?
+        b.expect("tab", b.text("Activity"), b.line_of("serum.components.tabs(mut v, \"views\"", 0))
+        b.expect("card", b.corner(ui.key("root").child("page").child("project")), b.line_of("serum.components.card(mut v, \"project\"", 0))
+        b.expect("card title", b.text("Project"), b.line_of("serum.components.card(mut v, \"project\"", 0))
+        b.expect("button", b.text("Publish"), b.line_of("serum.components.button(mut v, \"publish\"", 0))
+        b.expect("badge", b.text("Draft"), b.line_of("serum.components.badge(mut v, \"state\"", 0))
+    }
+}
+
+test "repeated rows lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.serum.App {})?
+        for i in 0..3 { b.expect("stat $i", b.text("Visits $i"), b.line_of("serum.components.stat_card(mut v, \"visits\"", 0)) }
+    }
+}
+
+test "the command palette leads to the call that opened it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.serum.App { is_palette_open: true })?
+        b.expect("command", b.text("Rename"), b.line_of("serum.components.command_palette(mut v, \"commands\"", 0))
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.serum.App {})?
+        b.expect_grab("button", b.text("Publish"), b.line_of("serum.components.button(mut v, \"publish\"", 0))
+        assert b.app.publishes == 0
+        b.click(b.text("Publish"))
+        assert b.app.publishes == 1
+    }
+}
+
+test "with its source copied into the app, a component leads to its own line and then to the app's" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.serum.App {})?
+        let copied = "library/src/components/badge.blood"
+        let source = std.sys.Fs.read_text(copied)?
+        let index = veintap.index.Index {}
+        veintap.index.scan(FILE, b.judge.source, mut index)
+        veintap.index.scan(copied, source, mut index)
+        let resolver = veintap.Resolver.new(index)
+        let at = b.text("Draft")
+        let .Some(node) = veintap.pick(b.surface.win, at.x, at.y, ui.Id.none()) else { assert false; return }
+        let text = resolver.format([resolver.element(b.surface.win, node)], "", 3)
+        let line: u64 = 1
+        for each in source.lines() {
+            if each.contains("v.text(\"label\", label") { break }
+            line += 1
+        }
+        std.test.assert_eq("the badge's own line, in:\n$text", text.lines()[0].contains("(at $copied:$line:"), true)
+        std.test.assert_eq("the app's line, in:\n$text", text.contains("(at ${b.line_of("serum.components.badge(mut v, \"state\"", 0)})"), true)
+    }
+}

@@ -1,0 +1,90 @@
+/// Every public component of SerumUI, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.serum.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 69] = ["serum.components.ai_composer", "serum.components.animated_accordion", "serum.components.animated_beam", "serum.components.animated_list", "serum.components.ascii_art", "serum.components.ascii_glitch_ripple", "serum.components.backlight", "serum.components.badge", "serum.components.status_dot", "serum.components.bento_grid", "serum.components.border_beam", "serum.components.button", "serum.components.shimmer_button", "serum.components.confirm_button", "serum.components.icon_button", "serum.components.calendar_grid", "serum.components.card", "serum.components.cards_block", "serum.components.circle_menu", "serum.components.code_block", "serum.components.code_diff", "serum.components.collapsible_sidebar", "serum.components.comet_card", "serum.components.command_palette", "serum.components.container_text_flip", "serum.components.data_table", "serum.components.dither_grid", "serum.components.draggable_card", "serum.components.empty_state", "serum.components.equaliser", "serum.components.file_tree", "serum.components.flip_words", "serum.components.floating_dock", "serum.components.folder_stack", "serum.components.footer_four_grids", "serum.components.glass_folder_cards", "serum.components.glow_border", "serum.components.highlight_grid", "serum.components.hover_reveal_list", "serum.components.kbd", "serum.components.kinetic_loader", "serum.components.liquid_button", "serum.components.magic_card", "serum.components.magnetic_button", "serum.components.marquee", "serum.components.number_ticker", "serum.components.particle_field", "serum.components.progress_bar", "serum.components.skeleton", "serum.components.pulse_rings", "serum.components.ruler", "serum.components.sheet", "serum.components.slide_to_confirm", "serum.components.sparkles_text", "serum.components.sparkline", "serum.components.spotlight_card", "serum.components.spotlight_navbar", "serum.components.stat_card", "serum.components.stepper", "serum.components.switch_toggle", "serum.components.tabs", "serum.components.terminal_window", "serum.components.text_hover_effect", "serum.components.tilt_card", "serum.components.toast", "serum.components.toast_stack", "serum.components.typing_animation", "serum.components.widget_grid", "serum.hairline"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let p = serum.palette(ui.tokens.Theme.Dark, .CrimsonNocturne)
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => serum.components.ai_composer(mut v, "the_ai_composer", "Name", "Name", true, p, .Go)
+                1 => serum.components.animated_accordion(mut v, "the_animated_accordion", ["One", "Two"], ["One", "Two"], 1, p, { _x => .Go })
+                2 => serum.components.animated_beam(mut v, "the_animated_beam", "Name", "Name", 0.5, p)
+                3 => serum.components.animated_list(mut v, "the_animated_list", ["One", "Two"], 1, p)
+                4 => serum.components.ascii_art(mut v, "the_ascii_art", ["One", "Two"], 1, p)
+                5 => serum.components.ascii_glitch_ripple(mut v, "the_ascii_glitch_ripple", "Name", 1, true, p)
+                6 => serum.components.backlight(mut v, "the_backlight", "Name", 0.8, p)
+                7 => serum.components.badge(mut v, "the_badge", "Name", .Ok, p)
+                8 => serum.components.status_dot(mut v, "the_status_dot", "Name", .Ok, p)
+                9 => serum.components.bento_grid(mut v, "the_bento_grid", ["One", "Two"], ["One", "Two"], [true, false], p, { _x => .Go })
+                10 => serum.components.border_beam(mut v, "the_border_beam", "Name", 0.5, p, { mut v => v.text("in_border_beam", "Inside", ui.StyleId.none()) })
+                11 => serum.components.button(mut v, "the_button", "Name", serum.components.ButtonSpec {}, p, .Go)
+                12 => serum.components.shimmer_button(mut v, "the_shimmer_button", "Name", true, p, .Go)
+                13 => serum.components.confirm_button(mut v, "the_confirm_button", "Name", true, p, .Go, .Go)
+                14 => serum.components.icon_button(mut v, "the_icon_button", "Name", "gear", serum.components.ButtonSpec {}, p, .Go)
+                15 => serum.components.calendar_grid(mut v, "the_calendar_grid", "Name", 1, 1, p, { _x => .Go })
+                16 => serum.components.card(mut v, "the_card", "Name", "Name", p, { mut v => v.text("in_card", "Inside", ui.StyleId.none()) })
+                17 => serum.components.cards_block(mut v, "the_cards_block", ["One", "Two"], ["One", "Two"], p)
+                18 => serum.components.circle_menu(mut v, "the_circle_menu", ["One", "Two"], 1, p, { _x => .Go })
+                19 => serum.components.code_block(mut v, "the_code_block", "Name", ["One", "Two"], p, .Go)
+                20 => serum.components.code_diff(mut v, "the_code_diff", ["One", "Two"], p)
+                21 => serum.components.collapsible_sidebar(mut v, "the_collapsible_sidebar", ["One", "Two"], 1, true, p, { _x => .Go })
+                22 => serum.components.comet_card(mut v, "the_comet_card", "Name", 1, p, { mut v => v.text("in_comet_card", "Inside", ui.StyleId.none()) })
+                23 => serum.components.command_palette(mut v, "the_command_palette", "Name", ["One", "Two"], 1, p, { _x => .Go }, .Go)
+                24 => serum.components.container_text_flip(mut v, "the_container_text_flip", "Name", "Name", 0.5, p)
+                25 => serum.components.data_table(mut v, "the_data_table", ["One", "Two"], [["A", "B"], ["C", "D"]], 1, p, { _x => .Go })
+                26 => serum.components.dither_grid(mut v, "the_dither_grid", 1, 1, 1, p)
+                27 => serum.components.draggable_card(mut v, "the_draggable_card", "Name", 40.0, 40.0, p)
+                28 => serum.components.empty_state(mut v, "the_empty_state", "Name", "Name", p, .Go, "Name")
+                29 => serum.components.equaliser(mut v, "the_equaliser", [0.2, 0.4, 0.6, 0.8, 1.0], p)
+                30 => serum.components.file_tree(mut v, "the_file_tree", ["One", "Two"], 1, p, { _x => .Go })
+                31 => serum.components.flip_words(mut v, "the_flip_words", "Name", ["One", "Two"], 1, p)
+                32 => serum.components.floating_dock(mut v, "the_floating_dock", ["One", "Two"], 1, p, { _x => .Go })
+                33 => serum.components.folder_stack(mut v, "the_folder_stack", ["One", "Two"], 1, p, { _x => .Go })
+                34 => serum.components.footer_four_grids(mut v, "the_footer_four_grids", "Name", ["One", "Two"], ["One", "Two"], p)
+                35 => serum.components.glass_folder_cards(mut v, "the_glass_folder_cards", ["One", "Two"], 1, p, { _x => .Go })
+                36 => serum.components.glow_border(mut v, "the_glow_border", "Name", p, { mut v => v.text("in_glow_border", "Inside", ui.StyleId.none()) })
+                37 => serum.components.highlight_grid(mut v, "the_highlight_grid", ["One", "Two"], 1, p, { _x => .Go })
+                38 => serum.components.hover_reveal_list(mut v, "the_hover_reveal_list", ["One", "Two"], 1, p, { _x => .Go })
+                39 => serum.components.kbd(mut v, "the_kbd", "Name", p)
+                40 => serum.components.kinetic_loader(mut v, "the_kinetic_loader", "Name", 1, p)
+                41 => serum.components.liquid_button(mut v, "the_liquid_button", "Name", 1, true, p, .Go)
+                42 => serum.components.magic_card(mut v, "the_magic_card", "Name", 40.0, 40.0, p, { mut v => v.text("in_magic_card", "Inside", ui.StyleId.none()) })
+                43 => serum.components.magnetic_button(mut v, "the_magnetic_button", "Name", true, p, .Go)
+                44 => serum.components.marquee(mut v, "the_marquee", ["One", "Two"], 0.5, 320.0, p)
+                45 => serum.components.number_ticker(mut v, "the_number_ticker", 1, "Name", p)
+                46 => serum.components.particle_field(mut v, "the_particle_field", 1, 1, p)
+                47 => serum.components.progress_bar(mut v, "the_progress_bar", 0.5, "Name", p)
+                48 => serum.components.skeleton(mut v, "the_skeleton", 120.0, 24.0, p)
+                49 => serum.components.pulse_rings(mut v, "the_pulse_rings", 1, p)
+                50 => serum.components.ruler(mut v, "the_ruler", 0.5, 1, p)
+                51 => serum.components.sheet(mut v, "the_sheet", "Name", p, { mut v => v.text("in_sheet", "Inside", ui.StyleId.none()) }, .Go)
+                52 => serum.components.slide_to_confirm(mut v, "the_slide_to_confirm", "Name", 0.5, p, .Go)
+                53 => serum.components.sparkles_text(mut v, "the_sparkles_text", "Name", 1, p)
+                54 => serum.components.sparkline(mut v, "the_sparkline", [1.0, 3.0, 2.0], 120.0, 24.0, p)
+                55 => serum.components.spotlight_card(mut v, "the_spotlight_card", "Name", "Name", true, p, { mut v => v.text("in_spotlight_card", "Inside", ui.StyleId.none()) })
+                56 => serum.components.spotlight_navbar(mut v, "the_spotlight_navbar", "Name", ["One", "Two"], 1, 320.0, p, { _x => .Go })
+                57 => serum.components.stat_card(mut v, "the_stat_card", "Name", "Name", "Name", true, p)
+                58 => serum.components.stepper(mut v, "the_stepper", ["One", "Two"], 1, p)
+                59 => serum.components.switch_toggle(mut v, "the_switch_toggle", "Name", true, p, .Go)
+                60 => serum.components.tabs(mut v, "the_tabs", ["One", "Two"], 1, 320.0, p, { _x => .Go })
+                61 => serum.components.terminal_window(mut v, "the_terminal_window", ["One", "Two"], p)
+                62 => serum.components.text_hover_effect(mut v, "the_text_hover_effect", "Name", 1, p)
+                63 => serum.components.tilt_card(mut v, "the_tilt_card", "Name", "Name", 1, p, { mut v => v.text("in_tilt_card", "Inside", ui.StyleId.none()) })
+                64 => serum.components.toast(mut v, "the_toast", "Name", "Name", .Ok, p, .Go, "Name")
+                65 => serum.components.toast_stack(mut v, "the_toast_stack", ["One", "Two"], p)
+                66 => serum.components.typing_animation(mut v, "the_typing_animation", "Name", 1, p)
+                67 => serum.components.widget_grid(mut v, "the_widget_grid", ["One", "Two"], 1, 40.0, 40.0, p)
+                68 => serum.hairline(mut v, "the_hairline", p)
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

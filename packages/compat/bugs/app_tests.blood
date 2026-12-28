@@ -1,0 +1,79 @@
+namespace veintap.compat.bugs.tests
+
+const FILE: str = "packages/compat/bugs/app.blood"
+
+fn open() -> veintap.compat.Bench<veintap.compat.bugs.App, veintap.compat.bugs.Msg> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    veintap.compat.open<veintap.compat.bugs.App, veintap.compat.bugs.Msg>(veintap.compat.bugs.App {}, FILE, std.sys.Fs.read_text(FILE)?, 200.0, 400.0)
+}
+
+test "a component whose key comes third is named" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.expect("button", b.text("Save"), b.line_of("veintap.compat.bugs.kit.button(", 0))
+    }
+}
+
+test "a component given a label where others take a key is named" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.expect("title", b.text("Team"), b.line_of("veintap.compat.bugs.kit.title(", 0))
+    }
+}
+
+test "a component without a key is named" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.expect("chart", b.corner(ui.key("root").child("sales")), b.line_of("veintap.compat.bugs.kit.paint(", 0))
+    }
+}
+
+test "a component called on an item of a list is named" {
+    provide { std.sys.Host } {
+        let b = open()?
+        for i in 0..2 { b.expect("lamp $i", b.text("Lamp $i"), b.line_of("lamps[i].show(", 0)) }
+    }
+}
+
+test "a component called on a value written in place is named" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.expect("sheet", b.text("Session"), b.line_of("veintap.compat.bugs.kit.Sheet {", 0))
+    }
+}
+
+test "a component with a key made at run time is named, some boxes deep in another component" {
+    provide { std.sys.Host } {
+        let b = open()?
+        for i in 0..2 { b.expect("task $i", b.text("Task $i"), b.line_of("veintap.compat.bugs.kit.badge(mut v, \"task_", 0)) }
+    }
+}
+
+test "a component without a key isn't mixed up with one whose key isn't there" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.expect("captions", b.text("Close"), b.line_of("veintap.compat.bugs.kit.captions(", 0))
+    }
+}
+
+test "what is drawn in a component leads to its own call, though the component has a key that the app uses elsewhere" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.expect("heading", b.text("Sure?"), b.line_of("veintap.compat.bugs.kit.heading(", 0))
+    }
+}
+
+test "with the library scanned too, a component's text is not said to come from another component" {
+    provide { std.sys.Host } {
+        let b = open()?
+        let library = "packages/compat/bugs/library.blood"
+        let index = veintap.index.Index {}
+        veintap.index.scan(FILE, b.judge.source, mut index)
+        veintap.index.scan(library, std.sys.Fs.read_text(library)?, mut index)
+        let at = b.text("Draft")
+        let .Some(node) = veintap.pick(b.surface.win, at.x, at.y, ui.Id.none()) else { assert false; return }
+        let r = veintap.Resolver.new(index)
+        let text = r.format([r.element(b.surface.win, node)], "", 3)
+        std.test.assert_eq("only the badge draws this label, but Veintap says:\n$text", text.contains("kit.dot"), false)
+        assert text.contains("(at ${b.line_of("veintap.compat.bugs.kit.badge(mut v, \"state\"", 0)})")
+    }
+}

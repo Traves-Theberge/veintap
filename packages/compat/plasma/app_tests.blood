@@ -1,0 +1,44 @@
+namespace veintap.compat.plasma.tests
+
+const FILE: str = "packages/compat/plasma/app.blood"
+
+fn open() -> veintap.compat.Bench<veintap.compat.plasma.App, veintap.compat.plasma.Msg> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    veintap.compat.open<veintap.compat.plasma.App, veintap.compat.plasma.Msg>(veintap.compat.plasma.App {}, FILE, std.sys.Fs.read_text(FILE)?, 620.0, 640.0)
+}
+
+test "components, and those called on the labels, lead to their calls" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.expect("tab", b.text("Session"), b.line_of("plasma.tabs(mut v, \"views\"", 0))
+        b.expect("setting", b.text("Limiter"), b.line_of("plasma.setting(mut v, \"limit\"", 0))
+        b.expect("toggle", b.text("Mute"), b.line_of("words.toggle(mut v, \"mute\"", 0))
+        b.expect("button", b.text("Open session"), b.line_of("plasma.button(mut v, \"open\"", 0))
+    }
+}
+
+test "repeated rows lead to the line in the helper, in the right branch" {
+    provide { std.sys.Host } {
+        let b = open()?
+        for name in ["Kick", "Snare", "Hat"] { b.expect(name, b.text(name), b.line_of("plasma.status(mut v, \"state\"", 0)) }
+        let row = ui.key("shell").child("page")
+        b.expect("loud", b.center(row.index(1).child("loud")), b.line_of("plasma.level(mut v, \"loud\"", 0))
+        b.expect("quiet", b.center(row.index(2).child("quiet")), b.line_of("plasma.level(mut v, \"quiet\"", 0))
+    }
+}
+
+test "a dialog leads to its call, and a button in it to its own" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.click(b.text("Open session"))
+        b.expect("dialog", b.corner(ui.key("shell").child("session").child("panel")), b.line_of("plasma.Dialog { title: \"Session\" }", 0))
+        b.expect("its button", b.text("Pin group"), b.line_of("plasma.button(mut v, \"pin\"", 0))
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open()?
+        b.expect_grab("setting", b.text("Limiter"), b.line_of("plasma.setting(mut v, \"limit\"", 0))
+        assert !b.app.is_on
+    }
+}

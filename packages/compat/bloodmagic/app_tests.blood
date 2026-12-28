@@ -1,0 +1,36 @@
+namespace veintap.compat.bloodmagic.tests
+
+const FILE: str = "packages/compat/bloodmagic/app.blood"
+
+fn open(move app: veintap.compat.bloodmagic.App) -> veintap.compat.Bench<veintap.compat.bloodmagic.App, veintap.compat.bloodmagic.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.bloodmagic.App, veintap.compat.bloodmagic.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 520.0, 460.0)
+}
+
+test "components lead to the calls that drew them" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloodmagic.App {})?
+        b.expect("badge", b.text("Ready"), b.line_of("bm_glass.draw_badge(mut v, \"status\"", 0))
+        b.expect("strip", b.corner(ui.key("root").child("tools")), b.line_of("bm_glass.draw_strip(mut v, \"tools\"", 0))
+        b.expect("button", b.text("Render"), b.line_of("bm_glass.choice(mut v, \"render\"", 0))
+        b.expect("stepper", b.text("+"), b.line_of("bm_glass.draw_param_stepper(mut v, \"gain\"", 0))
+    }
+}
+
+test "repeated rows lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloodmagic.App {})?
+        for i in 0..3 { b.expect("chip $i", b.text("Lens $i"), b.line_of("bm_glass.draw_chip(mut v, \"name\"", 0)) }
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloodmagic.App {})?
+        b.expect_grab("button", b.text("Render"), b.line_of("bm_glass.choice(mut v, \"render\"", 0))
+        assert b.app.renders == 0
+        b.click(b.text("Render"))
+        assert b.app.renders == 1
+    }
+}

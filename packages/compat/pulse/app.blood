@@ -1,0 +1,47 @@
+/// Eight of Pulse's pieces, as its guide uses them: a `pulse.Live` for each, shown by its slot.
+namespace veintap.compat.pulse
+
+pub struct Msg { pub which: u64, pub touch: pulse.Touch }
+
+pub struct App {
+    pub pen: pulse.Pen = pulse.Pen.new()
+    pub tick: pulse.Tick = pulse.Tick {}
+    pub save: pulse.Live<pulse.buttons.Volt> = pulse.Live.new(pulse.buttons.Volt { label: "Save" }, 160.0, 90.0)
+    pub wifi: pulse.Live<pulse.toggles.Tog> = pulse.Live.new(pulse.toggles.Tog { on: true }, 160.0, 90.0)
+    pub mail: pulse.Live<pulse.inputs.Mail> = pulse.Live.new(pulse.inputs.Mail {}, 300.0, 90.0)
+    pub price: pulse.Live<pulse.charts.Candle> = pulse.Live.new(pulse.charts.Candle {}, 300.0, 160.0)
+    pub likes: Vec<pulse.Live<pulse.buttons.Love>> = [pulse.Live.new(pulse.buttons.Love {}, 90.0, 80.0), pulse.Live.new(pulse.buttons.Love {}, 90.0, 80.0), pulse.Live.new(pulse.buttons.Love {}, 90.0, 80.0)]
+    pub is_done: bool = false
+    pub touches: u64 = 0
+}
+
+impl ui.App<Msg> for App {
+    fn draw(s: App, mut v: ui.View<Msg>) {
+        let plain = v.style(ui.Style {})
+        v.col("page", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(24.0) }) { mut v =>
+            v.row("top", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+                s.save.slot.show(mut v, "save", "Save", .Button, plain) { touch => Msg { which: 0, touch } }
+                s.wifi.slot.show(mut v, "wifi", "Wi-Fi", .Button, plain) { touch => Msg { which: 1, touch } }
+            }
+            s.mail.slot.show(mut v, "mail", "Email", .Field, plain) { touch => Msg { which: 2, touch } }
+            s.price.slot.show(mut v, "price", "Price", .Picture, plain) { touch => Msg { which: 3, touch } }
+            v.row("likes", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+                for i in 0..s.likes.len() {
+                    v.col_ix(i, ui.Box { w: .Hug, h: .Hug }) { mut v => s.likes[i].slot.show(mut v, "like", "Like $i", .Button, plain) { touch => Msg { which: 4, touch } } }
+                }
+            }
+            if s.is_done { v.text("done", "Done", ui.StyleId.none()) } else { v.text("wait", "Waiting", ui.StyleId.none()) }
+        }
+    }
+
+    fn on(mut s: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { s.touches += if msg.touch is .Down { .. } { 1 } else { 0 } }
+}
+
+/// One frame, as `pulse.run` does before each draw.
+pub fn App.step(mut s: App) {
+    let _ = s.save.step(mut s.pen, mut s.tick)
+    let _ = s.wifi.step(mut s.pen, mut s.tick)
+    let _ = s.mail.step(mut s.pen, mut s.tick)
+    let _ = s.price.step(mut s.pen, mut s.tick)
+    for i in 0..s.likes.len() { let _ = s.likes[i].step(mut s.pen, mut s.tick) }
+}

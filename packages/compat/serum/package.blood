@@ -1,0 +1,13 @@
+/// SerumUI. Its README says MIT, but it has no licence file, so it is only a dependency and never copied here.
+Package {
+    name: "veintap.compat.serum"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.compat" }
+        Dep { name: "serum", source: .Git { url: "https://github.com/rishabhx29/serumui", rev: "aa923758313ddb9e4c11f0b1baa8e0d05fbc4564" }, caps: [] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+}

@@ -1,0 +1,44 @@
+namespace veintap.compat.harmo.tests
+
+const FILE: str = "packages/compat/harmo/app.blood"
+
+fn open(move app: veintap.compat.harmo.App) -> veintap.compat.Bench<veintap.compat.harmo.App, veintap.compat.harmo.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.harmo.App, veintap.compat.harmo.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 640.0, 560.0)
+}
+
+test "components lead to the calls that drew them" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.harmo.App {})?
+        b.expect("card", b.corner(ui.key("root").child("page").child("hero")), b.line_of("harmo.card(mut v, \"hero\"", 0))
+        b.expect("badge", b.text("120fps"), b.line_of("harmo.badge(mut v, \"speed\"", 0))
+        b.expect("button", b.text("Save changes"), b.line_of("harmo.button(mut v, \"save\"", 0))
+        b.expect("segment", b.text("Board"), b.line_of("harmo.segmented(mut v, \"view\"", 0))
+    }
+}
+
+test "repeated rows lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.harmo.App {})?
+        for i in 0..3 { b.expect("issue $i", b.text("Issue $i"), b.line_of("harmo.badge(mut v, \"state\"", 0)) }
+    }
+}
+
+test "a dialog and its content lead to their calls" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.harmo.App { is_dialog_open: true })?
+        b.expect("dialog title", b.text("Delete issue"), b.line_of("harmo.dialog(mut v, \"confirm\"", 0))
+        b.expect("dialog button", b.text("Delete"), b.line_of("harmo.button(mut v, \"delete\"", 0))
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.harmo.App {})?
+        b.expect_grab("button", b.text("Save changes"), b.line_of("harmo.button(mut v, \"save\"", 0))
+        assert b.app.saves == 0
+        b.click(b.text("Save changes"))
+        assert b.app.saves == 1
+    }
+}

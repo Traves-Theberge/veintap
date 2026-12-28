@@ -1,0 +1,43 @@
+/// A small app on ichor: a card with a form, rows in a loop and a select.
+/// ichor's dialog isn't here: Blood 0.0.25 rejects its code.
+namespace veintap.compat.ichor
+
+const PLANS: [str; 3] = ["Free", "Team", "Company"]
+const VISITS: [str; 3] = ["Monday", "Tuesday", "Wednesday"]
+
+pub struct App { pub name: str = "Ada", pub plan: u64 = 0, pub view: u64 = 0, pub is_on: bool = false, pub is_select_open: bool = false, pub saves: u64 = 0 }
+
+@derive(Eq)
+pub enum Msg { Save, View(u64), Plan(u64), Name(str), Flip, Toggle }
+
+impl ichor.App<Msg> for App {
+    fn draw(s: App, mut v: ichor.Page<Msg>) {
+        ichor.column(mut v, "page", ichor.Flow { gap: .Lg, pad: .Lg }) { mut v =>
+            ichor.tabs(mut v, "views", ["Project", "Activity"], s.view, { i => .View(i) })
+            ichor.card(mut v, "project", .Lg) { mut v =>
+                ichor.text(mut v, "title", "Details", .Title, .Semibold)
+                ichor.badge(mut v, "state", "Draft", .Solid, .Blue)
+                ichor.input(mut v, "name", "Name", "Your name", s.name, .None, { move t => .Name(move t) })
+                ichor.switch(mut v, "public", "Public", s.is_on, .Flip)
+                ichor.select(mut v, "plan", "Plan", PLANS, .Some(s.plan), s.is_select_open, .Toggle, { i => .Plan(i) })
+                ichor.button(mut v, "save", "Save", .None, ichor.ButtonSpec { kind: .Primary }, .Save)
+            }
+            for i in 0..VISITS.len() {
+                ichor.setting_row(mut v, "visit$i", VISITS[i], "A day", { mut v => ichor.badge(mut v, "count", "Count $i", .Ghost, .Blue) })
+            }
+        }
+    }
+
+    fn on(mut s: App, msg: Msg, mut _cmds: ichor.Cmds<Msg>) {
+        match msg {
+            .Save => s.saves += 1
+            .View(i) => s.view = i
+            .Plan(i) => { s.plan = i; s.is_select_open = false }
+            .Name(t) => s.name = t.clone()
+            .Flip => s.is_on = !s.is_on
+            .Toggle => s.is_select_open = !s.is_select_open
+        }
+    }
+
+    fn writings(mut _s: App, _each: |mut ichor.Writing| -> ()) {}
+}

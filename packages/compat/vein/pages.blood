@@ -1,0 +1,789 @@
+/// Every public component of Vein, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.vein.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 150] = ["vein.liftable", "vein.accordion", "vein.callout", "vein.card", "vein.card_head", "vein.card_link", "vein.stat", "vein.stat_link", "vein.tiles", "vein.description_list", "vein.steps", "vein.keycap", "vein.key_hint", "vein.panes", "vein.skeleton_row", "vein.skeleton_card", "vein.skeleton", "vein.placeholder", "vein.state_tile", "vein.button", "vein.buttons", "vein.button_row", "vein.pressable", "vein.icon_button", "vein.bar_group", "vein.bar_item", "vein.bar_chip", "vein.action_button", "vein.check", "vein.chip", "vein.choices", "vein.code_field", "vein.color_panel", "vein.color_picker", "vein.combobox", "vein.copy_button", "vein.date_picker", "vein.date_range", "vein.drop_area", "vein.hold_button", "vein.meter", "vein.breadcrumb", "vein.pagination", "vein.picker", "vein.progress_view", "vein.activity", "vein.progress_parts", "vein.rating", "vein.slider", "vein.slider_with", "vein.split_button", "vein.stepper", "vein.styled_editor", "vein.text_field", "vein.field", "vein.text_editor", "vein.growing_field", "vein.search_field", "vein.time_field", "vein.toggle", "vein.toggle_with", "vein.week_strip", "vein.wheel", "vein.time_picker", "vein.date_wheel", "vein.duration_picker", "vein.pane", "vein.shape", "vein.appear", "vein.swap", "vein.linked_text", "vein.unfold", "vein.picture", "vein.avatar", "vein.avatar_group", "vein.reading", "vein.figures", "vein.rich", "vein.rich_line", "vein.text", "vein.span", "vein.image", "vein.image_in", "vein.label", "vein.badge", "vein.status", "vein.divider", "vein.content_unavailable", "vein.content_unavailable_with", "vein.zoomable", "vein.column", "vein.beside", "vein.beside_with", "vein.padded", "vein.middle", "vein.framed", "vein.aside", "vein.side_scroll", "vein.cell", "vein.find_field", "vein.lazy_section", "vein.lazy_grid", "vein.list", "vein.list_rows", "vein.row", "vein.row_with", "vein.masonry", "vein.masonry_sized", "vein.move_buttons", "vein.reorder", "vein.heading", "vein.heading_with", "vein.section", "vein.form", "vein.strike", "vein.swipe_row", "vein.pager", "vein.carousel", "vein.page_dots", "vein.scroll_row", "vein.tree", "vein.editable_tree", "vein.markdown", "vein.markdown_of", "vein.markdown_with", "vein.markdown_editor", "vein.alert", "vein.prompt", "vein.confirmation_dialog", "vein.context_menu", "vein.cover", "vein.menu", "vein.menu_with", "vein.command_menu", "vein.palette", "vein.popover", "vein.sheet", "vein.toasts", "vein.toast", "vein.tooltip", "vein.viewer", "vein.bottom_accessory", "vein.navigation", "vein.hero_navigation", "vein.screen", "vein.scroll_edge", "vein.sidebar_view", "vein.tab_view", "vein.table", "vein.table_with"]
+
+pub struct Pages { pub page: u64, pub system: vein.System = vein.System {} }
+
+pub struct Rows {}
+
+impl vein.TableRows for Rows {
+    fn row_count(_rows: Rows) -> u64 { 2 }
+    fn row_key(_rows: Rows, row: u64) -> u64 { row }
+    fn row_cell(_rows: Rows, row: u64, _col: u64) -> vein.TableCell { .Words("Cell $row") }
+}
+
+fn page_0(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.liftable(mut v, e, "the_liftable", vein.Lift { kind: "Name", value: "Name", name: "Name" }) { mut v, move _x0 => v.text("in_liftable", "Inside", ui.StyleId.none()) }
+}
+
+fn page_1(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.accordion(mut v, e, "the_accordion", [vein.Fold { title: "Name" }], .Some(0), { _x => .Go }, { mut v, _x0 => v.text("in_accordion", "Inside", ui.StyleId.none()) })
+}
+
+fn page_2(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.callout(mut v, e, "the_callout", "Name", vein.CalloutSpec<Msg> { title: "Name" }, { mut v => v.text("in_callout", "Inside", ui.StyleId.none()) })
+}
+
+fn page_3(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.card(mut v, e, "the_card", vein.CardSpec {}, { mut v => v.text("in_card", "Inside", ui.StyleId.none()) })
+}
+
+fn page_4(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.card_head(mut v, e, vein.CardSpec {}, { mut v => v.text("in_card_head", "Inside", ui.StyleId.none()) })
+}
+
+fn page_5(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.card_link(mut v, e, "the_card_link", "Name", vein.CardSpec {}, .Go, { mut v => v.text("in_card_link", "Inside", ui.StyleId.none()) })
+}
+
+fn page_6(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.stat(mut v, e, "the_stat", vein.Stat { name: "Name", value: "Name" }, { mut v, _x0 => v.text("in_stat", "Inside", ui.StyleId.none()) })
+}
+
+fn page_7(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.stat_link(mut v, e, "the_stat_link", vein.Stat { name: "Name", value: "Name" }, .Go, { mut v, _x0 => v.text("in_stat_link", "Inside", ui.StyleId.none()) })
+}
+
+fn page_8(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.tiles(mut v, e, "the_tiles", 1, 40.0, { mut v, _x0 => v.text("in_tiles", "Inside", ui.StyleId.none()) })
+}
+
+fn page_9(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.description_list(mut v, e, "the_description_list", [vein.Entry { name: "Name", value: "Name" }])
+}
+
+fn page_10(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.steps(mut v, e, "the_steps", vein.Steps { at: 0, of: 2, title: "Name" }, { _x => .Go }, { mut v, _x0 => v.text("in_steps", "Inside", ui.StyleId.none()) })
+}
+
+fn page_11(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.keycap(mut v, e, "the_keycap", "Name", true)
+}
+
+fn page_12(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.key_hint(mut v, e, "the_key_hint", "cmd+k")
+}
+
+fn page_13(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.panes(mut v, e, "the_panes", vein.PanesSpec {}, vein.Panes {}, { _x => .Go }, { mut v, _x0 => v.text("in_panes_1", "Inside", ui.StyleId.none()) }, { mut v, _x0 => v.text("in_panes_2", "Inside", ui.StyleId.none()) })
+}
+
+fn page_14(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.skeleton_row(mut v, e, "the_skeleton_row")
+}
+
+fn page_15(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.skeleton_card(mut v, e, "the_skeleton_card")
+}
+
+fn page_16(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.skeleton(mut v, e, "the_skeleton", 1)
+}
+
+fn page_17(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.placeholder(mut v, e, "the_placeholder", .Fixed { pt: 80.0 }, 24.0)
+}
+
+fn page_18(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.state_tile(mut v, e, "the_state_tile", vein.StateTile { words: "Name" }, { _x => .Go }, { mut v, _x0 => v.text("in_state_tile", "Inside", ui.StyleId.none()) })
+}
+
+fn page_19(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.button(mut v, e, "the_button", "Name", .Go)
+}
+
+fn page_20(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.buttons(mut v, e, "the_buttons", { mut v => v.text("in_buttons", "Inside", ui.StyleId.none()) })
+}
+
+fn page_21(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.button_row(mut v, e, "the_button_row", "Name", "Name", .Go)
+}
+
+fn page_22(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.pressable(mut v, e, "the_pressable", "Name", ui.Box {}, .Go, { mut v, _x0 => v.text("in_pressable", "Inside", ui.StyleId.none()) })
+}
+
+fn page_23(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.icon_button(mut v, e, "the_icon_button", "Name", "gear", .Go)
+}
+
+fn page_24(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.bar_group(mut v, e, "the_bar_group", 1, { mut v, move _x0 => v.text("in_bar_group", "Inside", ui.StyleId.none()) })
+}
+
+fn page_25(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.bar_item(mut v, e, "the_bar_item", "Name", "gear", .Go)
+}
+
+fn page_26(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.bar_chip(mut v, e, "the_bar_chip", "Name", .Go, { mut v, move _x0 => v.text("in_bar_chip", "Inside", ui.StyleId.none()) })
+}
+
+fn page_27(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.action_button(mut v, e, "the_action_button", "Name", "gear", .Go)
+}
+
+fn page_28(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.check(mut v, e, "the_check", "Name", true, { _x => .Go })
+}
+
+fn page_29(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.chip(mut v, e, "the_chip", "Name", true, .Go)
+}
+
+fn page_30(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.choices(mut v, e, "the_choices", vein.Choices { options: [vein.Choice { title: "Name" }] }, { _x => .Go })
+}
+
+fn page_31(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.code_field(mut v, e, "the_code_field", "Name", { move _x => .Go })
+}
+
+fn page_32(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.color_panel(mut v, e, "the_color_panel", vein.ColorPanel {}, { move _x => .Go })
+}
+
+fn page_33(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.color_picker(mut v, e, "the_color_picker", "Name", [0xdc2626u32, 0x2626dcu32], ["One", "Two"], 1, { _x => .Go })
+}
+
+fn page_34(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.combobox(mut v, e, "the_combobox", vein.ComboSpec {}, vein.Combobox {}, ["One", "Two"], { move _x => .Go })
+}
+
+fn page_35(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.copy_button(mut v, e, "the_copy_button", "Name", 1, .Go)
+}
+
+fn page_36(mut v: ui.View<Msg>, e: vein.Env) {
+    let day = std.time.Date { year: 2026, month: std.time.Month(12u8), day: std.time.Day(24u8) }
+    vein.date_picker(mut v, e, "the_date_picker", day, vein.Month { year: 2026, month: 6u8 }, { _x => .Go })
+}
+
+fn page_37(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.date_range(mut v, e, "the_date_range", vein.DateRange {}, { _x => .Go })
+}
+
+fn page_38(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.drop_area(mut v, e, "the_drop_area", { move _x => .Go })
+}
+
+fn page_39(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.hold_button(mut v, e, "the_hold_button", "Name", .Some(.Go), vein.HoldSpec<Msg> {})
+}
+
+fn page_40(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.meter(mut v, e, "the_meter", 0.5, vein.MeterSpec {})
+}
+
+fn page_41(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.breadcrumb(mut v, e, "the_breadcrumb", ["One", "Two"], vein.Breadcrumb {}, { move _x => .Go })
+}
+
+fn page_42(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.pagination(mut v, e, "the_pagination", 1, 5, { _x => .Go })
+}
+
+fn page_43(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.picker(mut v, e, "the_picker", ["One", "Two"], 1, { _x => .Go })
+}
+
+fn page_44(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.progress_view(mut v, e, "the_progress_view", "Name", 0.5)
+}
+
+fn page_45(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.activity(mut v, e, "the_activity")
+}
+
+fn page_46(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.progress_parts(mut v, e, "the_progress_parts", "Name", 0.5, 3)
+}
+
+fn page_47(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.rating(mut v, e, "the_rating", "Name", 1, 5, { _x => .Go })
+}
+
+fn page_48(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.slider(mut v, e, "the_slider", "Name", 0.5, { _x => .Go })
+}
+
+fn page_49(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.slider_with(mut v, e, "the_slider_with", "Name", 0.5, { _x => .Go }, []) { mut v, move _x0 => v.text("in_slider_with", "Inside", ui.StyleId.none()) }
+}
+
+fn page_50(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.split_button(mut v, e, "the_split_button", "Name", .Go, vein.SplitButton {}, [vein.Action { words: "Name" }], { move _x => .Go })
+}
+
+fn page_51(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.stepper(mut v, e, "the_stepper", "Name", 40, { _x => .Go })
+}
+
+fn page_52(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.styled_editor(mut v, e, "the_styled_editor", "Name", "Name", { _x0, _x1, _x2 => [] }, { move _x => .Go })
+}
+
+fn page_53(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.text_field(mut v, e, "the_text_field", "Name", "Name", { move _x => .Go })
+}
+
+fn page_54(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.field(mut v, e, "the_field", vein.FieldOptions {}, "Name", { move _x => .Go })
+}
+
+fn page_55(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.text_editor(mut v, e, "the_text_editor", "Name", "Name", 1, { move _x => .Go })
+}
+
+fn page_56(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.growing_field(mut v, e, "the_growing_field", "Name", "Name", 1, { move _x => .Go })
+}
+
+fn page_57(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.search_field(mut v, e, "the_search_field", "Name", "Name", { move _x => .Go })
+}
+
+fn page_58(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.time_field(mut v, e, "the_time_field", "Name", 40, vein.TimeField {}, { move _x => .Go })
+}
+
+fn page_59(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.toggle(mut v, e, "the_toggle", "Name", true, { _x => .Go })
+}
+
+fn page_60(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.toggle_with(mut v, e, "the_toggle_with", "Name", true, { _x => .Go }, [], { mut v, move _x0 => v.text("in_toggle_with", "Inside", ui.StyleId.none()) })
+}
+
+fn page_61(mut v: ui.View<Msg>, e: vein.Env) {
+    let day = std.time.Date { year: 2026, month: std.time.Month(12u8), day: std.time.Day(24u8) }
+    vein.week_strip(mut v, e, "the_week_strip", day, { _x => .Go })
+}
+
+fn page_62(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.wheel(mut v, e, "the_wheel", "Name", 5, 1, { i => "$i" }, { _x => .Go })
+}
+
+fn page_63(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.time_picker(mut v, e, "the_time_picker", 40, true, { _x => .Go })
+}
+
+fn page_64(mut v: ui.View<Msg>, e: vein.Env) {
+    let day = std.time.Date { year: 2026, month: std.time.Month(12u8), day: std.time.Day(24u8) }
+    vein.date_wheel(mut v, e, "the_date_wheel", day, day, std.time.Date { year: 2027, month: std.time.Month(12u8), day: std.time.Day(24u8) }, { _x => .Go })
+}
+
+fn page_65(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.duration_picker(mut v, e, "the_duration_picker", 40, { _x => .Go })
+}
+
+fn page_66(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.pane(mut v, e, "the_pane", ui.Box {}, .Bar, 40.0, { mut v, move _x0 => v.text("in_pane", "Inside", ui.StyleId.none()) })
+}
+
+fn page_67(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.shape(mut v, "the_shape", .Fixed { pt: 80.0 }, .Fixed { pt: 80.0 }, ui.Color.srgb(230, 120, 60, 1.0), .Sharp, 40.0)
+}
+
+fn page_68(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.appear(mut v, e, "the_appear", true, vein.Appear {}, { mut v => v.text("in_appear", "Inside", ui.StyleId.none()) })
+}
+
+fn page_69(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.swap(mut v, e, "the_swap", 1, vein.Appear {}, { mut v, _x0 => v.text("in_swap", "Inside", ui.StyleId.none()) })
+}
+
+fn page_70(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.linked_text(mut v, e, "the_linked_text", [vein.Words<Msg> { words: "Name" }], 40.0)
+}
+
+fn page_71(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.unfold(mut v, e, "the_unfold", true, { mut v => v.text("in_unfold", "Inside", ui.StyleId.none()) })
+}
+
+fn page_72(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.picture(mut v, e, "the_picture", "Name", "Name", 120.0, 24.0, vein.PictureSpec {})
+}
+
+fn page_73(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.avatar(mut v, e, "the_avatar", "Name", "Name", 32.0)
+}
+
+fn page_74(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.avatar_group(mut v, e, "the_avatar_group", [vein.Member { name: "Name" }])
+}
+
+fn page_75(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.reading(mut v, e, "the_reading", "Name", vein.ReadingSpec {})
+}
+
+fn page_76(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.figures(mut v, e, "the_figures", "Name", ui.Font.sized(16.0, 0), ui.Color.srgb(230, 120, 60, 1.0))
+}
+
+fn page_77(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.rich(mut v, e, "the_rich", [vein.Run { words: "Name", color: ui.Color.srgb(230, 120, 60, 1.0) }], 32.0, 320.0, 40.0)
+}
+
+fn page_78(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.rich_line(mut v, e, "the_rich_line", [vein.Run { words: "Name", color: ui.Color.srgb(230, 120, 60, 1.0) }], 32.0, 320.0)
+}
+
+fn page_79(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.text(mut v, e, "the_text", "Name", .LargeTitle, .Primary)
+}
+
+fn page_80(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.span(mut v, e, "the_span", "Name", .LargeTitle, .Primary)
+}
+
+fn page_81(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.image(mut v, e, "the_image", "gear", 32.0, .Primary)
+}
+
+fn page_82(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.image_in(mut v, e, "the_image_in", "gear", ui.Size { w: 300.0, h: 160.0 }, 6u8, .Primary)
+}
+
+fn page_83(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.label(mut v, e, "the_label", "Name", "gear")
+}
+
+fn page_84(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.badge(mut v, e, "the_badge", "Name")
+}
+
+fn page_85(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.status(mut v, e, "the_status", "Name", .Primary)
+}
+
+fn page_86(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.divider(mut v, e, "the_divider")
+}
+
+fn page_87(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.content_unavailable(mut v, e, "the_content_unavailable", "Name", "gear", "Name")
+}
+
+fn page_88(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.content_unavailable_with(mut v, e, "the_content_unavailable_with", "Name", "gear", "Name", { mut v => v.text("in_content_unavailable_with", "Inside", ui.StyleId.none()) })
+}
+
+fn page_89(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.zoomable(mut v, e, "the_zoomable", vein.Zoomable {}, { mut v => v.text("in_zoomable", "Inside", ui.StyleId.none()) })
+}
+
+fn page_90(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.column(mut v, e, "the_column", .None, { mut v => v.text("in_column", "Inside", ui.StyleId.none()) })
+}
+
+fn page_91(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.beside(mut v, e, "the_beside", .None, { mut v => v.text("in_beside", "Inside", ui.StyleId.none()) })
+}
+
+fn page_92(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.beside_with(mut v, e, "the_beside_with", vein.Beside {}, { mut v => v.text("in_beside_with", "Inside", ui.StyleId.none()) })
+}
+
+fn page_93(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.padded(mut v, e, "the_padded", .None, { mut v => v.text("in_padded", "Inside", ui.StyleId.none()) })
+}
+
+fn page_94(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.middle(mut v, e, "the_middle", { mut v => v.text("in_middle", "Inside", ui.StyleId.none()) })
+}
+
+fn page_95(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.framed(mut v, e, "the_framed", 1.5, { mut v => v.text("in_framed", "Inside", ui.StyleId.none()) })
+}
+
+fn page_96(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.aside(mut v, e, "the_aside", vein.Aside {}, { mut v => v.text("in_aside_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_aside_2", "Inside", ui.StyleId.none()) })
+}
+
+fn page_97(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.side_scroll(mut v, e, "the_side_scroll", 40.0, 60.0, { mut v => v.text("in_side_scroll", "Inside", ui.StyleId.none()) })
+}
+
+fn page_98(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.cell(mut v, e, "the_cell", vein.Cell<Msg> {}, { mut v => v.text("in_cell", "Inside", ui.StyleId.none()) })
+}
+
+fn page_99(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.find_field(mut v, e, "the_find_field", "Name", "Name", 1, { move _x => .Go })
+}
+
+fn page_100(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.lazy_section(mut v, e, "the_lazy_section", 1, 40.0, "Name", "Name", { i => i }, { mut v, _x0 => v.text("in_lazy_section", "Inside", ui.StyleId.none()) })
+}
+
+fn page_101(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.lazy_grid(mut v, "the_lazy_grid", 1, 1, 40.0, 40.0, { mut v, _x0 => v.text("in_lazy_grid", "Inside", ui.StyleId.none()) })
+}
+
+fn page_102(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.list(mut v, e, "the_list", vein.ListSpec { count: 2 }, { i => i }, { _x => .Go }, { mut v, _x0 => v.text("in_list", "Inside", ui.StyleId.none()) })
+}
+
+fn page_103(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.list_rows(mut v, e, "the_list_rows", vein.ListSpec { count: 2 }, { i => i }, { _x => vein.RowSpec {} }, { _x => .Go }, { mut v, _x0 => v.text("in_list_rows", "Inside", ui.StyleId.none()) })
+}
+
+fn page_104(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.row(mut v, e, "the_row", vein.Row<Msg> { title: "Name" })
+}
+
+fn page_105(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.row_with(mut v, e, "the_row_with", vein.Row<Msg> { title: "Name" }, { mut v => v.text("in_row_with", "Inside", ui.StyleId.none()) })
+}
+
+fn page_106(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.masonry(mut v, e, "the_masonry", vein.Masonry { count: 1 }, { i => i }, { _x => .Go }, { mut v, _x0 => v.text("in_masonry", "Inside", ui.StyleId.none()) })
+}
+
+fn page_107(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.masonry_sized(mut v, e, "the_masonry_sized", vein.Masonry { count: 1 }, { i => i }, { _x0, _x1 => 40.0 }, { _x => .Go }, { mut v, _x0 => v.text("in_masonry_sized", "Inside", ui.StyleId.none()) })
+}
+
+fn page_108(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.move_buttons(mut v, e, "Name", 1, 3, .Some(.Go), .Some(.Go))
+}
+
+fn page_109(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.reorder(mut v, e, "the_reorder", 1, { _x0, _x1 => .Go }, { mut v, _x0 => v.text("in_reorder", "Inside", ui.StyleId.none()) })
+}
+
+fn page_110(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.heading(mut v, e, "the_heading", "Name")
+}
+
+fn page_111(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.heading_with(mut v, e, "the_heading_with", "Name", { mut v => v.text("in_heading_with", "Inside", ui.StyleId.none()) })
+}
+
+fn page_112(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.section(mut v, e, "the_section", "Name", "Name", { mut v => v.text("in_section", "Inside", ui.StyleId.none()) })
+}
+
+fn page_113(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.form(mut v, e, "the_form", { mut v => v.text("in_form", "Inside", ui.StyleId.none()) })
+}
+
+fn page_114(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.strike(mut v, e, "the_strike", true)
+}
+
+fn page_115(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.swipe_row(mut v, e, "the_swipe_row", [vein.RowAction<Msg> { words: "One", msg: .Go }], { mut v => v.text("in_swipe_row", "Inside", ui.StyleId.none()) })
+}
+
+fn page_116(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.pager(mut v, e, "the_pager", 1, 0, vein.Pages {}, { _x => .Go }, { mut v, _x0 => v.text("in_pager", "Inside", ui.StyleId.none()) })
+}
+
+fn page_117(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.carousel(mut v, e, "the_carousel", 1, vein.Pages {}, { mut v, _x0 => v.text("in_carousel", "Inside", ui.StyleId.none()) })
+}
+
+fn page_118(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.page_dots(mut v, e, 3, 0.0)
+}
+
+fn page_119(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.scroll_row(mut v, e, "the_scroll_row", 40.0, 40.0, { mut v => v.text("in_scroll_row", "Inside", ui.StyleId.none()) })
+}
+
+fn page_120(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.tree(mut v, e, "the_tree", [vein.TreeItem { id: 1, words: "Name" }], vein.Tree {}, { _x => .Go })
+}
+
+fn page_121(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.editable_tree(mut v, e, "the_editable_tree", [vein.TreeItem { id: 1, words: "Name" }], vein.Tree {}, { move _x => .Go })
+}
+
+fn page_122(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.markdown(mut v, e, "the_markdown", "Name", { move _x => .Go })
+}
+
+fn page_123(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.markdown_of(mut v, e, "the_markdown_of", markdown.parse("Some *words*"), { move _x => .Go })
+}
+
+fn page_124(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.markdown_with(mut v, e, "the_markdown_with", markdown.parse("Some *words*"), { move _x => .Go }, vein.MarkdownSpec {}, { mut _v, move _x => false })
+}
+
+fn page_125(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.markdown_editor(mut v, e, "the_markdown_editor", "Name", vein.MarkdownDraft { words: "Name" }, { move _x => .Go })
+}
+
+fn page_126(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.alert(mut v, e, "the_alert", true, "Name", "Name", [vein.Action { words: "Name" }], { _x => .Go })
+}
+
+fn page_127(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.prompt(mut v, e, "the_prompt", true, "Name", "Name", "Name", [vein.Action { words: "Name" }], { move _x => .Go }, { _x => .Go })
+}
+
+fn page_128(mut v: ui.View<Msg>, e: vein.Env) {
+    let from = Option<ui.Rect>.Some(ui.Rect { x: 200.0, y: 200.0, w: 80.0, h: 30.0 })
+    vein.confirmation_dialog(mut v, e, "the_confirmation_dialog", from, "Name", [vein.Action { words: "Name" }], { _x => .Go })
+}
+
+fn page_129(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.context_menu(mut v, e, "the_context_menu", [vein.RowAction<Msg> { words: "One", msg: .Go }], { mut v => v.text("in_context_menu", "Inside", ui.StyleId.none()) })
+}
+
+fn page_130(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.cover(mut v, e, "the_cover", true, vein.SheetBar {}, { _x => .Go }, { mut v, move _x0 => v.text("in_cover", "Inside", ui.StyleId.none()) })
+}
+
+fn page_131(mut v: ui.View<Msg>, e: vein.Env) {
+    let from = Option<ui.Rect>.Some(ui.Rect { x: 200.0, y: 200.0, w: 80.0, h: 30.0 })
+    vein.menu(mut v, e, "the_menu", [vein.Action { words: "Name" }], from, { _x => .Go })
+}
+
+fn page_132(mut v: ui.View<Msg>, e: vein.Env) {
+    let from = Option<ui.Rect>.Some(ui.Rect { x: 200.0, y: 200.0, w: 80.0, h: 30.0 })
+    vein.menu_with(mut v, e, "the_menu_with", [vein.Action { words: "Name" }], from, { _x => .Go }) { mut v, move _x0 => v.text("in_menu_with", "Inside", ui.StyleId.none()) }
+}
+
+fn page_133(mut v: ui.View<Msg>, e: vein.Env) {
+    let from = Option<ui.Rect>.Some(ui.Rect { x: 200.0, y: 200.0, w: 80.0, h: 30.0 })
+    vein.command_menu(mut v, e, "the_command_menu", from, [vein.Command<Msg> { words: "One", send: .Go }], { move _x => .Go })
+}
+
+fn page_134(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.palette(mut v, e, "the_palette", vein.Palette<Msg> { open: true }, [vein.Command<Msg> { words: "One", send: .Go }], { move _x => .Go })
+}
+
+fn page_135(mut v: ui.View<Msg>, e: vein.Env) {
+    let from = Option<ui.Rect>.Some(ui.Rect { x: 200.0, y: 200.0, w: 80.0, h: 30.0 })
+    vein.popover(mut v, e, "the_popover", from, 240.0, 120.0, .Go, { mut v => v.text("in_popover", "Inside", ui.StyleId.none()) })
+}
+
+fn page_136(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.sheet(mut v, e, "the_sheet", true, vein.SheetBar {}, { _x => .Go }, { mut v => v.text("in_sheet", "Inside", ui.StyleId.none()) })
+}
+
+fn page_137(mut v: ui.View<Msg>, e: vein.Env) {
+    let queue = vein.Toasts {}
+    queue.add(vein.Notice { words: "Saved" })
+    vein.toasts(mut v, e, "the_toasts", queue, { move _x => .Go })
+}
+
+fn page_138(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.toast(mut v, e, "the_toast", true, "Name", "gear", .Go)
+}
+
+fn page_139(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.tooltip(mut v, e, "the_tooltip", "Name", vein.TipSpec {}, { mut v => v.text("in_tooltip", "Inside", ui.StyleId.none()) })
+}
+
+fn page_140(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.viewer(mut v, e, "the_viewer", vein.Viewer { open: .Some(0), count: 1 }, { _x => .Go }, { mut v, _x0, _x1, _x2 => v.text("in_viewer", "Inside", ui.StyleId.none()) })
+}
+
+fn page_141(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.bottom_accessory(mut v, e, "the_bottom_accessory", true, { mut v => v.text("in_bottom_accessory_1", "Inside", ui.StyleId.none()) }, { mut v, move _x0 => v.text("in_bottom_accessory_2", "Inside", ui.StyleId.none()) })
+}
+
+fn page_142(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.navigation(mut v, e, "the_navigation", vein.Bar {}, { _x => .Go }, { mut v => v.text("in_navigation", "Inside", ui.StyleId.none()) })
+}
+
+fn page_143(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.hero_navigation(mut v, e, "the_hero_navigation", vein.Bar {}, { _x => .Go }, 40.0, { mut v, _x0, _x1 => v.text("in_hero_navigation_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_hero_navigation_2", "Inside", ui.StyleId.none()) })
+}
+
+fn page_144(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.screen(mut v, e, "the_screen", vein.Bar {}, { mut v => v.text("in_screen", "Inside", ui.StyleId.none()) })
+}
+
+fn page_145(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.scroll_edge(mut v, e, "the_scroll_edge", 10.0, 40.0)
+}
+
+fn page_146(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.sidebar_view(mut v, e, "the_sidebar_view", [vein.SidebarItem { words: "Name" }], vein.Sidebar {}, vein.SidebarSpec {}, { _x => .Go }, { mut v, move _x0 => v.text("in_sidebar_view", "Inside", ui.StyleId.none()) })
+}
+
+fn page_147(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.tab_view(mut v, e, "the_tab_view", [vein.Tab { words: "One", symbol: "gear" }, vein.Tab { words: "Two", symbol: "gear" }], 0, { _x => .Go }, { mut v => v.text("in_tab_view", "Inside", ui.StyleId.none()) })
+}
+
+fn page_148(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.table(mut v, e, "the_table", vein.TableSpec { columns: [vein.Column { head: "Name" }] }, vein.Table {}, Rows {}, { move _x => .Go })
+}
+
+fn page_149(mut v: ui.View<Msg>, e: vein.Env) {
+    vein.table_with(mut v, e, "the_table_with", vein.TableSpec { columns: [vein.Column { head: "Name" }] }, vein.Table {}, Rows {}, { move _x => .Go }, { mut v, _x0 => v.text("in_table_with", "Inside", ui.StyleId.none()) })
+}
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let e = a.system.env(vein.Theme {})
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => page_0(mut v, e)
+                1 => page_1(mut v, e)
+                2 => page_2(mut v, e)
+                3 => page_3(mut v, e)
+                4 => page_4(mut v, e)
+                5 => page_5(mut v, e)
+                6 => page_6(mut v, e)
+                7 => page_7(mut v, e)
+                8 => page_8(mut v, e)
+                9 => page_9(mut v, e)
+                10 => page_10(mut v, e)
+                11 => page_11(mut v, e)
+                12 => page_12(mut v, e)
+                13 => page_13(mut v, e)
+                14 => page_14(mut v, e)
+                15 => page_15(mut v, e)
+                16 => page_16(mut v, e)
+                17 => page_17(mut v, e)
+                18 => page_18(mut v, e)
+                19 => page_19(mut v, e)
+                20 => page_20(mut v, e)
+                21 => page_21(mut v, e)
+                22 => page_22(mut v, e)
+                23 => page_23(mut v, e)
+                24 => page_24(mut v, e)
+                25 => page_25(mut v, e)
+                26 => page_26(mut v, e)
+                27 => page_27(mut v, e)
+                28 => page_28(mut v, e)
+                29 => page_29(mut v, e)
+                30 => page_30(mut v, e)
+                31 => page_31(mut v, e)
+                32 => page_32(mut v, e)
+                33 => page_33(mut v, e)
+                34 => page_34(mut v, e)
+                35 => page_35(mut v, e)
+                36 => page_36(mut v, e)
+                37 => page_37(mut v, e)
+                38 => page_38(mut v, e)
+                39 => page_39(mut v, e)
+                40 => page_40(mut v, e)
+                41 => page_41(mut v, e)
+                42 => page_42(mut v, e)
+                43 => page_43(mut v, e)
+                44 => page_44(mut v, e)
+                45 => page_45(mut v, e)
+                46 => page_46(mut v, e)
+                47 => page_47(mut v, e)
+                48 => page_48(mut v, e)
+                49 => page_49(mut v, e)
+                50 => page_50(mut v, e)
+                51 => page_51(mut v, e)
+                52 => page_52(mut v, e)
+                53 => page_53(mut v, e)
+                54 => page_54(mut v, e)
+                55 => page_55(mut v, e)
+                56 => page_56(mut v, e)
+                57 => page_57(mut v, e)
+                58 => page_58(mut v, e)
+                59 => page_59(mut v, e)
+                60 => page_60(mut v, e)
+                61 => page_61(mut v, e)
+                62 => page_62(mut v, e)
+                63 => page_63(mut v, e)
+                64 => page_64(mut v, e)
+                65 => page_65(mut v, e)
+                66 => page_66(mut v, e)
+                67 => page_67(mut v, e)
+                68 => page_68(mut v, e)
+                69 => page_69(mut v, e)
+                70 => page_70(mut v, e)
+                71 => page_71(mut v, e)
+                72 => page_72(mut v, e)
+                73 => page_73(mut v, e)
+                74 => page_74(mut v, e)
+                75 => page_75(mut v, e)
+                76 => page_76(mut v, e)
+                77 => page_77(mut v, e)
+                78 => page_78(mut v, e)
+                79 => page_79(mut v, e)
+                80 => page_80(mut v, e)
+                81 => page_81(mut v, e)
+                82 => page_82(mut v, e)
+                83 => page_83(mut v, e)
+                84 => page_84(mut v, e)
+                85 => page_85(mut v, e)
+                86 => page_86(mut v, e)
+                87 => page_87(mut v, e)
+                88 => page_88(mut v, e)
+                89 => page_89(mut v, e)
+                90 => page_90(mut v, e)
+                91 => page_91(mut v, e)
+                92 => page_92(mut v, e)
+                93 => page_93(mut v, e)
+                94 => page_94(mut v, e)
+                95 => page_95(mut v, e)
+                96 => page_96(mut v, e)
+                97 => page_97(mut v, e)
+                98 => page_98(mut v, e)
+                99 => page_99(mut v, e)
+                100 => page_100(mut v, e)
+                101 => page_101(mut v, e)
+                102 => page_102(mut v, e)
+                103 => page_103(mut v, e)
+                104 => page_104(mut v, e)
+                105 => page_105(mut v, e)
+                106 => page_106(mut v, e)
+                107 => page_107(mut v, e)
+                108 => page_108(mut v, e)
+                109 => page_109(mut v, e)
+                110 => page_110(mut v, e)
+                111 => page_111(mut v, e)
+                112 => page_112(mut v, e)
+                113 => page_113(mut v, e)
+                114 => page_114(mut v, e)
+                115 => page_115(mut v, e)
+                116 => page_116(mut v, e)
+                117 => page_117(mut v, e)
+                118 => page_118(mut v, e)
+                119 => page_119(mut v, e)
+                120 => page_120(mut v, e)
+                121 => page_121(mut v, e)
+                122 => page_122(mut v, e)
+                123 => page_123(mut v, e)
+                124 => page_124(mut v, e)
+                125 => page_125(mut v, e)
+                126 => page_126(mut v, e)
+                127 => page_127(mut v, e)
+                128 => page_128(mut v, e)
+                129 => page_129(mut v, e)
+                130 => page_130(mut v, e)
+                131 => page_131(mut v, e)
+                132 => page_132(mut v, e)
+                133 => page_133(mut v, e)
+                134 => page_134(mut v, e)
+                135 => page_135(mut v, e)
+                136 => page_136(mut v, e)
+                137 => page_137(mut v, e)
+                138 => page_138(mut v, e)
+                139 => page_139(mut v, e)
+                140 => page_140(mut v, e)
+                141 => page_141(mut v, e)
+                142 => page_142(mut v, e)
+                143 => page_143(mut v, e)
+                144 => page_144(mut v, e)
+                145 => page_145(mut v, e)
+                146 => page_146(mut v, e)
+                147 => page_147(mut v, e)
+                148 => page_148(mut v, e)
+                149 => page_149(mut v, e)
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}
