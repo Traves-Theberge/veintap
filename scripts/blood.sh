@@ -8,7 +8,7 @@ export BLOOD_TOOLCHAIN=local BLOOD_JOBS="${BLOOD_JOBS:-4}" BLOOD_THREADS="${BLOO
 project="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mirror="${HEMOSTAT_MIRROR:-$HOME/.cache/hemostat-mirror}"
 need_mb="${HEMOSTAT_FREE_MB:-2560}"
-mkdir -p "$mirror"
+mkdir -p "$mirror" "$HOME/.cache"
 
 free_mb() { awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo; }
 
