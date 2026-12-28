@@ -1,0 +1,82 @@
+namespace board_terminal
+
+const BUTTON: str = "v.button(\"add\""
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let app = veintap.tmux.App.open(std.os.args()) catch { veintap.tmux.Failed { message } => {
+            std.sys.Stdio.eprintln(message)
+            return 2
+        } }
+        let result = try checks(mut app)
+        app.close(result)
+    }
+}
+
+fn checks(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { veintap.tmux.Failed } {
+    by_mouse(mut app)?
+    app.ok("mouse: pick, copy, then the app works on")
+    resized(mut app)?
+    app.ok("resize while picking, Ctrl+C quits")
+    inline(mut app)?
+    app.ok("inline mode by keys")
+    crashed(mut app)?
+    app.ok("a signal and a crash give the terminal back")
+}
+
+fn by_mouse(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } fails { veintap.tmux.Failed } {
+    app.start("", "Tasks 0")?
+    let cell = app.at("Add task")?
+    let place = app.place(BUTTON)?
+    app.mouse(.Moved, cell)?
+    app.send(["C-g"])?
+    app.wait_for(place)?
+    app.click(cell)?
+    app.expect_copied("[<button \"Add task\" key=\"add\" focused> in board.draw (at $place)]")?
+    app.expect_shown("Tasks 0")?
+    app.click(cell)?
+    app.wait_for("Tasks 1")?
+    app.send(["q"])?
+    app.left(0)?
+}
+
+fn resized(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } fails { veintap.tmux.Failed } {
+    app.start("", "Tasks 0")?
+    app.send(["C-g"])?
+    app.wait_for("main.blood:")?
+    app.resize(50, 14)?
+    app.wait_for("main.blood:")?
+    app.expect_shown("Tasks 0")?
+    app.send(["C-c"])?
+    app.left(0)?
+}
+
+fn inline(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } fails { veintap.tmux.Failed } {
+    app.start("--inline", "Tasks 0")?
+    app.send(["C-g"])?
+    app.wait_for("main.blood:")?
+    app.send(["c"])?
+    app.expect_copied("Tasks 0")?
+    app.send(["q"])?
+    app.wait_for("left 0")?
+}
+
+fn crashed(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } fails { veintap.tmux.Failed } {
+    app.start("", "Tasks 0")?
+    app.send(["C-g"])?
+    app.wait_for("main.blood:")?
+    app.send(["Escape"])?
+    app.wait_gone("main.blood:")?
+    app.send(["C-g"])?
+    app.wait_for("main.blood:")?
+    app.terminate()?
+    app.left(143)?
+    app.start("", "Tasks 0")?
+    app.send(["C-g"])?
+    app.wait_for("main.blood:")?
+    app.send(["c"])?
+    app.expect_copied("Tasks 0")?
+    app.send(["!"])?
+    app.wait_for("left 1")?
+    app.expect_restored()?
+}
