@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Marks the test desk as `veintap instrument` does and tests the copy with eddatui itself, in a workspace of its own.
+# Marks the test desk as `veintap dev` does and tests the copy with eddatui itself, in a workspace of its own.
 # Run it as: ./scripts/blood.sh exec bash packages/eddatui/test.sh [test | terminal | build | check]
 # EDDATUI names a clone of eddatui to test with instead of the revision below.
 set -euo pipefail
@@ -19,15 +19,16 @@ for package in index term html tui eddatui; do rsync -a --delete --exclude packa
 rsync -a --delete --exclude package.lock --exclude test "${VEINTAP_CLI_SOURCE:-$root/packages/cli}/" "$work/packages/cli/"
 rsync -a --delete --exclude '*_tests.blood' "$EDDATUI/pkg/eddatui/" "$work/eddatui/"
 rsync -a --delete --exclude package.lock --exclude desk_tests.blood "$root/packages/eddatui/test/app/" "$work/source/"
-printf 'Workspace {\n    members: ["packages/*", "eddatui", "app"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
+rsync -a --delete --exclude package.lock "$root/tests/tmux" "$root/packages/eddatui/test/terminal" "$work/"
+printf 'Workspace {\n    members: ["packages/*", "eddatui", "app", "tmux", "terminal"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
 
 cd "$work"
 rm -rf app
 cp -r source app
-if [ ! -f package.lock ] || [ -n "$(find packages source eddatui -name package.blood -newer package.lock)" ]; then blood pkg lock; fi
+if [ ! -f package.lock ] || [ -n "$(find packages source tmux terminal eddatui -name package.blood -newer package.lock)" ]; then blood pkg lock; fi
 blood build packages/cli -o veintap-cli
 rm -rf app
-./veintap-cli instrument source -o app
+./veintap-cli dev source -o app
 cp "$root/packages/eddatui/test/app/desk_tests.blood" app/
 {
     printf 'namespace desk\n\nconst SOURCE: str = """\n'
@@ -36,7 +37,11 @@ cp "$root/packages/eddatui/test/app/desk_tests.blood" app/
 } > app/source_tests.blood
 case "${1:-test}" in
     build) blood build app -o desk ;;
-    terminal) blood build app -o desk && python3 -B "$root/packages/eddatui/test/pty.py" desk source/main.blood ;;
+    terminal)
+        blood test tmux
+        blood build app -o desk
+        blood build terminal -o desk-terminal
+        ./desk-terminal desk source/main.blood ;;
     check) blood check app ;;
     *) blood check app; blood test app ;;
 esac

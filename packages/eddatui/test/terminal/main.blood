@@ -1,0 +1,67 @@
+namespace desk_terminal
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let app = veintap.tmux.App.open(std.os.args()) catch { veintap.tmux.Failed { message } => {
+            std.sys.Stdio.eprintln(message)
+            return 2
+        } }
+        let result = try checks(mut app)
+        app.close(result)
+    }
+}
+
+fn checks(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { veintap.tmux.Failed } {
+    by_mouse(mut app)?
+    app.ok("mouse: pick, copy, then the app works on")
+    resized(mut app)?
+    app.ok("resize while picking, Escape")
+    crashed(mut app)?
+    app.ok("a signal and a crash give the terminal back")
+}
+
+fn by_mouse(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } fails { veintap.tmux.Failed } {
+    app.start("", "Overview")?
+    let cell = app.at("Overview")?
+    let place = app.place("d.tree.draw(")?
+    app.mouse(.Moved, cell)?
+    app.send(["C-g"])?
+    app.wait_for(place)?
+    app.click(cell)?
+    app.expect_copied("(at $place)]")?
+    app.expect_shown("Keys 0")?
+    app.send(["j"])?
+    app.wait_for("Keys 1")?
+    app.send(["q"])?
+    app.left(0)?
+}
+
+fn resized(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } fails { veintap.tmux.Failed } {
+    app.start("", "Overview")?
+    app.mouse(.Moved, app.at("Keys")?)?
+    app.send(["C-g"])?
+    app.wait_for("main.blood:")?
+    app.resize(50, 18)?
+    app.wait_for("main.blood:")?
+    app.expect_shown("Keys 0")?
+    app.send(["Escape"])?
+    app.wait_gone("main.blood:")?
+    app.send(["q"])?
+    app.left(0)?
+}
+
+fn crashed(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } fails { veintap.tmux.Failed } {
+    app.start("", "Overview")?
+    app.send(["C-g"])?
+    app.wait_for("main.blood:")?
+    app.terminate()?
+    app.left(143)?
+    app.start("", "Overview")?
+    app.send(["C-g"])?
+    app.wait_for("main.blood:")?
+    app.send(["c"])?
+    app.expect_copied("main.blood:")?
+    app.send(["!"])?
+    app.wait_for("left 1")?
+    app.expect_restored()?
+}
