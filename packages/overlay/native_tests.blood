@@ -121,3 +121,22 @@ fn opens_a_window(move grab: veintap.overlay.Grab) -> u8 needs { ui.WindowHost }
 fn opens_a_window_for_an_app(move grab: veintap.overlay.Grab) -> u8 needs { ui.WindowHost } {
     veintap.overlay.run(move grab, "App", 320.0, 200.0, Model {})
 }
+fn opens_a_window_with_ui_run(move grab: veintap.overlay.Grab) -> u8 needs { ui.WindowHost } {
+    veintap.overlay.run_ui(move grab, "App", 320.0, 200.0, Model {}, draw, on)
+}
+
+test "a surface that shows a ui.App is inspected" {
+    let grab = veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, veintap.overlay.Options { toolbar: .Never })
+    let s = ui.web.Surface.open<Msg>(320.0, 200.0, true)
+    let m = Model {}
+    for ev in [event(ui.engine.EV_MOVE, 0, 160, 160), event(ui.engine.EV_DOWN, 0, 160, 160), event(ui.engine.EV_UP, 0, 160, 160)] {
+        let _ = veintap.overlay.step_app(mut grab, mut s, mut m, ev.t_ns, ev.kind, ev.mods, ev.a, ev.b)
+    }
+    assert m.count == 1
+    grab.activate(s.win)
+    for ev in [event(ui.engine.EV_MOVE, 0, 160, 160), event(ui.engine.EV_DOWN, 0, 160, 160), event(ui.engine.EV_UP, 0, 160, 160)] {
+        let _ = veintap.overlay.step_app(mut grab, mut s, mut m, ev.t_ns, ev.kind, ev.mods, ev.a, ev.b)
+    }
+    assert m.count == 1
+    assert grab.take_copy() is .Some(text) && text.contains("Add 1")
+}

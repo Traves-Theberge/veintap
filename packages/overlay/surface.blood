@@ -33,6 +33,19 @@ pub fn step<A, Msg: std.Clone + std.Storable>(
     header
 }
 
+/// `step` in the place of `surface.step(..)`, for a `ui.App`.
+pub fn step_app<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(
+    mut g: Grab, mut s: ui.web.Surface<Msg>, mut app: A, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32,
+) -> ui.web.FrameHeader {
+    step(mut g, mut s, mut app, now_ns, kind, mods, a, b,
+        { (app: A, mut v: ui.View<Msg>) -> () => ui.App.draw(app, mut v) },
+        { (mut app: A, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> =>
+            let sink = move cmds
+            ui.App.on(mut app, msg, mut sink)
+            move sink
+        })
+}
+
 const CALL_WANTS_KEY: u32 = 1
 const CALL_WANTS_POINTER: u32 = 2
 const CALL_IS_ACTIVE: u32 = 3
