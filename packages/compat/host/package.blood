@@ -1,0 +1,7 @@
+/// Stands in for the browser surface of `ui.web` where a library brings its own copy of `ui`.
+Package {
+    name: "ui.web"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "ui", allow_ffi: true }]
+}

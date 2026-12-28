@@ -1,0 +1,72 @@
+namespace veintap.compat
+
+const FRAME_NS: u64 = 16000000
+const SETTLE_FRAMES: u64 = 40
+const COORD_SCALE: f32 = 16.0
+const CMD: u32 = 1
+const KEY_C: i32 = 99
+
+/// One app under test, drawn without a screen by the same surface a browser host uses.
+pub struct Bench<A, Msg> {
+    pub app: A
+    pub surface: ui.web.Surface<Msg>
+    pub grab: veintap.overlay.Grab
+    pub judge: Judge
+    priv now_ns: u64 = 1000000000
+}
+
+pub fn open<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(move app: A, file: str, source: str, width: f32, height: f32) -> Bench<A, Msg> {
+    let b = Bench<A, Msg> {
+        app: move app
+        surface: ui.web.Surface.open<Msg>(width, height, true)
+        grab: veintap.overlay.Grab.new(index_of(file, source), veintap.overlay.Options {})
+        judge: Judge.new(file, source)
+    }
+    b.settle()
+    b
+}
+
+pub fn Bench.send<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(mut b: Bench<A, Msg>, kind: u32, mods: u32, x: i32, y: i32) {
+    b.now_ns += FRAME_NS
+    let _ = veintap.overlay.step(mut b.grab, mut b.surface, mut b.app, b.now_ns, kind, mods, x, y,
+        { (app: A, mut v: ui.View<Msg>) -> () => ui.App.draw(app, mut v) },
+        { (mut app: A, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> => ui.App.on(mut app, msg, mut cmds); cmds })
+}
+
+/// Runs enough frames for entry animations and popup placement to finish.
+pub fn Bench.settle<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(mut b: Bench<A, Msg>) {
+    for _ in 0..SETTLE_FRAMES { b.send(0, 0, 0, 0) }
+}
+
+pub fn Bench.click<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(mut b: Bench<A, Msg>, at: Point) {
+    let x = (at.x * COORD_SCALE).to_i32()
+    let y = (at.y * COORD_SCALE).to_i32()
+    for kind in [ui.engine.EV_MOVE, ui.engine.EV_DOWN, ui.engine.EV_UP] { b.send(kind, 0, x, y) }
+    b.settle()
+}
+
+/// Activates the overlay, clicks at a point and returns what was copied.
+pub fn Bench.grab_at<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(mut b: Bench<A, Msg>, at: Point) -> str {
+    b.send(ui.engine.EV_KEY, CMD, KEY_C, 0)
+    b.settle()
+    b.click(at)
+    b.grab.take_copy() ?? "nothing copied"
+}
+
+/// The overlay copies the same text as a direct pick, names `location`, and the app sees no click.
+pub fn Bench.expect_grab<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(mut b: Bench<A, Msg>, label: str, at: Point, location: str) needs { std.test.Asserts } {
+    b.expect(label, at, location)
+    let want = b.context(at)
+    std.test.assert_eq("$label through the overlay", b.grab_at(at), want)
+}
+
+pub fn Bench.line_of<A, Msg>(b: Bench<A, Msg>, needle: str, nth: u64) -> str { b.judge.line_of(needle, nth) }
+pub fn Bench.rect<A, Msg>(b: Bench<A, Msg>, id: ui.Id) -> Option<ui.Rect> { b.judge.rect(b.surface.win, id) }
+pub fn Bench.center<A, Msg>(b: Bench<A, Msg>, id: ui.Id) -> Point { b.judge.center(b.surface.win, id) }
+pub fn Bench.corner<A, Msg>(b: Bench<A, Msg>, id: ui.Id) -> Point { b.judge.corner(b.surface.win, id) }
+pub fn Bench.text<A, Msg>(b: Bench<A, Msg>, text: str) -> Point { b.judge.text(b.surface.win, text) }
+pub fn Bench.texts<A, Msg>(b: Bench<A, Msg>) -> str { b.judge.texts(b.surface.win) }
+pub fn Bench.context<A, Msg>(b: Bench<A, Msg>, at: Point) -> str { b.judge.context(b.surface.win, at) }
+pub fn Bench.expect<A, Msg>(b: Bench<A, Msg>, label: str, at: Point, location: str) needs { std.test.Asserts } { b.judge.expect(b.surface.win, label, at, location) }
+pub fn Bench.audit<A, Msg>(b: Bench<A, Msg>, mut report: Report, call: str) { b.judge.audit(b.surface.win, mut report, call) }
+pub fn Bench.audit_call<A, Msg>(b: Bench<A, Msg>, mut report: Report, call: str, needle: str, owner: str, depth: u64) { b.judge.audit_call(b.surface.win, mut report, call, needle, owner, depth) }

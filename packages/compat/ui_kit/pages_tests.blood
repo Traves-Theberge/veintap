@@ -1,0 +1,15 @@
+namespace veintap.compat.ui_kit.pages.tests
+
+const FILE: str = "packages/compat/ui_kit/pages.blood"
+
+test "every component of `ui.kit` is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for page in 0..veintap.compat.ui_kit.pages.CALLS.len() {
+            let b = veintap.compat.open<veintap.compat.ui_kit.pages.Pages, veintap.compat.ui_kit.pages.Msg>(veintap.compat.ui_kit.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit(mut report, veintap.compat.ui_kit.pages.CALLS[page])
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

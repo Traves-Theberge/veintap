@@ -1,0 +1,38 @@
+namespace veintap.compat.pulse.tests
+
+const FILE: str = "packages/compat/pulse/app.blood"
+
+fn open() -> veintap.compat.Bench<veintap.compat.pulse.App, veintap.compat.pulse.Msg> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let app = veintap.compat.pulse.App {}
+    app.step()
+    veintap.compat.open<veintap.compat.pulse.App, veintap.compat.pulse.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 620.0, 640.0)
+}
+
+test "each piece leads to the line that shows it" {
+    provide { std.sys.Host } {
+        let b = open()?
+        let page = ui.key("page")
+        b.expect("button", b.center(page.child("top").child("save")), b.line_of("s.save.slot.show(", 0))
+        b.expect("switch", b.center(page.child("top").child("wifi")), b.line_of("s.wifi.slot.show(", 0))
+        b.expect("field", b.center(page.child("mail")), b.line_of("s.mail.slot.show(", 0))
+        b.expect("chart", b.center(page.child("price")), b.line_of("s.price.slot.show(", 0))
+        b.expect("text in a branch", b.text("Waiting"), b.line_of("v.text(\"wait\"", 0))
+    }
+}
+
+test "repeated pieces lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open()?
+        for i in 0..3 { b.expect("like $i", b.center(ui.key("page").child("likes").index(i).child("like")), b.line_of("s.likes[i].slot.show(", 0)) }
+    }
+}
+
+test "the overlay copies the piece, with its name, and the piece feels no touch" {
+    provide { std.sys.Host } {
+        let b = open()?
+        let at = b.center(ui.key("page").child("top").child("save"))
+        b.expect_grab("button", at, b.line_of("s.save.slot.show(", 0))
+        assert b.app.touches == 0
+        std.test.assert_eq(b.context(at), b.context(at).contains("Save"), true)
+    }
+}

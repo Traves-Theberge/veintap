@@ -1,0 +1,42 @@
+/// A team page drawn with BloodHeroUI.
+namespace veintap.compat.hero
+
+pub enum Msg { Invite, Pick(hero.PickerEvent), Close }
+
+pub struct App {
+    pub invites: u64 = 0
+    pub menu: hero.PickerState = hero.PickerState.new([hero.Item { key: "copy", label: "Duplicate" }, hero.Item { key: "del", label: "Delete" }])
+    pub is_note_open: bool = false
+}
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let t = hero.theme.Theme.skin(.Dark, .Default)
+        v.stack("root", ui.Box.fill()) { mut v =>
+            v.col("page", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+                hero.card(mut v, "team", t, hero.Card {}) { mut v =>
+                    hero.card_header(mut v) { mut v => hero.card_title(mut v, "Team", t) }
+                    hero.button(mut v, "invite", "Invite", t, hero.Button {}, .Invite)
+                }
+                for i in 0..3 {
+                    v.row_at("member", i, ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+                        hero.chip(mut v, "role", "Member $i", t, hero.Chip {})
+                    }
+                }
+            }
+            hero.dropdown(mut v, "actions", "Actions", a.menu, t, hero.Picker { anchor: .Some(ui.Rect.new(300.0, 260.0, 116.0, 40.0)), menu_width: 240.0 }) { move e => .Pick(move e) }
+            if a.is_note_open {
+                hero.popover(mut v, "note", t, hero.Popover { anchor: ui.Rect.new(20.0, 300.0, 80.0, 30.0) }, .Close) { mut v =>
+                    hero.button(mut v, "done", "Done", t, hero.Button {}, .Close)
+                }
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        match msg {
+            .Invite => a.invites += 1
+            .Pick(e) => { let _ = a.menu.apply(e, mut cmds) }
+            .Close => a.is_note_open = false
+        }
+    }
+}

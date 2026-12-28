@@ -1,0 +1,38 @@
+/// The ways an app can call a component of nako-blood-ui, one to a page. `forms_tests.blood` picks each.
+namespace veintap.compat.nako.forms
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub struct Forms { pub page: u64 }
+
+fn draw_from_helper(mut v: ui.View<Msg>) {
+    nako.ui.action(mut v, "helped", "Helped", 24.0, ui.Style { font: ui.Font.sized(14.0, 0) }, true, .Go)
+}
+
+impl ui.App<Msg> for Forms {
+    fn draw(a: Forms, mut v: ui.View<Msg>) {
+        v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => for i in 0..3 {
+                    v.row_at("line", i, ui.Box { h: .Hug }) { mut v => nako.ui.action(mut v, "tag", "Tag $i", 24.0, ui.Style { font: ui.Font.sized(14.0, 0) }, true, .Go) }
+                }
+                1 | 2 => if a.page == 1 {
+                    nako.ui.action(mut v, "yes", "Yes", 24.0, ui.Style { font: ui.Font.sized(14.0, 0) }, true, .Go)
+                } else {
+                    nako.ui.action(mut v, "no", "No", 24.0, ui.Style { font: ui.Font.sized(14.0, 0) }, true, .Go)
+                }
+                3 | 4 => if a.page == 3 {
+                    nako.ui.action(mut v, "same", "On", 24.0, ui.Style { font: ui.Font.sized(14.0, 0) }, true, .Go)
+                } else {
+                    nako.ui.action(mut v, "same", "Off", 24.0, ui.Style { font: ui.Font.sized(14.0, 0) }, true, .Go)
+                }
+                _ => {
+                    v.col("left", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                    v.col("right", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                }
+            }
+        }
+    }
+    fn on(mut _a: Forms, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

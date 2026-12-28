@@ -1,0 +1,28 @@
+/// A small dashboard: three charts in cards. Hemocharts has no buttons or menus.
+namespace veintap.compat.hemocharts
+
+@derive(Copy, Eq)
+pub enum Msg { Refresh }
+
+pub struct App { pub refreshes: u64 = 0 }
+
+fn small() -> hemocharts.Options { hemocharts.Options { width: 200u64, height: 120u64 } }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let bars = hemocharts.themed(hemocharts.categories_with(["Mon", "Tue"], [3.0, 5.0], small()), hemocharts.Theme.blood())
+        let line = hemocharts.themed(hemocharts.values_with([1.0, 4.0, 2.0], small()), hemocharts.Theme.blood())
+        v.col("root", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+            v.button("refresh", "Refresh", .Refresh)
+            v.stack("sales", ui.Box.fixed(200.0, 120.0)) { mut v =>
+                hemocharts.ui.paint_colored(mut v, bars, 1.0)
+            }
+            for i in 0..3 {
+                v.stack_at("trend", i, ui.Box.fixed(200.0, 120.0)) { mut v =>
+                    hemocharts.ui.paint_colored(mut v, line, 1.0)
+                }
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Refresh => a.refreshes += 1 } }
+}

@@ -1,0 +1,15 @@
+namespace veintap.compat.harmo.pages.tests
+
+const FILE: str = "packages/compat/harmo/pages.blood"
+
+test "every component of Harmo is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for page in 0..veintap.compat.harmo.pages.CALLS.len() {
+            let b = veintap.compat.open<veintap.compat.harmo.pages.Pages, veintap.compat.harmo.pages.Msg>(veintap.compat.harmo.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit(mut report, veintap.compat.harmo.pages.CALLS[page])
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

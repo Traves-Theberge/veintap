@@ -1,0 +1,43 @@
+namespace veintap.compat.vein.tests
+
+const FILE: str = "packages/compat/vein/app.blood"
+
+/// The app after its lists have the rows that can be seen and its animations have ended.
+pub fn shown<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(app: A) -> ui.Scene<Msg> {
+    let w = ui.Scene.open<Msg>(512, 900.0, 900.0)
+    let shell = ui.Window.headless(.Light)
+    w.set_words(ui.words_tested())
+    w.prefer(.Instant)
+    for _ in 0..4 {
+        w.invalidate()
+        let _ = w.step(app, mut shell, ui.OutlineText {})
+        let _ = w.settle_lazy()
+        let _ = w.step_motion(1_000_000_000)
+    }
+    w
+}
+
+test "components, repeated rows and a branch in a helper lead to their calls" {
+    provide { std.sys.Host } {
+        let j = veintap.compat.Judge.new(FILE, std.sys.Fs.read_text(FILE)?)
+        let w = shown(veintap.compat.vein.App {})
+        j.expect(w, "text", j.text(w, "Tasks"), j.line_of("vein.text(mut v, e, \"title\"", 0))
+        j.expect(w, "title of a card", j.text(w, "Today"), j.line_of("vein.card(mut v, e, \"today\"", 0))
+        j.expect(w, "button", j.text(w, "Add"), j.line_of("vein.button(mut v, e, \"add\"", 0))
+        for name in ["Buy milk", "Water plants", "Call home"] { j.expect(w, name, j.text(w, name), j.line_of("vein.button(mut v, e, \"task_", 0)) }
+        j.expect(w, "badge", j.text(w, "Offline"), j.line_of("vein.badge(mut v, e, \"state\"", 1))
+        let on = shown(veintap.compat.vein.App { is_on: true })
+        j.expect(on, "badge of the other branch", j.text(on, "Synced"), j.line_of("vein.badge(mut v, e, \"state\"", 0))
+    }
+}
+
+test "a sheet and a menu lead to their calls, and what the app puts in them to its own" {
+    provide { std.sys.Host } {
+        let j = veintap.compat.Judge.new(FILE, std.sys.Fs.read_text(FILE)?)
+        let sheet = shown(veintap.compat.vein.App { is_sheet_open: true })
+        j.expect(sheet, "sheet", j.text(sheet, "New task"), j.line_of("vein.sheet(mut v, e, \"new\"", 0))
+        j.expect(sheet, "button in the sheet", j.text(sheet, "Save task"), j.line_of("vein.button(mut v, e, \"save\"", 0))
+        let menu = shown(veintap.compat.vein.App { is_menu_open: true })
+        j.expect(menu, "menu", j.text(menu, "Rename"), j.line_of("vein.menu(mut v, e, \"more\"", 0))
+    }
+}

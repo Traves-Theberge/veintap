@@ -1,0 +1,9 @@
+/// Reads apps written for libraries that Blood 0.0.25 can't compile. This shows that their calls are
+/// found on the right lines, not that a running app is named correctly.
+Package {
+    name: "veintap.compat.shapes"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [Dep { name: "veintap.index" }]
+}

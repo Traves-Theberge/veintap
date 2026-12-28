@@ -1,0 +1,14 @@
+/// Hemocharts, painted into `ui.View`.
+Package {
+    name: "veintap.compat.hemocharts"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.compat" }
+        Dep { name: "hemocharts", source: .Git { url: "https://github.com/fcaravaca/hemocharts", rev: "7cc0ad65c7c4ce725102b4da72019d41e68ad0dd", path: "packages/core" }, caps: [] }
+        Dep { name: "hemocharts.ui", source: .Git { url: "https://github.com/fcaravaca/hemocharts", rev: "7cc0ad65c7c4ce725102b4da72019d41e68ad0dd", path: "packages/ui" }, caps: [] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+}

@@ -1,0 +1,24 @@
+<!-- <p class="decoy">Not an element</p> -->
+<section class="board" aria-label="Board">
+  <header>
+    <h1>Release <em>2.0</em></h1>
+    <button class="toggle" (click)="toggle()">Details</button>
+  </header>
+  <p class="count" [class.busy]="done.get() < tasks.get()">Done {{ done.get() }} of {{ if done.get() <tasks.get() { "many" } else { "all" } }}</p>
+  <div class="actions"><button class="add" title="a > b, <b>" (click)="add()">Add</button> <button class="finish" (click)="finish()" [disabled]="done.get() == tasks.get()">Finish</button></div>
+  @if (open.get()) {
+    <article class="details">
+      <h2>Details</h2>
+      @if (done.get() <tasks.get()) {
+        <p class="left"><span class="dot"></span>Work is <strong>left</strong></p>
+      } @else {
+        <p class="ready">Ready to ship</p>
+      }
+      <input class="note" placeholder="Note">
+    </article>
+  } @else @if (tasks.get() > 2) {
+    <p class="hidden-long">Many tasks, details hidden</p>
+  } @else {
+    <p class="hidden-short">Details hidden</p>
+  }
+</section>

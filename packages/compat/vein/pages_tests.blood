@@ -1,0 +1,16 @@
+namespace veintap.compat.vein.pages.tests
+
+const FILE: str = "packages/compat/vein/pages.blood"
+
+test "every component of Vein is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let j = veintap.compat.Judge.new(FILE, std.sys.Fs.read_text(FILE)?)
+        let report = veintap.compat.Report {}
+        for page in 0..veintap.compat.vein.pages.CALLS.len() {
+            let w = veintap.compat.vein.tests.shown(veintap.compat.vein.pages.Pages { page })
+            let call = veintap.compat.vein.pages.CALLS[page]
+            j.audit_call(w, mut report, call, "$call(mut v, ", "page_$page", 0)
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

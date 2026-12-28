@@ -6,6 +6,10 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ## [Unreleased]
 
+### Added
+
+- Tests for 16 UI libraries, with [their results](packages/compat/README.md), one component at a time.
+
 ### Changed
 
 - In `ui` apps, the labels of elements that are close together no longer cover each other.

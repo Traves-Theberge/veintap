@@ -1,0 +1,10 @@
+/// Oxy's webview mode, without the FFI grant that its own C code asks for.
+Package {
+    name: "veintap.compat.oxy_webview"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "oxy", source: .Git { url: "https://github.com/mysbryce/oxy", rev: "31f470958d7cf7925a2eb1ee538c8b6904d9b842", path: "pkg/oxy" }, caps: [] }
+        Dep { name: "oxy.webview", source: .Git { url: "https://github.com/mysbryce/oxy", rev: "31f470958d7cf7925a2eb1ee538c8b6904d9b842", path: "pkg/oxy/webview" }, caps: [] }
+    ]
+}

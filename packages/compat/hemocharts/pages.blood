@@ -1,0 +1,29 @@
+/// Every public component of Hemocharts, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.hemocharts.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 2] = ["hemocharts.ui.paint", "hemocharts.ui.paint_colored"]
+
+/// These only paint: they add no element, so what is picked is the box that the app gave them.
+pub const PAINTED: [str; 1] = ["on_paint_prim"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let chart = hemocharts.themed(hemocharts.categories_with(["Mon", "Tue"], [3.0, 5.0], hemocharts.Options { width: 300u64, height: 200u64 }), hemocharts.Theme.blood())
+        let look = v.style(ui.Style { bg: .Some(ui.Color.srgb(230, 120, 60, 1.0)) })
+        let words = v.style(ui.Style { color: .Some(ui.Color.srgb(230, 230, 230, 1.0)) })
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => v.stack("plain", ui.Box.fixed(300.0, 200.0)) { mut v => hemocharts.ui.paint(mut v, chart, hemocharts.ui.Styles { shape: look, rule: look, text: words, label: words }) }
+                1 => v.stack("colored", ui.Box.fixed(300.0, 200.0)) { mut v => hemocharts.ui.paint_colored(mut v, chart, 1.0) }
+                2 => v.stack("on_paint_prim", ui.Box.fixed(300.0, 200.0)) { mut v => hemocharts.ui.paint_prim(mut v, chart.prims[0], 1.0) }
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

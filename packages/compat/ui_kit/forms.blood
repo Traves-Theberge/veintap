@@ -1,0 +1,38 @@
+/// The ways an app can call a component of `ui.kit`, one to a page. `forms_tests.blood` picks each.
+namespace veintap.compat.ui_kit.forms
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub struct Forms { pub page: u64 }
+
+fn draw_from_helper(mut v: ui.View<Msg>) {
+    ui.kit.badge(mut v, "helped", "Helped", .Neutral, .Dark)
+}
+
+impl ui.App<Msg> for Forms {
+    fn draw(a: Forms, mut v: ui.View<Msg>) {
+        v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => for i in 0..3 {
+                    v.row_at("line", i, ui.Box { h: .Hug }) { mut v => ui.kit.badge(mut v, "tag", "Tag $i", .Neutral, .Dark) }
+                }
+                1 | 2 => if a.page == 1 {
+                    ui.kit.badge(mut v, "yes", "Yes", .Neutral, .Dark)
+                } else {
+                    ui.kit.badge(mut v, "no", "No", .Neutral, .Dark)
+                }
+                3 | 4 => if a.page == 3 {
+                    ui.kit.badge(mut v, "same", "On", .Neutral, .Dark)
+                } else {
+                    ui.kit.badge(mut v, "same", "Off", .Neutral, .Dark)
+                }
+                _ => {
+                    v.col("left", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                    v.col("right", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                }
+            }
+        }
+    }
+    fn on(mut _a: Forms, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

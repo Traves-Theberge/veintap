@@ -1,0 +1,48 @@
+/// A settings page drawn with `ui.kit`.
+namespace veintap.compat.ui_kit
+
+@derive(Copy, Eq)
+pub enum Msg { Save, ToggleSelect, Pick { ix: u64 }, CloseMenu, Choose { ix: u32 }, Flip, Dismiss { id: u64 } }
+
+pub struct App {
+    pub saves: u64 = 0
+    pub is_select_open: bool = false
+    pub picked: Option<u64> = .None
+    pub menu: ui.kit.MenuState = ui.kit.MenuState.new()
+}
+
+fn cities() -> Vec<str> { ["Paris", "Oslo", "Quito"] }
+
+fn draw(a: App, mut v: ui.View<Msg>) {
+    v.stack("root", ui.Box.fill()) { mut v =>
+        v.col("page", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+            v.text("title", "Settings", ui.StyleId.none())
+            ui.kit.card(mut v, "card", 24.0, 10.0, 8.0, .Dark) { mut v =>
+                ui.kit.button(mut v, "save", "Save", ui.kit.ButtonStyle { kind: .Primary }, .Dark, .Save)
+                ui.kit.switch(mut v, "sync", "Sync", true, .Flip, .Dark)
+                ui.kit.badge(mut v, "state", "Ready", .Neutral, .Dark)
+            }
+            for i in 0..3 {
+                v.row_at("person", i, ui.Box { h: ui.Sizing.fixed(34.0), gap: 8.0 }) { mut v =>
+                    v.text("name", "Person $i", ui.StyleId.none())
+                    ui.kit.button(mut v, "invite", "Invite $i", ui.kit.ButtonStyle {}, .Dark, .Save)
+                }
+            }
+            ui.kit.select(mut v, "city", "Choose a city", cities(), a.picked, a.is_select_open, .Dark, .ToggleSelect, { ix => .Pick { ix } })
+        }
+        ui.kit.menu_with(mut v, "actions", a.menu, [ui.kit.MenuEntry.Action { id: "copy", label: "Duplicate" }, ui.kit.MenuEntry.Action { id: "del", label: "Delete" }], .Dark, ui.kit.MenuConfig {}, .CloseMenu, { ix => .Choose { ix } })
+    }
+}
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) { draw(a, mut v) }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+        match msg {
+            .Save => a.saves += 1
+            .ToggleSelect => a.is_select_open = !a.is_select_open
+            .Pick { ix } => a.picked = .Some(ix)
+            .CloseMenu => a.menu.close()
+            _ => ()
+        }
+    }
+}

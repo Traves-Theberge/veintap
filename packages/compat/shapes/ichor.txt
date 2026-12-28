@@ -1,0 +1,9 @@
+namespace plans
+
+fn draw(s: State, mut v: ichor.Page<Msg>) {
+    ichor.scroll(mut v, "page") { mut v =>
+        ichor.card(mut v, "plan", .Lg) { mut v =>
+            ichor.button(mut v, "save", "Save", .None, ichor.ButtonSpec {}, .Save)
+        }
+    }
+}

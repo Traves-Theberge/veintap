@@ -1,0 +1,31 @@
+/// A notes page drawn with nako-blood-ui, with a popup menu.
+namespace veintap.compat.nako
+
+@derive(Copy, Eq)
+pub enum Msg { Save, Close, Rename }
+
+pub struct App { pub saves: u64 = 0, pub is_menu_open: bool = false }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let ink = ui.Color.srgb(240, 240, 240, 1.0)
+        let look = ui.Style { font: ui.Font.sized(14.0, 0), color: .Some(ink), pad: ui.Insets.xy(8.0, 4.0) }
+        v.stack("root", ui.Box.fill()) { mut v =>
+            v.col("page", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
+                nako.ui.action(mut v, "save", "Save", 28.0, look, true, .Save)
+                nako.ui.press(mut v, "card", "Open the note", ui.Box { w: .Fixed(240.0), pad: ui.Insets.all(12.0) }, look, true, .Rename) { mut v =>
+                    v.text("words", "Shopping", ui.StyleId.none())
+                }
+                for i in 0..3 {
+                    v.row_at("note", i, ui.Box { h: .Hug }) { mut v => nako.ui.action(mut v, "open", "Note $i", 24.0, look, true, .Rename) }
+                }
+            }
+            if a.is_menu_open {
+                nako.ui.popup(mut v, "more", 300.0, 40.0, 180.0, false, .None, look, .Close) { mut v =>
+                    nako.ui.menu_item(mut v, "rename", "Rename", nako.ui.Icon { path: "M5 12h14" }, 28.0, look, .Rename)
+                }
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Save => a.saves += 1, .Close => a.is_menu_open = false, _ => () } }
+}

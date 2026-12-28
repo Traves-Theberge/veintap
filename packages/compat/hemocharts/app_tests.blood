@@ -1,0 +1,42 @@
+namespace veintap.compat.hemocharts.tests
+
+const FILE: str = "packages/compat/hemocharts/app.blood"
+
+fn open(move app: veintap.compat.hemocharts.App) -> veintap.compat.Bench<veintap.compat.hemocharts.App, veintap.compat.hemocharts.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.hemocharts.App, veintap.compat.hemocharts.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 420.0, 640.0)
+}
+
+fn root() -> ui.Id { ui.key("root") }
+
+test "a chart leads to the call that painted it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.hemocharts.App {})?
+        b.expect("bar chart", b.center(root().child("sales")), b.line_of("hemocharts.ui.paint_colored(mut v, bars", 0))
+    }
+}
+
+test "repeated charts lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.hemocharts.App {})?
+        for i in 0..3 { b.expect("line chart $i", b.center(root().child("trend").index(i)), b.line_of("hemocharts.ui.paint_colored(mut v, line", 0)) }
+    }
+}
+
+test "the text copied for a chart names the box that the app put it in" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.hemocharts.App {})?
+        let text = b.context(b.center(root().child("sales")))
+        let box = b.line_of("v.stack(\"sales\"", 0)
+        if !text.contains("(at $box)") { std.test.assert_eq("the box at $box is not in:\n$text", false, true) }
+    }
+}
+
+test "the overlay copies a button beside the charts" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.hemocharts.App {})?
+        b.expect_grab("button", b.text("Refresh"), b.line_of("v.button(\"refresh\"", 0))
+        assert b.app.refreshes == 0
+    }
+}

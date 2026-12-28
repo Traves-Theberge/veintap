@@ -1,0 +1,12 @@
+/// Plasma's core package, which has no C code. Its gallery does, and isn't tested here.
+Package {
+    name: "veintap.compat.plasma"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.compat" }
+        Dep { name: "plasma", source: .Git { url: "https://github.com/joenilan/plasma-ui", rev: "f2beeb2e68a963ba6f801fe0ffe5fe702b5dc0ea", path: "plasma" }, caps: [] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

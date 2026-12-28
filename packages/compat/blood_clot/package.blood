@@ -1,0 +1,9 @@
+/// blood-clot. It has no licence file, so it is only a dependency and never copied here.
+Package {
+    name: "veintap.compat.blood_clot"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "blood_web", source: .Git { url: "https://github.com/ChandlerBaskins/blood-clot", rev: "afe99ef9a5b99b6fd0a185f69c77cab217bbb5c0" }, caps: [] }
+    ]
+}

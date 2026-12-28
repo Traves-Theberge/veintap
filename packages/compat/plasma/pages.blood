@@ -1,0 +1,47 @@
+/// Every public component of Plasma, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.plasma.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 26] = ["plasma.activity", "plasma.rule", "plasma.button", "plasma.button_with", "plasma.choice", "plasma.segments", "plasma.tabs", "plasma.setting", "plasma.setting_row", "plasma.switch_row", "plasma.status", "plasma.checkbox", "plasma.checkbox_with", "plasma.focus_trap", "plasma.field", "plasma.notice", "plasma.picker", "plasma.actions", "plasma.nav_button", "plasma.level", "plasma.search_select", "plasma.search_select_editor", "plasma.select", "plasma.confirmation", "plasma.slider", "plasma.toggle"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let p = plasma.Theme {}.palette()
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => plasma.activity(mut v, "the_activity", "Name", "Name", [1, 3, 2], p)
+                1 => plasma.rule(mut v, "the_rule", p)
+                2 => plasma.button(mut v, "the_button", "Name", .Primary, p, .Go)
+                3 => plasma.button_with(mut v, "the_button_with", "Name", plasma.ButtonSpec {}, p, .Go)
+                4 => plasma.choice(mut v, "the_choice", ["One", "Two"], true, p, { _x => .Go })
+                5 => plasma.segments(mut v, "the_segments", ["One", "Two"], 1, p, { _x => .Go })
+                6 => plasma.tabs(mut v, "the_tabs", ["One", "Two"], 1, p, { _x => .Go })
+                7 => plasma.setting(mut v, "the_setting", "Name", true, p, .Go)
+                8 => plasma.setting_row(mut v, "the_setting_row", "Name", "Name", true, 40.0, p, .Go)
+                9 => plasma.switch_row(mut v, "the_switch_row", "Name", "Name", plasma.SwitchSpec {}, p, .Go)
+                10 => plasma.status(mut v, "the_status", "Name", 0xe6783c)
+                11 => plasma.checkbox(mut v, "the_checkbox", "Name", true, p, .Go)
+                12 => plasma.checkbox_with(mut v, "the_checkbox_with", "Name", plasma.CheckboxSpec {}, p, .Go)
+                13 => plasma.focus_trap(mut v, "the_focus_trap", "Name", p, .Go, { mut v => v.text("in_focus_trap", "Inside", ui.StyleId.none()) })
+                14 => plasma.field(mut v, "the_field", "Name", "Name", .None, p, { move _x => .Go })
+                15 => plasma.notice(mut v, "the_notice", "Name", "Name", .Info, p)
+                16 => plasma.picker(mut v, "the_picker", "Name", "Name", 1, 1, p, { _x => .Go })
+                17 => plasma.actions(mut v, "the_actions", "Name", plasma.ButtonSpec {}, p, .Go, .Go)
+                18 => plasma.nav_button(mut v, "the_nav_button", plasma.NavButton { label: "Name" }, plasma.KeyGroup { before: ui.Id.none(), after: ui.Id.none() }, p, { _x => .Go })
+                19 => plasma.level(mut v, "the_level", 0.5, plasma.LevelSpec {}, p)
+                20 => plasma.search_select(mut v, "the_search_select", "Name", ["One", "Two"], 1, true, plasma.Search.new(), p, { _x => .Go }, { move _x => .Go })
+                21 => plasma.search_select_editor(mut v, "the_search_select_editor", "Name", ["One", "Two"], 1, true, plasma.Search.new(), ui.TextField { value: "Ada" }, p, { _x => .Go }, { move _x => .Go })
+                22 => plasma.select(mut v, "the_select", "Name", ["One", "Two"], 1, true, p, { _x => .Go })
+                23 => plasma.confirmation(mut v, "the_confirmation", plasma.Confirmation { title: "Name", detail: "Name", action: "Name" }, p, .Go, .Go)
+                24 => plasma.slider(mut v, "the_slider", "Name", 0.5, "50%", plasma.SliderSpec {}, p, { _x => .Go })
+                25 => plasma.toggle(mut v, "the_toggle", "Name", plasma.ToggleSpec {}, p, .Go)
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

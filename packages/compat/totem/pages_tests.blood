@@ -1,0 +1,28 @@
+namespace veintap.compat.totem.pages.tests
+
+const FILE: str = "packages/compat/totem/pages.blood"
+
+test "every component of TOTEMui is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for page in 0..veintap.compat.totem.pages.CALLS.len() {
+            let b = veintap.compat.open<veintap.compat.totem.pages.Pages, veintap.compat.totem.pages.Msg>(veintap.compat.totem.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit(mut report, veintap.compat.totem.pages.CALLS[page])
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "what only paints is picked as the box that the app paints it on" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for i in 0..veintap.compat.totem.pages.PAINTED.len() {
+            let page = veintap.compat.totem.pages.CALLS.len() + i
+            let b = veintap.compat.open<veintap.compat.totem.pages.Pages, veintap.compat.totem.pages.Msg>(veintap.compat.totem.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit_call(mut report, "totem.surface", "totem.surface(mut v, \"${veintap.compat.totem.pages.PAINTED[i]}\"", "draw", 0)
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

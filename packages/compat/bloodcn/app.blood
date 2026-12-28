@@ -1,0 +1,38 @@
+/// bloodcn's own example, with a list, a select and a dropdown menu.
+namespace veintap.compat.bloodcn
+
+@derive(Copy, Eq)
+pub enum Msg { Delete, Toggle, Pick { ix: u64 }, Close }
+
+pub struct App { pub deletes: u64 = 0, pub is_select_open: bool = false, pub is_menu_open: bool = false, pub is_dialog_open: bool = false }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let t = shadcn.theme(.Blood, true)
+        let bg = v.style(ui.Style { bg: .Some(t.background), pad: ui.Insets.all(32.0) })
+        v.stack("root", ui.Box { style: bg, w: .Fill, h: .Fill }) { mut v =>
+            v.col("narrow", ui.Box { w: .Fixed { pt: 360.0 }, h: .Hug, gap: 12.0 }) { mut v =>
+                shadcn.card(mut v, "card", t) { mut v =>
+                    shadcn.card_header(mut v, "head", "Delete project", "This cannot be undone.", t)
+                    shadcn.card_content(mut v, "body") { mut v =>
+                        shadcn.button(mut v, "delete", "Delete", shadcn.ButtonProps { variant: .Destructive }, t, .Delete)
+                    }
+                }
+                for i in 0..3 {
+                    v.row_at("tag", i, ui.Box { h: .Hug }) { mut v => shadcn.badge(mut v, "name", "Tag $i", .Secondary, t) }
+                }
+                shadcn.dropdown_menu(mut v, "more", a.is_menu_open, shadcn.Float { align: .Start, width: 224.0 }, .Close, t, { mut v =>
+                    shadcn.button(mut v, "open", "More", shadcn.ButtonProps {}, t, .Toggle)
+                }, { mut v =>
+                    shadcn.menu_item(mut v, "rename", "Rename", shadcn.ItemProps {}, t, .Close)
+                })
+                shadcn.select(mut v, "city", "Choose a city", ["Paris", "Oslo"], .None, a.is_select_open, shadcn.SelectProps {}, t, .Toggle, { ix => .Pick { ix } })
+            }
+            shadcn.alert_dialog(mut v, "confirm", a.is_dialog_open, t, .Close) { mut v =>
+                shadcn.dialog_header(mut v, "head", "Are you absolutely sure?", "This deletes the project.", t)
+                shadcn.alert_dialog_footer(mut v, "foot", "Cancel", "Continue", true, t, Msg.Close, Msg.Delete)
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Delete => a.deletes += 1, _ => () } }
+}

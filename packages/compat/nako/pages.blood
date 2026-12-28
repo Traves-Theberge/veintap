@@ -1,0 +1,46 @@
+/// Every public component of nako-blood-ui, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.nako.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 24] = ["nako.ui.tick_mark", "nako.ui.tick_box", "nako.ui.segments", "nako.ui.tabs", "nako.ui.pick_row", "nako.ui.press", "nako.ui.press_over", "nako.ui.press_at", "nako.ui.action", "nako.ui.icon_action", "nako.ui.menu_item", "nako.ui.menu_button", "nako.ui.popup", "nako.ui.dialog", "nako.ui.meter", "nako.ui.switch", "nako.ui.switch_row", "nako.ui.dialog_parts", "nako.ui.entry", "nako.ui.text_entry", "nako.ui.captions", "nako.ui.sheet", "nako.ui.slider", "nako.ui.strip"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let ink = ui.Color.srgb(230, 120, 60, 1.0)
+        let look = ui.Style { font: ui.Font.sized(14.0, 0), bg: .Some(ink) }
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => nako.ui.tick_mark(mut v, .Off, nako.ui.TickLook { fill: .Some(ink), mark: .Some(ink), edge: .Some(ink) })
+                1 => nako.ui.tick_box(mut v, "the_tick_box", "Name", "Name", .Off, nako.ui.TickLook { fill: .Some(ink), mark: .Some(ink), edge: .Some(ink) }, true, .Go)
+                2 => nako.ui.segments(mut v, "the_segments", 200.0, [nako.ui.Part { label: "One" }, nako.ui.Part { label: "Two" }], 1, nako.ui.SegmentsLook { track: look, on: look }, true, { _x => .Go })
+                3 => nako.ui.tabs(mut v, "the_tabs", ["One", "Two"], 1, nako.ui.TabsLook { font: ui.Font.sized(14.0, 0), ink: .Some(ink), quiet: .Some(ink), line: .Some(ink), rest: .Some(ink) }, { _x => .Go })
+                4 => nako.ui.pick_row(mut v, "the_pick_row", "Name", 24.0, true, look, nako.ui.Icon { path: "M5 12h14" }, true, .Go, { mut v => v.text("in_pick_row", "Inside", ui.StyleId.none()) })
+                5 => nako.ui.press(mut v, "the_press", "Name", ui.Box {}, look, true, .Go, { mut v => v.text("in_press", "Inside", ui.StyleId.none()) })
+                6 => nako.ui.press_over(mut v, "the_press_over", "Name", ui.Box {}, look, true, .Go, { mut v => v.text("in_press_over", "Inside", ui.StyleId.none()) })
+                7 => nako.ui.press_at(mut v, "the_press_at", "Name", ui.Box {}, look, true, { _x => .Go }, { mut v => v.text("in_press_at", "Inside", ui.StyleId.none()) })
+                8 => nako.ui.action(mut v, "the_action", "Name", 24.0, look, true, .Go)
+                9 => nako.ui.icon_action(mut v, "the_icon_action", "Name", nako.ui.Icon { path: "M5 12h14" }, look, .Go)
+                10 => nako.ui.menu_item(mut v, "the_menu_item", "Name", nako.ui.Icon { path: "M5 12h14" }, 24.0, look, .Go)
+                11 => nako.ui.menu_button(mut v, "the_menu_button", "Name", "Name", nako.ui.Icon { path: "M5 12h14" }, nako.ui.Icon { path: "M5 12h14" }, 24.0, look, true, .Go)
+                12 => nako.ui.popup(mut v, "the_popup", 40.0, 40.0, 120.0, true, .Some(ink), look, .Go, { mut v => v.text("in_popup", "Inside", ui.StyleId.none()) })
+                13 => nako.ui.dialog(mut v, "the_dialog", nako.ui.DialogFrame { w: 300.0, room: ui.Insets.all(16.0), dim: .Some(ink), look: look }, .Go, { mut v => v.text("in_dialog", "Inside", ui.StyleId.none()) })
+                14 => nako.ui.meter(mut v, "the_meter", ui.Size { w: 200.0, h: 8.0 }, 0.5, .Some(ink), .Some(ink))
+                15 => nako.ui.switch(mut v, "the_switch", "Name", true, nako.ui.SwitchLook { size: ui.Size { w: 40.0, h: 24.0 }, knob: ui.Size { w: 18.0, h: 18.0 }, ink: .Some(ink), look: look }, .Some(.Go))
+                16 => nako.ui.switch_row(mut v, "the_switch_row", "Name", 24.0, true, nako.ui.SwitchLook { size: ui.Size { w: 40.0, h: 24.0 }, knob: ui.Size { w: 18.0, h: 18.0 }, ink: .Some(ink), look: look }, look, true, .Go)
+                17 => nako.ui.dialog_parts(mut v, nako.ui.DialogFrame { w: 300.0, room: ui.Insets.all(16.0), dim: .Some(ink), look: look }, nako.ui.DialogHead<Msg> { title: "Name", note: "Text", close: .Some(.Go) }, nako.ui.DialogLook { title: look, note: look, button: look, close: nako.ui.Icon { path: "M5 12h14" } }, true, { mut v => v.text("in_dialog_parts_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_dialog_parts_2", "Inside", ui.StyleId.none()) })
+                18 => nako.ui.entry(mut v, "the_entry", "Name", "Name", ui.TextField { value: "Ada" }, nako.ui.EntryLook { look: look, hint: .Some(ink) }, { move _x => .Go })
+                19 => nako.ui.text_entry(mut v, "the_text_entry", "Name", "Name", "Name", nako.ui.EntryLook { look: look, hint: .Some(ink) }, { move _x => .Go })
+                20 => nako.ui.captions(mut v, nako.ui.Captions { ink: .Some(ink), hover: .Some(ink), close_hover: .Some(ink), close: ui.ImageId { raw: 1 } }, { _x => .Go })
+                21 => nako.ui.sheet(mut v, "the_sheet", nako.ui.SheetFrame { dim: ink, handle: .Some(ink), look: look }, .Go, { _x => .Go }, { mut v => v.text("in_sheet", "Inside", ui.StyleId.none()) })
+                22 => nako.ui.slider(mut v, "the_slider", "Name", 200.0, 0.5, nako.ui.Slider { track: .Some(ink), fill: .Some(ink), knob: .Some(ink), edge: .Some(ink) }, { _x0, _x1 => .Go })
+                23 => nako.ui.strip(mut v, "the_strip", ui.Box {}, { mut v => v.text("in_strip", "Inside", ui.StyleId.none()) })
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

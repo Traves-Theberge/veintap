@@ -1,0 +1,15 @@
+namespace veintap.compat.nako.pages.tests
+
+const FILE: str = "packages/compat/nako/pages.blood"
+
+test "every component of nako-blood-ui is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for page in 0..veintap.compat.nako.pages.CALLS.len() {
+            let b = veintap.compat.open<veintap.compat.nako.pages.Pages, veintap.compat.nako.pages.Msg>(veintap.compat.nako.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit(mut report, veintap.compat.nako.pages.CALLS[page])
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

@@ -1,0 +1,14 @@
+/// Opens an app that uses a third-party UI library, points at its components and checks the copied text.
+Package {
+    name: "veintap.compat"
+    version: "0.1.0"
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "veintap" }
+        Dep { name: "veintap.index" }
+        Dep { name: "veintap.overlay" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.web", source: .Blood, allow_ffi: true }
+    ]
+}

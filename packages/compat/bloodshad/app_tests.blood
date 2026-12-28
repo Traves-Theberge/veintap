@@ -1,0 +1,16 @@
+namespace veintap.compat.bloodshad.tests
+
+const FILE: str = "packages/compat/bloodshad/app.blood"
+
+test "the library draws the page" {
+    let text = veintap.compat.bloodshad.page(["One", "Two"]).as_str().clone()
+    std.test.assert_eq(text, text.contains("data-slot=\"toggle\"") && text.contains("<li>Two</li>"), true)
+}
+
+/// Fails as long as Veintap marks only `web.View` elements and `.html` files, not `html"…"` in Blood.
+test "the page's own elements are marked with their place" {
+    provide { std.sys.Host } {
+        let marked = veintap.index.instrument(FILE, std.sys.Fs.read_text(FILE)?)
+        std.test.assert_eq(marked, marked.contains(veintap.index.ATTRIBUTE), true)
+    }
+}

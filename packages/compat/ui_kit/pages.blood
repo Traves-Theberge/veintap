@@ -1,0 +1,67 @@
+/// Every public component of `ui.kit`, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.ui_kit.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+@derive(Copy, Eq, ui.Choice)
+pub enum Size { Small, Large }
+
+pub const CALLS: [str; 44] = ["ui.kit.accordion_section", "ui.kit.avatar_initials", "ui.kit.avatar_image", "ui.kit.badge", "ui.kit.kbd", "ui.kit.button", "ui.kit.icon_button", "ui.kit.card_toned", "ui.kit.card_titled", "ui.kit.checkbox", "ui.kit.segments", "ui.kit.field", "ui.kit.dialog", "ui.kit.divider_oriented", "ui.kit.drawer", "ui.kit.callout", "ui.kit.toast", "ui.kit.empty_state", "ui.kit.tooltip", "ui.kit.menu_with", "ui.kit.popover", "ui.kit.progress_bar", "ui.kit.meter", "ui.kit.spinner", "ui.kit.radio_row", "ui.kit.radio_group", "ui.kit.rolling_number", "ui.kit.segments_of", "ui.kit.select", "ui.kit.menu", "ui.kit.skeleton", "ui.kit.skeleton_lines", "ui.kit.accordion", "ui.kit.slider", "ui.kit.divider_h", "ui.kit.divider_v", "ui.kit.section_heading", "ui.kit.card", "ui.kit.panel", "ui.kit.switch", "ui.kit.switch_compact", "ui.kit.tabs", "ui.kit.toast_stack", "ui.kit.tooltip_with"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => ui.kit.accordion_section(mut v, "the_accordion_section", "Name", 1, ui.kit.AccordionState { mask: 2, count: 2 }, .Dark, .Go, { mut v => v.text("in_accordion_section", "Inside", ui.StyleId.none()) })
+                1 => ui.kit.avatar_initials(mut v, "the_avatar_initials", "Name", 32.0, ui.Color.srgb(230, 120, 60, 1.0), ui.Color.srgb(230, 120, 60, 1.0), .Circle)
+                2 => ui.kit.avatar_image(mut v, "the_avatar_image", ui.ImageId { raw: 1 }, 32.0, .Circle)
+                3 => ui.kit.badge(mut v, "the_badge", "Name", .Neutral, .Dark)
+                4 => ui.kit.kbd(mut v, "the_kbd", "Name", .Dark)
+                5 => ui.kit.button(mut v, "the_button", "Name", ui.kit.ButtonStyle {}, .Dark, .Go)
+                6 => ui.kit.icon_button(mut v, "the_icon_button", "Name", "gear", .Sm, .Primary, .Dark, .Go)
+                7 => ui.kit.card_toned(mut v, "the_card_toned", .Default, .Dark, { mut v => v.text("in_card_toned", "Inside", ui.StyleId.none()) })
+                8 => ui.kit.card_titled(mut v, "the_card_titled", "Name", "Name", .Default, .Dark, { mut v => v.text("in_card_titled", "Inside", ui.StyleId.none()) })
+                9 => ui.kit.checkbox(mut v, "the_checkbox", "Name", .Unchecked, .Go, .Dark)
+                10 => ui.kit.segments(mut v, "the_segments", ["One", "Two"], 1, 320.0, .Dark, { _x => .Go })
+                11 => ui.kit.field(mut v, "the_field", "Name", ui.TextField { value: "Ada" }, .Dark, { move _x => .Go })
+                12 => ui.kit.dialog(mut v, "the_dialog", true, "Name", .Dark, .Go, { mut v => v.text("in_dialog", "Inside", ui.StyleId.none()) })
+                13 => ui.kit.divider_oriented(mut v, "the_divider_oriented", .Horizontal, .Dark)
+                14 => ui.kit.drawer(mut v, "the_drawer", true, "Name", .Dark, ui.kit.DrawerSpec {}, .Go, { mut v => v.text("in_drawer", "Inside", ui.StyleId.none()) })
+                15 => ui.kit.callout(mut v, "the_callout", .Info, "Name", "Name", .Dark)
+                16 => ui.kit.toast(mut v, "the_toast", .Info, "Name", "Name", .Dark, .Some(.Go))
+                17 => ui.kit.empty_state(mut v, "the_empty_state", "gear", "Name", "Name", "Name", .Dark, .Some(.Go))
+                18 => ui.kit.tooltip(mut v, "the_tooltip", "Name", .Dark)
+                19 => ui.kit.menu_with(mut v, "the_menu_with", ui.kit.MenuState { open: true }, [.Action { id: "one", label: "One" }, .Separator, .Action { id: "two", label: "Two" }], .Dark, ui.kit.MenuConfig {}, .Go, { _x => .Go })
+                20 => ui.kit.popover(mut v, "the_popover", true, .Dark, ui.kit.PopoverConfig {}, .Go, { mut v => v.text("in_popover", "Inside", ui.StyleId.none()) })
+                21 => ui.kit.progress_bar(mut v, "the_progress_bar", 0.5, 320.0, .Dark)
+                22 => ui.kit.meter(mut v, "the_meter", 0.5, 0.7, 0.9, 320.0, .Dark)
+                23 => ui.kit.spinner(mut v, "the_spinner", 32.0, ui.Color.srgb(230, 120, 60, 1.0))
+                24 => ui.kit.radio_row(mut v, "the_radio_row", "Name", true, .Go, .Dark)
+                25 => ui.kit.radio_group(mut v, "the_radio_group", ["One", "Two"], 1, .Dark, { _x => .Go })
+                26 => ui.kit.rolling_number(mut v, "the_rolling_number", ui.kit.Odometer.new(42, 2, 0.3), ui.kit.NumberType { column: 12.0, height: 20.0, size: 16.0, color: ui.Color.srgb(255, 255, 255, 1.0) })
+                27 => ui.kit.segments_of(mut v, "the_segments_of", Size.Small, 320.0, .Dark, { _x => .Go })
+                28 => ui.kit.select(mut v, "the_select", "Name", ["One", "Two"], .Some(1), true, .Dark, .Go, { _x => .Go })
+                29 => ui.kit.menu(mut v, "the_menu", ["One", "Two"], .Dark, { _x => .Go })
+                30 => ui.kit.skeleton(mut v, "the_skeleton", .Fixed { pt: 80.0 }, .Fixed { pt: 80.0 }, 40.0, .Dark)
+                31 => ui.kit.skeleton_lines(mut v, "the_skeleton_lines", 1, 40.0, 40.0, .Dark)
+                32 => ui.kit.accordion(mut v, "the_accordion", "Name", true, .Dark, .Go, { mut v => v.text("in_accordion", "Inside", ui.StyleId.none()) })
+                33 => ui.kit.slider(mut v, "the_slider", "Name", 0.5, ui.kit.SliderSpec {}, .Dark, { _x => .Go })
+                34 => ui.kit.divider_h(mut v, "the_divider_h", .Dark)
+                35 => ui.kit.divider_v(mut v, "the_divider_v", .Dark)
+                36 => ui.kit.section_heading(mut v, "the_section_heading", "Name", .Dark)
+                37 => ui.kit.card(mut v, "the_card", 40.0, 40.0, 40.0, .Dark, { mut v => v.text("in_card", "Inside", ui.StyleId.none()) })
+                38 => ui.kit.panel(mut v, "the_panel", 40.0, 40.0, .Dark, { mut v => v.text("in_panel", "Inside", ui.StyleId.none()) })
+                39 => ui.kit.switch(mut v, "the_switch", "Name", true, .Go, .Dark)
+                40 => ui.kit.switch_compact(mut v, "the_switch_compact", "Name", true, .Go, .Dark)
+                41 => ui.kit.tabs(mut v, "the_tabs", ["One", "Two"], 1, .Underline, .Dark, { _x => .Go })
+                42 => ui.kit.toast_stack(mut v, "the_toast_stack", [ui.kit.ToastItem { id: 1, title: "Saved", detail: "All of it", ttl_ms: 4000 }], .Dark, { _x => .Go })
+                43 => ui.kit.tooltip_with(mut v, "the_tooltip_with", true, "Name", .Dark, ui.kit.TooltipConfig {})
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

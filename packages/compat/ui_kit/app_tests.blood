@@ -1,0 +1,54 @@
+namespace veintap.compat.ui_kit.tests
+
+const FILE: str = "packages/compat/ui_kit/app.blood"
+
+fn open(move app: veintap.compat.ui_kit.App) -> veintap.compat.Bench<veintap.compat.ui_kit.App, veintap.compat.ui_kit.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.ui_kit.App, veintap.compat.ui_kit.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 520.0, 560.0)
+}
+
+fn page() -> ui.Id { ui.key("root").child("page") }
+
+test "components lead to the calls that drew them" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.ui_kit.App {})?
+        b.expect("title", b.text("Settings"), b.line_of("v.text(\"title\"", 0))
+        b.expect("card", b.corner(page().child("card")), b.line_of("ui.kit.card(mut v, \"card\"", 0))
+        b.expect("button", b.text("Save"), b.line_of("ui.kit.button(mut v, \"save\"", 0))
+        b.expect("switch", b.text("Sync"), b.line_of("ui.kit.switch(mut v, \"sync\"", 0))
+        b.expect("badge", b.text("Ready"), b.line_of("ui.kit.badge(mut v, \"state\"", 0))
+        b.expect("select", b.text("Choose a city"), b.line_of("ui.kit.select(mut v, \"city\"", 0))
+    }
+}
+
+test "repeated rows lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.ui_kit.App {})?
+        for i in 0..3 {
+            b.expect("row $i", b.text("Person $i"), b.line_of("v.text(\"name\"", 0))
+            b.expect("button $i", b.text("Invite $i"), b.line_of("ui.kit.button(mut v, \"invite\"", 0))
+        }
+    }
+}
+
+test "popups lead to the call that opened them" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.ui_kit.App { is_select_open: true })?
+        b.expect("option", b.text("Oslo"), b.line_of("ui.kit.select(mut v, \"city\"", 0))
+        let app = veintap.compat.ui_kit.App {}
+        app.menu.set_open(true)
+        let m = open(move app)?
+        m.expect("menu item", m.text("Delete"), m.line_of("ui.kit.menu_with(mut v, \"actions\"", 0))
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.ui_kit.App {})?
+        b.expect_grab("button", b.text("Save"), b.line_of("ui.kit.button(mut v, \"save\"", 0))
+        assert b.app.saves == 0
+        b.click(b.text("Save"))
+        assert b.app.saves == 1
+    }
+}

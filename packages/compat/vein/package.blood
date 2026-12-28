@@ -1,0 +1,15 @@
+/// Vein, with its own copy of `ui`. Its own C code is compiled and run in the sandbox of `test.sh` only.
+Package {
+    name: "veintap.compat.vein"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap" }
+        Dep { name: "veintap.compat" }
+        Dep { name: "vein", allow_ffi: true }
+        Dep { name: "markdown" }
+        Dep { name: "native", allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

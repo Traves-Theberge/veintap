@@ -1,0 +1,26 @@
+/// A small mixer drawn with TOTEMui.
+namespace veintap.compat.totem
+
+@derive(Copy, Eq)
+pub enum Msg { Gain(totem.Edit<f64>), Source { ix: u64 }, Fire }
+
+pub struct App { pub gain: totem.Setting<f64> = totem.Setting.at(70.0), pub shots: u64 = 0 }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let root = v.style(totem.backdrop(24.0))
+        v.col("root", ui.Box { h: .Fill, gap: 16.0, style: root }) { mut v =>
+            totem.fader(mut v, "gain", "GAIN", a.gain, totem.Fader { label: true, value: true, scale: true }) { e => .Gain(e) }
+            totem.selector(mut v, "source", "SOURCE", [totem.Choice { name: "MIC" }, totem.Choice { name: "LINE" }], 0, totem.Selector {}) { ix => .Source { ix } }
+            totem.panel(mut v, "deck", "DECK", false) { mut v =>
+                totem.button(mut v, "fire", "FIRE", totem.Button {}, .Fire)
+            }
+            for i in 0..3 {
+                v.row_at("lane", i, ui.Box { h: .Hug }) { mut v => totem.chip(mut v, "name", "LANE", "$i", .Inverse) }
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+        match msg { .Gain(e) => { let _ = a.gain.apply(e) }, .Fire => a.shots += 1, _ => () }
+    }
+}

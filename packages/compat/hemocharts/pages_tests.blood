@@ -1,0 +1,29 @@
+namespace veintap.compat.hemocharts.pages.tests
+
+const FILE: str = "packages/compat/hemocharts/pages.blood"
+
+test "every component of Hemocharts is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for page in 0..veintap.compat.hemocharts.pages.CALLS.len() {
+            let b = veintap.compat.open<veintap.compat.hemocharts.pages.Pages, veintap.compat.hemocharts.pages.Msg>(veintap.compat.hemocharts.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            let call = veintap.compat.hemocharts.pages.CALLS[page]
+            b.audit_call(mut report, call, "$call(mut v, ", "draw", 1)
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "what only paints is picked as the box that the app paints it on" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for i in 0..veintap.compat.hemocharts.pages.PAINTED.len() {
+            let page = veintap.compat.hemocharts.pages.CALLS.len() + i
+            let b = veintap.compat.open<veintap.compat.hemocharts.pages.Pages, veintap.compat.hemocharts.pages.Msg>(veintap.compat.hemocharts.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit_call(mut report, "stack", "v.stack(\"${veintap.compat.hemocharts.pages.PAINTED[i]}\"", "draw", 0)
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

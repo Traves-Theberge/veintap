@@ -1,0 +1,59 @@
+/// A small app on Plasma: tabs, a form, rows in a loop, a helper and a dialog in the root's own layer.
+namespace veintap.compat.plasma
+
+const ROWS: [str; 3] = ["Kick", "Snare", "Hat"]
+
+@derive(Copy, Eq)
+pub enum Msg { View(u64), Flip, Open, Close, Pin }
+
+pub struct App {
+    pub root: plasma.RootView = plasma.RootView.new(ui.key("window"))
+    pub view: u64 = 0
+    pub is_on: bool = false
+    pub pins: u64 = 0
+}
+
+fn open_button() -> ui.Id { ui.key("shell").child("page").child("open") }
+
+fn level_row(mut v: ui.View<Msg>, i: u64, p: plasma.Palette) {
+    v.row_ix(i, ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+        plasma.status(mut v, "state", ROWS[i], 0x46d29b, p)
+        if i == 1 { plasma.level(mut v, "loud", 0.8, plasma.LevelSpec {}, p, "Loud") } else { plasma.level(mut v, "quiet", 0.2, plasma.LevelSpec {}, p, "Quiet") }
+    }
+}
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let words = plasma.Labels {}
+        a.root.render(mut v, "shell", plasma.Theme {}, plasma.SystemAppearance {}) { mut v, move p, move plane =>
+            match plane {
+                .Content => v.col("page", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(24.0) }) { mut v =>
+                    plasma.tabs(mut v, "views", ["Mixer", "Session"], a.view, p, { i => .View(i) })
+                    plasma.setting(mut v, "limit", "Limiter", a.is_on, p, .Flip)
+                    words.toggle(mut v, "mute", "Mute", plasma.ToggleSpec {}, p, .Flip)
+                    plasma.button(mut v, "open", "Open session", .Primary, p, .Open)
+                    for i in 0..ROWS.len() { level_row(mut v, i, p) }
+                }
+                .Layer(owner) => {
+                    let portal = plasma.Portal { host: ui.key("shell"), origin: open_button(), owner }
+                    let _ = plasma.Dialog { title: "Session" }.render(mut v, a.root, portal, "session", p, words, { _request => .Close }) { mut v =>
+                        plasma.button(mut v, "pin", "Pin group", .Normal, p, .Pin)
+                    }
+                }
+            }
+        }
+    }
+
+    fn on(mut a: App, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        match msg {
+            .View(i) => a.view = i
+            .Flip => a.is_on = !a.is_on
+            .Pin => a.pins += 1
+            .Open => {
+                let key = ui.key("shell").child("session")
+                let _ = a.root.enter(mut cmds, a.root.current(), plasma.FocusEntry { key, opener: open_button() }, [plasma.FocusTarget { id: open_button() }], [plasma.FocusTarget { id: plasma.focus_close_id(key) }])
+            }
+            .Close => { let _ = a.root.leave(mut cmds, a.root.current(), [plasma.FocusTarget { id: open_button() }]) }
+        }
+    }
+}

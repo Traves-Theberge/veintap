@@ -1,0 +1,15 @@
+namespace veintap.compat.hero.pages.tests
+
+const FILE: str = "packages/compat/hero/pages.blood"
+
+test "every component of BloodHeroUI is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for page in 0..veintap.compat.hero.pages.CALLS.len() {
+            let b = veintap.compat.open<veintap.compat.hero.pages.Pages, veintap.compat.hero.pages.Msg>(veintap.compat.hero.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit(mut report, veintap.compat.hero.pages.CALLS[page])
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

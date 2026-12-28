@@ -1,0 +1,29 @@
+/// Harmo's README example, with a list, a segmented control and a dialog.
+namespace veintap.compat.harmo
+
+@derive(Copy, Eq)
+pub enum Msg { Save, View { ix: u64 }, Close }
+
+pub struct App { pub saves: u64 = 0, pub is_dialog_open: bool = false }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let t = harmo.Tokens.resolve(.Blood, .Red)
+        v.stack("root", ui.Box.fill()) { mut v =>
+            v.col("page", ui.Box { h: .Fill, gap: harmo.SPACE_SM, pad: ui.Insets.all(20.0) }) { mut v =>
+                harmo.card(mut v, "hero", .Raised, t) { mut v =>
+                    harmo.badge(mut v, "speed", "120fps", .Accent, t)
+                    harmo.button(mut v, "save", "Save changes", harmo.ButtonSpec { variant: .Primary }, t, .Save)
+                }
+                harmo.segmented(mut v, "view", ["List", "Board"], 0, .Default, t, { ix => .View { ix } })
+                for i in 0..3 {
+                    v.row_at("issue", i, ui.Box { h: .Hug }) { mut v => harmo.badge(mut v, "state", "Issue $i", .Accent, t) }
+                }
+            }
+            harmo.dialog(mut v, "confirm", harmo.DialogSpec { open: a.is_dialog_open, title: "Delete issue" }, t, .Close) { mut v =>
+                harmo.button(mut v, "delete", "Delete", harmo.ButtonSpec { variant: .Secondary }, t, .Close)
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Save => a.saves += 1, _ => () } }
+}

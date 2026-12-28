@@ -1,0 +1,13 @@
+/// flazouh/ichor. Its own C code is compiled and run in the sandbox of `test.sh` only.
+Package {
+    name: "veintap.compat.ichor"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap" }
+        Dep { name: "veintap.compat" }
+        Dep { name: "ichor", allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

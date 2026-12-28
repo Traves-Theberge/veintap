@@ -1,0 +1,24 @@
+/// A document page drawn with BloodlineUI, which has no popup of its own.
+namespace veintap.compat.bloodline
+
+@derive(Copy, Eq)
+pub enum Msg { Save, Pick { ix: u64 } }
+
+pub struct App { pub saves: u64 = 0 }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let t = bloodlineui.theme(false)
+        v.col("editor", ui.Box { h: .Fill, pad: ui.Insets.all(24.0), gap: 12.0 }) { mut v =>
+            bloodlineui.heading(mut v, "title", "Document", t, 24.0)
+            bloodlineui.surface(mut v, "panel", t, ui.Box { gap: 8.0, pad: ui.Insets.all(16.0) }) { mut v =>
+                bloodlineui.action_pair(mut v, "save", ["Save draft", "Saved"], false, t, bloodlineui.Action { kind: .Primary }, .Save)
+            }
+            bloodlineui.form_segments(mut v, "mode", ["Write", "Preview"], 0, t, { ix => .Pick { ix } })
+            for i in 0..3 {
+                v.row_at("page", i, ui.Box { h: .Hug }) { mut v => bloodlineui.action(mut v, "open", "Page $i", t, bloodlineui.Action {}, .Pick { ix: i }) }
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Save => a.saves += 1, _ => () } }
+}

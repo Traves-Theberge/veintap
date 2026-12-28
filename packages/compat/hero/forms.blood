@@ -1,0 +1,40 @@
+/// The ways an app can call a component of BloodHeroUI, one to a page. `forms_tests.blood` picks each.
+namespace veintap.compat.hero.forms
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub struct Forms { pub page: u64 }
+
+fn draw_from_helper(mut v: ui.View<Msg>) {
+    let t = hero.theme.Theme.dark()
+    hero.chip(mut v, "helped", "Helped", t, hero.Chip {})
+}
+
+impl ui.App<Msg> for Forms {
+    fn draw(a: Forms, mut v: ui.View<Msg>) {
+        let t = hero.theme.Theme.dark()
+        v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => for i in 0..3 {
+                    v.row_at("line", i, ui.Box { h: .Hug }) { mut v => hero.chip(mut v, "tag", "Tag $i", t, hero.Chip {}) }
+                }
+                1 | 2 => if a.page == 1 {
+                    hero.chip(mut v, "yes", "Yes", t, hero.Chip {})
+                } else {
+                    hero.chip(mut v, "no", "No", t, hero.Chip {})
+                }
+                3 | 4 => if a.page == 3 {
+                    hero.chip(mut v, "same", "On", t, hero.Chip {})
+                } else {
+                    hero.chip(mut v, "same", "Off", t, hero.Chip {})
+                }
+                _ => {
+                    v.col("left", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                    v.col("right", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                }
+            }
+        }
+    }
+    fn on(mut _a: Forms, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

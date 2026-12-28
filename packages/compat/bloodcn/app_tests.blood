@@ -1,0 +1,49 @@
+namespace veintap.compat.bloodcn.tests
+
+const FILE: str = "packages/compat/bloodcn/app.blood"
+
+fn open(move app: veintap.compat.bloodcn.App) -> veintap.compat.Bench<veintap.compat.bloodcn.App, veintap.compat.bloodcn.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.bloodcn.App, veintap.compat.bloodcn.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 700.0, 700.0)
+}
+
+test "components lead to the calls that drew them" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloodcn.App {})?
+        b.expect("card", b.corner(ui.key("root").child("narrow").child("card")), b.line_of("shadcn.card(mut v, \"card\"", 0))
+        b.expect("card title", b.text("Delete project"), b.line_of("shadcn.card_header(mut v, \"head\"", 0))
+        b.expect("button", b.text("Delete"), b.line_of("shadcn.button(mut v, \"delete\"", 0))
+        b.expect("menu button", b.text("More"), b.line_of("shadcn.button(mut v, \"open\"", 0))
+        b.expect("select", b.text("Choose a city"), b.line_of("shadcn.select(mut v, \"city\"", 0))
+    }
+}
+
+test "repeated rows lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloodcn.App {})?
+        for i in 0..3 { b.expect("tag $i", b.text("Tag $i"), b.line_of("shadcn.badge(mut v, \"name\"", 0)) }
+    }
+}
+
+test "an open select, menu and dialog lead to their calls" {
+    provide { std.sys.Host } {
+        let s = open(veintap.compat.bloodcn.App { is_select_open: true })?
+        s.expect("option", s.text("Oslo"), s.line_of("shadcn.select(mut v, \"city\"", 0))
+        let m = open(veintap.compat.bloodcn.App { is_menu_open: true })?
+        m.expect("menu item", m.text("Rename"), m.line_of("shadcn.menu_item(mut v, \"rename\"", 0))
+        let d = open(veintap.compat.bloodcn.App { is_dialog_open: true })?
+        d.expect("dialog title", d.text("Are you absolutely sure?"), d.line_of("shadcn.dialog_header(mut v, \"head\"", 0))
+        d.expect("dialog button", d.text("Continue"), d.line_of("shadcn.alert_dialog_footer(mut v, \"foot\"", 0))
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloodcn.App {})?
+        b.expect_grab("button", b.text("Delete"), b.line_of("shadcn.button(mut v, \"delete\"", 0))
+        assert b.app.deletes == 0
+        b.click(b.text("Delete"))
+        assert b.app.deletes == 1
+    }
+}

@@ -1,0 +1,36 @@
+namespace veintap.compat.bloodline.tests
+
+const FILE: str = "packages/compat/bloodline/app.blood"
+
+fn open(move app: veintap.compat.bloodline.App) -> veintap.compat.Bench<veintap.compat.bloodline.App, veintap.compat.bloodline.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.bloodline.App, veintap.compat.bloodline.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 620.0, 560.0)
+}
+
+test "components lead to the calls that drew them" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloodline.App {})?
+        b.expect("heading", b.text("Document"), b.line_of("bloodlineui.heading(mut v, \"title\"", 0))
+        b.expect("surface", b.corner(ui.key("editor").child("panel")), b.line_of("bloodlineui.surface(mut v, \"panel\"", 0))
+        b.expect("button", b.text("Save draft"), b.line_of("bloodlineui.action_pair(mut v, \"save\"", 0))
+        b.expect("segment", b.text("Preview"), b.line_of("bloodlineui.form_segments(mut v, \"mode\"", 0))
+    }
+}
+
+test "repeated rows lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloodline.App {})?
+        for i in 0..3 { b.expect("page $i", b.text("Page $i"), b.line_of("bloodlineui.action(mut v, \"open\"", 0)) }
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloodline.App {})?
+        b.expect_grab("button", b.text("Save draft"), b.line_of("bloodlineui.action_pair(mut v, \"save\"", 0))
+        assert b.app.saves == 0
+        b.click(b.text("Save draft"))
+        assert b.app.saves == 1
+    }
+}

@@ -1,0 +1,13 @@
+/// nako-blood-ui, with its own copy of `ui`. It has no licence file for its own code.
+Package {
+    name: "veintap.compat.nako"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.compat" }
+        Dep { name: "nako.ui", allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.web", source: .Blood, allow_ffi: true }
+    ]
+}

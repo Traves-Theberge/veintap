@@ -1,0 +1,18 @@
+/// The counter from Oxy's documentation, with rows in a loop. A view is a value: nothing is given a key.
+namespace veintap.compat.oxy
+
+@derive(Copy, Eq, std.Json)
+pub enum Msg { Add, Reset }
+
+pub fn view(count: u64, o: oxy.native.Build<Msg>) -> oxy.native.Element<Msg> {
+    let rows: Vec<oxy.native.Element<Msg>> = []
+    for i in 0..3 { rows.push(o.p("Row $i")) }
+    o.div(.{}, [
+        o.h1("Count: $count"),
+        o.div(.{ flexDirection: "row" }, [
+            o.button("Add").onClick(.Add),
+            o.button("Reset").onClick(.Reset),
+        ]),
+        o.div(.{}, move rows),
+    ])
+}

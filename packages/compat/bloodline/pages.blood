@@ -1,0 +1,93 @@
+/// Every public component of BloodlineUI, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.bloodline.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 72] = ["bloodlineui.records", "bloodlineui.assets", "bloodlineui.details", "bloodlineui.compare", "bloodlineui.history", "bloodlineui.task_counter", "bloodlineui.request_wait", "bloodlineui.task_steps", "bloodlineui.task_tray", "bloodlineui.empty_start", "bloodlineui.no_matches", "bloodlineui.refresh_recovery", "bloodlineui.connection_strip", "bloodlineui.acknowledgement", "bloodlineui.reversal_strip", "bloodlineui.action_needed", "bloodlineui.event_history", "bloodlineui.quick_decision", "bloodlineui.impact_review", "bloodlineui.phrase_gate", "bloodlineui.version_resolution", "bloodlineui.local_help", "bloodlineui.details_toggle", "bloodlineui.walkthrough", "bloodlineui.context_inspector", "bloodlineui.form_field", "bloodlineui.form_quick", "bloodlineui.form_pair", "bloodlineui.form_wizard", "bloodlineui.form_review", "bloodlineui.form_segments", "bloodlineui.form_option_list", "bloodlineui.form_checklist", "bloodlineui.form_transfer", "bloodlineui.form_live_search", "bloodlineui.form_scoped_search", "bloodlineui.form_advanced_search", "bloodlineui.form_history_search", "bloodlineui.form_stepper", "bloodlineui.form_slider_presets", "bloodlineui.form_interval", "bloodlineui.form_schedule", "bloodlineui.form_preferences", "bloodlineui.form_permissions", "bloodlineui.form_policy", "bloodlineui.form_guarded_setting", "bloodlineui.text", "bloodlineui.number", "bloodlineui.heading", "bloodlineui.action", "bloodlineui.action_pair", "bloodlineui.divider", "bloodlineui.surface", "bloodlineui.progress", "bloodlineui.route_rail", "bloodlineui.route_index", "bloodlineui.mode_header", "bloodlineui.folding_sidebar", "bloodlineui.context_pane", "bloodlineui.record_browser", "bloodlineui.document_strip", "bloodlineui.document_index", "bloodlineui.comparison_workspace", "bloodlineui.location_chain", "bloodlineui.hierarchy_index", "bloodlineui.level_browser", "bloodlineui.command_header", "bloodlineui.batch_command_bar", "bloodlineui.expandable_commands", "bloodlineui.sidebar_group", "bloodlineui.sidebar_item", "bloodlineui.workflow"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let t = bloodlineui.theme(true)
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => bloodlineui.records(mut v, "the_records", [bloodlineui.Entry { id: 1, name: "Name" }], 1, ["One", "Two"], .Readable, t, { _x => .Go })
+                1 => bloodlineui.assets(mut v, "the_assets", [bloodlineui.Entry { id: 1, name: "Name" }], 1, .Tiles, t, { _x => .Go })
+                2 => bloodlineui.details(mut v, "the_details", "Name", [bloodlineui.Fact { id: 1, name: "Name", value: "Name" }], .Some(1), .Facts, t, { _x => .Go }, { mut v => v.text("in_details", "Inside", ui.StyleId.none()) })
+                3 => bloodlineui.compare(mut v, "the_compare", [bloodlineui.Alternative { id: 1, name: "Name" }], ["One", "Two"], 1, .Attributes, t, { _x => .Go })
+                4 => bloodlineui.history(mut v, "the_history", [bloodlineui.Observation { id: 1, label: "Name", value: 40.0, readout: "Name" }], 1, .Bars, t, { _x => .Go })
+                5 => bloodlineui.task_counter(mut v, "the_task_counter", bloodlineui.TaskCount { name: "Name", finished: 1, total: 1 }, t, .Some(.Go))
+                6 => bloodlineui.request_wait(mut v, "the_request_wait", "Name", "Name", t, .Go)
+                7 => bloodlineui.task_steps(mut v, "the_task_steps", ["One", "Two"], 1, t, .Some(.Go))
+                8 => bloodlineui.task_tray(mut v, "the_task_tray", "Name", 1, 1, true, t, .Go, { mut v => v.text("in_task_tray", "Inside", ui.StyleId.none()) })
+                9 => bloodlineui.empty_start(mut v, "the_empty_start", bloodlineui.EmptyStartSpec { title: "Name", create_label: "Name" }, t, .Go)
+                10 => bloodlineui.no_matches(mut v, "the_no_matches", "Name", t, .Go)
+                11 => bloodlineui.refresh_recovery(mut v, "the_refresh_recovery", "Name", true, t, .Go, { mut v => v.text("in_refresh_recovery", "Inside", ui.StyleId.none()) })
+                12 => bloodlineui.connection_strip(mut v, "the_connection_strip", "Name", true, t, .Go)
+                13 => bloodlineui.acknowledgement(mut v, "the_acknowledgement", "Name", t, .Go)
+                14 => bloodlineui.reversal_strip(mut v, "the_reversal_strip", "Name", true, t, .Go, .Go)
+                15 => bloodlineui.action_needed(mut v, "the_action_needed", bloodlineui.RequiredActionSpec { title: "Name", cause: "Name", resolve_label: "Name" }, t, .Go)
+                16 => bloodlineui.event_history(mut v, "the_event_history", [bloodlineui.EventNotice { id: "Name", title: "Name" }], "Name", t, { _x => .Go })
+                17 => bloodlineui.quick_decision(mut v, "the_quick_decision", "Name", "Name", t, .Go, .Go)
+                18 => bloodlineui.impact_review(mut v, "the_impact_review", "Name", "Name", ["One", "Two"], "Name", t, .Go, .Go)
+                19 => bloodlineui.phrase_gate(mut v, "the_phrase_gate", bloodlineui.PhraseGateSpec { title: "Name", consequence: "Name", phrase: "Name", draft: "Name", confirm_label: "Name" }, t, { move _x => .Go }, .Go, .Go)
+                20 => bloodlineui.version_resolution(mut v, "the_version_resolution", "Name", "Name", t, .Go, .Go)
+                21 => bloodlineui.local_help(mut v, "the_local_help", "Name", "Name", true, t, .Go)
+                22 => bloodlineui.details_toggle(mut v, "the_details_toggle", "Name", true, t, .Go, { mut v => v.text("in_details_toggle", "Inside", ui.StyleId.none()) })
+                23 => bloodlineui.walkthrough(mut v, "the_walkthrough", [bloodlineui.GuidePage { heading: "Name", instruction: "Name" }], 0, t, .Go, .Go, .Go)
+                24 => bloodlineui.context_inspector(mut v, "the_context_inspector", "Name", true, t, .Go, { mut v => v.text("in_context_inspector_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_context_inspector_2", "Inside", ui.StyleId.none()) })
+                25 => bloodlineui.form_field(mut v, "the_form_field", bloodlineui.FormField { key: "Name", label: "Name", value: "Name" }, t, { move _x => .Go })
+                26 => bloodlineui.form_quick(mut v, "the_form_quick", bloodlineui.FormField { key: "Name", label: "Name", value: "Name" }, "Name", true, t, { move _x => .Go }, .Go)
+                27 => bloodlineui.form_pair(mut v, "the_form_pair", bloodlineui.FormField { key: "Name", label: "Name", value: "Name" }, bloodlineui.FormField { key: "Name", label: "Name", value: "Name" }, "Name", true, t, { move _x => .Go }, { move _x => .Go }, .Go, .Go)
+                28 => bloodlineui.form_wizard(mut v, "the_form_wizard", ["One", "Two"], 1, true, "Name", t, { _x => .Go }, .Go, { mut v => v.text("in_form_wizard", "Inside", ui.StyleId.none()) })
+                29 => bloodlineui.form_review(mut v, "the_form_review", [bloodlineui.FormField { key: "Name", label: "Name", value: "Name" }], bloodlineui.FormReviewState { editing: true, ready: true }, "Name", t, .Go, .Go, { mut v => v.text("in_form_review", "Inside", ui.StyleId.none()) })
+                30 => bloodlineui.form_segments(mut v, "the_form_segments", ["One", "Two"], 1, t, { _x => .Go })
+                31 => bloodlineui.form_option_list(mut v, "the_form_option_list", [bloodlineui.FormOption { key: "Name", title: "Name" }], 1, t, { _x => .Go })
+                32 => bloodlineui.form_checklist(mut v, "the_form_checklist", "Name", [bloodlineui.FormOption { key: "Name", title: "Name" }], [true, false], t, { _x => .Go })
+                33 => bloodlineui.form_transfer(mut v, "the_form_transfer", [bloodlineui.FormOption { key: "Name", title: "Name" }], [true, false], t, { _x => .Go })
+                34 => bloodlineui.form_live_search(mut v, "the_form_live_search", "Name", [bloodlineui.FormOption { key: "Name", title: "Name" }], t, { move _x => .Go }, { _x => .Go })
+                35 => bloodlineui.form_scoped_search(mut v, "the_form_scoped_search", "Name", ["One", "Two"], 1, [bloodlineui.FormOption { key: "Name", title: "Name" }], t, { move _x => .Go }, { _x => .Go }, { _x => .Go })
+                36 => bloodlineui.form_advanced_search(mut v, "the_form_advanced_search", "Name", true, t, { move _x => .Go }, .Go, .Go, .Go, { mut v => v.text("in_form_advanced_search", "Inside", ui.StyleId.none()) })
+                37 => bloodlineui.form_history_search(mut v, "the_form_history_search", "Name", ["One", "Two"], ["One", "Two"], t, { move _x => .Go }, { move _x => .Go })
+                38 => bloodlineui.form_stepper(mut v, "the_form_stepper", "Name", 1, 1, 1, "Name", t, { _x => .Go })
+                39 => bloodlineui.form_slider_presets(mut v, "the_form_slider_presets", "Name", 40.0, 40.0, 40.0, [1.0, 3.0, 2.0], t, { _x => .Go })
+                40 => bloodlineui.form_interval(mut v, "the_form_interval", bloodlineui.FormRange { low: 40.0, high: 40.0 }, 40.0, 40.0, t, { _x => .Go }, { _x => .Go })
+                41 => bloodlineui.form_schedule(mut v, "the_form_schedule", "Name", "Name", t, { move _x => .Go }, { move _x => .Go }, .Go)
+                42 => bloodlineui.form_preferences(mut v, "the_form_preferences", [bloodlineui.FormPreference { key: "Name", title: "Name", enabled: true }], t, { _x => .Go })
+                43 => bloodlineui.form_permissions(mut v, "the_form_permissions", [bloodlineui.FormPreference { key: "Name", title: "Name", enabled: true }], true, t, { _x => .Go }, .Go, .Go)
+                44 => bloodlineui.form_policy(mut v, "the_form_policy", [bloodlineui.FormOption { key: "Name", title: "Name" }], 1, 1, 1, t, { _x => .Go }, .Go)
+                45 => bloodlineui.form_guarded_setting(mut v, "the_form_guarded_setting", "Name", "Name", true, "Name", t, .Go, .Go, .Go)
+                46 => bloodlineui.text(mut v, "the_text", "Name", t, bloodlineui.Text {})
+                47 => bloodlineui.number(mut v, "the_number", "Name", 32.0, 1, .Fixed { pt: 80.0 })
+                48 => bloodlineui.heading(mut v, "the_heading", "Name", t, 32.0)
+                49 => bloodlineui.action(mut v, "the_action", "Name", t, bloodlineui.Action {}, .Go)
+                50 => bloodlineui.action_pair(mut v, "the_action_pair", ["One", "Two"], true, t, bloodlineui.Action {}, .Go)
+                51 => bloodlineui.divider(mut v, "the_divider", t, true)
+                52 => bloodlineui.surface(mut v, "the_surface", t, ui.Box {}, { mut v => v.text("in_surface", "Inside", ui.StyleId.none()) })
+                53 => bloodlineui.progress(mut v, "the_progress", 0.5, t, 320.0)
+                54 => bloodlineui.route_rail(mut v, "the_route_rail", [bloodlineui.Destination { id: "Name", title: "Name" }], "Name", t, { _x => .Go })
+                55 => bloodlineui.route_index(mut v, "the_route_index", [bloodlineui.Destination { id: "Name", title: "Name" }], "Name", t, { _x => .Go })
+                56 => bloodlineui.mode_header(mut v, "the_mode_header", [bloodlineui.Destination { id: "Name", title: "Name" }], "Name", t, { _x => .Go })
+                57 => bloodlineui.folding_sidebar(mut v, "the_folding_sidebar", true, 320.0, t, .Go, { mut v => v.text("in_folding_sidebar_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_folding_sidebar_2", "Inside", ui.StyleId.none()) })
+                58 => bloodlineui.context_pane(mut v, "the_context_pane", true, 320.0, "Name", t, .Go, { mut v => v.text("in_context_pane_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_context_pane_2", "Inside", ui.StyleId.none()) })
+                59 => bloodlineui.record_browser(mut v, "the_record_browser", [bloodlineui.Destination { id: "Name", title: "Name" }], "Name", 320.0, t, { _x => .Go }, { mut v => v.text("in_record_browser", "Inside", ui.StyleId.none()) })
+                60 => bloodlineui.document_strip(mut v, "the_document_strip", [bloodlineui.OpenFile { id: "Name", title: "Name" }], "Name", t, { _x => .Go }, { _x => .Go })
+                61 => bloodlineui.document_index(mut v, "the_document_index", [bloodlineui.OpenFile { id: "Name", title: "Name" }], "Name", t, { _x => .Go }, { _x => .Go })
+                62 => bloodlineui.comparison_workspace(mut v, "the_comparison_workspace", [bloodlineui.Destination { id: "Name", title: "Name" }], "Name", "Name", t, { _x => .Go }, { _x => .Go }, { mut v => v.text("in_comparison_workspace_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_comparison_workspace_2", "Inside", ui.StyleId.none()) })
+                63 => bloodlineui.location_chain(mut v, "the_location_chain", [bloodlineui.Destination { id: "Name", title: "Name" }], t, { _x => .Go })
+                64 => bloodlineui.hierarchy_index(mut v, "the_hierarchy_index", [bloodlineui.TreeEntry { id: "Name", title: "Name" }], "Name", t, { _x => .Go }, { _x => .Go })
+                65 => bloodlineui.level_browser(mut v, "the_level_browser", "Name", true, [bloodlineui.Destination { id: "Name", title: "Name" }], t, .Go, { _x => .Go })
+                66 => bloodlineui.command_header(mut v, "the_command_header", [bloodlineui.CommandEntry { id: "Name", title: "Name" }], bloodlineui.CommandEntry { id: "Name", title: "Name" }, t, { _x => .Go }, .Go)
+                67 => bloodlineui.batch_command_bar(mut v, "the_batch_command_bar", true, "Name", [bloodlineui.CommandEntry { id: "Name", title: "Name" }], t, { _x => .Go }, .Go)
+                68 => bloodlineui.expandable_commands(mut v, "the_expandable_commands", true, [bloodlineui.CommandEntry { id: "Name", title: "Name" }], bloodlineui.CommandEntry { id: "Name", title: "Name" }, t, .Go, .Go, { _x => .Go })
+                69 => bloodlineui.sidebar_group(mut v, "the_sidebar_group", "Name", bloodlineui.SidebarGroup {}, t, .Go, .Go, { mut v, _x0 => v.text("in_sidebar_group_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_sidebar_group_2", "Inside", ui.StyleId.none()) })
+                70 => bloodlineui.sidebar_item(mut v, "the_sidebar_item", "Name", true, t, .Go)
+                71 => bloodlineui.workflow(mut v, "the_workflow", .Timeline, bloodlineui.FlowSpec { title: "Name", items: [bloodlineui.FlowItem { id: 1, label: "Name" }] }, bloodlineui.FlowView {}, t, { move _x => .Go })
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

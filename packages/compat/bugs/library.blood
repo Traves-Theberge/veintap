@@ -1,0 +1,72 @@
+/// Stands in for a library: Veintap scans the app, not this file.
+namespace veintap.compat.bugs.kit
+
+@derive(Copy)
+pub struct Theme { pub gap: f32 = 4.0 }
+
+pub struct Chart { pub bars: Vec<f32> = [20.0, 30.0] }
+
+/// Vein's components take their surroundings before the key.
+pub fn button<Msg>(mut v: ui.View<Msg>, _t: Theme, key: str, label: str, move msg: Msg) { v.button(key, label, move msg) }
+
+/// Some of BloodHeroUI's components have a key of their own and take a label where others take a key.
+pub fn title<Msg>(mut v: ui.View<Msg>, label: str) { v.text("title", label, ui.StyleId.none()) }
+
+/// Hemocharts' painters take no key.
+pub fn paint<Msg>(mut v: ui.View<Msg>, chart: Chart) {
+    let red = v.style(ui.Style { bg: .Some(ui.Color.srgb(200, 0, 0, 1.0)) })
+    v.stack("bars", ui.Box.fixed(100.0, 40.0)) { mut v =>
+        v.rect("bar", ui.Box { style: red, ..ui.Box.fixed(100.0, chart.bars[0]) })
+    }
+}
+
+pub fn card<Msg>(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug }) { mut v => body(mut v) }
+}
+
+pub fn content<Msg>(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug }) { mut v => body(mut v) }
+}
+
+/// bloodcn's dialog has a "body" of its own, and its example app gives the same key to a card's content.
+pub fn dialog<Msg>(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.stack(key, ui.Box { h: .Hug }) { mut v =>
+        v.col("center", ui.Box { h: .Hug }) { mut v =>
+            v.stack("content", ui.Box { h: .Hug }) { mut v =>
+                v.col("body", ui.Box { h: .Hug }) { mut v => body(mut v) }
+            }
+        }
+    }
+}
+
+pub fn heading<Msg>(mut v: ui.View<Msg>, key: str, title: str) {
+    v.col(key, ui.Box { h: .Hug }) { mut v => v.text("title", title, ui.StyleId.none()) }
+}
+
+/// SerumUI's badge and status dot both draw a "label" in a box with the caller's key,
+/// in a block that is written as the last argument.
+pub fn badge<Msg>(mut v: ui.View<Msg>, key: str, label: str) {
+    v.row(key, ui.Box { h: .Hug }, |mut v| { v.text("label", label, ui.StyleId.none()) })
+}
+
+pub fn dot<Msg>(mut v: ui.View<Msg>, key: str, label: str) {
+    v.row(key, ui.Box { h: .Hug }, |mut v| { v.text("label", label, ui.StyleId.none()) })
+}
+
+/// A piece that the app keeps in its state and shows by a method, as Pulse's are.
+pub struct Lamp {}
+
+pub fn Lamp.show<Msg>(_l: Lamp, mut v: ui.View<Msg>, key: str, label: str) { v.text(key, label, ui.StyleId.none()) }
+
+/// Plasma's dialog is written as a value that then draws itself.
+pub struct Sheet { pub title: str }
+
+pub fn Sheet.render<Msg>(s: Sheet, mut v: ui.View<Msg>, key: str) { v.text(key, s.title, ui.StyleId.none()) }
+
+/// Vein's card puts what the app draws in it a few boxes deep.
+pub fn frame<Msg>(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug }) { mut v => v.col("pad", ui.Box { h: .Hug }) { mut v => v.col("inside", ui.Box { h: .Hug }) { mut v => body(mut v) } } }
+}
+
+/// nako's window buttons have a key of their own, which the app doesn't see.
+pub fn captions<Msg>(mut v: ui.View<Msg>) { v.row("captions", ui.Box { h: .Hug }) { mut v => v.text("close", "Close", ui.StyleId.none()) } }
