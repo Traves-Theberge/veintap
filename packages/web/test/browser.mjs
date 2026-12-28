@@ -1,24 +1,25 @@
 // Drives the picker in headless Chromium on a hand-instrumented page and reads the real clipboard.
 //   PLAYWRIGHT=/path/to/node_modules/playwright-core node packages/web/test/browser.mjs
-// Needs target/hemostat.wasm and target/blood-dom.min.js (see README.md).
+// Needs hemostat.wasm and blood-dom.min.js in target/, or in the folder TARGET (see README.md).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { after, before, beforeEach, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core");
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
+const built = process.env.TARGET ? pathToFileURL(process.env.TARGET).href : "../../../target";
 const FILES = {
   "/": ["fixture.html", "text/html"],
   "/fixture.css": ["fixture.css", "text/css"],
   "/fixture.js": ["fixture.js", "text/javascript"],
   "/hemostat/hemostat.js": ["../js/hemostat.js", "text/javascript"],
-  "/hemostat/hemostat.wasm": ["../../../target/hemostat.wasm", "application/wasm"],
-  "/assets/counter.wasm": ["../../../target/counter.wasm", "application/wasm"],
-  "/assets/blood-dom.min.js": ["../../../target/blood-dom.min.js", "text/javascript"],
+  "/hemostat/hemostat.wasm": [`${built}/hemostat.wasm`, "application/wasm"],
+  "/assets/counter.wasm": [`${built}/counter.wasm`, "application/wasm"],
+  "/assets/blood-dom.min.js": [`${built}/blood-dom.min.js`, "text/javascript"],
 };
 // The strictest policy that still lets a page run wasm at all.
 const CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; frame-src 'self'";
@@ -77,8 +78,16 @@ const events = () =>
 const ui = (selector) => page.locator(`hemostat-picker ${selector}`);
 const isPicking = async () => (await ui("#toggle").getAttribute("aria-pressed")) === "true";
 const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-const start = async () => {
-  await page.keyboard.press("Control+c");
+// Chromium reports a copy even with nothing selected, so picking starts when the keys are let go.
+const hold = async (ms = 250) => {
+  await page.keyboard.down("Control");
+  await page.keyboard.down("c");
+  await page.waitForTimeout(ms);
+  await page.keyboard.up("c");
+  await page.keyboard.up("Control");
+};
+const start = async (ms) => {
+  await hold(ms);
   assert.equal(await isPicking(), true);
   await events();
 };
@@ -86,6 +95,8 @@ const middle = async (selector) => {
   const box = await page.locator(selector).boundingBox();
   return [box.x + box.width / 2, box.y + box.height / 2];
 };
+/** The focused element inside the picker. */
+const inner = () => page.evaluate(() => document.querySelector("hemostat-picker").shadowRoot.activeElement?.id);
 const hover = async (selector) => {
   await page.mouse.move(...(await middle(selector)));
   await frame();
@@ -227,7 +238,7 @@ test("works by keyboard alone, from the toolbar", async () => {
   assert.notEqual(await ui(".say").textContent(), "");
   assert.equal(await ui("rect.line").count(), 1);
   await page.keyboard.press("Enter");
-  assert.equal(await page.evaluate(() => document.querySelector("hemostat-picker").shadowRoot.activeElement?.id), "comment");
+  assert.equal(await inner(), "comment");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   assert.equal(await isPicking(), false);
@@ -250,9 +261,10 @@ test("Enter opens a comment that goes before the context", async () => {
 test("the context menu copies the element or its path", async () => {
   await start();
   await click("#reset", { button: "right" });
-  await ui('[role="menu"]').waitFor();
-  assert.deepEqual(await ui('[role="menuitem"]').allTextContents(), ["Copy", "Copy path", "Comment…"]);
-  await page.keyboard.press("ArrowDown");
+  await ui('#menu [role="menu"]').waitFor();
+  assert.deepEqual(await ui('[role="menuitem"] > span:first-child').allTextContents(), ["Copy", "Comment", "Copy path"]);
+  assert.deepEqual(await ui("#menu .keys").allTextContents(), ["Ctrl+C", ""]);
+  await page.keyboard.press("End");
   await page.keyboard.press("Enter");
   await copied("src/main.blood:18:13");
   assert.deepEqual(await events(), []);
@@ -262,7 +274,46 @@ test("the context menu copies the element or its path", async () => {
   await copied(RESET);
   await start();
   await click("#inner", { button: "right" });
-  assert.equal(await ui("#item-1").textContent(), "Copy path of <button>");
+  assert.equal(await ui("#item-2").textContent(), "Copy path of <button>");
+});
+
+test("the context menu: keyboard, sliding highlight, focus, and room at the edges", async () => {
+  await page.locator("#field").focus();
+  await start(650);
+  await click("#reset", { button: "right" });
+  const active = () => ui("#menu-list").getAttribute("aria-activedescendant");
+  assert.equal(await inner(), "menu-list");
+  assert.equal(await active(), null);
+  assert.equal(await ui("#menu .rail").evaluate((rail) => getComputedStyle(rail).opacity), "0");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await active(), "item-0");
+  await page.keyboard.press("Tab");
+  assert.equal(await active(), "item-1");
+  await page.waitForTimeout(150);
+  const rail = await ui("#menu .rail").boundingBox();
+  const row = await ui("#item-1").boundingBox();
+  for (const side of ["x", "y", "width", "height"]) assert.ok(Math.abs(rail[side] - row[side]) <= 1, side);
+  await ui("#item-0").hover();
+  assert.equal(await active(), "item-0");
+  await click("#title", { button: "right" });
+  assert.equal(await ui("#menu .tag").textContent(), "button");
+  await page.keyboard.press("Escape");
+  assert.equal(await isPicking(), false);
+  assert.equal(await page.evaluate(() => document.activeElement.id), "field");
+  assert.deepEqual(await events(), []);
+
+  await page.setViewportSize({ width: 300, height: 160 });
+  await start(650);
+  await click("#reset", { button: "right" });
+  const menu = await ui("#menu .panel").boundingBox();
+  assert.ok(menu.x >= 0 && menu.y >= 0 && menu.x + menu.width <= 300 && menu.y + menu.height <= 160);
+});
+
+test("a menu row without a source is off", async () => {
+  await start();
+  await click("#orphan", { button: "right" });
+  assert.equal(await ui("#item-2").isDisabled(), true);
+  assert.equal(await ui("#item-0").isDisabled(), false);
 });
 
 test("the toolbar toggles picking", async () => {
@@ -366,9 +417,9 @@ test("honours reduced motion and the start options", async () => {
   assert.equal(await ui("#label").evaluate((label) => getComputedStyle(label).animationName), "none");
   await open(`?options=${encodeURIComponent('data-toolbar="off" data-context-lines="0"')}`);
   assert.equal(await ui("#toggle").count(), 0);
-  await page.keyboard.press("Control+c");
+  await hold();
   await click("#reset");
-  await ui("#label").waitFor();
+  await ui(".label .where", { hasText: "Copied" }).waitFor();
   assert.equal(await clipboard(), RESET.split("\n")[0]);
 });
 
@@ -386,7 +437,7 @@ test("the page's styles do not reach the picker, and it cleans up after itself",
   clean();
 });
 
-const hasCounter = existsSync(here("../../../target/counter.wasm"));
+const hasCounter = existsSync(here(`${built}/counter.wasm`));
 test("lives beside a real blood-web island that redraws", { skip: !hasCounter && "no target/counter.wasm" }, async () => {
   await page.evaluate(() => {
     const island = document.createElement("div");
@@ -413,20 +464,262 @@ test("lives beside a real blood-web island that redraws", { skip: !hasCounter &&
   clean();
 });
 
+const bar = () => ui("#bar .panel").boundingBox();
+const settled = () => page.waitForTimeout(450);
+const dragBar = async (x, y) => {
+  const box = await bar();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 5 });
+  await page.waitForTimeout(50);
+  await page.mouse.move(x, y + 1);
+  await frame();
+  await page.mouse.up();
+  await settled();
+};
+const shown = () => page.waitForTimeout(950);
+const near = (box, x, y, width, height) =>
+  assert.ok([box.x - x, box.y - y, box.width - width, box.height - height].every((gap) => Math.abs(gap) <= 3), JSON.stringify(box));
+
+test("the toolbar fades in at the bottom, drags to every edge and stays there after a reload", async () => {
+  assert.equal(await ui("#bar").evaluate((el) => el.classList.contains("hidden")), true);
+  await shown();
+  near(await bar(), 425, 658, 50, 26);
+  await dragBar(450, 20);
+  near(await bar(), 425, 16, 50, 26);
+  await dragBar(20, 350);
+  near(await bar(), 16, 325, 26, 50);
+  await dragBar(890, 350);
+  near(await bar(), 858, 325, 26, 50);
+  assert.equal(await isPicking(), false);
+  assert.equal(await page.evaluate(() => String(getSelection())), "");
+  await open();
+  await shown();
+  near(await bar(), 858, 325, 26, 50);
+  await ui("#toggle").click();
+  assert.equal(await isPicking(), true);
+  clean();
+});
+
+test("the toolbar follows the window's size", async () => {
+  await shown();
+  await page.setViewportSize({ width: 500, height: 400 });
+  await settled();
+  near(await bar(), 225, 358, 50, 26);
+});
+
+test("the toolbar folds onto its edge, and folded it switches the picker off", async () => {
+  await shown();
+  await ui("#toggle").click();
+  await ui("#fold").click();
+  assert.equal(await isPicking(), false);
+  await settled();
+  near(await bar(), 435, 684, 30, 16);
+  assert.equal(await ui("#fold").getAttribute("aria-expanded"), "false");
+  await hold();
+  assert.equal(await isPicking(), false);
+  await open();
+  await shown();
+  near(await bar(), 435, 684, 30, 16);
+  await ui("#fold").focus();
+  await page.keyboard.press("Enter");
+  await settled();
+  near(await bar(), 425, 658, 50, 26);
+  assert.equal(await ui("#fold").getAttribute("aria-expanded"), "true");
+  await start();
+});
+
+test("right-click on the toolbar's button chooses the default action", async () => {
+  await shown();
+  await ui("#toggle").click({ button: "right" });
+  const menu = await ui("#barmenu .panel").boundingBox();
+  assert.ok(Math.abs(menu.x + menu.width / 2 - 450) <= 1 && menu.y + menu.height <= 658);
+  assert.equal(await inner(), "barmenu");
+  assert.equal(await ui('[role="menuitemradio"][aria-checked="true"]').textContent(), "CopyCtrl+C");
+  await page.keyboard.press("Escape");
+  await ui("#barmenu").waitFor({ state: "detached" });
+  await ui("#toggle").click({ button: "right" });
+  await page.mouse.click(5, 300);
+  await ui("#barmenu").waitFor({ state: "detached" });
+  await ui("#toggle").click({ button: "right" });
+  await ui("#choice-1").click();
+  await ui("#barmenu").waitFor({ state: "detached" });
+  assert.equal(await ui("#toggle").getAttribute("aria-label"), "Comment element");
+  await open();
+  await ui("#toggle").click();
+  await click("#reset");
+  assert.equal(await inner(), "comment");
+  await page.keyboard.type("Round it");
+  await ui("#send").click();
+  await copied(`Round it\n\n${RESET}`);
+});
+
+test("a click outside a comment asks first, and No keeps the text", async () => {
+  await start();
+  await hover("#reset");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Keep me");
+  await click("#title");
+  assert.equal(await inner(), "yes");
+  assert.match(await ui("#label").textContent(), /Discard\?/);
+  await ui("#no").click();
+  assert.equal(await inner(), "comment");
+  assert.equal(await ui("#comment").inputValue(), "Keep me");
+  await click("#title");
+  await page.keyboard.press("Enter");
+  assert.equal(await isPicking(), false);
+  assert.equal(await clipboard(), "untouched");
+  assert.deepEqual(await events(), []);
+});
+
+test("the label shows a slow copy, then Copied, and leads to the menu", async () => {
+  await page.evaluate(() => {
+    document.execCommand = () => false;
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = (text) => new Promise((done) => (window.letGo = () => done(write(text))));
+  });
+  await start();
+  await click("#reset");
+  assert.equal(await ui("#label .shimmer").textContent(), "Grabbing…");
+  await page.evaluate(() => window.letGo());
+  await copied(RESET);
+  await ui("#more").click();
+  await ui("#menu").waitFor();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => window.letGo());
+  await copied("src/main.blood:18:13");
+});
+
+test("Retry copies after a refusal, and Ok lets go", async () => {
+  await page.evaluate(() => {
+    window.real = document.execCommand.bind(document);
+    document.execCommand = () => false;
+    navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));
+  });
+  await start();
+  await click("#reset");
+  await ui("#ok").click();
+  assert.equal(await ui(".label.failed").count(), 0);
+  await click("#reset");
+  await ui("#retry").waitFor();
+  assert.equal(await inner(), "retry");
+  await page.evaluate(() => (document.execCommand = window.real));
+  await page.keyboard.press("Enter");
+  await copied(RESET);
+});
+
+test("the label's arrow points at the pointer and the label stays in the window", async () => {
+  await start();
+  const box = await page.locator("#title").boundingBox();
+  await page.mouse.move(box.x + 200, box.y + 5);
+  await frame();
+  const arrow = await ui("#label .arrow").boundingBox();
+  assert.ok(Math.abs(arrow.x + arrow.width / 2 - (box.x + 200)) <= 1);
+  await page.mouse.move(box.x + 2, box.y + 5);
+  await frame();
+  assert.ok((await ui("#label .panel").boundingBox()).x >= 8);
+});
+
+test("the picker takes the theme opposite to the page's, and follows it", async () => {
+  const theme = () => page.locator("hemostat-picker").getAttribute("data-theme");
+  const set = async (change) => {
+    await page.evaluate(change);
+    return theme();
+  };
+  assert.equal(await theme(), "dark");
+  assert.equal(await set(() => (document.body.style.background = "oklch(0.2 0 0)")), "light");
+  assert.equal(await set(() => (document.documentElement.dataset.theme = "light")), "dark");
+  assert.equal(await set(() => delete document.documentElement.dataset.theme), "light");
+  assert.equal(await set(() => (document.body.style.background = "color(display-p3 1 1 1)")), "dark");
+  assert.equal(await set(() => document.documentElement.classList.add("dark")), "light");
+  clean();
+});
+
+test("hold mode ends when the keys go up; the options reach the picker", async () => {
+  await open(`?options=${encodeURIComponent('data-activation-mode="hold" data-key-hold-duration="50" data-allow-activation-inside-input="false"')}`);
+  await page.keyboard.down("Control");
+  await page.keyboard.down("c");
+  await page.waitForTimeout(120);
+  await page.keyboard.down("c");
+  assert.equal(await isPicking(), true);
+  await page.keyboard.up("c");
+  assert.equal(await isPicking(), false);
+  await page.keyboard.up("Control");
+  await page.locator("#field").focus();
+  await hold(600);
+  assert.equal(await isPicking(), false);
+});
+
+test("in a text field the hold is longer, and typing does not reach the field while picking", async () => {
+  await page.locator("#field").focus();
+  await hold(250);
+  assert.equal(await isPicking(), false);
+  await hold(650);
+  assert.equal(await isPicking(), true);
+  await page.keyboard.type("abc");
+  assert.equal(await page.locator("#field").inputValue(), "typed text");
+});
+
+test("the tooltip waits, then names the action", async () => {
+  await shown();
+  await ui("#toggle").hover();
+  await page.waitForTimeout(200);
+  assert.equal(await ui(".tip").count(), 0);
+  await ui(".tip").waitFor();
+  assert.equal(await ui(".tip").textContent(), "Copy");
+});
+
 if (process.env.SHOTS) {
-  test("screenshots", async () => {
+  test("screenshots", { timeout: 60000 }, async () => {
+    const shot = (name) => page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
     for (const theme of ["light", "dark"]) {
       await page.evaluate((name) => (document.documentElement.className = name), theme);
+      await shown();
       await start();
       await hover("#reset");
-      await page.screenshot({ path: `${process.env.SHOTS}/${theme}-hover.png` });
+      await shot(`${theme}-hover`);
       await page.keyboard.press("Enter");
-      await page.screenshot({ path: `${process.env.SHOTS}/${theme}-comment.png` });
-      await page.keyboard.press("Escape");
+      await page.keyboard.type("Make it round");
+      await shot(`${theme}-comment`);
+      await click("#title");
+      await settled();
+      await shot(`${theme}-discard`);
+      await page.keyboard.press("Enter");
+      await start();
       await click("#add", { button: "right" });
-      await page.screenshot({ path: `${process.env.SHOTS}/${theme}-menu.png` });
+      await page.keyboard.press("ArrowDown");
+      await page.waitForTimeout(150);
+      await shot(`${theme}-menu`);
+      await page.keyboard.press("Enter");
+      await ui(".label .done").waitFor();
+      await shot(`${theme}-copied`);
+      await ui("#toggle").click({ button: "right" });
+      await ui("#choice-1").hover();
+      await settled();
+      await shot(`${theme}-toolbar-menu`);
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => {
+        window.real = document.execCommand.bind(document);
+        document.execCommand = () => false;
+        navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));
+      });
+      await start();
+      await click("#reset");
+      await ui("#retry").waitFor();
+      await shot(`${theme}-error`);
+      await page.evaluate(() => (document.execCommand = window.real));
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
+      await dragBar(890, 350);
+      await shot(`${theme}-toolbar-right`);
+      await ui("#fold").click();
+      await page.mouse.move(400, 500);
+      await settled();
+      await shot(`${theme}-toolbar-folded`);
+      await ui("#fold").click();
+      await settled();
+      await dragBar(450, 690);
     }
   });
 }

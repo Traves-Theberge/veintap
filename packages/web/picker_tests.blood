@@ -24,10 +24,21 @@ priv fn el(id: u32) -> Element {
 
 priv fn cand(id: u32) -> Candidate { Candidate { id, rect: Rect { x: 10, y: 10, w: 100, h: 20 } } }
 
+/// Presses the copy keys and keeps them down until the hold is over.
+priv fn hold(mut p: Picker) {
+    let _ = press(mut p, "c", CTRL)
+    let _ = give(mut p, .Timer(p.hold_timer))
+}
+
+priv fn delay(out: Vec<Effect>) -> u32 {
+    for e in out { if e is .Timer { ms, .. } { return ms } }
+    0
+}
+
 priv fn active() -> Picker {
     let p = Picker {}
     let _ = give(mut p, .View { w: 1000, h: 800 })
-    let _ = press(mut p, "c", CTRL)
+    hold(mut p)
     p
 }
 
@@ -44,21 +55,109 @@ priv fn copied_text(out: Vec<Effect>) -> str {
 
 priv fn target_id(p: Picker) -> u32 { if p.target is .Some(t) { t.id } else { 0 } }
 
-test "copy chord activates and is kept from the page" {
+test "holding the copy keys activates; the first press goes to the page" {
     let p = Picker {}
     let out = press(mut p, "c", META)
+    assert p.mode == .Idle && !out.contains(Effect.Eat) && delay(out) == HOLD_MS
+    assert give(mut p, .Key(Key { key: "c", mods: META, repeat: true })) == [Effect.Eat]
+    assert give(mut p, .Timer(p.hold_timer)).contains(Effect.Hold(true))
     assert p.mode == .Picking
-    assert out.contains(Effect.Eat) && out.contains(Effect.Hold(true))
 }
 
-test "an ordinary copy is left alone" {
+test "a short press is an ordinary copy" {
     let p = Picker {}
-    assert give(mut p, .Key(Key { key: "c", mods: CTRL, has_selection: true })).is_empty()
-    assert give(mut p, .Key(Key { key: "c", mods: CTRL, place: .Field })).is_empty()
+    let _ = press(mut p, "c", CTRL)
+    let _ = give(mut p, .KeyUp { key: "c", code: "KeyC" })
+    assert give(mut p, .Timer(p.hold_timer)).is_empty()
+    assert p.mode == .Idle
+}
+
+test "keys that are not the copy keys start nothing" {
+    let p = Picker {}
     assert give(mut p, .Key(Key { key: "c", mods: CTRL | SHIFT })).is_empty()
     assert give(mut p, .Key(Key { key: "c", mods: CTRL, repeat: true })).is_empty()
     assert press(mut p, "c", 0).is_empty()
     assert press(mut p, "Escape", 0).is_empty()
+    assert p.mode == .Idle && !p.is_held
+}
+
+test "the hold is longer in a field and longest with selected text" {
+    let p = Picker {}
+    assert delay(give(mut p, .Key(Key { key: "c", mods: CTRL, place: .Field }))) == HOLD_MS + HOLD_IN_FIELD_MS
+    let q = Picker { hold_ms: 50 }
+    assert delay(give(mut q, .Key(Key { key: "c", mods: CTRL, place: .Field, has_selection: true }))) == 50 + HOLD_WITH_TEXT_MS
+    let r = Picker { allows_fields: false }
+    assert give(mut r, .Key(Key { key: "c", mods: CTRL, place: .Field })).is_empty()
+}
+
+test "after a real copy, picking starts with the next repeat or a late release" {
+    let p = Picker {}
+    let _ = press(mut p, "c", CTRL)
+    let _ = give(mut p, .PageCopy)
+    let _ = give(mut p, .Timer(p.hold_timer))
+    assert p.mode == .Idle
+    let q = Picker {}
+    let _ = press(mut q, "c", CTRL)
+    let _ = give(mut q, .PageCopy)
+    let _ = give(mut q, .Timer(q.hold_timer))
+    let _ = give(mut q, .KeyUp { key: "c", code: "KeyC" })
+    assert q.mode == .Idle
+    let _ = give(mut p, .Key(Key { key: "c", mods: CTRL, repeat: true }))
+    assert p.mode == .Picking
+    let _ = press(mut q, "c", CTRL)
+    let _ = give(mut q, .PageCopy)
+    let _ = give(mut q, .Timer(q.hold_timer))
+    let _ = give(mut q, .Timer(q.long_timer))
+    let _ = give(mut q, .KeyUp { key: "Control", code: "ControlLeft" })
+    assert q.mode == .Picking
+}
+
+test "another shortcut, Escape or a lost window cancels the hold" {
+    let cancels: Vec<Fact> = [
+        .Key(Key { key: "x", mods: CTRL }),
+        .Key(Key { key: "Escape", mods: CTRL }),
+        .Blur,
+    ]
+    for fact in cancels {
+        let p = Picker {}
+        let _ = press(mut p, "c", CTRL)
+        let _ = give(mut p, fact.clone())
+        let _ = give(mut p, .Timer(p.hold_timer))
+        assert p.mode == .Idle
+    }
+}
+
+test "the keys that brought the window back do not count" {
+    let p = Picker {}
+    let _ = give(mut p, .Focus)
+    assert press(mut p, "c", CTRL).is_empty()
+    let _ = give(mut p, .Timer(p.refocus_timer))
+    assert !press(mut p, "c", CTRL).is_empty()
+}
+
+test "toggle mode stays on after the keys, hold mode ends with them" {
+    let p = active()
+    let _ = give(mut p, .KeyUp { key: "c", code: "KeyC" })
+    let _ = give(mut p, .KeyUp { key: "Control", code: "ControlLeft" })
+    assert p.mode == .Picking
+    let q = Picker { is_hold_mode: true }
+    hold(mut q)
+    let _ = give(mut q, .KeyUp { key: "x", code: "KeyX" })
+    assert q.mode == .Picking
+    assert give(mut q, .KeyUp { key: "c", code: "KeyC" }).contains(Effect.Hold(false))
+    hold(mut q)
+    hover(mut q, 2)
+    let _ = press(mut q, "Enter", 0)
+    let _ = give(mut q, .KeyUp { key: "Control", code: "ControlLeft" })
+    assert q.mode == .Commenting
+}
+
+test "a tab that goes to the background stops picking, but keeps a comment" {
+    let p = active()
+    let _ = give(mut p, .Hidden)
+    assert p.mode == .Picking
+    let _ = give(mut p, .Timer(p.settle_timer))
+    let _ = give(mut p, .Hidden)
     assert p.mode == .Idle
 }
 
@@ -66,7 +165,7 @@ test "a copy chord works on a non-Latin layout but not on a remapped Latin one" 
     let p = Picker {}
     assert give(mut p, .Key(Key { key: "j", code: "KeyC", mods: CTRL })).is_empty()
     let _ = give(mut p, .Key(Key { key: "с", code: "KeyC", mods: CTRL }))
-    assert p.mode == .Picking
+    assert p.is_held
 }
 
 test "Escape cancels and frees the page" {
@@ -114,8 +213,70 @@ test "click copies what is under the pointer, then switches off with a notice" {
     assert p.mode == .Idle && p.say == "Copied"
     let .Some(n) = p.notice else { assert false; return }
     assert n.ok && n.text == "Copied" && n.rects.len() == 1
+    let _ = give(mut p, .Timer(p.fade_timer))
+    assert p.notice is .Some(n) && n.is_fading
     let _ = give(mut p, .Timer(p.notice_timer))
     assert p.notice is .None
+}
+
+priv fn copy_of(mut p: Picker, id: u32, ok: bool) -> Vec<Effect> {
+    hover(mut p, id)
+    let _ = press(mut p, "c", CTRL)
+    let _ = give(mut p, .Elements([el(id)]))
+    assert p.is_copying && p.label_kind() == .Some(LabelKind.Copying)
+    give(mut p, .Copied(ok))
+}
+
+test "nothing else happens while a copy runs, and Escape drops it" {
+    let p = active()
+    hover(mut p, 3)
+    let _ = press(mut p, "c", CTRL)
+    let _ = give(mut p, .Elements([el(3)]))
+    assert give(mut p, .Move { at: Point { x: 300, y: 300 } }).is_empty()
+    assert press(mut p, "Enter", 0).is_empty() && p.mode == .Picking
+    let _ = press(mut p, "Escape", 0)
+    assert p.mode == .Idle
+    assert give(mut p, .Copied(true)).is_empty() && p.notice is .None
+}
+
+test "a failed copy offers Retry and Ok" {
+    let p = active()
+    assert copy_of(mut p, 3, false).contains(Effect.Focus("#retry"))
+    assert p.label_kind() == .Some(LabelKind.Failed)
+    assert give(mut p, .Move { at: Point { x: 300, y: 300 } }).is_empty()
+    assert press(mut p, "Enter", 0).contains(Effect.Inspect([3]))
+    let _ = give(mut p, .Elements([el(3)]))
+    let _ = give(mut p, .Copied(false))
+    assert give(mut p, .Key(Key { key: "Enter", place: .Ui })).is_empty()
+    let _ = tell(mut p, .Dismiss, "")
+    assert p.notice is .None && p.mode == .Picking
+    let _ = tell(mut p, .Retry, "")
+    assert !p.is_copying
+}
+
+test "a comment survives a failed copy" {
+    let p = active()
+    hover(mut p, 5)
+    let _ = press(mut p, "Enter", 0)
+    let _ = tell(mut p, .Typed, "Bigger")
+    let _ = tell(mut p, .Send, "")
+    let _ = give(mut p, .Elements([el(5)]))
+    let _ = give(mut p, .Copied(false))
+    assert press(mut p, "Escape", 0).contains(Effect.Focus("#comment"))
+    assert p.mode == .Commenting && p.comment == "Bigger"
+}
+
+test "the Copied label waits under the pointer, and leads to the menu" {
+    let p = active()
+    let _ = copy_of(mut p, 3, true)
+    let first = p.notice_timer
+    let _ = tell(mut p, .OverLabel(true), "")
+    let _ = give(mut p, .Timer(first))
+    assert p.notice is .Some(_)
+    let _ = tell(mut p, .OverLabel(false), "")
+    assert p.notice_timer != 0
+    assert tell(mut p, .More, "").contains(Effect.Focus("#menu-list"))
+    assert p.mode == .Menu && target_id(p) == 3 && p.notice is .None
 }
 
 test "a failed copy says so and keeps the pick" {
@@ -263,16 +424,26 @@ test "Enter opens a comment that goes before the context" {
     assert text == "Bigger\n\n[<button \"B5\"> in p (at a.blood:5:1)]"
 }
 
-test "Escape leaves the comment, then the picker; a written comment survives a stray click" {
+test "a click outside a comment asks before it is lost; the second one drops it" {
     let p = active()
     hover(mut p, 5)
     let _ = press(mut p, "Enter", 0)
     let _ = tell(mut p, .Typed, "x")
+    let out = give(mut p, .Down { at: Point {}, button: 0, ui: false })
+    assert out.contains(Effect.Focus("#yes")) && p.label_kind() == .Some(LabelKind.Discard)
+    let _ = tell(mut p, .Keep, "")
+    assert p.mode == .Commenting && p.comment == "x" && p.label_kind() == .Some(LabelKind.Comment)
     let _ = give(mut p, .Down { at: Point {}, button: 0, ui: false })
-    assert p.mode == .Commenting
-    let _ = press(mut p, "Escape", 0)
-    assert p.mode == .Picking && target_id(p) == 5
-    let _ = press(mut p, "Escape", 0)
+    let _ = give(mut p, .Down { at: Point {}, button: 0, ui: false })
+    assert p.mode == .Idle
+}
+
+test "a click on the element sends the comment; Escape leaves it and the picker" {
+    let p = active()
+    hover(mut p, 5)
+    let _ = press(mut p, "Enter", 0)
+    assert give(mut p, .Down { at: Point { x: 20, y: 15 }, button: 0, ui: false }).contains(Effect.Inspect([5]))
+    let _ = give(mut p, .Key(Key { key: "Escape", place: .Ui }))
     assert p.mode == .Idle
 }
 
@@ -286,13 +457,41 @@ test "the context menu copies text or path" {
     let p = active()
     open(mut p)
     assert p.mode == .Menu && p.menu_at == Point { x: 40, y: 40 }
-    assert press(mut p, "ArrowUp", 0).contains(Effect.Focus("#item-2"))
-    assert press(mut p, "ArrowDown", 0).contains(Effect.Focus("#item-0"))
+    assert p.row is .None
     let _ = press(mut p, "Escape", 0)
-    assert p.mode == .Picking
+    assert p.mode == .Idle
+    hold(mut p)
     open(mut p)
     let _ = tell(mut p, .PathItem, "")
     assert copied_text(give(mut p, .Elements([el(6)]))) == "a.blood:6:1"
+}
+
+test "the menu's keys go round, and its shortcuts work" {
+    let p = active()
+    open(mut p)
+    for (key, mods, row) in [("ArrowUp", 0u32, 2u32), ("ArrowDown", 0, 0), ("Tab", 0, 1), ("Tab", SHIFT, 0), ("End", 0, 2), ("Home", 0, 0)] {
+        assert press(mut p, key, mods).contains(Effect.Eat)
+        assert p.row == .Some(row)
+    }
+    let _ = tell(mut p, .MenuRow(1), "")
+    assert press(mut p, "Enter", 0).contains(Effect.Focus("#comment"))
+    let q = active()
+    open(mut q)
+    assert press(mut q, "c", CTRL).contains(Effect.Inspect([6]))
+    let r = active()
+    open(mut r)
+    let _ = press(mut r, "Enter", 0)
+    assert r.mode == .Commenting
+}
+
+test "another right-click leaves the menu where it is; a click elsewhere ends picking" {
+    let p = active()
+    open(mut p)
+    let _ = give(mut p, .Down { at: Point { x: 300, y: 300 }, button: 2, ui: false })
+    assert give(mut p, .Context { at: Point { x: 300, y: 300 }, ui: false }).is_empty()
+    assert p.mode == .Menu
+    let _ = give(mut p, .Down { at: Point { x: 300, y: 300 }, button: 0, ui: false })
+    assert p.mode == .Idle
 }
 
 priv fn bare() -> Element { Element { id: 6, rect: Rect {}, chain: [Frame { tag: "p" }] } }
@@ -302,6 +501,11 @@ test "Copy path without a source copies nothing and says so" {
     let _ = give(mut p, .Context { at: Point {}, ui: false })
     let _ = give(mut p, .Candidates([cand(6)]))
     let _ = give(mut p, .Elements([bare()]))
+    assert p.usable_rows() == 2
+    let _ = press(mut p, "End", 0)
+    assert p.row == .Some(1)
+    let _ = tell(mut p, .MenuRow(2), "")
+    assert p.row == .Some(1)
     let _ = tell(mut p, .PathItem, "")
     assert copied_text(give(mut p, .Elements([bare()]))) == ""
     assert p.say == "No known source"
@@ -330,6 +534,9 @@ test "messages decode, and nonsense is harmless" {
     assert Fact.decode("candidates\n7\u{1f}1\u{1f}2\u{1f}3\u{1f}4\u{1f}5\u{1f}ih\u{1e}8")
         == Fact.Candidates([Candidate { id: 7, rect: Rect { x: 1, y: 2, w: 3, h: 4 }, depth: 5, flags: "ih" }, Candidate { id: 8, rect: Rect {} }])
     assert Fact.decode("move\nx\u{1f}99999999999999999999") == Fact.Move { at: Point {} }
+    assert Fact.decode("grab\n1\u{1f}2\u{1f}0\u{1f}99999999999") == Fact.Grab { at: Point { x: 1, y: 2 }, button: 0, ms: 99_999_999_999 }
+    assert Fact.decode("size\nmenu\u{1f}30\u{1f}40") == Fact.Size { name: "menu", size: Size { w: 30, h: 40 } }
+    assert Fact.decode("look\n") == Fact.Look(Look { html: Marks { values: [""] }, body: Marks { values: [""] } })
     assert Fact.decode("nope\n") == Fact.Unknown
     assert Fact.decode("") == Fact.Unknown
 }
@@ -339,5 +546,8 @@ test "start options: bad values keep the defaults" {
     assert !Picker.from_options("off\n1").has_toolbar
     let p = Picker.from_options("\nmany")
     assert p.has_toolbar && p.context_lines == CONTEXT_LINES
-    assert Picker.from_options("").has_toolbar
+    let q = Picker.from_options("")
+    assert q.has_toolbar && !q.is_hold_mode && q.hold_ms == HOLD_MS && q.allows_fields && !q.is_mac
+    let r = Picker.from_options("\n\nhold\n250\nfalse\nmac")
+    assert r.is_hold_mode && r.hold_ms == 250 && !r.allows_fields && r.is_mac
 }

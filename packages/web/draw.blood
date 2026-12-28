@@ -1,32 +1,66 @@
 /// The picker's UI. Page text only ever goes through `View.text` and `View.attr`, which escape it.
 namespace hemostat.web
 
-priv const LABEL_H: i64 = 24
-priv const LABEL_MAX_W: i64 = 440
-priv const GAP: i64 = 6
+/// From the label's arrow to the element.
+priv const GAP: i64 = 4
 priv const EDGE: i64 = 8
-priv const COMMENT_W: i64 = 300
-priv const COMMENT_H: i64 = 112
-priv const MENU_W: i64 = 184
-priv const MENU_H: i64 = 108
+priv const ARROW_MAX: i64 = 8
+priv const ARROW_MIN: i64 = 4
+/// The arrow stays this far from the label's round ends.
+priv const ARROW_MARGIN: i64 = 16
+priv const MENU_ARROW_MARGIN: i64 = 8
+priv const OFF_SCREEN: i64 = -9999
 priv const PATH_MAX: u64 = 44
 
+priv const SELECT_ICON: str = "M20.8977 4.02356L21.8277 4.39121C22.3784 2.99813 21.0382 1.60206 19.6238 2.09546L3.47334 7.72936C1.38661 8.45728 1.49021 11.443 3.6224 12.0245L10.1289 13.799L11.2331 19.8724C11.638 22.0991 14.7072 22.4019 15.5393 20.2972L21.8277 4.39121L20.8977 4.02356Z"
+priv const CHEVRON_ICON: str = "M9.29289 16.7071C8.90237 16.3166 8.90237 15.6834 9.29289 15.2929L12.5858 12L9.29289 8.70711C8.90237 8.31658 8.90237 7.68342 9.29289 7.29289C9.68342 6.90237 10.3166 6.90237 10.7071 7.29289L14.7071 11.2929C14.8946 11.4804 15 11.7348 15 12C15 12.2652 14.8946 12.5196 14.7071 12.7071L10.7071 16.7071C10.3166 17.0976 9.68342 17.0976 9.29289 16.7071Z"
+priv const CHECK_ICON: str = "M2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12C22 17.5228 17.5228 22 12 22C6.47715 22 2 17.5228 2 12ZM17.7071 10.7071C18.0976 10.3166 18.0976 9.68342 17.7071 9.29289C17.3166 8.90237 16.6834 8.90237 16.2929 9.29289L11 14.5858L8.70711 12.2929C8.31658 11.9024 7.68342 11.9024 7.29289 12.2929C6.90237 12.6834 6.90237 13.3166 7.29289 13.7071L10.2929 16.7071C10.6834 17.0976 11.3166 17.0976 11.7071 16.7071L17.7071 10.7071Z"
+priv const MORE_ICON: str = "M7.5 12C7.5 13.3807 6.38071 14.5 5 14.5C3.61929 14.5 2.5 13.3807 2.5 12C2.5 10.6193 3.61929 9.5 5 9.5C6.38071 9.5 7.5 10.6193 7.5 12ZM14.5 12C14.5 13.3807 13.3807 14.5 12 14.5C10.6193 14.5 9.5 13.3807 9.5 12C9.5 10.6193 10.6193 9.5 12 9.5C13.3807 9.5 14.5 10.6193 14.5 12ZM19 14.5C20.3807 14.5 21.5 13.3807 21.5 12C21.5 10.6193 20.3807 9.5 19 9.5C17.6193 9.5 16.5 10.6193 16.5 12C16.5 13.3807 17.6193 14.5 19 14.5Z"
+priv const SEND_ICON: str = "M19.2929 12.7071C19.6834 13.0976 20.3166 13.0976 20.7071 12.7071C21.0976 12.3166 21.0976 11.6834 20.7071 11.2929L12.7071 3.29289C12.5196 3.10536 12.2652 3 12 3C11.7348 3 11.4804 3.10536 11.2929 3.29289L3.29289 11.2929C2.90237 11.6834 2.90237 12.3166 3.29289 12.7071C3.68342 13.0976 4.31658 13.0976 4.70711 12.7071L11 6.41421L11 20C11 20.5523 11.4477 21 12 21C12.5523 21 13 20.5523 13 20L13 6.41422L19.2929 12.7071Z"
+priv const RETURN_ICON: str = "M10.7071 21.2071C10.3166 21.5976 9.68342 21.5976 9.29289 21.2071L3.29289 15.2071C2.90237 14.8166 2.90237 14.1834 3.29289 13.7929L9.29289 7.79289C9.68342 7.40237 10.3166 7.40237 10.7071 7.79289C11.0976 8.18342 11.0976 8.81658 10.7071 9.20711L6.41421 13.5H16C16.5523 13.5 17 13.0523 17 12.5V3.5C17 2.94772 17.4477 2.5 18 2.5C18.5523 2.5 19 2.94772 19 3.5V12.5C19 14.1569 17.6569 15.5 16 15.5H6.41421L10.7071 19.7929C11.0976 20.1834 11.0976 20.8166 10.7071 21.2071Z"
+priv const RETRY_ICON: str = "M7 2C4.23858 2 2 4.23858 2 7V15C2 17.7614 4.23858 20 7 20H8C8.55228 20 9 19.5523 9 19C9 18.4477 8.55228 18 8 18H7C5.34315 18 4 16.6569 4 15V7C4 5.34315 5.34315 4 7 4H17C18.6569 4 20 5.34315 20 7V15C20 16.6569 18.6569 18 17 18H14.4142L16.2071 16.2071C16.5976 15.8166 16.5976 15.1834 16.2071 14.7929C15.8166 14.4024 15.1834 14.4024 14.7929 14.7929L11.2929 18.2929C11.197 18.3888 11.1247 18.4993 11.0759 18.6172C11.027 18.7351 11 18.8644 11 19C11 19.2728 11.1093 19.5201 11.2864 19.7005C11.2889 19.7031 11.2914 19.7056 11.2939 19.7081L14.7929 23.2071C15.1834 23.5976 15.8166 23.5976 16.2071 23.2071C16.5976 22.8166 16.5976 22.1834 16.2071 21.7929L14.4142 20H17C19.7614 20 22 17.7614 22 15V7C22 4.23858 19.7614 2 17 2H7Z"
+priv const LOADER_BARS: [str; 12] = [
+    "M12 2v4", "M15 6.8l2-3.5", "M17.2 9l3.5-2", "M18 12h4", "M17.2 15l3.5 2", "M15 17.2l2 3.5",
+    "M12 18v4", "M9 17.2l-2 3.5", "M6.8 15l-3.5 2", "M2 12h4", "M6.8 9l-3.5-2", "M9 6.8l-2-3.5",
+]
+
+/// Where a panel goes, and where its arrow points, counted from the panel's left side.
 @derive(Copy, Eq, Show)
 pub struct Spot {
     pub x: i64
     pub y: i64
+    pub arrow: i64
+    /// The panel is above its element, so the arrow is under the panel.
+    pub is_above: bool
 }
 
-priv fn keep_in(at: i64, size: i64, room: i64) -> i64 {
-    std.num.max(std.num.min(at, room - size - EDGE), EDGE)
+/// Narrow labels get smaller arrows.
+pub fn arrow_size(w: i64) -> i64 { if w <= 0 { ARROW_MAX } else { std.num.clamp((w + 2) / 5, ARROW_MIN, ARROW_MAX) } }
+
+/// Under the element and centred on `cursor`; above it when there is no room; always inside the window.
+pub fn label_spot(r: Rect, cursor: Option<i64>, s: Size, view: Rect) -> Spot {
+    let is_visible = r.x + r.w > 0 && r.x < view.w && r.y + r.h > 0 && r.y < view.h
+    if !is_visible || s.w == 0 { return Spot { x: OFF_SCREEN, y: OFF_SCREEN, arrow: 0, is_above: false } }
+    let point = cursor ?? r.x + r.w / 2
+    let reach = arrow_size(s.w) + GAP
+    let x = within(point - s.w / 2, EDGE, view.w - s.w - EDGE)
+    let below = r.y + r.h + reach
+    let is_above = below + s.h > view.h - EDGE
+    let y = std.num.max(if is_above { r.y - s.h - reach } else { below }, EDGE)
+    let margin = std.num.min(ARROW_MARGIN, s.w / 2)
+    Spot { x, y, arrow: within(point - x, margin, s.w - margin), is_above }
 }
 
-/// Below the element if there is room, else above it, else inside the window.
-pub fn beside(r: Rect, w: i64, h: i64, view: Rect) -> Spot {
-    let below = r.y + r.h + GAP
-    let above = r.y - h - GAP
-    let y = if below + h + EDGE <= view.h { below } else if above >= EDGE { above } else { view.h - h - EDGE }
-    Spot { x: keep_in(r.x, w, view.w), y: keep_in(y, h, view.h) }
+/// Like the label, but at the pointer when it fits neither under nor above the element.
+pub fn menu_spot(r: Rect, at: Point, s: Size, view: Rect) -> Spot {
+    if s.w == 0 { return Spot { x: OFF_SCREEN, y: OFF_SCREEN, arrow: 0, is_above: false } }
+    let reach = ARROW_MAX + GAP
+    let x = within(at.x - s.w / 2, GAP, view.w - s.w - GAP)
+    let below = r.y + r.h + reach
+    let above = r.y - s.h - reach
+    let has_room = below + s.h <= view.h
+    let y = if has_room { below } else if above >= 0 { above } else { within(at.y + GAP, GAP, view.h - s.h - GAP) }
+    Spot { x, y, arrow: within(at.x - x, MENU_ARROW_MARGIN, s.w - MENU_ARROW_MARGIN), is_above: !has_room }
 }
 
 /// Paths differ at the end, so a long one loses its beginning.
@@ -51,43 +85,63 @@ pub fn label_text(e: Element) -> str {
     if at == 0 { path } else { "in <${e.chain[at].tag_name()}> $path" }
 }
 
-priv struct Label {
-    priv tag: str
-    priv text: str
-    priv ok: bool
-    priv anchor: Rect
-}
+@derive(Copy, Eq, Show)
+pub enum LabelKind { Pick, Copying, Copied, Note, Failed, Comment, Discard }
 
-priv fn label_of(p: Picker) -> Option<Label> {
+/// What the label shows now, or `.None` for no label.
+pub fn Picker.label_kind(p: Picker) -> Option<LabelKind> {
     if p.notice is .Some(n) {
-        return .Some(Label { tag: n.tag.clone(), text: n.text.clone(), ok: n.ok, anchor: n.anchor })
+        return .Some(if n.ok { .Copied } else if n.can_retry { .Failed } else { .Note })
     }
-    if p.mode != .Picking { return .None }
-    let .Some(e) = p.anchor() else { return .None }
-    let text = label_text(e)
-    if p.selected.len() > 1 { text.push("  +${p.selected.len() - 1}") }
-    let tag = if e.chain.is_empty() { "element" } else { e.chain[0].tag_name() }
-    .Some(Label { tag, text, ok: true, anchor: e.rect })
+    if p.is_copying { return .Some(.Copying) }
+    match p.mode {
+        .Commenting => .Some(if p.is_discarding { .Discard } else { .Comment }),
+        .Picking => if p.anchor() is .Some(_) { .Some(.Pick) } else { .None },
+        _ => .None,
+    }
 }
 
-/// Where the floating parts go, as `(selector, spot)`. They are set as CSS properties from script,
+priv fn Picker.label_at(p: Picker) -> Spot {
+    if p.notice is .Some(n) { return label_spot(n.anchor, n.cursor, p.label_size, p.view) }
+    let r = match p.anchor() { .Some(e) => e.rect, .None => p.drag }
+    label_spot(r, p.cursor, p.label_size, p.view)
+}
+
+priv fn Picker.menu_place(p: Picker) -> Spot {
+    let r = match p.anchor() { .Some(e) => e.rect, .None => p.drag }
+    menu_spot(r, p.menu_at, p.menu_size, p.view)
+}
+
+/// The parts whose size is needed to place them, with the size known so far.
+pub fn floats(p: Picker) -> Vec<(str, Size)> {
+    let out: Vec<(str, Size)> = []
+    if p.label_kind() is .Some(_) { out.push(("label", p.label_size)) }
+    if p.mode == .Menu { out.push(("menu", p.menu_size)) }
+    if p.bar.menu != .Shut { out.push(("barmenu", p.bar_menu_size)) }
+    out
+}
+
+/// CSS properties that follow the state, as `(selector, property, value)`. They are set from script,
 /// because a strict CSP refuses `style` attributes.
-pub fn places(p: Picker) -> Vec<(str, Spot)> {
-    let out: Vec<(str, Spot)> = []
-    if label_of(p) is .Some(l) {
-        // The label's font is about 7px per character; 34 is its padding.
-        let chars = std.text.char_count(l.tag) + std.text.char_count(l.text)
-        let w = std.num.min(chars.to_i64() * 7 + 34, LABEL_MAX_W)
-        out.push(("#label", beside(l.anchor, w, LABEL_H, p.view)))
-    }
-    if p.mode == .Commenting && p.anchor() is .Some(e) {
-        out.push(("#ask", beside(e.rect, COMMENT_W, COMMENT_H, p.view)))
+pub fn styles(p: Picker) -> Vec<(str, str, str)> {
+    let out: Vec<(str, str, str)> = []
+    if p.label_kind() is .Some(_) {
+        let s = p.label_at()
+        out.push(("#label", "translate", "${s.x}px ${s.y}px"))
+        out.push(("#label .arrow", "left", "${s.arrow}px"))
     }
     if p.mode == .Menu {
-        out.push(("#menu", Spot {
-            x: keep_in(p.menu_at.x, MENU_W, p.view.w),
-            y: keep_in(p.menu_at.y, MENU_H, p.view.h),
-        }))
+        let s = p.menu_place()
+        out.push(("#menu", "translate", "${s.x}px ${s.y}px"))
+        out.push(("#menu .arrow", "left", "${s.arrow}px"))
+    }
+    if !p.has_toolbar { return out }
+    let at = p.bar.spot(p.view)
+    out.push(("#bar", "translate", "${at.x}px ${at.y}px"))
+    out.push(("#toggle .icon", "rotate", "${p.bar.turn}deg"))
+    if p.bar.menu != .Shut {
+        let m = p.bar.menu_spot(p.bar_menu_size, p.view)
+        out.push(("#barmenu", "translate", "${m.x}px ${m.y}px"))
     }
     out
 }
@@ -125,98 +179,340 @@ priv fn draw_outlines(p: Picker, mut v: web.View<Msg>) {
     }
 }
 
-priv fn draw_label(p: Picker, mut v: web.View<Msg>) {
-    let .Some(l) = label_of(p) else { return }
-    v.div { v =>
-        v.key("label")
-        v.id("label")
-        v.class(if l.ok { "label" } else { "label failed" })
+priv fn draw_icon(mut v: web.View<Msg>, size: u32, path: str) {
+    v.svg("0 0 24 24") { v =>
+        v.attr("width", "$size")
+        v.attr("height", "$size")
+        v.attr("fill", "currentColor")
         v.aria_hidden()
-        if !l.tag.is_empty() { v.span { v => v.class("tag"); v.text(l.tag) } }
-        v.span { v => v.class("where"); v.text(l.text) }
+        v.svg_path_with(path) { v => v.attr("fill-rule", "evenodd"); v.attr("clip-rule", "evenodd") }
     }
 }
 
-priv fn draw_comment(p: Picker, mut v: web.View<Msg>) {
+priv fn draw_loader(mut v: web.View<Msg>) {
+    v.svg("0 0 24 24") { v =>
+        v.class("loader")
+        v.attr("width", "13")
+        v.attr("height", "13")
+        v.aria_hidden()
+        for d in LOADER_BARS { v.svg_path(d) }
+    }
+}
+
+/// A triangle with a rounded tip; `0.707` is where a tip of radius 1 meets its sides.
+priv fn draw_arrow(mut v: web.View<Msg>, size: i64, is_above: bool) {
+    let wide = size * 2
+    let near = "${size - 1}.293"
+    let far = "$size.707"
+    let d = if is_above {
+        "M0 0L$near ${near}A1 1 0 0 0 $far ${near}L$wide 0Z"
+    } else {
+        "M0 ${size}L$near .707A1 1 0 0 1 $far .707L$wide ${size}Z"
+    }
+    v.svg("0 0 $wide $size") { v =>
+        v.class(if is_above { "arrow under" } else { "arrow" })
+        v.attr("width", "$wide")
+        v.attr("height", "$size")
+        v.aria_hidden()
+        v.svg_path(d)
+    }
+}
+
+/// `button src/main.blood:17:13`, or how many are selected.
+priv fn draw_tag(p: Picker, mut v: web.View<Msg>, has_source: bool) {
+    let n = p.group().len()
+    if n > 1 { v.span { v => v.class("tag"); v.text("$n elements") }; return }
+    let .Some(e) = p.anchor() else { return }
+    v.span { v => v.class("tag"); v.text(if e.chain.is_empty() { "element" } else { e.chain[0].tag_name() }) }
+    if has_source { v.span { v => v.class("where"); v.text(label_text(e)) } }
+}
+
+priv struct Chip {
+    priv id: str
+    priv text: str
+    priv icon: str = ""
+    priv is_danger: bool = false
+}
+
+priv fn draw_chip(mut v: web.View<Msg>, c: Chip, msg: Msg) {
+    v.button { v =>
+        v.type_attr("button")
+        v.id(c.id)
+        v.class(if c.is_danger { "chip danger" } else { "chip" })
+        v.on_click(msg)
+        v.text(c.text)
+        if !c.icon.is_empty() { draw_icon(mut v, 10, c.icon) }
+    }
+}
+
+priv fn draw_label_content(p: Picker, kind: LabelKind, mut v: web.View<Msg>) {
+    let text: str = match p.notice { .Some(n) => n.text.clone(), .None => "" }
+    match kind {
+        .Pick => v.div { v => v.class("line"); draw_tag(p, mut v, true) },
+        .Copying => v.div { v =>
+            v.class("line")
+            draw_loader(mut v)
+            v.span { v => v.class("shimmer"); v.text("Grabbing…") }
+        },
+        .Copied => v.div { v =>
+            v.class("line done")
+            draw_icon(mut v, 14, CHECK_ICON)
+            v.span { v => v.class("where"); v.text(text) }
+            if p.notice is .Some(n) && !n.picked.is_empty() {
+                v.button { v =>
+                    v.type_attr("button")
+                    v.id("more")
+                    v.aria_label("More options")
+                    v.on_click(.More)
+                    draw_icon(mut v, 14, MORE_ICON)
+                }
+            }
+        },
+        .Note => v.div { v => v.class("line"); v.span { v => v.class("where"); v.text(text) } },
+        .Failed => {
+            v.div { v => v.class("line top"); v.span { v => v.class("where"); v.text(text) } }
+            v.div { v =>
+                v.class("below row")
+                draw_chip(mut v, Chip { id: "retry", text: "Retry", icon: RETRY_ICON }, .Retry)
+                draw_chip(mut v, Chip { id: "ok", text: "Ok" }, .Dismiss)
+            }
+        }
+        .Discard => {
+            v.div { v => v.class("line top"); v.span { v => v.text("Discard?") } }
+            v.div { v =>
+                v.class("below row")
+                draw_chip(mut v, Chip { id: "no", text: "No" }, .Keep)
+                draw_chip(mut v, Chip { id: "yes", text: "Yes", icon: RETURN_ICON, is_danger: true }, .Discard)
+            }
+        }
+        .Comment => {}
+    }
+}
+
+/// It stays in the page while a question or an error covers it, so that nothing typed is lost.
+priv fn draw_comment(p: Picker, is_covered: bool, mut v: web.View<Msg>) {
     if p.mode != .Commenting { return }
     let n = p.group().len()
     let what: str = if n > 1 { "$n elements" } else { match p.anchor() { .Some(e) => e.spoken(), .None => "element" } }
     v.div { v =>
         v.key("ask")
         v.id("ask")
-        v.class("ask")
+        v.class(if is_covered { "ask covered" } else { "ask" })
         v.role("dialog")
         v.aria_label("Comment on $what")
-        v.el("textarea") { v =>
-            v.id("comment")
-            v.attr("rows", "2")
-            v.aria_label("Comment")
-            v.placeholder("What should change?")
-            v.on_input(.Typed)
-        }
+        v.div { v => v.class("line top"); draw_tag(p, mut v, true) }
         v.div { v =>
-            v.class("row")
-            v.button { v => v.type_attr("button"); v.class("quiet"); v.on_click(.Cancel); v.text("Cancel"); v.kbd { v => v.text("Esc") } }
-            v.button { v => v.type_attr("button"); v.class("main"); v.on_click(.Send); v.text("Copy"); v.kbd { v => v.text("↵") } }
+            v.class("below write")
+            v.el("textarea") { v =>
+                v.id("comment")
+                v.attr("rows", "1")
+                v.aria_label("Add context for selected element")
+                v.aria("keyshortcuts", "Enter Escape")
+                v.placeholder("Add context")
+                v.on_input(.Typed)
+            }
+            v.button { v =>
+                v.type_attr("button")
+                v.id("send")
+                v.aria_label("Submit context")
+                v.on_click(.Send)
+                draw_icon(mut v, 10, SEND_ICON)
+            }
         }
     }
 }
 
-priv fn draw_item(mut v: web.View<Msg>, i: u32, text: str, msg: Msg) {
+priv fn draw_label(p: Picker, mut v: web.View<Msg>) {
+    let .Some(kind) = p.label_kind() else { return }
+    let is_open = kind == .Failed || kind == .Comment || kind == .Discard
+    let class: str = "label"
+    if is_open || kind == .Copied { class.push(" live") }
+    if kind == .Failed || kind == .Note { class.push(" failed") }
+    if p.notice is .Some(n) && n.is_fading { class.push(" fading") }
+    let spot = p.label_at()
+    let size = arrow_size(p.label_size.w)
+    v.div { v =>
+        v.key("label")
+        v.id("label")
+        v.class(class)
+        // The live region already reads out the states that have nothing to press.
+        if !is_open && kind != .Copied { v.aria_hidden() }
+        if kind == .Copied { v.on_pointer_enter(.OverLabel(true)); v.on_pointer_leave(.OverLabel(false)) }
+        draw_arrow(mut v, size, spot.is_above)
+        v.div { v =>
+            v.class(if is_open { if p.is_label_shaking { "panel shake" } else { "panel" } } else { "panel pill" })
+            draw_comment(p, kind != .Comment, mut v)
+            if kind != .Comment { v.div { v => v.key("state"); draw_label_content(p, kind, mut v) } }
+        }
+    }
+}
+
+priv fn draw_shortcut(p: Picker, mut v: web.View<Msg>, key: str) {
+    v.span { v =>
+        v.class("keys")
+        if key == "Enter" { draw_icon(mut v, 8, RETURN_ICON) } else { v.text(if p.is_mac { "⌘$key" } else { "Ctrl+$key" }) }
+    }
+}
+
+/// The highlight is one bar that slides between the rows.
+priv fn draw_rail(mut v: web.View<Msg>, row: Option<u32>) {
+    v.span { v => v.class(if row is .Some(i) { "rail on row-$i" } else { "rail" }); v.aria_hidden() }
+}
+
+priv fn draw_item(p: Picker, mut v: web.View<Msg>, i: u32, text: str, key: str, msg: Msg) {
     v.button { v =>
         v.type_attr("button")
         v.id("item-$i")
         v.role("menuitem")
         v.tabindex("-1")
+        v.disabled(i >= p.usable_rows())
+        v.on_pointer_move(.MenuRow(i))
         v.on_click(msg)
-        v.text(text)
+        v.span { v => v.text(text) }
+        if !key.is_empty() { draw_shortcut(p, mut v, key) }
     }
 }
 
 priv fn draw_menu(p: Picker, mut v: web.View<Msg>) {
     if p.mode != .Menu { return }
     let path_text: str = "Copy path"
-    if p.selected.len() <= 1 && p.anchor() is .Some(e) {
-        match e.source_at() {
-            .None => path_text = "Copy path (none known)",
-            .Some(at) => if at > 0 { path_text = "Copy path of <${e.chain[at].tag_name()}>" },
-        }
+    if p.selected.len() <= 1 && p.anchor() is .Some(e) && e.source_at() is .Some(at) && at > 0 {
+        path_text = "Copy path of <${e.chain[at].tag_name()}>"
     }
+    let tag: str = match p.anchor() { .Some(e) => e.spoken(), .None => "element" }
+    let spot = p.menu_place()
     v.div { v =>
         v.key("menu")
         v.id("menu")
         v.class("menu")
+        draw_arrow(mut v, ARROW_MAX, spot.is_above)
+        v.div { v =>
+            v.class("panel")
+            v.div { v => v.class("line top"); draw_tag(p, mut v, false) }
+            v.div { v =>
+                v.id("menu-list")
+                v.class("below list")
+                v.role("menu")
+                v.tabindex("-1")
+                v.aria_label("Actions for $tag")
+                v.aria("orientation", "vertical")
+                if p.row is .Some(i) { v.aria("activedescendant", "item-$i") }
+                draw_rail(mut v, p.row)
+                draw_item(p, mut v, 0, "Copy", "C", .CopyItem)
+                draw_item(p, mut v, 1, "Comment", "Enter", .CommentItem)
+                draw_item(p, mut v, 2, path_text, "", .PathItem)
+            }
+        }
+    }
+}
+
+priv fn draw_choice(p: Picker, mut v: web.View<Msg>, i: u32, action: Action, key: str) {
+    v.button { v =>
+        v.type_attr("button")
+        v.id("choice-$i")
+        v.role("menuitemradio")
+        v.tabindex("-1")
+        v.aria("checked", if p.bar.action == action { "true" } else { "false" })
+        v.on_pointer_move(.BarRow(.Some(i)))
+        v.on_click(.Choose(action))
+        v.span { v => v.text(action.name()) }
+        draw_shortcut(p, mut v, key)
+    }
+}
+
+priv fn draw_bar_menu(p: Picker, mut v: web.View<Msg>) {
+    if p.bar.menu == .Shut { return }
+    v.div { v =>
+        v.key("barmenu")
+        v.id("barmenu")
+        v.class("menu pop from-${p.bar.edge.name()}${if p.bar.menu == .Closing { " closing" } else { "" }}")
         v.role("menu")
-        v.aria_label("Picked element")
-        draw_item(mut v, 0, "Copy", .CopyItem)
-        draw_item(mut v, 1, path_text, .PathItem)
-        draw_item(mut v, 2, "Comment…", .CommentItem)
+        v.tabindex("-1")
+        v.aria_label("Default action")
+        v.aria("orientation", "vertical")
+        if p.bar.row is .Some(i) { v.aria("activedescendant", "choice-$i") }
+        v.div { v =>
+            v.class("panel list")
+            v.on_pointer_leave(.BarRow(.None))
+            draw_rail(mut v, p.bar.row)
+            draw_choice(p, mut v, 0, .Copy, "C")
+            draw_choice(p, mut v, 1, .Comment, "Enter")
+        }
+    }
+}
+
+priv fn bar_class(p: Picker) -> str {
+    let b = p.bar
+    let out: str = "bar ${b.edge.name()}"
+    if !b.is_shown { out.push(" hidden") }
+    if b.is_folded { out.push(" folded") }
+    if b.is_folding { out.push(" folding") }
+    if b.is_resizing { out.push(" resizing") }
+    if b.is_shaking { out.push(" shake") }
+    if b.phase == .Dragging { out.push(" dragging") }
+    if b.phase == .Snapping { out.push(" snapping") }
+    let is_busy = b.phase != .Still || b.is_folding || b.menu == .Open || p.mode == .Menu
+    if p.is_active() && !is_busy { out.push(" dim") }
+    out
+}
+
+priv fn draw_bar(p: Picker, mut v: web.View<Msg>) {
+    if !p.has_toolbar { return }
+    let b = p.bar
+    let is_on = p.is_shown_active()
+    v.div { v =>
+        v.key("bar")
+        v.id("bar")
+        v.class(bar_class(p))
+        v.role("toolbar")
+        v.aria_label("Hemostat")
+        v.div { v =>
+            v.class("panel")
+            if b.is_folded { v.on_click(.Unfold) }
+            v.div { v =>
+                v.class("fold")
+                if b.is_folded { v.attr("inert", "") }
+                v.div { v =>
+                    v.class("slot")
+                    v.on_pointer_enter(.OverBar(true))
+                    v.on_pointer_leave(.OverBar(false))
+                    v.button { v =>
+                        v.id("toggle")
+                        v.type_attr("button")
+                        v.aria_label(if is_on { "Stop selecting element" } else { "${b.action.name()} element" })
+                        v.aria("pressed", if is_on { "true" } else { "false" })
+                        v.aria("keyshortcuts", "Control+C Meta+C")
+                        v.aria("haspopup", "menu")
+                        v.on_click(.Toggle)
+                        v.span { v => v.class("icon"); draw_icon(mut v, 14, SELECT_ICON) }
+                    }
+                    if b.is_tip && !p.is_active() {
+                        v.span { v =>
+                            v.class(if b.is_tip_quick { "tip" } else { "tip slow" })
+                            v.role("tooltip")
+                            v.text(b.action.name())
+                        }
+                    }
+                }
+            }
+            v.button { v =>
+                v.id("fold")
+                v.type_attr("button")
+                v.aria_label(if b.is_folded { "Expand toolbar" } else { "Collapse toolbar" })
+                v.aria("expanded", if b.is_folded { "false" } else { "true" })
+                if !b.is_folded { v.on_click(.Fold) }
+                draw_icon(mut v, 18, CHEVRON_ICON)
+            }
+        }
     }
 }
 
 pub fn draw(p: Picker, mut v: web.View<Msg>) {
     draw_outlines(p, mut v)
     draw_label(p, mut v)
-    draw_comment(p, mut v)
     draw_menu(p, mut v)
-    if p.has_toolbar {
-        v.div { v =>
-            v.key("bar")
-            v.class("bar")
-            v.role("toolbar")
-            v.aria_label("Hemostat")
-            v.button { v =>
-                v.id("toggle")
-                v.type_attr("button")
-                v.aria("pressed", if p.is_active() { "true" } else { "false" })
-                v.aria("keyshortcuts", "Control+C Meta+C")
-                v.title_attr("Copy an element's source location (Ctrl or Cmd + C)")
-                v.on_click(.Toggle)
-                v.span { v => v.class("dot"); v.aria_hidden() }
-                v.text(if p.is_active() { "Picking" } else { "Pick" })
-            }
-        }
-    }
+    draw_bar(p, mut v)
+    draw_bar_menu(p, mut v)
     v.div { v =>
         v.key("say")
         v.class("say")

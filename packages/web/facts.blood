@@ -50,8 +50,25 @@ pub enum Fact {
     Up { at: Point, shift: bool }
     Cancel
     Context { at: Point, ui: bool }
+    /// A right-click on the toolbar's action button.
+    BarContext
+    /// A press on the toolbar, its moves and its end. Times are in milliseconds.
+    Grab { at: Point, button: i64, ms: i64 }
+    Pull { at: Point, ms: i64 }
+    Drop
     Key(Key)
+    KeyUp { key: str, code: str }
     ShiftUp
+    /// The browser ran an ordinary copy.
+    PageCopy
+    Focus
+    Blur
+    /// The tab went to the background.
+    Hidden
+    Look(Look)
+    /// What the toolbar saved on an earlier visit.
+    Saved(str)
+    Size { name: str, size: Size }
     Scroll
     Candidates(Vec<Candidate>)
     Elements(Vec<Element>)
@@ -80,6 +97,10 @@ pub enum Effect {
     Focus(str)
     /// Give focus back to what had it before the first `Focus`.
     Restore
+    /// Keep the toolbar's drag going over frames.
+    Capture
+    Dark(bool)
+    Save(str)
     Timer { id: u32, ms: u32 }
 }
 
@@ -95,6 +116,12 @@ priv fn text_at(parts: Vec<str>, i: u64) -> str { parts.get_cloned(i) ?? "" }
 priv fn int_at(parts: Vec<str>, i: u64) -> i64 {
     let .Some(s) = parts.get_view(i) else { return 0 }
     std.num.clamp(std.num.parse_i64(s) ?? 0, -10_000_000, 10_000_000)
+}
+
+/// A page can stay open for months, longer than the limit of `int_at`.
+priv fn time_at(parts: Vec<str>, i: u64) -> i64 {
+    let .Some(s) = parts.get_view(i) else { return 0 }
+    std.num.parse_i64(s) ?? 0
 }
 
 priv fn u32_at(parts: Vec<str>, i: u64) -> u32 { std.num.max(int_at(parts, i), 0).to_u32() }
@@ -120,6 +147,26 @@ priv fn frames(s: str) -> Vec<Frame> {
     out
 }
 
+priv fn channel_at(parts: Vec<str>, i: u64) -> i64 { std.num.clamp(int_at(parts, i), 0, 255) }
+
+priv fn colour_at(parts: Vec<str>, i: u64) -> Colour {
+    let c = text_at(parts, i).split(",")
+    if c.len() != 4 { return Colour {} }
+    Colour { r: channel_at(c, 0), g: channel_at(c, 1), b: channel_at(c, 2), a: channel_at(c, 3) }
+}
+
+priv fn marks(s: str) -> Marks {
+    let p = cut(s, FIELD)
+    Marks {
+        classes: text_at(p, 0),
+        values: cut(text_at(p, 1), PART),
+        has_dark: text_at(p, 2) == "1",
+        has_light: text_at(p, 3) == "1",
+        scheme: text_at(p, 4),
+        background: colour_at(p, 5),
+    }
+}
+
 /// Decodes `name\nfields`. Missing or malformed numbers read as 0, which never makes an element pickable.
 pub fn Fact.decode(message: str) -> Fact {
     let nl = message.find("\n") catch { NotFound { .. } => return Fact.Unknown }
@@ -133,6 +180,20 @@ pub fn Fact.decode(message: str) -> Fact {
         "up" => Fact.Up { at: point_at(f, 0), shift: text_at(f, 2) == "1" },
         "cancel" => Fact.Cancel,
         "context" => Fact.Context { at: point_at(f, 0), ui: text_at(f, 2) == "1" },
+        "barcontext" => Fact.BarContext,
+        "grab" => Fact.Grab { at: point_at(f, 0), button: int_at(f, 2), ms: time_at(f, 3) },
+        "pull" => Fact.Pull { at: point_at(f, 0), ms: time_at(f, 2) },
+        "drop" => Fact.Drop,
+        "keyup" => Fact.KeyUp { key: text_at(f, 0), code: text_at(f, 1) },
+        "pagecopy" => Fact.PageCopy,
+        "focus" => Fact.Focus,
+        "blur" => Fact.Blur,
+        "hidden" => Fact.Hidden,
+        "size" => Fact.Size { name: text_at(f, 0), size: Size { w: int_at(f, 1), h: int_at(f, 2) } },
+        "look" => {
+            let r = cut(data, RECORD)
+            Fact.Look(Look { html: marks(text_at(r, 0)), body: marks(text_at(r, 1)), text: colour_at(r, 2), canvas: colour_at(r, 3) })
+        }
         "key" => Fact.Key(Key {
             key: text_at(f, 0),
             code: text_at(f, 1),
@@ -208,6 +269,8 @@ pub fn Effect.encode(e: Effect) -> Option<str> {
         .Copy(text) => .Some("copy $text"),
         .Focus(selector) => .Some("focus $selector"),
         .Restore => .Some("restore "),
-        .Timer { .. } => .None,
+        .Capture => .Some("capture "),
+        .Dark(on) => .Some(if on { "dark 1" } else { "dark 0" }),
+        .Save(_) | .Timer { .. } => .None,
     }
 }

@@ -6,11 +6,45 @@ priv fn html(p: Picker) -> str {
     v.render_html(.Static)
 }
 
-test "floating parts stay in the window" {
+test "the label sits under its element, points at the pointer, and stays in the window" {
     let view = Rect { w: 400, h: 300 }
-    assert beside(Rect { x: 20, y: 20, w: 50, h: 20 }, 100, 24, view) == Spot { x: 20, y: 46 }
-    assert beside(Rect { x: 380, y: 270, w: 50, h: 20 }, 100, 24, view) == Spot { x: 292, y: 240 }
-    assert beside(Rect { x: -50, y: -10, w: 900, h: 900 }, 100, 24, view) == Spot { x: 8, y: 268 }
+    let s = Size { w: 100, h: 28 }
+    assert label_spot(Rect { x: 100, y: 20, w: 50, h: 20 }, .None, s, view) == Spot { x: 75, y: 52, arrow: 50, is_above: false }
+    assert label_spot(Rect { x: 100, y: 20, w: 50, h: 20 }, .Some(110), s, view) == Spot { x: 60, y: 52, arrow: 50, is_above: false }
+    // Near the corner it goes above, moves inward, and its arrow stays off its round end.
+    assert label_spot(Rect { x: 380, y: 270, w: 50, h: 20 }, .Some(398), s, view) == Spot { x: 292, y: 230, arrow: 84, is_above: true }
+    assert label_spot(Rect { x: -50, y: -10, w: 900, h: 900 }, .Some(200), s, view).y == 8
+    assert label_spot(Rect { x: 0, y: 400, w: 50, h: 20 }, .None, s, view).x == -9999
+}
+
+test "the menu goes under, above, or to the pointer" {
+    let view = Rect { w: 400, h: 300 }
+    let s = Size { w: 120, h: 100 }
+    let at = Point { x: 200, y: 30 }
+    assert menu_spot(Rect { x: 180, y: 20, w: 50, h: 20 }, at, s, view) == Spot { x: 140, y: 52, arrow: 60, is_above: false }
+    assert menu_spot(Rect { x: 180, y: 250, w: 50, h: 20 }, at, s, view) == Spot { x: 140, y: 138, arrow: 60, is_above: true }
+    assert menu_spot(Rect { x: 0, y: 0, w: 400, h: 300 }, Point { x: 399, y: 299 }, s, view) == Spot { x: 276, y: 196, arrow: 112, is_above: true }
+}
+
+test "small labels get small arrows" {
+    assert arrow_size(0) == 8 && arrow_size(10) == 4 && arrow_size(30) == 6 && arrow_size(200) == 8
+}
+
+test "shortcuts name the platform's key" {
+    let p = Picker { mode: .Menu, target: .Some(plain()) }
+    assert html(p).contains("Ctrl+C") && !html(p).contains("⌘")
+    p.is_mac = true
+    assert html(p).contains("⌘C")
+}
+
+test "each label state has its own content" {
+    let p = Picker { mode: .Picking, target: .Some(plain()), is_copying: true }
+    assert html(p).contains("Grabbing…")
+    p.is_copying = false
+    p.mode = .Commenting
+    assert html(p).contains("Add context") && !html(p).contains("Discard?")
+    p.is_discarding = true
+    assert html(p).contains("Discard?") && html(p).contains("id=\"comment\"")
 }
 
 test "the label says where the element is written" {

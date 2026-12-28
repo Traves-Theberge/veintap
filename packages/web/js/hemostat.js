@@ -13,6 +13,9 @@ const FIELDS =
   "input:not([type=button],[type=checkbox],[type=color],[type=file],[type=image],[type=radio],[type=range],[type=reset],[type=submit]),textarea,select,[role=textbox],[role=searchbox],[role=combobox]";
 const PRESSES =
   "pointerdown pointerup mousedown mouseup click dblclick auxclick contextmenu touchstart touchend dragstart".split(" ");
+// Where frameworks declare a page's theme; ../theme.blood reads the values.
+const THEME_VALUES = ["data-theme", "data-mode", "data-color-scheme", "data-bs-theme", "data-mui-color-scheme", "data-mantine-color-scheme"];
+const THEME_FLAGS = ["data-dark", "data-light"];
 // Frames would take the pointer and send its clicks to their own page.
 const PAGE_STYLE =
   "*{cursor:crosshair!important;touch-action:none!important}iframe,frame,object,embed{pointer-events:none!important}";
@@ -31,6 +34,8 @@ let pressTimer = 0;
 let current = null;
 let pointer = null;
 let priorFocus = null;
+let barPointer = null;
+let barAt = null;
 let pageSheet = null;
 let frame = 0;
 let hasMoved = false;
@@ -38,14 +43,14 @@ let hasScrolled = false;
 
 // Blood names elements by number; weak references let the page free what it removes.
 let lastId = 0;
-let ids = new WeakMap();
-let elements = new Map();
+const ids = new WeakMap();
+const elements = new Map();
 const idOf = (el) => {
   let id = ids.get(el);
   if (!id) {
     ids.set(el, (id = ++lastId));
-    elements.set(id, new WeakRef(el));
   }
+  if (!elements.has(id)) elements.set(id, new WeakRef(el));
   return id;
 };
 const elementOf = (id) => (id ? elements.get(id)?.deref() : document.body);
@@ -60,6 +65,7 @@ const rectOf = (el) => {
   return [x, y, Math.round(r.right) - x, Math.round(r.bottom) - y];
 };
 const isUi = (event) => event.composedPath().includes(host);
+const isIn = (event, selector) => event.composedPath().some((el) => el.matches?.(selector) && el.getRootNode() === shadow);
 
 const send = (name, data = "") => {
   if (!app) return;
@@ -181,6 +187,46 @@ const writeClipboard = async (text) => {
   }
 };
 
+// The browser converts any CSS colour to sRGB; Blood only sees numbers.
+const colours = new Map();
+let brush = null;
+const rgba = (colour) => {
+  if (!colours.has(colour)) {
+    brush ??= new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
+    brush.clearRect(0, 0, 1, 1);
+    brush.fillStyle = "#0000";
+    brush.fillStyle = colour;
+    brush.fillRect(0, 0, 1, 1);
+    if (colours.size > 99) colours.clear();
+    colours.set(colour, brush.getImageData(0, 0, 1, 1).data.join());
+  }
+  return colours.get(colour);
+};
+const marksOf = (el) => {
+  const style = getComputedStyle(el);
+  return [
+    clean([...el.classList].join(" ")),
+    THEME_VALUES.map((name) => clean(el.getAttribute(name))).join(PART),
+    ...THEME_FLAGS.map((name) => (el.hasAttribute(name) ? 1 : 0)),
+    clean(style.colorScheme),
+    rgba(style.backgroundColor),
+  ].join(FIELD);
+};
+const canvasColour = () => {
+  const probe = document.createElement("div");
+  for (const [name, value] of [["display", "none"], ["background-color", "Canvas"]]) probe.style.setProperty(name, value, "important");
+  document.documentElement.append(probe);
+  const colour = rgba(getComputedStyle(probe).backgroundColor);
+  probe.remove();
+  return colour;
+};
+let lastLook = "";
+const look = () => {
+  const html = document.documentElement;
+  const now = [marksOf(html), marksOf(document.body), rgba(getComputedStyle(html).color), canvasColour()].join(RECORD);
+  if (now !== lastLook) send("look", (lastLook = now));
+};
+
 const requests = {
   style(css) {
     const sheet = new CSSStyleSheet();
@@ -201,8 +247,8 @@ const requests = {
       return;
     }
     document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== pageSheet);
-    ids = new WeakMap();
-    elements = new Map();
+    // The rest stays known: the "Copied" label can still open the menu of what was copied.
+    for (const [id, ref] of elements) if (!ref.deref()?.isConnected) elements.delete(id);
   },
   eat() {
     current?.preventDefault();
@@ -239,7 +285,7 @@ const requests = {
     send("copied", (await writeClipboard(text)) ? "1" : "0");
   },
   focus(selector) {
-    if (document.activeElement !== host) priorFocus = document.activeElement;
+    priorFocus ??= document.activeElement === host ? shadow.activeElement : document.activeElement;
     shadow.querySelector(selector)?.focus({ preventScroll: true });
   },
   restore() {
@@ -247,6 +293,21 @@ const requests = {
       priorFocus?.focus?.({ preventScroll: true });
     }
     priorFocus = null;
+  },
+  size(known) {
+    const [id] = known.split(",");
+    const el = shadow.getElementById(id);
+    if (!el) return;
+    const now = [id, el.offsetWidth, el.offsetHeight];
+    if (String(now) !== known) sendFields("size", ...now);
+  },
+  dark(value) {
+    host.dataset.theme = value === "1" ? "dark" : "light";
+  },
+  capture() {
+    try {
+      shadow.getElementById("bar").setPointerCapture(barPointer);
+    } catch {}
   },
 };
 root.addEventListener("bw-port", ({ detail }) => {
@@ -263,10 +324,16 @@ const raise = () => {
   } catch {}
 };
 
+const pullBar = () => {
+  if (barAt) sendFields("pull", ...barAt);
+  barAt = null;
+};
+
 // Pointer moves and scrolls arrive faster than frames; only the newest matters.
 const schedule = () => {
   frame ||= requestAnimationFrame(() => {
     frame = 0;
+    pullBar();
     if (!isHolding) return;
     if (hasMoved) sendFields("move", ...pointer);
     if (hasScrolled) send("scroll");
@@ -274,6 +341,8 @@ const schedule = () => {
   });
 };
 
+const themeWatch = new MutationObserver(look);
+const THEME_WATCHED = { attributeFilter: ["class", "style", ...THEME_VALUES, ...THEME_FLAGS] };
 const listening = new AbortController();
 const listen = (type, handler) =>
   window.addEventListener(type, (event) => event.isTrusted && handler(event), {
@@ -283,6 +352,12 @@ const listen = (type, handler) =>
   });
 
 const at = (event) => [Math.round(event.clientX), Math.round(event.clientY)];
+const dropBar = (event) => {
+  if (event.pointerId !== barPointer) return;
+  pullBar();
+  barPointer = null;
+  send("drop");
+};
 const press = (event) => {
   const isOurs = isUi(event);
   if (event.type === "pointerdown") {
@@ -293,8 +368,19 @@ const press = (event) => {
   // A click with no count comes from the keyboard, not from that press.
   const isFromPress = isPressHeld && !(event.type === "click" && event.detail === 0);
   const isKept = isFromPress || (isHolding && !isOurs);
+  if (event.type === "pointerdown" && event.isPrimary) {
+    sendFields("down", ...at(event), event.button, isOurs ? 1 : 0);
+    if (isIn(event, "#bar")) {
+      barPointer = event.pointerId;
+      sendFields("grab", ...at(event), event.button, Math.round(event.timeStamp));
+    }
+  }
+  if (event.type === "pointerup") dropBar(event);
+  if (event.type === "contextmenu" && isOurs) {
+    event.preventDefault();
+    if (isIn(event, "#toggle")) send("barcontext");
+  }
   if (isHolding) {
-    if (event.type === "pointerdown" && event.isPrimary) sendFields("down", ...at(event), event.button, isOurs ? 1 : 0);
     if (event.type === "pointerup" && event.isPrimary) sendFields("up", ...at(event), event.shiftKey ? 1 : 0);
     if (event.type === "contextmenu") sendFields("context", ...at(event), isOurs ? 1 : 0);
   }
@@ -312,25 +398,46 @@ const placeOf = (event) => {
   return isField ? "field" : "page";
 };
 
+const hasSelection = (event) => {
+  const el = event.composedPath()[0];
+  try {
+    if (el.selectionStart !== el.selectionEnd) return true;
+  } catch {}
+  return String(getSelection()) !== "";
+};
+
 const start = () => {
   for (const type of PRESSES) listen(type, press);
   listen("pointermove", (event) => {
     if (!event.isPrimary) return;
     pointer = at(event);
+    if (event.pointerId === barPointer) {
+      barAt = [...pointer, Math.round(event.timeStamp)];
+      schedule();
+    }
     if (!isHolding) return;
     hasMoved = true;
     schedule();
   });
-  listen("pointercancel", () => isHolding && send("cancel"));
+  listen("pointercancel", (event) => {
+    dropBar(event);
+    if (isHolding) send("cancel");
+  });
   listen("keydown", (event) => {
     if (event.isComposing) return;
     current = event;
     const mods = event.shiftKey | (event.ctrlKey << 1) | (event.altKey << 2) | (event.metaKey << 3);
-    const hasSelection = String(getSelection()) !== "";
-    sendFields("key", clean(event.key), clean(event.code), mods, event.repeat ? 1 : 0, placeOf(event), hasSelection ? 1 : 0);
+    sendFields("key", clean(event.key), clean(event.code), mods, event.repeat ? 1 : 0, placeOf(event), hasSelection(event) ? 1 : 0);
     current = null;
   });
-  listen("keyup", (event) => event.key === "Shift" && isHolding && send("shiftup"));
+  listen("keyup", (event) => {
+    if (event.key === "Shift" && isHolding) send("shiftup");
+    sendFields("keyup", clean(event.key), clean(event.code));
+  });
+  listen("blur", (event) => event.target === window && send("blur"));
+  listen("focus", (event) => event.target === window && send("focus"));
+  document.addEventListener("copy", () => send("pagecopy"), { signal: listening.signal });
+  document.addEventListener("visibilitychange", () => document.hidden && send("hidden"), { signal: listening.signal });
   listen("scroll", () => {
     if (!isHolding) return;
     hasScrolled = true;
@@ -339,6 +446,10 @@ const start = () => {
   const view = () => sendFields("view", document.documentElement.clientWidth, window.innerHeight);
   listen("resize", view);
   view();
+  themeWatch.observe(document.documentElement, THEME_WATCHED);
+  themeWatch.observe(document.body, THEME_WATCHED);
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", look, { signal: listening.signal });
+  look();
   // Typing a comment or using the toolbar is not input for the page's own shortcuts and handlers.
   for (const type of [...PRESSES, "keydown", "keyup", "keypress", "input", "beforeinput", "paste", "focusin", "focusout"]) {
     host.addEventListener(type, (event) => event.stopPropagation());
@@ -347,6 +458,7 @@ const start = () => {
 
 const close = () => {
   listening.abort();
+  themeWatch.disconnect();
   cancelAnimationFrame(frame);
   requests.hold("0");
   isPressHeld = false;
@@ -371,7 +483,14 @@ export const ready = (async () => {
   try {
     const { mountWasm } = await import(runtime());
     app = await mountWasm(new URL(options.wasm || "hemostat.wasm", options.wasm ? document.baseURI : base).href, root, {
-      state: `${options.toolbar || ""}\n${options.contextLines || ""}`,
+      state: [
+        options.toolbar,
+        options.contextLines,
+        options.activationMode,
+        options.keyHoldDuration,
+        options.allowActivationInsideInput,
+        /mac|iphone|ipad/i.test(navigator.platform) ? "mac" : "",
+      ].map((option) => option ?? "").join("\n"),
     });
     raise();
     start();

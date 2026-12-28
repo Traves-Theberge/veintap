@@ -26,6 +26,8 @@ pub struct Rect {
     pub h: i64 = 0
 }
 
+pub fn Rect.has(r: Rect, p: Point) -> bool { p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h }
+
 @derive(Eq, Show)
 pub struct Element {
     pub id: u32

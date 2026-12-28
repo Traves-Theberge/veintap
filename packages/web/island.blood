@@ -1,15 +1,17 @@
 /// The wasm exports that blood-web's `mountWasm` calls.
 namespace hemostat.web
 
+priv const SAVED_KEY: str = "hemostat-toolbar"
+
 priv fn send(effects: Vec<Effect>, p: Picker, mut cmds: web.Cmds<Msg>) {
-    // Places come first: a `Hit` or `Focus` must see the UI where it is about to be.
-    for (selector, spot) in places(p) {
-        cmds.set_style_sel(selector, "left", "${spot.x}px")
-        cmds.set_style_sel(selector, "top", "${spot.y}px")
-    }
+    // Styles come first: a `Hit` or `Focus` must see the UI where it is about to be.
+    for (selector, property, value) in styles(p) { cmds.set_style_sel(selector, property, value) }
+    // The adapter answers only if a size differs, so this ends as soon as the sizes are right.
+    for (name, size) in floats(p) { cmds.port("", "size $name,${size.w},${size.h}") }
     for e in effects {
         match e {
             .Timer { id, ms } => cmds.timeout(id, ms),
+            .Save(text) => cmds.storage_set(SAVED_KEY, text),
             _ => if e.encode() is .Some(request) { cmds.port("", request) },
         }
     }
@@ -36,6 +38,10 @@ pub fn bw_close(handle: u64) -> u32 {
 pub fn bw_mount(handle: u64, mut out: [u8]) -> u32 {
     let .Some(h) = std.hot.try_box_take<web.IslandHost<Picker, Msg>>(handle) else { return 0 }
     h.cmds.port("", "style $STYLE")
+    h.cmds.storage_get(0, SAVED_KEY)
+    let effects: Vec<Effect> = []
+    h.state.start(mut effects)
+    send(effects, h.state, mut h.cmds)
     let v = web.View.new<Msg>()
     draw(h.state, mut v)
     let n = h.mount(move v, mut out)
@@ -58,6 +64,8 @@ pub fn bw_notify(handle: u64, kind: u32, req_id: u32, payload: [u8], mut out: [u
         .Timer(req_id)
     } else if kind == web.HOST_PORT.to_u32() {
         Fact.decode(std.text.from_utf8_lossy(payload))
+    } else if kind == web.HOST_STORAGE.to_u32() {
+        .Saved(std.text.from_utf8_lossy(payload))
     } else {
         .Unknown
     }

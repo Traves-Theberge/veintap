@@ -5,9 +5,23 @@ pub const DRAG_START_PX: i64 = 4
 /// A drag selects an element when this share of its area is inside the rectangle.
 pub const DRAG_COVERAGE_PERCENT: i64 = 75
 pub const NOTICE_MS: u32 = 1500
+/// The label fades for half of this and is gone at its end.
+pub const FADE_MS: u32 = 250
+pub const HOLD_MS: u32 = 100
+/// Longer holds where Ctrl+C is likely meant as a copy.
+pub const HOLD_IN_FIELD_MS: u32 = 400
+pub const HOLD_WITH_TEXT_MS: u32 = 600
+/// After an ordinary copy, releasing the keys starts picking only if they were held this long.
+pub const HOLD_AFTER_COPY_MS: u32 = 200
+/// The keys that switched back to the window are not meant for the picker.
+pub const REFOCUS_MS: u32 = 200
+pub const SETTLE_MS: u32 = 500
 pub const MEASURE_MS: u32 = 100
 pub const HISTORY_MAX: u64 = 50
 pub const MENU_ITEMS: u32 = 3
+priv const COPY_ROW: u32 = 0
+priv const COMMENT_ROW: u32 = 1
+priv const PATH_ROW: u32 = 2
 
 pub const SHIFT: u32 = 1
 pub const CTRL: u32 = 2
@@ -19,7 +33,29 @@ pub enum Mode { Idle, Picking, Dragging, Commenting, Menu }
 
 /// Clicks and input inside the picker's own UI.
 @derive(Copy, Eq, Show)
-pub enum Msg { Toggle, CopyItem, PathItem, CommentItem, Typed, Send, Cancel }
+pub enum Msg {
+    Toggle
+    Fold
+    Unfold
+    OverBar(bool)
+    Choose(Action)
+    BarRow(Option<u32>)
+    CopyItem
+    PathItem
+    CommentItem
+    MenuRow(u32)
+    Typed
+    Send
+    /// Answers to "Discard?".
+    Keep
+    Discard
+    Retry
+    Dismiss
+    /// The menu of what was just copied.
+    More
+    /// The pointer on the "Copied" label keeps it from fading.
+    OverLabel(bool)
+}
 
 /// Why the picker last asked the page about elements.
 @derive(Copy, Eq, Show)
@@ -32,6 +68,11 @@ pub struct Notice {
     pub tag: str
     pub anchor: Rect
     pub rects: Vec<Rect>
+    pub cursor: Option<i64>
+    /// It stays until answered with Retry or Ok.
+    pub can_retry: bool = false
+    pub is_fading: bool = false
+    pub picked: Vec<Element> = []
 }
 
 pub struct Picker {
@@ -42,12 +83,41 @@ pub struct Picker {
     pub drag: Rect = Rect {}
     pub comment: str = ""
     pub menu_at: Point = Point {}
-    pub menu_item: u32 = 0
+    pub row: Option<u32> = .None
+    pub label_size: Size = Size {}
+    pub menu_size: Size = Size {}
+    pub bar_menu_size: Size = Size {}
     pub notice: Option<Notice> = .None
     /// Read out by the live region.
     pub say: str = ""
     pub context_lines: u32 = CONTEXT_LINES
     pub has_toolbar: bool = true
+    pub is_mac: bool = false
+    pub is_hold_mode: bool = false
+    pub hold_ms: u32 = HOLD_MS
+    pub allows_fields: bool = true
+    pub bar: Bar = Bar {}
+    /// What the next click does with its element.
+    pub armed: Action = .Copy
+    /// The label points here; `.None` is the middle of the element.
+    pub cursor: Option<i64> = .None
+    pub is_copying: bool = false
+    pub is_discarding: bool = false
+    pub is_label_shaking: bool = false
+    priv is_from_bar: bool = false
+    priv last_write: Want = .Nothing
+    priv is_held: bool = false
+    priv is_copy_waiting: bool = false
+    priv is_hold_over: bool = false
+    priv is_hold_long: bool = false
+    priv is_refocused: bool = false
+    priv is_settled: bool = false
+    priv hold_timer: u32 = 0
+    priv long_timer: u32 = 0
+    priv refocus_timer: u32 = 0
+    priv settle_timer: u32 = 0
+    priv fade_timer: u32 = 0
+    priv label_timer: u32 = 0
     priv want: Want = .Nothing
     priv pointer: Option<Point> = .None
     priv press: Option<Point> = .None
@@ -60,15 +130,16 @@ pub struct Picker {
     priv notice_timer: u32 = 0
 }
 
-/// Reads the adapter's `toolbar\ncontext lines` start options; anything odd keeps the default.
+/// Reads the adapter's start options, one per line; anything odd keeps the default.
 pub fn Picker.from_options(options: str) -> Picker {
     let lines = options.split("\n")
     let p = Picker {}
-    if lines.len() > 0 && lines[0] == "off" { p.has_toolbar = false }
-    if lines.len() > 1 {
-        let n = std.num.parse_u64(lines[1]) ?? CONTEXT_LINES.to_u64()
-        p.context_lines = std.num.min(n, 20).to_u32()
-    }
+    if text_at(lines, 0) == "off" { p.has_toolbar = false }
+    p.context_lines = std.num.min(std.num.parse_u64(text_at(lines, 1)) ?? CONTEXT_LINES.to_u64(), 20).to_u32()
+    p.is_hold_mode = text_at(lines, 2) == "hold"
+    p.hold_ms = std.num.min(std.num.parse_u64(text_at(lines, 3)) ?? HOLD_MS.to_u64(), 60_000).to_u32()
+    p.allows_fields = text_at(lines, 4) != "false"
+    p.is_mac = text_at(lines, 5) == "mac"
     p
 }
 
@@ -86,7 +157,7 @@ pub fn Picker.anchor(p: Picker) -> Option<Element> {
     if p.selected.is_empty() { .None } else { .Some(p.selected[p.selected.len() - 1].clone()) }
 }
 
-priv fn Picker.start_timer(mut p: Picker, ms: u32, mut out: Vec<Effect>) -> u32 {
+pub fn Picker.start_timer(mut p: Picker, ms: u32, mut out: Vec<Effect>) -> u32 {
     let id = p.next_timer
     p.next_timer = if id >= 0x7fff_ffff { 1 } else { id + 1 }
     out.push(Effect.Timer { id, ms })
@@ -96,7 +167,13 @@ priv fn Picker.start_timer(mut p: Picker, ms: u32, mut out: Vec<Effect>) -> u32 
 pub fn Picker.activate(mut p: Picker, mut out: Vec<Effect>) {
     if p.is_active() { return }
     p.mode = .Picking
+    p.armed = .Copy
+    p.is_from_bar = false
     p.notice = .None
+    p.release_hold()
+    p.hide_tip(mut out)
+    p.is_settled = false
+    p.settle_timer = p.start_timer(SETTLE_MS, mut out)
     p.say = "Picking. Point at an element or use the arrow keys. Escape cancels."
     out.push(.Hold(true))
     p.measure_timer = p.start_timer(MEASURE_MS, mut out)
@@ -111,12 +188,25 @@ priv fn Picker.reset(mut p: Picker) {
     p.press = .None
     p.want = .Nothing
     p.is_keyed = false
+    p.is_copying = false
+    p.is_discarding = false
+    p.cursor = .None
+    p.row = .None
     p.measure_timer = 0
+    p.bar.turn = turn_to(p.bar.turn, 0)
+}
+
+pub fn Picker.release_hold(mut p: Picker) {
+    p.is_held = false
+    p.is_copy_waiting = false
+    p.is_hold_over = false
+    p.is_hold_long = false
 }
 
 pub fn Picker.deactivate(mut p: Picker, mut out: Vec<Effect>) {
     if !p.is_active() { return }
     p.reset()
+    p.notice = .None
     p.say = "Picking off."
     out.push(.Restore)
     out.push(.Hold(false))
@@ -124,51 +214,134 @@ pub fn Picker.deactivate(mut p: Picker, mut out: Vec<Effect>) {
 
 priv fn Picker.show_notice(mut p: Picker, text: str, ok: bool, mut out: Vec<Effect>) {
     let rects: Vec<Rect> = []
-    for e in p.group() { rects.push(e.rect) }
+    let picked = p.group()
+    for e in picked { rects.push(e.rect) }
     let tag: str = ""
     let anchor = p.drag
     if p.anchor() is .Some(e) {
         anchor = e.rect
         if !e.chain.is_empty() { tag = e.chain[0].tag_name() }
     }
-    p.notice = .Some(Notice { text: text.clone(), ok, tag, anchor, rects })
+    p.notice = .Some(Notice { text: text.clone(), ok, tag, anchor, rects, cursor: p.cursor, picked: move picked })
     p.say = text.clone()
-    p.notice_timer = p.start_timer(NOTICE_MS, mut out)
+    p.fade_later(mut out)
+}
+
+priv fn Picker.fade_later(mut p: Picker, mut out: Vec<Effect>) {
+    p.fade_timer = p.start_timer(NOTICE_MS, mut out)
+    p.notice_timer = p.start_timer(NOTICE_MS + FADE_MS, mut out)
+}
+
+priv fn Picker.set_fading(mut p: Picker, is_fading: bool) {
+    if p.notice is .Some(n) {
+        let now = n.clone()
+        now.is_fading = is_fading
+        p.notice = .Some(move now)
+    }
+}
+
+priv fn Picker.show_failure(mut p: Picker, mut out: Vec<Effect>) {
+    p.show_notice("Couldn't copy", false, mut out)
+    p.fade_timer = 0
+    p.notice_timer = 0
+    if p.notice is .Some(n) {
+        let now = n.clone()
+        now.can_retry = true
+        p.notice = .Some(move now)
+    }
+    out.push(.Focus("#retry"))
+}
+
+priv fn Picker.has_failed(p: Picker) -> bool { p.notice is .Some(n) && n.can_retry }
+
+priv fn Picker.accept_failure(mut p: Picker, mut out: Vec<Effect>) {
+    if !p.has_failed() { return }
+    p.notice = .None
+    out.push(if p.mode == .Commenting { .Focus("#comment") } else { .Restore })
+}
+
+priv fn Picker.retry(mut p: Picker, mut out: Vec<Effect>) {
+    if !p.has_failed() { return }
+    p.accept_failure(mut out)
+    let last = p.last_write
+    p.write(last, mut out)
 }
 
 /// Asks for fresh text and sources first: the page may have redrawn since the element was picked.
 priv fn Picker.write(mut p: Picker, want: Want, mut out: Vec<Effect>) {
     let list: Vec<u32> = []
     for e in p.group() { list.push(e.id) }
-    if list.is_empty() { return }
+    if list.is_empty() || p.is_copying { return }
     p.want = want
+    p.last_write = want
     out.push(.Inspect(move list))
+}
+
+/// The selection is complete: do what the click was armed with.
+priv fn Picker.finish(mut p: Picker, mut out: Vec<Effect>) {
+    if p.armed == .Comment { p.open_comment(mut out) } else { p.write(.Write, mut out) }
 }
 
 priv fn Picker.open_comment(mut p: Picker, mut out: Vec<Effect>) {
     if p.group().is_empty() { return }
     p.mode = .Commenting
     p.comment = ""
+    p.is_discarding = false
     p.press = .None
     out.push(.Focus("#comment"))
 }
 
-priv fn Picker.open_menu(mut p: Picker, at: Point, mut out: Vec<Effect>) {
-    p.mode = .Menu
-    p.menu_at = at
-    p.menu_item = 0
-    out.push(.Focus("#item-0"))
+/// The first request to leave a comment asks; the second one leaves.
+priv fn Picker.leave_comment(mut p: Picker, mut out: Vec<Effect>) {
+    if p.is_discarding { p.deactivate(mut out); return }
+    p.is_discarding = true
+    p.is_label_shaking = true
+    p.label_timer = p.start_timer(SHAKE_MS, mut out)
+    p.say = "Discard?"
+    out.push(.Focus("#yes"))
 }
 
-priv fn Picker.back_to_picking(mut p: Picker, mut out: Vec<Effect>) {
+priv fn Picker.open_menu(mut p: Picker, at: Point, mut out: Vec<Effect>) {
+    p.close_bar_menu(mut out)
+    p.mode = .Menu
+    p.menu_at = at
+    p.row = .None
+    out.push(.Focus("#menu-list"))
+}
+
+pub fn Picker.back_to_picking(mut p: Picker, mut out: Vec<Effect>) {
     p.mode = .Picking
     p.press = .None
     out.push(.Restore)
 }
 
-priv fn Picker.focus_item(mut p: Picker, item: u32, mut out: Vec<Effect>) {
-    p.menu_item = item
-    out.push(.Focus("#item-$item"))
+/// "Copy path" needs a source.
+pub fn Picker.usable_rows(p: Picker) -> u32 {
+    for e in p.group() { if e.source() is .Some(_) { return MENU_ITEMS } }
+    PATH_ROW
+}
+
+priv fn Picker.run_row(mut p: Picker, row: u32, mut out: Vec<Effect>) {
+    match row {
+        COPY_ROW => p.write(.Write, mut out),
+        COMMENT_ROW => p.open_comment(mut out),
+        _ => p.write(.WritePath, mut out),
+    }
+}
+
+/// The row that a key moves to, going round the ends. Only the first `usable` of `count` rows can be chosen.
+priv fn step_row(row: Option<u32>, k: Key, count: u32, usable: u32) -> Option<u32> {
+    let last = std.num.min(count, usable) - 1
+    let is_back = k.key == "ArrowUp" || (k.key == "Tab" && (k.mods & SHIFT) != 0)
+    match k.key {
+        "Home" => .Some(0),
+        "End" => .Some(last),
+        "ArrowDown" | "ArrowUp" | "Tab" => match row {
+            .None => .Some(if is_back { last } else { 0 }),
+            .Some(at) => .Some(if is_back { if at == 0 { last } else { at - 1 } } else { if at >= last { 0 } else { at + 1 } }),
+        },
+        _ => .None,
+    }
 }
 
 priv fn is_copy_chord(k: Key) -> bool {
@@ -176,6 +349,53 @@ priv fn is_copy_chord(k: Key) -> bool {
     if !has_command || (k.mods & (SHIFT | ALT)) != 0 { return false }
     // On a non-Latin layout the key is another letter; the physical key still says C.
     k.key == "c" || k.key == "C" || (k.code == "KeyC" && !std.text.is_ascii(k.key))
+}
+
+priv fn is_copy_key(key: str, code: str) -> bool { key == "c" || key == "C" || code == "KeyC" }
+
+priv fn is_modifier(key: str) -> bool {
+    key == "Control" || key == "Meta" || key == "Shift" || key == "Alt" || key == "AltGraph" || key == "CapsLock"
+}
+
+/// The copy keys while picking is off. The first press goes to the page, so an ordinary copy still works.
+priv fn Picker.hold_key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
+    if !is_copy_chord(k) {
+        let is_other_chord = (k.mods & (CTRL | META)) != 0 && !is_modifier(k.key)
+        if k.key == "Escape" || is_other_chord { p.release_hold() }
+        return
+    }
+    if !p.is_enabled() {
+        if !k.repeat { p.shake_bar(mut out) }
+        return
+    }
+    if p.is_held {
+        out.push(.Eat)
+        if k.repeat && p.is_copy_waiting {
+            let is_over = p.is_hold_over
+            p.is_copy_waiting = false
+            p.is_hold_over = false
+            if is_over { p.activate(mut out) }
+        }
+        return
+    }
+    if k.repeat || p.is_refocused || (k.place == .Field && !p.allows_fields) { return }
+    p.is_held = true
+    let extra: u32 = if k.has_selection { HOLD_WITH_TEXT_MS } else if k.place == .Field { HOLD_IN_FIELD_MS } else { 0 }
+    p.hold_timer = p.start_timer(p.hold_ms + extra, mut out)
+    p.long_timer = p.start_timer(HOLD_AFTER_COPY_MS, mut out)
+}
+
+priv fn Picker.key_up(mut p: Picker, key: str, code: str, mut out: Vec<Effect>) {
+    let is_command = key == "Control" || key == "Meta"
+    if !is_command && !is_copy_key(key, code) { return }
+    if p.is_held {
+        // In hold mode the keys are up already, so there is nothing to start.
+        let starts = p.is_hold_over && p.is_hold_long && !p.is_hold_mode
+        p.release_hold()
+        if starts { p.activate(mut out) }
+        return
+    }
+    if p.is_hold_mode && (p.mode == .Picking || (p.mode == .Dragging && is_command)) { p.deactivate(mut out) }
 }
 
 priv fn way_of(key: str) -> Option<Way> {
@@ -209,39 +429,57 @@ priv fn Picker.walk(mut p: Picker, way: Way, mut out: Vec<Effect>) {
 }
 
 priv fn Picker.key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
+    if p.bar_menu_key(k, mut out) { return }
     let is_plain = (k.mods & (CTRL | META | ALT)) == 0
+    if p.is_active() && p.is_copying {
+        if k.key == "Escape" { out.push(.Eat); p.deactivate(mut out) }
+        return
+    }
+    if p.has_failed() {
+        // A focused button gets its own click from the browser.
+        if k.key == "Enter" && k.place == .Ui { return }
+        if k.key == "Enter" { out.push(.Eat); p.retry(mut out); return }
+        if k.key == "Escape" { out.push(.Eat); p.accept_failure(mut out); return }
+        if is_modifier(k.key) || k.key == "Tab" { return }
+        p.accept_failure(mut out)
+    }
     match p.mode {
-        .Idle => {
-            if is_copy_chord(k) && !k.repeat && k.place != .Field && !k.has_selection {
-                out.push(.Eat)
-                p.activate(mut out)
-            }
-        }
+        .Idle => p.hold_key(k, mut out),
         .Dragging => {
             if k.key == "Escape" { out.push(.Eat); p.mode = .Picking; p.press = .None }
         }
         .Commenting => {
-            if k.key == "Escape" {
+            if k.key == "Escape" || (p.is_discarding && k.key == "Enter" && k.place != .Ui) {
                 out.push(.Eat)
-                p.back_to_picking(mut out)
+                p.deactivate(mut out)
+            } else if p.is_discarding {
+                return
             } else if k.key == "Enter" && k.place == .Ui && (k.mods & SHIFT) == 0 {
                 out.push(.Eat)
                 if !k.repeat { p.write(.Write, mut out) }
+            } else if is_copy_chord(k) && k.place != .Ui {
+                out.push(.Eat)
+                if !k.repeat { p.leave_comment(mut out) }
             }
         }
         .Menu => {
-            let last = MENU_ITEMS - 1
-            let at = p.menu_item
-            match k.key {
-                "Escape" | "Tab" => { out.push(.Eat); p.back_to_picking(mut out) }
-                "ArrowDown" => { out.push(.Eat); p.focus_item(if at >= last { 0 } else { at + 1 }, mut out) }
-                "ArrowUp" => { out.push(.Eat); p.focus_item(if at == 0 { last } else { at - 1 }, mut out) }
-                "Home" => { out.push(.Eat); p.focus_item(0, mut out) }
-                "End" => { out.push(.Eat); p.focus_item(last, mut out) }
-                _ => {}
+            let to = step_row(p.row, k, MENU_ITEMS, p.usable_rows())
+            if to is .Some(_) {
+                p.row = to
+            } else if k.key == "Escape" {
+                p.deactivate(mut out)
+            } else if k.key == "Enter" || (k.key == " " && p.row is .Some(_)) {
+                if !k.repeat { p.run_row(p.row ?? COMMENT_ROW, mut out) }
+            } else if is_copy_chord(k) {
+                if !k.repeat { p.run_row(COPY_ROW, mut out) }
+            } else {
+                return
             }
+            out.push(.Eat)
         }
         .Picking => {
+            // On our own buttons this key opens the toolbar's menu.
+            let is_menu_key = k.key == "ContextMenu" || (k.key == "F10" && (k.mods & SHIFT) != 0)
             if k.key == "Escape" {
                 out.push(.Eat)
                 p.deactivate(mut out)
@@ -250,16 +488,20 @@ priv fn Picker.key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
                 out.push(.Eat)
                 if !k.repeat { p.write(.Write, mut out) }
             } else if is_plain && way_of(k.key) is .Some(way) {
+                // The caret of a text field keeps its arrow keys.
+                if k.place == .Field { return }
                 out.push(.Eat)
                 p.walk(way, mut out)
             } else if is_plain && k.key == "Enter" && !p.group().is_empty() {
                 out.push(.Eat)
                 p.open_comment(mut out)
-            } else if k.key == "ContextMenu" || (k.key == "F10" && (k.mods & SHIFT) != 0) {
+            } else if is_menu_key && k.place != .Ui {
                 out.push(.Eat)
                 if p.anchor() is .Some(e) {
-                    p.open_menu(Point { x: e.rect.x, y: e.rect.y + e.rect.h }, mut out)
+                    p.open_menu(Point { x: e.rect.x + e.rect.w / 2, y: e.rect.y + e.rect.h / 2 }, mut out)
                 }
+            } else if k.place == .Field && k.key != "Tab" && !is_modifier(k.key) {
+                out.push(.Eat)
             }
         }
     }
@@ -274,6 +516,8 @@ priv fn span(a: Point, b: Point) -> Rect {
 priv fn Picker.move_to(mut p: Picker, at: Point, mut out: Vec<Effect>) {
     if p.pointer is .Some(old) && old == at { return }
     p.pointer = .Some(at)
+    if p.is_active() && p.is_shown_active() { p.bar.point_at(at) }
+    if p.is_copying || p.has_failed() { return }
     if p.mode == .Dragging || p.mode == .Picking {
         if p.press is .Some(from) {
             if p.mode == .Dragging || abs(from.x - at.x) >= DRAG_START_PX || abs(from.y - at.y) >= DRAG_START_PX {
@@ -283,10 +527,14 @@ priv fn Picker.move_to(mut p: Picker, at: Point, mut out: Vec<Effect>) {
             return
         }
         p.is_keyed = false
+        p.cursor = .Some(at.x)
         p.want = .Hover
         out.push(.Hit(at))
     }
 }
+
+/// Whether the toolbar's button is the one that picking is on for.
+pub fn Picker.is_shown_active(p: Picker) -> bool { p.is_active() && p.armed == p.bar.action }
 
 priv fn Picker.release(mut p: Picker, at: Point, shift: bool, mut out: Vec<Effect>) {
     let .Some(from) = p.press else { return }
@@ -297,7 +545,7 @@ priv fn Picker.release(mut p: Picker, at: Point, shift: bool, mut out: Vec<Effec
         p.want = .Box { add: shift }
         out.push(.Scan(p.drag))
     } else if p.mode == .Picking {
-        if p.is_keyed && !shift && p.target is .Some(_) { p.write(.Write, mut out); return }
+        if p.is_keyed && !shift && p.target is .Some(_) { p.finish(mut out); return }
         p.want = if shift { .Toggle } else { .Click }
         out.push(.Hit(at))
     }
@@ -393,7 +641,8 @@ priv fn Picker.receive(mut p: Picker, move list: Vec<Element>, mut out: Vec<Effe
         let group = p.group()
         if group.is_empty() { return }
         let text = if want == .Write { clipboard(group, p.comment, p.context_lines) } else { paths(group) }
-        if text.is_empty() { p.mode = .Picking; p.show_notice("No known source", false, mut out); return }
+        if text.is_empty() { p.back_to_picking(mut out); p.show_notice("No known source", false, mut out); return }
+        p.is_copying = true
         out.push(.Copy(move text))
         return
     }
@@ -401,7 +650,7 @@ priv fn Picker.receive(mut p: Picker, move list: Vec<Element>, mut out: Vec<Effe
         if !add { p.selected.clear() }
         for e in list { if e.alive && index_of(p.selected, e.id) is .None { p.selected.push(e.clone()) } }
         p.target = .None
-        if add { p.say_selected() } else { p.write(.Write, mut out) }
+        if add { p.say_selected() } else { p.finish(mut out) }
         return
     }
     if list.is_empty() { return }
@@ -415,13 +664,14 @@ priv fn Picker.receive(mut p: Picker, move list: Vec<Element>, mut out: Vec<Effe
         .Hover => { p.history.clear(); p.target = .Some(move e) }
         .Start | .Walk => {
             p.is_keyed = true
+            p.cursor = .None
             p.say = e.spoken()
             p.target = .Some(move e)
         }
         .Click => {
             if !p.selected.is_empty() && index_of(p.selected, id) is .None { p.selected.push(e.clone()) }
             p.target = .Some(move e)
-            p.write(.Write, mut out)
+            p.finish(mut out)
         }
         .Toggle => {
             match index_of(p.selected, id) {
@@ -469,34 +719,60 @@ priv fn Picker.reposition(mut p: Picker, boxes: Vec<Moved>, mut out: Vec<Effect>
 /// Applies one fact. Effects are appended to `out` in the order they must happen.
 pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
     match move fact {
-        .View { w, h } => p.view = Rect { w, h },
+        .View { w, h } => p.resize(Rect { w, h }, mut out),
         .Move { at } => p.move_to(at, mut out),
         .Down { at, button, ui } => {
             if ui { return }
+            p.close_bar_menu(mut out)
             // Touch presses arrive without a move before them.
             if p.pointer is .Some(old) && old != at { p.is_keyed = false }
             p.pointer = .Some(at)
-            if p.mode == .Menu { p.back_to_picking(mut out); return }
+            if p.is_copying { return }
+            p.accept_failure(mut out)
+            // Another right-click leaves the menu on its element.
+            if p.mode == .Menu { if button != 2 { p.deactivate(mut out) }; return }
             if p.mode == .Commenting {
-                if p.comment.trim().is_empty() { p.back_to_picking(mut out) }
+                if button != 0 { return }
+                let is_on_element = p.anchor() is .Some(e) && e.rect.has(at)
+                if is_on_element { p.write(.Write, mut out) } else { p.leave_comment(mut out) }
                 return
             }
+            if p.mode == .Picking && !p.is_keyed { p.cursor = .Some(at.x) }
             if p.mode == .Picking && button == 0 { p.press = .Some(at) }
         }
         .Up { at, shift } => p.release(at, shift, mut out),
         .Cancel => { p.press = .None; if p.mode == .Dragging { p.mode = .Picking } }
         .Context { at, ui } => {
-            if p.mode == .Picking && !ui {
+            if p.mode == .Picking && !ui && !p.is_copying {
                 p.press = .None
                 p.menu_at = at
                 p.want = .Context
                 out.push(.Hit(at))
             }
         }
+        .BarContext => p.open_bar_menu(mut out),
+        .Grab { at, button, ms } => p.grab_bar(at, button, ms),
+        .Pull { at, ms } => p.pull_bar(at, ms, mut out),
+        .Drop => p.drop_bar(mut out),
         .Key(k) => p.key(k, mut out),
+        .KeyUp { key, code } => p.key_up(key, code, mut out),
         .ShiftUp => {
-            if p.mode == .Picking && p.press is .None && !p.selected.is_empty() { p.write(.Write, mut out) }
+            let is_ready = p.mode == .Picking && p.press is .None && !p.has_failed()
+            if is_ready && !p.selected.is_empty() { p.finish(mut out) }
         }
+        .PageCopy => if p.is_held { p.is_copy_waiting = true },
+        .Focus => { p.is_refocused = true; p.refocus_timer = p.start_timer(REFOCUS_MS, mut out) }
+        // The keys' release will not reach us.
+        .Blur => { p.release_hold(); p.press = .None; if p.mode == .Dragging { p.mode = .Picking } }
+        .Hidden => if p.is_settled && p.mode != .Commenting { p.deactivate(mut out) },
+        .Look(look) => out.push(.Dark(!look.is_dark())),
+        .Saved(text) => p.bar.restore(text),
+        .Size { name, size } => match name {
+            "label" => p.label_size = size,
+            "menu" => p.menu_size = size,
+            "barmenu" => p.bar_menu_size = size,
+            _ => {}
+        },
         .Scroll => {
             if !p.is_active() { return }
             p.measure(mut out)
@@ -509,10 +785,11 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         .Elements(list) => if p.is_active() { p.receive(move list, mut out) },
         .Boxes(boxes) => if p.is_active() { p.reposition(boxes, mut out) },
         .Copied(ok) => {
-            if !p.is_active() { return }
+            if !p.is_active() || !p.is_copying { return }
+            p.is_copying = false
             if !ok {
                 if p.mode == .Menu { p.back_to_picking(mut out) }
-                p.show_notice("Couldn't copy", false, mut out)
+                p.show_failure(mut out)
                 return
             }
             let n = p.group().len()
@@ -523,7 +800,16 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
             out.push(.Hold(false))
         }
         .Timer(id) => {
+            p.bar_timer(id)
+            if id == p.fade_timer { p.set_fading(true) }
             if id == p.notice_timer { p.notice = .None }
+            if id == p.label_timer { p.is_label_shaking = false }
+            if id == p.refocus_timer { p.is_refocused = false }
+            if id == p.settle_timer { p.is_settled = true }
+            if id == p.long_timer && p.is_held { p.is_hold_long = true }
+            if id == p.hold_timer && p.is_held {
+                if p.is_copy_waiting { p.is_hold_over = true } else { p.activate(mut out) }
+            }
             if id == p.measure_timer && p.is_active() {
                 p.measure(mut out)
                 p.measure_timer = p.start_timer(MEASURE_MS, mut out)
@@ -533,15 +819,60 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
     }
 }
 
+priv fn Picker.toggle(mut p: Picker, mut out: Vec<Effect>) {
+    if p.spend_click() || !p.is_enabled() { return }
+    p.close_bar_menu(mut out)
+    if !p.is_active() {
+        p.activate(mut out)
+        p.armed = p.bar.action
+        p.is_from_bar = true
+        return
+    }
+    if p.is_copying || p.is_shown_active() { p.deactivate(mut out); return }
+    // Picking was on for another action: switch to the button's.
+    p.armed = p.bar.action
+    p.is_from_bar = true
+    if p.mode == .Commenting { p.finish(mut out) }
+}
+
+priv fn Picker.show_more(mut p: Picker, mut out: Vec<Effect>) {
+    let .Some(n) = p.notice else { return }
+    if p.is_active() || !n.ok || n.picked.is_empty() { return }
+    let picked = n.picked.clone()
+    let anchor = n.anchor
+    let cursor = n.cursor
+    p.activate(mut out)
+    p.target = .Some(picked[picked.len() - 1].clone())
+    if picked.len() > 1 { p.selected = move picked }
+    p.cursor = cursor
+    p.open_menu(Point { x: cursor ?? anchor.x + anchor.w / 2, y: anchor.y + anchor.h / 2 }, mut out)
+}
+
 /// Applies a click or input from the picker's own UI; `value` is the text of `Typed`.
 pub fn Picker.on_msg(mut p: Picker, msg: Msg, value: str, mut out: Vec<Effect>) {
     match msg {
-        .Toggle => if p.is_active() { p.deactivate(mut out) } else { p.activate(mut out) },
-        .CopyItem => if p.mode == .Menu { p.write(.Write, mut out) },
-        .PathItem => if p.mode == .Menu { p.write(.WritePath, mut out) },
-        .CommentItem => if p.mode == .Menu { p.open_comment(mut out) },
+        .Toggle => p.toggle(mut out),
+        .Fold => p.fold(true, mut out),
+        .Unfold => p.fold(false, mut out),
+        .OverBar(is_over) => p.hover_bar(is_over, mut out),
+        .Choose(action) => if p.bar.menu == .Open { p.choose_action(action, mut out) },
+        .BarRow(row) => if p.bar.menu == .Open { p.bar.row = row },
+        .CopyItem => if p.mode == .Menu { p.run_row(COPY_ROW, mut out) },
+        .CommentItem => if p.mode == .Menu { p.run_row(COMMENT_ROW, mut out) },
+        .PathItem => if p.mode == .Menu { p.run_row(PATH_ROW, mut out) },
+        .MenuRow(row) => if p.mode == .Menu && row < p.usable_rows() { p.row = .Some(row) },
         .Typed => if p.mode == .Commenting { p.comment = value.clone() },
         .Send => if p.mode == .Commenting { p.write(.Write, mut out) },
-        .Cancel => if p.mode == .Commenting { p.back_to_picking(mut out) },
+        .Keep => if p.mode == .Commenting { p.is_discarding = false; out.push(.Focus("#comment")) },
+        .Discard => if p.mode == .Commenting { p.deactivate(mut out) },
+        .Retry => p.retry(mut out),
+        .Dismiss => p.accept_failure(mut out),
+        .More => p.show_more(mut out),
+        .OverLabel(is_over) => {
+            let .Some(n) = p.notice else { return }
+            if !n.ok { return }
+            p.set_fading(false)
+            if is_over { p.fade_timer = 0; p.notice_timer = 0 } else { p.fade_later(mut out) }
+        }
     }
 }

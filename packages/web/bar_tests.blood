@@ -1,0 +1,231 @@
+namespace hemostat.web
+
+priv fn tap(mut p: Picker, msg: Msg) -> Vec<Effect> { tell(mut p, msg, "") }
+
+priv fn key(mut p: Picker, name: str) -> Vec<Effect> { give(mut p, .Key(Key { key: name.clone(), place: .Ui })) }
+
+priv fn ready() -> Picker {
+    let p = Picker {}
+    let _ = give(mut p, .View { w: 1000, h: 800 })
+    p
+}
+
+/// Drags the toolbar by its middle, slowly enough not to fling it.
+priv fn drag_to(mut p: Picker, x: i64, y: i64) -> Vec<Effect> {
+    let s = bar_size(p.bar.edge)
+    let from = Point { x: p.bar.at.x + s.w / 2, y: p.bar.at.y + s.h / 2 }
+    let _ = give(mut p, .Grab { at: from, button: 0, ms: 0 })
+    let _ = give(mut p, .Pull { at: Point { x, y }, ms: 1000 })
+    let _ = give(mut p, .Pull { at: Point { x, y }, ms: 2000 })
+    give(mut p, .Drop)
+}
+
+test "it starts at the middle of the bottom edge and appears after a moment" {
+    let p = ready()
+    assert p.bar.at == Point { x: 475, y: 758 } && !p.bar.is_shown
+    let out: Vec<Effect> = []
+    p.start(mut out)
+    let _ = give(mut p, .Timer(p.bar.show_timer))
+    assert p.bar.is_shown
+}
+
+test "it snaps to the nearest edge and stands upright at the sides" {
+    let p = ready()
+    for (x, y, edge) in [(500i64, 40i64, Edge.Top), (30, 400, Edge.Left), (980, 400, Edge.Right), (500, 780, Edge.Bottom)] {
+        let out = drag_to(mut p, x, y)
+        assert p.bar.edge == edge && p.bar.phase == .Snapping
+        assert out.contains(Effect.Save(p.bar.saved()))
+        let _ = give(mut p, .Timer(p.bar.snap_timer))
+        assert p.bar.phase == .Still
+    }
+    assert bar_size(.Left) == Size { w: BAR_SHORT, h: BAR_LONG }
+}
+
+test "a fling goes further than the pointer" {
+    let slow = snap(Point { x: 500, y: 300 }, bar_size(.Bottom), Point {}, 10, VIEW)
+    let fast = snap(Point { x: 500, y: 300 }, bar_size(.Bottom), Point { x: 0, y: 40 }, 10, VIEW)
+    assert slow.0 == Edge.Top && fast.0 == Edge.Bottom
+}
+
+test "a drag is not a click, and a small slip is not a drag" {
+    let p = ready()
+    let _ = drag_to(mut p, 500, 40)
+    let _ = tap(mut p, .Toggle)
+    assert p.mode == .Idle
+    let _ = give(mut p, .Timer(p.bar.snap_timer))
+    let at = Point { x: p.bar.at.x + 10, y: p.bar.at.y + 10 }
+    let _ = give(mut p, .Grab { at, button: 0, ms: 0 })
+    let _ = give(mut p, .Pull { at: Point { x: at.x + 5, y: at.y }, ms: 5 })
+    assert give(mut p, .Drop).is_empty()
+    let _ = tap(mut p, .Toggle)
+    assert p.mode == .Picking
+}
+
+test "a right press and a folded toolbar do not drag" {
+    let p = ready()
+    let _ = give(mut p, .Grab { at: p.bar.at, button: 2, ms: 0 })
+    assert p.bar.phase == .Still
+    let _ = tap(mut p, .Fold)
+    let _ = give(mut p, .Grab { at: p.bar.at, button: 0, ms: 0 })
+    assert p.bar.phase == .Still
+}
+
+test "folded it lies on the edge, switches picking off, and unfolds in place" {
+    let p = ready()
+    let _ = tap(mut p, .Toggle)
+    let before = p.bar.at
+    let out = tap(mut p, .Fold)
+    assert p.mode == .Idle && out.contains(Effect.Hold(false)) && out.contains(Effect.Save("bottom 5000 folded copy"))
+    assert p.bar.spot(VIEW) == Point { x: 485, y: 784 }
+    // The keys only shake it.
+    let _ = give(mut p, .Key(Key { key: "c", mods: CTRL }))
+    assert p.bar.is_shaking && !p.is_held
+    let _ = tap(mut p, .Toggle)
+    assert p.mode == .Idle
+    let _ = tap(mut p, .Unfold)
+    assert p.bar.at == before && p.is_enabled()
+}
+
+test "it keeps its share of the edge when the window changes" {
+    let p = ready()
+    p.bar.ratio = RATIO_ONE
+    let _ = give(mut p, .View { w: 500, h: 400 })
+    assert p.bar.at == Point { x: 434, y: 358 } && p.bar.is_resizing
+    let _ = give(mut p, .View { w: 40, h: 30 })
+    assert p.bar.at == Point { x: BAR_MARGIN, y: BAR_MARGIN }
+    assert p.bar.ratio == RATIO_ONE
+}
+
+test "what was saved comes back, and nonsense does not" {
+    let p = Picker {}
+    let _ = give(mut p, .Saved("left 2500 folded comment"))
+    assert p.bar.edge == .Left && p.bar.ratio == 2500 && p.bar.is_folded && p.bar.action == .Comment
+    assert p.bar.saved() == "left 2500 folded comment"
+    for text in ["", "left", "a b c d", "bottom 99999999999999999999 open copy", "<script> -5 x y"] {
+        let q = Picker {}
+        let _ = give(mut q, .Saved(text.clone()))
+        assert q.bar.edge == .Bottom && !q.bar.is_folded && q.bar.action == .Copy
+        assert q.bar.ratio >= 0 && q.bar.ratio <= RATIO_ONE
+    }
+}
+
+test "its menu chooses the default action by key or pointer" {
+    let p = ready()
+    assert give(mut p, .BarContext).contains(Effect.Focus("#barmenu"))
+    let _ = key(mut p, "ArrowUp")
+    assert p.bar.row == .Some(1)
+    let out = key(mut p, "Enter")
+    assert out.contains(Effect.Save("bottom 5000 open comment")) && out.contains(Effect.Restore)
+    assert p.bar.menu == .Closing
+    let _ = give(mut p, .Timer(p.bar.menu_timer))
+    assert p.bar.menu == .Shut
+    let _ = give(mut p, .BarContext)
+    let _ = tap(mut p, .Choose(.Copy))
+    assert p.bar.action == .Copy
+}
+
+test "its menu closes on Escape, on a press elsewhere and on a second right-click" {
+    let p = ready()
+    let _ = give(mut p, .BarContext)
+    assert key(mut p, "Escape").contains(Effect.Eat) && p.bar.menu == .Closing
+    let _ = give(mut p, .BarContext)
+    let _ = give(mut p, .Timer(p.bar.menu_timer))
+    assert p.bar.menu == .Open
+    let _ = give(mut p, .Down { at: Point {}, button: 0, ui: false })
+    assert p.bar.menu == .Closing
+    let _ = give(mut p, .BarContext)
+    let _ = give(mut p, .BarContext)
+    assert p.bar.menu == .Closing
+}
+
+test "its menu stays in the window on every edge" {
+    let s = Size { w: 120, h: 48 }
+    for e in [Edge.Top, Edge.Bottom, Edge.Left, Edge.Right] {
+        for ratio in [0i64, RATIO_ONE] {
+            let b = Bar { edge: e, ratio, at: edge_spot(e, ratio, VIEW) }
+            let at = b.menu_spot(s, VIEW)
+            assert at.x >= 8 && at.y >= 8 && at.x + s.w <= 992 && at.y + s.h <= 792
+        }
+    }
+}
+
+priv fn click(mut p: Picker) {
+    let at = Point { x: 50, y: 50 }
+    let e = Element { id: 4, rect: Rect { x: 0, y: 0, w: 100, h: 100 }, chain: [Frame { tag: "b", raw: "a.blood:1:1|p" }] }
+    let _ = give(mut p, .Down { at, button: 0, ui: false })
+    let _ = give(mut p, .Up { at, shift: false })
+    let _ = give(mut p, .Candidates([Candidate { id: 4, rect: e.rect }]))
+    let _ = give(mut p, .Elements([move e]))
+}
+
+test "with Comment as default the button's click opens a comment, the keys still copy" {
+    let p = ready()
+    p.bar.action = .Comment
+    let _ = tap(mut p, .Toggle)
+    assert p.is_shown_active()
+    click(mut p)
+    assert p.mode == .Commenting
+    let q = ready()
+    q.bar.action = .Comment
+    let _ = give(mut q, .Key(Key { key: "c", mods: CTRL }))
+    let _ = give(mut q, .Timer(q.hold_timer))
+    assert !q.is_shown_active()
+    // The button now stands for another action, so it switches to that one and stays on.
+    let _ = tap(mut q, .Toggle)
+    assert q.mode == .Picking && q.is_shown_active()
+    let _ = tap(mut q, .Toggle)
+    assert q.mode == .Idle
+}
+
+test "the tooltip waits, except soon after it was hidden" {
+    let p = ready()
+    let _ = tap(mut p, .OverBar(true))
+    assert !p.bar.is_tip
+    let _ = give(mut p, .Timer(p.bar.tip_timer))
+    assert p.bar.is_tip && !p.bar.is_tip_quick
+    let _ = tap(mut p, .OverBar(false))
+    let _ = tap(mut p, .OverBar(true))
+    assert p.bar.is_tip && p.bar.is_tip_quick
+    let _ = tap(mut p, .OverBar(false))
+    let _ = give(mut p, .Timer(p.bar.grace_timer))
+    let _ = tap(mut p, .OverBar(true))
+    assert !p.bar.is_tip
+    let late = p.bar.tip_timer
+    let _ = tap(mut p, .OverBar(false))
+    let _ = give(mut p, .Timer(late))
+    assert !p.bar.is_tip
+}
+
+test "the icon points at the pointer and turns the short way" {
+    let b = Bar { at: Point { x: 100, y: 100 } }
+    b.point_at(Point { x: 215, y: 13 })
+    assert b.turn == 0
+    b.point_at(Point { x: 115, y: 13 })
+    assert b.turn == -45
+    b.point_at(Point { x: 116, y: 113 })
+    assert b.turn == -45
+    assert turn_to(170, -170) == 190 && turn_to(-170, 170) == -190 && turn_to(725, 0) == 720
+}
+
+priv const DARK: Colour = Colour { r: 20, g: 20, b: 20, a: 255 }
+priv const LIGHT: Colour = Colour { r: 250, g: 250, b: 250, a: 255 }
+
+test "the page's theme: markers, then color-scheme, then paint, then text, then canvas" {
+    assert !Look {}.is_dark()
+    assert Look { canvas: DARK }.is_dark()
+    assert Look { text: LIGHT, canvas: LIGHT }.is_dark()
+    assert !Look { text: Colour { a: 100, ..LIGHT }, canvas: LIGHT }.is_dark()
+    assert !Look { text: LIGHT, html: Marks { background: LIGHT } }.is_dark()
+    assert Look { html: Marks { background: LIGHT }, body: Marks { background: DARK } }.is_dark()
+    assert !Look { html: Marks { scheme: "light" }, body: Marks { background: DARK } }.is_dark()
+    assert Look { html: Marks { scheme: "light dark" }, body: Marks { background: DARK } }.is_dark()
+    assert Look { html: Marks { scheme: "light" }, body: Marks { classes: "app dark" } }.is_dark()
+    assert Look { html: Marks { values: ["", "Dark"] } }.is_dark()
+    assert !Look { html: Marks { values: ["ocean"], has_light: true }, canvas: DARK }.is_dark()
+}
+
+test "the picker takes the theme opposite to the page's" {
+    let p = Picker {}
+    assert give(mut p, .Look(Look { canvas: LIGHT })) == [Effect.Dark(true)]
+    assert give(mut p, .Look(Look { canvas: DARK })) == [Effect.Dark(false)]
+}

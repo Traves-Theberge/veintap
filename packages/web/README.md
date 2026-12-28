@@ -11,15 +11,17 @@ It reads the `data-hemostat="file:line:col|owner"` attributes that `hemostat ins
 
 | Do | Result |
 |---|---|
-| Ctrl/Cmd+C, or the toolbar | Start picking. With text selected, or in a text field, this is still an ordinary copy |
-| Click | Copy the element |
+| Hold Ctrl/Cmd+C, or press the toolbar's button | Start picking. A short press is still an ordinary copy; in a text field, or with text selected, the hold is longer |
+| Click | Copy the element, or comment on it if that is the toolbar's default action |
 | Shift+click | Select several; releasing Shift copies them |
 | Drag | Copy what the rectangle covers (Shift: add it to the selection) |
 | Arrow keys | Parent, child, previous, next |
 | Ctrl/Cmd+C again | Copy the current element |
-| Enter | Write a comment that goes before the context; Shift+Enter for a new line |
-| Right-click, Shift+F10 | Copy, Copy path, Comment |
-| Escape | Back, then off |
+| Enter | Write a comment that goes before the context; Shift+Enter for a new line. A click outside asks before it is lost |
+| Right-click, Shift+F10 | Copy, Comment, Copy path |
+| Escape | Off |
+
+The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `hemostat-toolbar`. The picker is dark on light pages and light on dark ones.
 
 Put `data-hemostat-ignore` on anything that must not be picked.
 
@@ -44,6 +46,9 @@ Options are attributes of the script tag:
 | Attribute | Meaning |
 |---|---|
 | `data-toolbar="off"` | No toolbar; the keys still work |
+| `data-activation-mode="hold"` | Picking ends when the keys go up. The default, `toggle`, keeps it on until a copy or Escape |
+| `data-key-hold-duration="100"` | How long to hold the keys, in milliseconds |
+| `data-allow-activation-inside-input="false"` | Ignore the keys in text fields |
 | `data-context-lines="3"` | Enclosing elements to list, 0 to 20 |
 | `data-runtime` | URL of the page's `blood-dom` file. Found by itself when a module script's name contains `blood-dom`; otherwise the file `blood-dom.min.js` beside `hemostat.js` is used |
 | `data-wasm` | URL of `hemostat.wasm`, if it is not beside `hemostat.js` |
@@ -56,7 +61,7 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 
 ## How it is built
 
-`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `format.blood` writes the clipboard text, `draw.blood` the UI, `island.blood` the wasm exports. `js/hemostat.js` does only what wasm without host imports cannot:
+`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `theme.blood` reads the page's theme, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `island.blood` the wasm exports. `js/hemostat.js` does only what wasm without host imports cannot:
 
 | The JS | Why |
 |---|---|
@@ -64,6 +69,8 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 | Listens on `window` in the capture phase, and keeps presses and handled keys from the page | blood-web hears events only inside its own root, and too late to stop them |
 | Writes the clipboard and reports whether it worked | blood-web's clipboard command drops failures |
 | Makes the shadow root, puts it in the top layer, adopts the stylesheet | Isolation, and staying above dialogs under a strict CSP |
+| Reports the sizes of the label and menus, and toolbar presses with their times | Panels are placed by their size, and a drag must continue outside our root |
+| Reports theme attributes, `color-scheme` and colours as sRGB numbers | Only the browser can compute them |
 | Moves focus in and gives it back | blood-web can focus, but not restore |
 | Removes everything if the wasm traps | A broken picker must not block the page |
 
@@ -77,7 +84,7 @@ From the repository root, in WSL:
 ./scripts/blood.sh exec bash -c 'mkdir -p target && blood build hemostat.web.root -o target/hemostat.wasm --emit cdylib --target wasm32-unknown-unknown --opt z'
 ```
 
-The browser test also needs `js/blood-dom.min.js` from the pinned blood-web commit in `target/`, and Playwright with its Chromium. `target/counter.wasm`, blood-web's counter example, is optional:
+The browser test also needs `js/blood-dom.min.js` from the pinned blood-web commit in `target/`, and Playwright with its Chromium. `target/counter.wasm`, blood-web's counter example, is optional. `TARGET` names another folder for these files, and `SHOTS` one for screenshots:
 
 ```sh
 PLAYWRIGHT=/path/to/node_modules/playwright-core node --test packages/web/test/browser.mjs
@@ -87,6 +94,7 @@ PLAYWRIGHT=/path/to/node_modules/playwright-core node --test packages/web/test/b
 
 - Frames cannot be entered; a frame can be picked only with the arrow keys or a drag. Closed shadow roots are opaque.
 - Page listeners on `window` in the capture phase that were added before the picker's still see presses.
+- Chromium reports a copy for Ctrl+C even with nothing selected. Like React Grab, the picker then starts at the next key repeat or when keys held for 200 ms go up, not in the middle of the hold.
 - While picking, touch cannot scroll the page.
 - Only the picked element's text is quoted; its other attributes are not.
 - A page that requires Trusted Types can break `blood-dom` itself, and so the picker.

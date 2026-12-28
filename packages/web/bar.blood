@@ -1,0 +1,381 @@
+/// The toolbar: where it sits, how it is dragged, and what it remembers.
+/// Its sizes are fixed by style.blood, so nothing has to be measured.
+namespace hemostat.web
+
+pub const BAR_MARGIN: i64 = 16
+pub const BAR_LONG: i64 = 50
+pub const BAR_SHORT: i64 = 26
+pub const FOLDED_LONG: i64 = 30
+pub const FOLDED_SHORT: i64 = 16
+/// A place along an edge is a share of the room there, in ten-thousandths.
+pub const RATIO_ONE: i64 = 10_000
+pub const BAR_DRAG_START_PX: i64 = 5
+/// A fling carries the toolbar as far as it would travel in this time.
+pub const FLING_MS: i64 = 150
+
+pub const SHOW_MS: u32 = 500
+pub const SNAP_MS: u32 = 300
+pub const FOLD_MS: u32 = 260
+pub const RESIZE_MS: u32 = 500
+pub const SHAKE_MS: u32 = 300
+pub const TIP_DELAY_MS: u32 = 400
+pub const TIP_GRACE_MS: u32 = 800
+pub const MENU_CLOSE_MS: u32 = 120
+pub const BAR_ACTIONS: u32 = 2
+
+/// The icon at rest points to the upper right.
+priv const ICON_ANGLE: i64 = -45
+priv const ICON_MIN_DISTANCE_PX: i64 = 4
+
+@derive(Copy, Eq, Show)
+pub enum Edge { Top, Bottom, Left, Right }
+
+@derive(Copy, Eq, Show)
+pub enum Action { Copy, Comment }
+
+@derive(Copy, Eq, Show)
+pub enum BarPhase { Still, Pressed, Dragging, Snapping }
+
+@derive(Copy, Eq, Show)
+pub enum BarMenu { Shut, Open, Closing }
+
+@derive(Copy, Eq, Show)
+pub struct Size {
+    pub w: i64 = 0
+    pub h: i64 = 0
+}
+
+pub struct Bar {
+    pub edge: Edge = .Bottom
+    pub ratio: i64 = 5_000
+    pub is_folded: bool = false
+    /// What a click on an element does when picking was started from the toolbar.
+    pub action: Action = .Copy
+    /// Top left corner while unfolded.
+    pub at: Point = Point {}
+    pub phase: BarPhase = .Still
+    pub is_shown: bool = false
+    pub is_folding: bool = false
+    pub is_resizing: bool = false
+    pub is_shaking: bool = false
+    pub is_tip: bool = false
+    /// Shown again soon after it was hidden, so it neither waits nor fades in.
+    pub is_tip_quick: bool = false
+    pub menu: BarMenu = .Shut
+    pub row: Option<u32> = .None
+    /// Degrees. It grows past a full turn, so that the icon always turns the short way.
+    pub turn: i64 = 0
+    priv grip: Point = Point {}
+    priv start: Point = Point {}
+    priv last: Point = Point {}
+    priv last_ms: i64 = 0
+    priv step: Point = Point {}
+    priv step_ms: i64 = 1
+    /// The click that ends a drag is not a click on a button.
+    priv is_click_spent: bool = false
+    priv show_timer: u32 = 0
+    priv snap_timer: u32 = 0
+    priv fold_timer: u32 = 0
+    priv resize_timer: u32 = 0
+    priv shake_timer: u32 = 0
+    priv tip_timer: u32 = 0
+    priv grace_timer: u32 = 0
+    priv menu_timer: u32 = 0
+}
+
+pub fn Edge.is_horizontal(e: Edge) -> bool { e == .Top || e == .Bottom }
+
+pub fn Edge.name(e: Edge) -> str {
+    match e { .Top => "top", .Bottom => "bottom", .Left => "left", .Right => "right" }
+}
+
+pub fn Action.name(a: Action) -> str { match a { .Copy => "Copy", .Comment => "Comment" } }
+
+pub fn bar_size(e: Edge) -> Size {
+    if e.is_horizontal() { Size { w: BAR_LONG, h: BAR_SHORT } } else { Size { w: BAR_SHORT, h: BAR_LONG } }
+}
+
+pub fn folded_size(e: Edge) -> Size {
+    if e.is_horizontal() { Size { w: FOLDED_LONG, h: FOLDED_SHORT } } else { Size { w: FOLDED_SHORT, h: FOLDED_LONG } }
+}
+
+/// Between `low` and `high`; `low` when there is no room.
+priv fn within(n: i64, low: i64, high: i64) -> i64 { std.num.max(std.num.min(n, high), low) }
+
+priv fn along(ratio: i64, room: i64, size: i64) -> i64 {
+    let free = std.num.max(room - size - BAR_MARGIN * 2, 0)
+    BAR_MARGIN + (free * ratio + RATIO_ONE / 2) / RATIO_ONE
+}
+
+pub fn edge_spot(e: Edge, ratio: i64, view: Rect) -> Point {
+    let s = bar_size(e)
+    let far_x = std.num.max(view.w - s.w - BAR_MARGIN, BAR_MARGIN)
+    let far_y = std.num.max(view.h - s.h - BAR_MARGIN, BAR_MARGIN)
+    match e {
+        .Top => Point { x: along(ratio, view.w, s.w), y: BAR_MARGIN },
+        .Bottom => Point { x: along(ratio, view.w, s.w), y: far_y },
+        .Left => Point { x: BAR_MARGIN, y: along(ratio, view.h, s.h) },
+        .Right => Point { x: far_x, y: along(ratio, view.h, s.h) },
+    }
+}
+
+pub fn ratio_at(e: Edge, at: Point, s: Size, view: Rect) -> i64 {
+    let free = (if e.is_horizontal() { view.w - s.w } else { view.h - s.h }) - BAR_MARGIN * 2
+    if free <= 0 { return RATIO_ONE / 2 }
+    let offset = (if e.is_horizontal() { at.x } else { at.y }) - BAR_MARGIN
+    within((offset * RATIO_ONE + free / 2) / free, 0, RATIO_ONE)
+}
+
+/// The nearest edge to where a toolbar let go at `at`, moving `step` in `ms`, would end up.
+pub fn snap(at: Point, s: Size, step: Point, ms: i64, view: Rect) -> (Edge, i64) {
+    let t = std.num.max(ms, 1)
+    let x = at.x + step.x * FLING_MS / t
+    let y = at.y + step.y * FLING_MS / t
+    let top = y + s.h / 2
+    let bottom = view.h - y - s.h / 2
+    let left = x + s.w / 2
+    let right = view.w - x - s.w / 2
+    let least = std.num.min(std.num.min(top, bottom), std.num.min(left, right))
+    let e: Edge = if least == top { .Top } else if least == left { .Left } else if least == right { .Right } else { .Bottom }
+    (e, ratio_at(e, Point { x, y }, s, view))
+}
+
+/// Folded, it lies flat on the edge, centred on where it was.
+pub fn Bar.spot(b: Bar, view: Rect) -> Point {
+    if !b.is_folded { return b.at }
+    let s = bar_size(b.edge)
+    let f = folded_size(b.edge)
+    let x = within(b.at.x + (s.w - f.w) / 2, 0, view.w - f.w)
+    let y = within(b.at.y + (s.h - f.h) / 2, 0, view.h - f.h)
+    match b.edge {
+        .Top => Point { x, y: 0 },
+        .Bottom => Point { x, y: view.h - f.h },
+        .Left => Point { x: 0, y },
+        .Right => Point { x: view.w - f.w, y },
+    }
+}
+
+/// Where the toolbar's menu goes: beside the toolbar, away from its edge, and inside the window.
+pub fn Bar.menu_spot(b: Bar, s: Size, view: Rect) -> Point {
+    let gap: i64 = 8
+    let pad: i64 = 8
+    let own = bar_size(b.edge)
+    let x = match b.edge {
+        .Left => b.at.x + own.w + gap,
+        .Right => b.at.x - s.w - gap,
+        _ => b.at.x + (own.w - s.w) / 2,
+    }
+    let y = match b.edge {
+        .Top => b.at.y + own.h + gap,
+        .Bottom => b.at.y - s.h - gap,
+        _ => b.at.y + (own.h - s.h) / 2,
+    }
+    Point { x: within(x, pad, view.w - s.w - pad), y: within(y, pad, view.h - s.h - pad) }
+}
+
+/// The angle nearest to `from` that looks the same as `to`.
+pub fn turn_to(from: i64, to: i64) -> i64 {
+    let delta = (to - from) % 360
+    if delta > 180 { delta -= 360 } else if delta < -180 { delta += 360 }
+    from + delta
+}
+
+/// Turns the icon toward the pointer.
+pub fn Bar.point_at(mut b: Bar, p: Point) {
+    let half = BAR_SHORT / 2
+    // 8px of padding and half of the 14px icon.
+    let center = if b.edge.is_horizontal() { Point { x: b.at.x + 15, y: b.at.y + half } } else { Point { x: b.at.x + half, y: b.at.y + 15 } }
+    let dx = p.x - center.x
+    let dy = p.y - center.y
+    if dx * dx + dy * dy < ICON_MIN_DISTANCE_PX * ICON_MIN_DISTANCE_PX { return }
+    let angle = std.f32.round(std.f32.atan2(dy.to_f32(), dx.to_f32()) * 180.0 / std.f32.PI).to_i64()
+    b.turn = turn_to(b.turn, angle - ICON_ANGLE)
+}
+
+/// `bottom 5000 open copy`
+pub fn Bar.saved(b: Bar) -> str {
+    let fold = if b.is_folded { "folded" } else { "open" }
+    let action = match b.action { .Copy => "copy", .Comment => "comment" }
+    "${b.edge.name()} ${b.ratio} $fold $action"
+}
+
+/// Anything the page may have written over the saved text falls back to the defaults, part by part.
+pub fn Bar.restore(mut b: Bar, saved: str) {
+    let parts = saved.split(" ")
+    if parts.len() != 4 { return }
+    b.edge = match parts[0] { "top" => .Top, "left" => .Left, "right" => .Right, _ => .Bottom }
+    b.ratio = std.num.clamp(std.num.parse_i64(parts[1]) ?? RATIO_ONE / 2, 0, RATIO_ONE)
+    b.is_folded = parts[2] == "folded"
+    b.action = if parts[3] == "comment" { .Comment } else { .Copy }
+}
+
+/// The toolbar fades in after the page has settled.
+pub fn Picker.start(mut p: Picker, mut out: Vec<Effect>) {
+    if p.has_toolbar { p.bar.show_timer = p.start_timer(SHOW_MS, mut out) }
+}
+
+pub fn Picker.is_enabled(p: Picker) -> bool { !p.has_toolbar || !p.bar.is_folded }
+
+priv fn Picker.save(p: Picker, mut out: Vec<Effect>) { out.push(.Save(p.bar.saved())) }
+
+pub fn Picker.hide_tip(mut p: Picker, mut out: Vec<Effect>) {
+    p.bar.tip_timer = 0
+    if !p.bar.is_tip { return }
+    p.bar.is_tip = false
+    p.bar.grace_timer = p.start_timer(TIP_GRACE_MS, mut out)
+}
+
+pub fn Picker.hover_bar(mut p: Picker, is_over: bool, mut out: Vec<Effect>) {
+    if !is_over { p.hide_tip(mut out); return }
+    if p.is_active() || p.bar.is_folded || p.bar.phase != .Still || p.bar.menu != .Shut || p.bar.is_tip { return }
+    p.bar.is_tip_quick = p.bar.grace_timer != 0
+    if p.bar.is_tip_quick { p.bar.is_tip = true } else { p.bar.tip_timer = p.start_timer(TIP_DELAY_MS, mut out) }
+}
+
+pub fn Picker.shake_bar(mut p: Picker, mut out: Vec<Effect>) {
+    p.bar.is_shaking = true
+    p.bar.shake_timer = p.start_timer(SHAKE_MS, mut out)
+}
+
+pub fn Picker.close_bar_menu(mut p: Picker, mut out: Vec<Effect>) {
+    if p.bar.menu != .Open { return }
+    p.bar.menu = .Closing
+    p.bar.row = .None
+    p.bar.menu_timer = p.start_timer(MENU_CLOSE_MS, mut out)
+    out.push(.Restore)
+}
+
+pub fn Picker.open_bar_menu(mut p: Picker, mut out: Vec<Effect>) {
+    if p.bar.is_folded { return }
+    p.hide_tip(mut out)
+    if p.bar.menu == .Open { p.close_bar_menu(mut out); return }
+    if p.mode == .Menu { p.back_to_picking(mut out) }
+    p.bar.menu = .Open
+    p.bar.row = .None
+    out.push(.Focus("#barmenu"))
+}
+
+pub fn Picker.choose_action(mut p: Picker, action: Action, mut out: Vec<Effect>) {
+    // Picking that the toolbar started follows its button; picking that a key started stays as it is.
+    if p.is_active() && p.is_from_bar { p.armed = action }
+    p.bar.action = action
+    p.save(mut out)
+    p.close_bar_menu(mut out)
+}
+
+/// Whether the open menu took the key.
+pub fn Picker.bar_menu_key(mut p: Picker, k: Key, mut out: Vec<Effect>) -> bool {
+    if p.bar.menu != .Open { return false }
+    match k.key {
+        "Escape" => p.close_bar_menu(mut out),
+        "Enter" | " " => match p.bar.row {
+            .Some(i) => if !k.repeat { p.choose_action(if i == 0 { .Copy } else { .Comment }, mut out) },
+            .None => {}
+        },
+        _ => {
+            let to = step_row(p.bar.row, k, BAR_ACTIONS, BAR_ACTIONS)
+            if to is .None { return false }
+            p.bar.row = to
+        }
+    }
+    out.push(.Eat)
+    true
+}
+
+pub fn Picker.grab_bar(mut p: Picker, at: Point, button: i64, ms: i64) {
+    if button != 0 || p.bar.is_folded || p.bar.phase == .Snapping { return }
+    p.bar.phase = .Pressed
+    p.bar.grip = Point { x: at.x - p.bar.at.x, y: at.y - p.bar.at.y }
+    p.bar.start = at
+    p.bar.last = at
+    p.bar.last_ms = ms
+    p.bar.step = Point {}
+    p.bar.step_ms = 1
+    p.bar.is_click_spent = false
+}
+
+pub fn Picker.pull_bar(mut p: Picker, at: Point, ms: i64, mut out: Vec<Effect>) {
+    if p.bar.phase == .Pressed {
+        let dx = at.x - p.bar.start.x
+        let dy = at.y - p.bar.start.y
+        if dx * dx + dy * dy <= BAR_DRAG_START_PX * BAR_DRAG_START_PX { return }
+        p.bar.phase = .Dragging
+        p.hide_tip(mut out)
+        p.close_bar_menu(mut out)
+        out.push(.Capture)
+    }
+    if p.bar.phase != .Dragging { return }
+    if ms > p.bar.last_ms {
+        p.bar.step = Point { x: at.x - p.bar.last.x, y: at.y - p.bar.last.y }
+        p.bar.step_ms = ms - p.bar.last_ms
+    }
+    p.bar.last = at
+    p.bar.last_ms = ms
+    p.bar.at = Point { x: at.x - p.bar.grip.x, y: at.y - p.bar.grip.y }
+}
+
+pub fn Picker.drop_bar(mut p: Picker, mut out: Vec<Effect>) {
+    if p.bar.phase == .Pressed { p.bar.phase = .Still }
+    if p.bar.phase != .Dragging { return }
+    let (edge, ratio) = snap(p.bar.at, bar_size(p.bar.edge), p.bar.step, p.bar.step_ms, p.view)
+    p.bar.edge = edge
+    p.bar.ratio = ratio
+    p.bar.at = edge_spot(edge, ratio, p.view)
+    p.bar.phase = .Snapping
+    p.bar.is_click_spent = true
+    p.bar.snap_timer = p.start_timer(SNAP_MS, mut out)
+    p.save(mut out)
+}
+
+/// Whether a click on the toolbar only ended a drag.
+pub fn Picker.spend_click(mut p: Picker) -> bool {
+    let was_spent = p.bar.is_click_spent
+    p.bar.is_click_spent = false
+    was_spent
+}
+
+pub fn Picker.fold(mut p: Picker, is_folded: bool, mut out: Vec<Effect>) {
+    if p.spend_click() || p.bar.is_folded == is_folded { return }
+    if is_folded {
+        p.hide_tip(mut out)
+        p.close_bar_menu(mut out)
+        p.deactivate(mut out)
+        p.release_hold()
+    } else {
+        let s = bar_size(p.bar.edge)
+        let f = folded_size(p.bar.edge)
+        let from = p.bar.spot(p.view)
+        let at = Point { x: from.x - (s.w - f.w) / 2, y: from.y - (s.h - f.h) / 2 }
+        p.bar.ratio = ratio_at(p.bar.edge, at, s, p.view)
+        p.bar.at = edge_spot(p.bar.edge, p.bar.ratio, p.view)
+    }
+    p.bar.is_folded = is_folded
+    p.bar.is_folding = true
+    p.bar.fold_timer = p.start_timer(FOLD_MS, mut out)
+    p.save(mut out)
+}
+
+pub fn Picker.resize(mut p: Picker, view: Rect, mut out: Vec<Effect>) {
+    let is_first = p.view.w == 0
+    if p.view == view { return }
+    p.view = view
+    if p.bar.phase == .Dragging { return }
+    p.bar.at = edge_spot(p.bar.edge, p.bar.ratio, view)
+    if is_first { return }
+    p.bar.is_resizing = true
+    p.bar.resize_timer = p.start_timer(RESIZE_MS, mut out)
+}
+
+pub fn Picker.bar_timer(mut p: Picker, id: u32) {
+    if id == p.bar.show_timer { p.bar.is_shown = true }
+    if id == p.bar.fold_timer { p.bar.is_folding = false }
+    if id == p.bar.resize_timer { p.bar.is_resizing = false }
+    if id == p.bar.shake_timer { p.bar.is_shaking = false }
+    if id == p.bar.tip_timer { p.bar.is_tip = true }
+    if id == p.bar.grace_timer { p.bar.grace_timer = 0 }
+    if id == p.bar.menu_timer && p.bar.menu == .Closing { p.bar.menu = .Shut }
+    if id == p.bar.snap_timer && p.bar.phase == .Snapping {
+        p.bar.phase = .Still
+        p.bar.is_click_spent = false
+    }
+}
