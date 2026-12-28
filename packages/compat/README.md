@@ -49,7 +49,7 @@ Measured on 28 December 2026.
 | [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |
 
-On Blood 0.0.26, `ui.kit`, SerumUI, bloodmagic, Hemocharts, TOTEMui and Harmo pass the same tests. BloodHeroUI, BloodlineUI,
+On Blood 0.0.26, `ui.kit`, bloodmagic, Hemocharts, TOTEMui and Harmo pass the same tests. SerumUI, BloodHeroUI, BloodlineUI,
 Plasma, Pulse and bloodcn don't compile there yet.
 
 The changed copies of bloodcn, TOTEMui, Harmo and ichor rename `ui.motion.X` to `motion.X`, which Blood 0.0.24
