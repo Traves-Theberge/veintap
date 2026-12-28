@@ -1,0 +1,331 @@
+/// Every kind of part a page can have, drawn with BloodHeroUI. The sections are the same in each example.
+namespace example
+
+enum Msg {
+    Tick, Press, Play, Skip { by: u64 }, Name { text: str }, Notes(ui.FieldChange), City(hero.PickerEvent)
+    Agree, Alerts, Volume { to: f32 }, Tab(hero.Navigation), Invoice(hero.ListEvent), OpenDialog, CloseDialog, Confirm
+    Menu(hero.PickerEvent), Hover(hero.HoverEvent), LeaveTip, Notify, Seen { key: str }, Add, Up { ix: u64 }, Remove { id: u64 }
+    Chart(hero.ChartEvent), Share(hero.ChartEvent), Fold { ix: u64 }, Palette, Command(hero.PickerEvent)
+}
+
+struct Person { id: u64, name: str }
+
+struct Model {
+    ticks: u64 = 0
+    presses: u64 = 0
+    is_playing: bool = true
+    song: u64 = 0
+    name: str = ""
+    notes: hero.TextAreaState = hero.TextAreaState.new("")
+    city: hero.PickerState = hero.PickerState.new([hero.Item { key: "paris", label: "Paris" }, hero.Item { key: "oslo", label: "Oslo" }, hero.Item { key: "quito", label: "Quito" }])
+    agrees: bool = false
+    has_alerts: bool = true
+    volume: f32 = 40.0
+    tab: u64 = 0
+    invoices: hero.Collection = hero.Collection.new([
+        hero.Item { key: "INV-001", label: "INV-001", cells: ["INV-001", "Ada Lovelace", "$$250.00", "Paid"], status: .Some(.Success) }
+        hero.Item { key: "INV-002", label: "INV-002", cells: ["INV-002", "Charles Drew", "$$150.00", "Pending"], status: .Some(.Warning) }
+        hero.Item { key: "INV-003", label: "INV-003", cells: ["INV-003", "Mary Seacole", "$$350.00", "Unpaid"], status: .Some(.Danger) }
+        hero.Item { key: "INV-004", label: "INV-004", cells: ["INV-004", "Karl Landsteiner", "$$450.00", "Paid"], status: .Some(.Success) }
+    ], .Single)
+    is_dialog_open: bool = false
+    menu: hero.PickerState = hero.PickerState.new([hero.Item { key: "copy", label: "Duplicate" }, hero.Item { key: "archive", label: "Archive" }, hero.Item { key: "delete", label: "Delete", danger: true }])
+    tip: Option<ui.Rect> = .None
+    notices: Vec<hero.Toast> = []
+    noticed: u64 = 0
+    people: Vec<Person> = [Person { id: 1, name: "Ada Lovelace" }, Person { id: 2, name: "Charles Drew" }, Person { id: 3, name: "Mary Seacole" }]
+    next_id: u64 = 4
+    visits: hero.ChartState = hero.ChartState.new()
+    share: hero.ChartState = hero.ChartState.new()
+    unfolded: hero.core.SelectedKeys = hero.core.SelectedKeys.from_keys(["what"], .Single)
+    commands: hero.PickerState = hero.PickerState.new([hero.Item { key: "top", label: "Go to the top" }, hero.Item { key: "new", label: "New invoice" }, hero.Item { key: "help", label: "Open help" }])
+}
+
+const SONGS: [str; 3] = ["Night Drive", "Red Cells", "Slow Pulse"]
+const NEWS: str = "Release 0.0.25 is out  +  Four new charts  +  Tables sort faster  +  "
+
+fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// The tick is a quarter of a second.
+fn clock(ticks: u64) -> str {
+    let seconds = ticks / 4
+    "${two(seconds / 3600)}:${two(seconds / 60 % 60)}:${two(seconds % 60)}"
+}
+
+fn section(key: str, title: str, t: hero.theme.Theme, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+        hero.heading(mut v, "heading", title, t, .H3)
+        body(mut v)
+    }
+}
+
+fn line(key: str, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { h: .Hug, gap: 8.0, align: .Center }) { mut v => body(mut v) }
+}
+
+fn buttons(m: Model, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    line("looks", mut v) { mut v =>
+        hero.button(mut v, "default", "Default", t, hero.Button {}, .Press)
+        hero.button(mut v, "secondary", "Secondary", t, hero.Button { variant: .Secondary }, .Press)
+        hero.button(mut v, "outline", "Outline", t, hero.Button { variant: .Outline }, .Press)
+        hero.button(mut v, "ghost", "Ghost", t, hero.Button { variant: .Ghost }, .Press)
+        hero.button(mut v, "danger", "Danger", t, hero.Button { variant: .Danger }, .Press)
+    }
+    line("others", mut v) { mut v =>
+        hero.button(mut v, "star", "Star", t, hero.Button { variant: .Secondary, icon: .Some(.Star), icon_only: true }, .Press)
+        hero.button(mut v, "send", "Send", t, hero.Button { icon: .Some(.Send) }, .Press)
+        hero.button(mut v, "off", "Disabled", t, hero.Button { disabled: true }, .Press)
+        hero.text(mut v, "count", "Pressed ${m.presses} times", t, hero.Text { muted: true })
+    }
+}
+
+fn badges(t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    line("looks", mut v) { mut v =>
+        hero.chip(mut v, "new", "New", t, hero.Chip { color: .Accent, variant: .Primary })
+        hero.chip(mut v, "draft", "Draft", t, hero.Chip { variant: .Secondary })
+        hero.chip(mut v, "failed", "Failed", t, hero.Chip { color: .Danger })
+        hero.chip(mut v, "live", "Live", t, hero.Chip { color: .Success, icon: .Some(.CircleDot) })
+    }
+}
+
+fn counter(key: str, label: str, value: str, change: str, is_good: bool, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    hero.card(mut v, key, t, hero.Card { gap: 4.0 }) { mut v =>
+        hero.text(mut v, "label", label, t, hero.Text { muted: true })
+        hero.heading(mut v, "value", value, t, .H2)
+        hero.chip(mut v, "change", change, t, hero.Chip { color: if is_good { .Success } else { .Danger }, size: .Sm })
+    }
+}
+
+fn live_data(m: Model, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    v.row("counters", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+        counter("visitors", "Visitors", "${1204 + m.ticks / 2}", "+12 %", true, t, mut v)
+        counter("orders", "Orders", "${86 + m.ticks / 20}", "+3 %", true, t, mut v)
+        counter("errors", "Errors", "${m.ticks / 8 % 5}", "-1 %", false, t, mut v)
+    }
+    line("clock", mut v) { mut v =>
+        hero.hero_icon(mut v, "icon", .Clock, 16.0, t.muted, "")
+        hero.code(mut v, "time", clock(m.ticks), t)
+    }
+}
+
+fn motion_part(key: str, label: str, t: hero.theme.Theme, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+        v.row("stage", ui.Box { h: ui.Sizing.fixed(48.0) }) { mut v => body(mut v) }
+        hero.text(mut v, "label", label, t, hero.Text { muted: true })
+    }
+}
+
+fn moving(m: Model, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    let is_second = m.ticks / 2 % 2 == 1
+    let ink = Option.Some(hero.ink(t.role(.Accent).color))
+    let ball = v.style(ui.Style { bg: ink, radius: 12.0, animate: true })
+    let pulse = v.style(ui.Style { bg: ink, radius: 12.0, animate: true, opacity: if is_second { 0.3 } else { 1.0 } })
+    let dot = ui.Sizing.fixed(24.0)
+    v.row("parts", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+        motion_part("spin", "Spins", t, mut v) { mut v => hero.spinner(mut v, "spinner", "Spinning", t, .Accent, 24.0) }
+        motion_part("pulse", "Pulses", t, mut v) { mut v => v.rect("dot", ui.Box { w: dot, h: dot, style: pulse }) }
+        motion_part("bounce", "Bounces", t, mut v) { mut v =>
+            v.col("path", ui.Box { h: .Fill, pad: ui.Insets { top: if is_second { 0.0 } else { 24.0 } } }) { mut v => v.rect("dot", ui.Box { w: dot, h: dot, style: ball }) }
+        }
+        motion_part("slide", "Slides", t, mut v) { mut v =>
+            v.row("path", ui.Box { pad: ui.Insets { left: if is_second { 60.0 } else { 0.0 } } }) { mut v => v.rect("dot", ui.Box { w: dot, h: dot, style: ball }) }
+        }
+    }
+    let at = m.ticks % NEWS.len()
+    hero.code(mut v, "ticker", "${NEWS[at..NEWS.len()]}${NEWS[0..at]}"[0..48], t)
+}
+
+fn media(m: Model, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    hero.card(mut v, "player", t, hero.Card {}) { mut v =>
+        hero.card_header(mut v) { mut v =>
+            hero.card_title(mut v, SONGS[m.song], t)
+            hero.card_description(mut v, "The Transfusions", t)
+        }
+        let bar = v.style(ui.Style { bg: .Some(hero.ink(t.role(.Accent).color)), radius: 2.0 })
+        v.row("bars", ui.Box { h: ui.Sizing.fixed(40.0), gap: 4.0, align: .End }) { mut v =>
+            for ix in 0..24 {
+                let step = if m.is_playing { m.ticks } else { 0 }
+                v.col_ix(ix, ui.Box { w: ui.Sizing.fixed(6.0), h: ui.Sizing.fixed(6.0 + ((ix * 7 + step * 5) % 34).to_f32()), style: bar }) { mut _v => () }
+            }
+        }
+        line("controls", mut v) { mut v =>
+            hero.button(mut v, "back", "Previous song", t, hero.Button { variant: .Ghost, icon: .Some(.SkipBack), icon_only: true }, .Skip { by: 2 })
+            hero.button(mut v, "play", if m.is_playing { "Pause" } else { "Play" }, t, hero.Button { icon: .Some(if m.is_playing { .Pause } else { .Play }), icon_only: true }, .Play)
+            hero.button(mut v, "next", "Next song", t, hero.Button { variant: .Ghost, icon: .Some(.SkipForward), icon_only: true }, .Skip { by: 1 })
+        }
+    }
+}
+
+fn loading(m: Model, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    v.row("person", ui.Box { h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+        hero.skeleton(mut v, "picture", t, 40.0, 40.0)
+        v.col("lines", ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+            hero.skeleton(mut v, "name", t, 180.0, 12.0)
+            hero.skeleton(mut v, "detail", t, 120.0, 12.0)
+        }
+    }
+    hero.progress_bar(mut v, "upload", "Upload", .Some((m.ticks % 101).to_f32()), t, hero.Progress { width: 320.0 })
+    line("wait", mut v) { mut v =>
+        hero.spinner(mut v, "spinner", "Loading", t, .Default, 18.0)
+        hero.text(mut v, "words", "Loading invoices", t, hero.Text { muted: true })
+    }
+}
+
+fn form(m: Model, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    hero.field(mut v, "name", "Name", true, t) { mut v => hero.input(mut v, "input", "Ada Lovelace", m.name, t, hero.Input {}) { move text => .Name { text } } }
+    hero.select(mut v, "city", "City", m.city, t, hero.Picker {}) { move e => .City(move e) }
+    hero.field(mut v, "notes", "Notes", false, t) { mut v => hero.text_area(mut v, "area", "Notes", m.notes, 72.0, t, hero.Input {}) { move change => .Notes(move change) } }
+    hero.checkbox(mut v, "agree", "I agree to the terms", m.agrees, t, hero.Choice {}, .Agree)
+    hero.switch(mut v, "alerts", "Send alerts", m.has_alerts, t, hero.Choice {}, .Alerts)
+    hero.slider(mut v, "volume", "Volume", m.volume, t, hero.Slider {}) { to => .Volume { to } }
+}
+
+fn tabs(m: Model, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    hero.tabs(mut v, "tabs", [hero.Item { key: "overview", label: "Overview" }, hero.Item { key: "activity", label: "Activity" }, hero.Item { key: "settings", label: "Settings" }], m.tab, t, hero.Tabs {}) { e => .Tab(e) }
+    hero.text(mut v, "panel", ["What happened this week.", "Ada signed in two minutes ago.", "Change who can see this page."][m.tab], t, hero.Text {})
+}
+
+fn overlays(t: hero.theme.Theme, m: Model, mut v: ui.View<Msg>) {
+    line("openers", mut v) { mut v =>
+        hero.button(mut v, "dialog", "Open dialog", t, hero.Button { variant: .Secondary }, .OpenDialog)
+        hero.dropdown(mut v, "menu", "Actions", m.menu, t, hero.Picker { width: 120.0, menu_width: 200.0 }) { move e => .Menu(move e) }
+        hero.button_with_target(mut v, "tip", "Hover me", t, hero.Button { variant: .Outline }, .Press) { mut v => hero.hover_target(mut v, m.tip is .Some(_)) { e => .Hover(e) } }
+        hero.button(mut v, "toast", "Show toast", t, hero.Button { variant: .Secondary }, .Notify)
+    }
+}
+
+fn people(m: Model, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    for ix in 0..m.people.len() {
+        v.row_at("person", m.people[ix].id, ui.Box { h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+            hero.text(mut v, "name", m.people[ix].name, t, hero.Text { width: .Fill })
+            hero.button(mut v, "up", "Move up", t, hero.Button { variant: .Ghost, size: .Sm, icon: .Some(.ArrowUp), icon_only: true, disabled: ix == 0 }, .Up { ix })
+            hero.button(mut v, "remove", "Remove", t, hero.Button { variant: .Tertiary, size: .Sm }, .Remove { id: m.people[ix].id })
+        }
+    }
+    hero.button(mut v, "add", "Add a person", t, hero.Button { variant: .Outline, icon: .Some(.Plus) }, .Add)
+}
+
+fn nesting(t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    hero.card(mut v, "outer", t, hero.Card {}) { mut v =>
+        hero.card_title(mut v, "Outer card", t)
+        hero.card(mut v, "inner", t, hero.Card { level: .Secondary }) { mut v =>
+            hero.card_title(mut v, "Inner card", t)
+            hero.text(mut v, "innermost", "Text in the innermost card", t, hero.Text {})
+        }
+    }
+    hero.scroll_shadow(mut v, "rows", t, ui.Size { w: 320.0, h: 110.0 }, 24.0) { mut v =>
+        for ix in 0..12 {
+            v.row_at("row", ix, ui.Box { h: ui.Sizing.fixed(28.0), align: .Center }) { mut v => hero.text(mut v, "text", "Row ${ix + 1} of 12", t, hero.Text {}) }
+        }
+    }
+}
+
+fn words(t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    hero.heading(mut v, "title", "Blood, in short", t, .H2)
+    hero.text(mut v, "paragraph", "Blood carries oxygen from the lungs to the rest of the body and brings carbon dioxide back.", t, hero.Text { width: .Fill })
+    line("inline", mut v) { mut v =>
+        hero.link(mut v, "link", "Read more", .Accent, false, t, .Press)
+        hero.code(mut v, "code", "blood build", t)
+        hero.kbd(mut v, "key", "Ctrl+K", t)
+    }
+}
+
+fn visits() -> hero.ChartData {
+    hero.ChartData.new(["Mon", "Tue", "Wed", "Thu", "Fri"], [hero.ChartSeries { label: "Visits", values: [32.0, 45.0, 38.0, 61.0, 54.0] }, hero.ChartSeries { label: "Orders", values: [12.0, 18.0, 15.0, 24.0, 21.0] }], .Decimal)
+}
+
+fn share() -> hero.ChartData {
+    hero.ChartData.new(["O", "A", "B", "AB"], [hero.ChartSeries { label: "Donors", values: [44.0, 42.0, 10.0, 4.0] }], .Decimal)
+}
+
+fn own(m: Model, t: hero.theme.Theme, mut v: ui.View<Msg>) {
+    hero.area_chart(mut v, "visits", "Visits this week", visits(), m.visits, t, hero.Chart { width: 520.0, height: 200.0 }) { e => .Chart(e) }
+    hero.donut_chart(mut v, "share", "Donors by blood type", share(), m.share, t, hero.Pie { size: 160.0 }) { e => .Share(e) }
+    hero.accordion(mut v, "questions", [hero.Item { key: "what", label: "What is plasma?", detail: "The yellow liquid that blood cells float in." }, hero.Item { key: "who", label: "Who can give blood?", detail: "Most healthy adults." }], m.unfolded, t, hero.Disclosure {}) { ix => .Fold { ix } }
+    line("team", mut v) { mut v =>
+        hero.avatar_group(mut v, "avatars", ["Ada Lovelace", "Charles Drew", "Mary Seacole", "Karl Landsteiner"], 3, t, 36.0)
+        hero.button(mut v, "palette", "Command palette", t, hero.Button { variant: .Secondary, icon: .Some(.Command) }, .Palette)
+    }
+}
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let t = hero.theme.Theme.dark()
+    v.stack("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        hero.page(mut v, "ground", t) { mut v =>
+            v.scroll("scroll", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.col("page", ui.Box { w: .Fill, h: .Hug, gap: 32.0, pad: ui.Insets.all(24.0) }) { mut v =>
+                    section("buttons", "Buttons", t, mut v) { mut v => buttons(m, t, mut v) }
+                    section("badges", "Badges", t, mut v) { mut v => badges(t, mut v) }
+                    section("live", "Live data", t, mut v) { mut v => live_data(m, t, mut v) }
+                    section("motion", "Motion", t, mut v) { mut v => moving(m, t, mut v) }
+                    section("media", "Media card", t, mut v) { mut v => media(m, t, mut v) }
+                    section("loading", "Loading", t, mut v) { mut v => loading(m, t, mut v) }
+                    section("form", "Form", t, mut v) { mut v => form(m, t, mut v) }
+                    section("tabs", "Tabs", t, mut v) { mut v => tabs(m, t, mut v) }
+                    section("table", "Table", t, mut v) { mut v =>
+                        let columns = [hero.TableColumn { title: "Invoice" }, hero.TableColumn { title: "Customer" }, hero.TableColumn { title: "Amount" }, hero.TableColumn { title: "Status" }]
+                        hero.table(mut v, "invoices", m.invoices, columns, t, hero.ListBox { rows: 4 }) { e => .Invoice(e) }
+                    }
+                    section("overlays", "Overlays", t, mut v) { mut v => overlays(t, m, mut v) }
+                    section("list", "List", t, mut v) { mut v => people(m, t, mut v) }
+                    section("nesting", "Nesting", t, mut v) { mut v => nesting(t, mut v) }
+                    section("text", "Text", t, mut v) { mut v => words(t, mut v) }
+                    section("own", "Only in BloodHeroUI", t, mut v) { mut v => own(m, t, mut v) }
+                }
+            }
+        }
+        if m.is_dialog_open {
+            hero.modal(mut v, "dialog", "Send the invoice?", t, hero.Panel { height: 200.0 }, .CloseDialog) { mut v =>
+                hero.text(mut v, "words", "Ada Lovelace gets it by mail today.", t, hero.Text {})
+                line("answers", mut v) { mut v =>
+                    hero.button(mut v, "cancel", "Cancel", t, hero.Button { variant: .Tertiary }, .CloseDialog)
+                    hero.button(mut v, "send", "Send", t, hero.Button {}, .Confirm)
+                }
+            }
+        }
+        if m.tip is .Some(anchor) { hero.tooltip(mut v, "tooltip", "This is a tooltip", t, hero.Popover { anchor, placement: .Top }, .LeaveTip) }
+        hero.command_palette(mut v, "commands", m.commands, t, hero.Picker { width: 420.0 }) { move e => .Command(move e) }
+        hero.toast_region(mut v, "toasts", m.notices, t) { key => .Seen { key: key.clone() } }
+    }
+}
+
+fn notify(mut m: Model, title: str, detail: str) {
+    m.noticed += 1
+    m.notices.push(hero.Toast { key: "notice-${m.noticed}", title: title.clone(), detail: detail.clone() })
+}
+
+fn on(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let next = move cmds
+    match msg {
+        .Tick => { m.ticks += 1; next.after(std.time.millis(250), .Tick) }
+        .Press => m.presses += 1
+        .Play => m.is_playing = !m.is_playing
+        .Skip { by } => m.song = (m.song + by) % SONGS.len()
+        .Name { text } => m.name = text.clone()
+        .Notes(change) => { let _ = m.notes.apply(change) }
+        .City(e) => { let _ = m.city.apply(e, mut next) }
+        .Agree => m.agrees = !m.agrees
+        .Alerts => m.has_alerts = !m.has_alerts
+        .Volume { to } => m.volume = to
+        .Tab(e) => { m.tab = e.index; next.focus(e.target) }
+        .Invoice(e) => { let _ = m.invoices.apply(e, mut next) }
+        .OpenDialog => m.is_dialog_open = true
+        .CloseDialog => m.is_dialog_open = false
+        .Confirm => { m.is_dialog_open = false; notify(mut m, "Invoice sent", "Ada Lovelace gets it today.") }
+        .Menu(e) => if m.menu.apply(e, mut next) is .Some(ix) { notify(mut m, ["Duplicated", "Archived", "Deleted"][ix], "") }
+        .Hover(e) => m.tip = match e { .Enter { rect } => .Some(rect), .Leave => .None }
+        .LeaveTip => m.tip = .None
+        .Notify => notify(mut m, "Saved", "All changes are safe.")
+        .Seen { key } => m.notices = [n.clone() for n in m.notices if n.key != key]
+        .Add => { m.people.push(Person { id: m.next_id, name: "Person ${m.next_id}" }); m.next_id += 1 }
+        .Up { ix } => m.people.swap(ix, ix - 1)
+        .Remove { id } => m.people = [p.clone() for p in m.people if p.id != id]
+        .Chart(e) => m.visits.apply(e)
+        .Share(e) => m.share.apply(e)
+        .Fold { ix } => { let _ = m.unfolded.activate(["what", "who"][ix], .Single, .Toggle, false) }
+        .Palette => m.commands.overlay.open = true
+        .Command(e) => if m.commands.apply(e, mut next) is .Some(ix) { notify(mut m, ["At the top", "New invoice", "Help"][ix], "") }
+    }
+    move next
+}

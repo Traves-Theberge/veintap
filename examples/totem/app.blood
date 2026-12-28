@@ -1,0 +1,216 @@
+/// TOTEMui. What it has no component for is in ../shared.blood.
+namespace example
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let look = Look {
+        page: totem.Tone.Ink.color(), panel: totem.Tone.Panel.color(), line: totem.Tone.Line.color()
+        ink: totem.Tone.Paper.color(), faint: totem.Tone.Muted.color(), accent: totem.Tone.Red.color()
+    }
+    page(look, mut v, { mut v =>
+        buttons(m, look, mut v)
+        badges(look, mut v)
+        live(m, look, mut v)
+        kit_motion(m, look, mut v)
+        media(m, look, mut v)
+        loading(m, look, mut v)
+        form(m, look, mut v)
+        tabs(m, look, mut v)
+        table(look, mut v)
+        openers(look, mut v)
+        list(m, look, mut v)
+        nesting(look, mut v)
+        texts(look, mut v)
+        own(m, look, mut v)
+        own_screens(m, look, mut v)
+    }, { mut v => layers(m, mut v) })
+}
+
+/// TOTEMui's button has one look and a disabled one.
+fn buttons(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Buttons", look) { mut v =>
+        line(mut v, "looks") { mut v =>
+            totem.button(mut v, "default", "DEFAULT", totem.Button {}, .Click)
+            ui.kit.button(mut v, "secondary", "Secondary", ui.kit.ButtonStyle { kind: .Secondary }, .Dark, .Click)
+            outline_button(look, mut v)
+            ui.kit.button(mut v, "ghost", "Ghost", ui.kit.ButtonStyle { kind: .Ghost }, .Dark, .Click)
+            ui.kit.button(mut v, "danger", "Danger", ui.kit.ButtonStyle { kind: .Danger }, .Dark, .Click)
+        }
+        line(mut v, "more") { mut v =>
+            ui.kit.icon_button(mut v, "settings", "Settings", "gearshape", .Md, .Secondary, .Dark, .Click)
+            icon_text_button("New project", look, mut v)
+            totem.button(mut v, "off", "DISABLED", totem.Button { disabled: true }, .Click)
+            totem.value(mut v, "count", "${m.clicks}", totem.Value { unit: "CLICKS" })
+        }
+    }
+}
+
+fn badges(look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Badges", look) { mut v =>
+        line(mut v, "badges") { mut v =>
+            totem.chip(mut v, "default", "TYPE", "O NEG", .Inverse)
+            totem.chip(mut v, "plain", "TYPE", "A POS", .Plain)
+            totem.chip(mut v, "accent", "STATE", "OVERDUE", .Accent)
+            totem.live(mut v, "live", .Live, true)
+        }
+    }
+}
+
+fn live(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Live data", look) { mut v =>
+        line(mut v, "counters") { mut v =>
+            let list = stats(m)
+            for ix in 0..list.len() {
+                v.col_at("counter", ix, ui.Box { w: .Fill, h: .Hug, gap: 6.0, pad: ui.Insets.all(12.0), style: boxed(mut v, look) }) { mut v =>
+                    totem.label(mut v, "label", list[ix].label, totem.Label { tone: .Muted })
+                    totem.value(mut v, "value", list[ix].value, totem.Value { treatment: .Plain })
+                    totem.label(mut v, "change", list[ix].change, totem.Label { tone: if list[ix].is_good { .Green } else { .Pink } })
+                }
+            }
+        }
+        totem.time(mut v, "clock", .Elapsed(m.ticks.to_f64() / 4.0), totem.Time { label: "UPTIME" })
+    }
+}
+
+fn media(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Media card", look) { mut v =>
+        totem.panel(mut v, "player", "VENOUS RETURN", true) { mut v =>
+            totem.label(mut v, "band", "The Capillaries", totem.Label { tone: .Muted })
+            bars(m, look, mut v)
+            totem.transport(mut v, "controls", if m.is_playing { .Playing } else { .Paused }, (m.ticks % 240).to_f64() / 4.0, 60.0, totem.Transport { clock: true, progress: true }) { command => match command { .Play | .Pause | .Stop => .Play, _ => .Click } }
+        }
+    }
+}
+
+fn loading(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Loading", look) { mut v =>
+        ui.kit.skeleton_lines(mut v, "lines", 2, 12.0, 8.0, .Dark)
+        totem.meter(mut v, "progress", (m.ticks % 101).to_f64(), totem.Meter { segmented: true })
+        line(mut v, "wait") { mut v =>
+            totem.state_lamp(mut v, "lamp", .Pending, totem.StateLamp {})
+            ui.kit.spinner(mut v, "spinner", 18.0, look.accent)
+            totem.label(mut v, "text", "Loading results", totem.Label { tone: .Muted })
+        }
+    }
+}
+
+fn form(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Form", look) { mut v =>
+        totem.text_input(mut v, "email", "EMAIL", m.email.value, totem.TextInput { label: true }) { move draft => .EmailText(draft.text.clone()) }
+        ui.kit.select(mut v, "role", "Select a role", roles(), m.role, m.is_role_open, .Dark, .ToggleRoles, { ix => .PickRole { ix } })
+        notes(m, look, mut v)
+        totem.option_row(mut v, "accept", "ACCEPT TERMS", m.accepts, totem.OptionRow {}, .Accept)
+        totem.switch(mut v, "notify", "NOTIFICATIONS", m.notifies, totem.Switch { label: true, state: true }, .Notify)
+        totem.fader(mut v, "volume", "VOLUME", totem.Setting.at(m.volume.to_f64() * 100.0), totem.Fader { label: true, value: true, scale: true }) { edit => .Volume { value: (edit.value / 100.0).to_f32() } }
+    }
+}
+
+fn tabs(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Tabs", look) { mut v =>
+        totem.selector(mut v, "tabs", "PAGE", [totem.Choice { name: "ACCOUNT" }, totem.Choice { name: "BILLING" }, totem.Choice { name: "TEAM" }], m.tab, totem.Selector { columns: 3 }) { ix => .Go { ix } }
+        totem.label(mut v, "panel", tab_text(m.tab), totem.Label {})
+    }
+}
+
+/// TOTEMui has no table: its texts in rows of our own.
+fn table(look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Table", look) { mut v =>
+        totem.panel(mut v, "table", "INVOICES", true) { mut v =>
+            let list = invoices()
+            for ix in 0..list.len() {
+                v.row(list[ix].number, ui.Box { w: .Fill, h: ui.Sizing.fixed(30.0), align: .Center }) { mut v =>
+                    cell("number", ui.Sizing.fixed(85.0), mut v) { mut v => totem.label(mut v, "text", list[ix].number, totem.Label { tone: .Muted }) }
+                    cell("customer", ui.Sizing.fixed(145.0), mut v) { mut v => totem.label(mut v, "text", list[ix].customer, totem.Label {}) }
+                    cell("status", ui.Sizing.fixed(80.0), mut v) { mut v => totem.label(mut v, "text", list[ix].status, totem.Label { tone: if list[ix].status == "Overdue" { .Red } else { .Muted } }) }
+                    cell("amount", ui.Sizing.fixed(90.0), mut v) { mut v => totem.value(mut v, "text", list[ix].amount, totem.Value { treatment: .Plain }) }
+                }
+            }
+        }
+    }
+}
+
+fn cell(key: str, width: ui.Sizing, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { w: width, h: .Hug }) { mut v => body(mut v) }
+}
+
+fn openers(look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Overlays", look) { mut v =>
+        line(mut v, "openers") { mut v =>
+            totem.button(mut v, "dialog", "DIALOG", totem.Button {}, .Open { layer: .Dialog })
+            totem.button(mut v, "menu", "MENU", totem.Button {}, .Open { layer: .Menu })
+            totem.button(mut v, "tip", "TIP", totem.Button {}, .Open { layer: .Tip })
+            totem.button(mut v, "toast", "TOAST", totem.Button {}, .Open { layer: .Toast })
+        }
+    }
+}
+
+/// TOTEMui draws nothing above the page, so the layers are the shared ones.
+fn layers(m: Model, mut v: ui.View<Msg>) {
+    ui.kit.dialog(mut v, "ask", m.layer == .Dialog, "Discard the sample?", .Dark, .Close) { mut v =>
+        totem.label(mut v, "text", "It can't be used after this.", totem.Label {})
+        line(mut v, "answers") { mut v =>
+            totem.button(mut v, "keep", "KEEP", totem.Button {}, .Close)
+            totem.button(mut v, "discard", "DISCARD", totem.Button {}, .Close)
+        }
+    }
+    kit_floats(m, mut v)
+}
+
+fn list(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "List", look) { mut v =>
+        for ix in 0..m.tasks.len() {
+            v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                cell("name", .Fill, mut v) { mut v => totem.label(mut v, "text", m.tasks[ix].name, totem.Label { rule: true }) }
+                totem.button(mut v, "up", "UP", totem.Button {}, .Up { ix })
+                totem.button(mut v, "remove", "REMOVE", totem.Button {}, .Remove { ix })
+            }
+        }
+        line(mut v, "add_row") { mut v => totem.button(mut v, "add", "ADD A TASK", totem.Button {}, .Add) }
+    }
+}
+
+fn nesting(look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Nesting", look) { mut v =>
+        totem.panel(mut v, "outer", "OUTER", true) { mut v =>
+            totem.panel(mut v, "inner", "INNER", true) { mut v => totem.label(mut v, "core", "The innermost text", totem.Label {}) }
+        }
+        clipped(look, mut v)
+    }
+}
+
+fn texts(look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Text", look) { mut v =>
+        totem.header(mut v, "heading", "A HEADING", totem.Header { status: "READY" })
+        prose(look, mut v)
+        line(mut v, "keys") { mut v =>
+            totem.binding(mut v, "key", totem.Binding { keys: ["CTRL", "C"] })
+            totem.label(mut v, "does", "copies what you point at", totem.Label { tone: .Muted })
+        }
+    }
+}
+
+fn own(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Only in TOTEMui", look) { mut v =>
+        v.row("controls", ui.Box { w: .Fill, h: .Hug, gap: 20.0 }) { mut v =>
+            totem.encoder(mut v, "gain", "GAIN", totem.Setting.at(m.volume.to_f64() * 100.0), totem.Encoder { label: true, value: true }) { edit => .Volume { value: (edit.value / 100.0).to_f32() } }
+            totem.stepper(mut v, "units", "UNITS", m.own.to_f64(), totem.Stepper { label: true, max: 9.0 }) { to => .Own { ix: to.to_u64() } }
+            totem.trigger_pad(mut v, "beat", "BEAT", totem.TriggerPad {}) { _strike => .Click }
+            totem.xy_pad(mut v, "place", "PLACE", totem.Setting.at(totem.Point { x: 4.0, y: 6.0 }), totem.XYPad { grid: true, coordinates: true }) { _edit => .Click }
+        }
+        totem.sparkline(mut v, "pulse", [62.0, 64.0, 90.0, 58.0, 63.0, 71.0, 88.0, 60.0], totem.Sparkline { extrema: true })
+        totem.event_lanes(mut v, "lanes", [
+            totem.Track { label: "DRAW", events: [totem.LaneEvent { time: 1.0 }, totem.LaneEvent { time: 6.0 }] }
+            totem.Track { label: "LAB", events: [totem.LaneEvent { time: 4.0, shape: .Diamond }] }
+        ], totem.Interval { start: 0.0, end: 10.0 }, totem.EventLanes { playhead: .Some((m.ticks % 40).to_f64() / 4.0) })
+    }
+}
+
+fn own_screens(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Screens in TOTEMui", look) { mut v =>
+        v.row("screens", ui.Box { w: .Fill, h: .Hug, gap: 20.0 }) { mut v =>
+            totem.scope(mut v, "radar", [totem.Target { at: totem.Point { x: 5.0, y: 3.0 }, tag: "AB+" }, totem.Target { at: totem.Point { x: -6.0, y: -2.0 }, kind: .Cross }], totem.Scope { angle: (m.ticks * 15 % 360).to_f64(), tags: true })
+            totem.idea_wheel(mut v, "wheel", [totem.WheelItem { name: "DRAW" }, totem.WheelItem { name: "TEST" }, totem.WheelItem { name: "STORE" }], m.own % 3, totem.IdeaWheel {})
+        }
+        totem.chat_output(mut v, "log", [totem.Run { text: "Sample 42 is " }, totem.Run { text: "ready", highlight: .Some(.Green) }], totem.ChatOutput { width: 300.0, header: "LAB" })
+    }
+}

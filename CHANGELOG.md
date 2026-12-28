@@ -8,7 +8,9 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ### Added
 
+- `veintap dev` sets up the picker in an app made with `ui`: in the window that `ui.app.run` or `ui.run` opens, and in a browser. Its copies also say where the app's libraries draw a part, and `--option` sets its options too.
 - `veintap serve` shows a built site on your computer. It is written in Blood, on Blood's own web server.
+- Sample apps for nine UI libraries, in [examples](examples/README.md). Every one of their 2,611 parts can be picked.
 - Tests for 16 UI libraries, with [their results](packages/compat/README.md), one component at a time.
 - The first pickers for libraries with a renderer of their own: ichor by pc-style, blood-native with rubro, and bloodcell. They work in our tests, not yet in a real app.
 - The picker for `ui` apps opens an element's source in your editor, from the menu, with Ctrl+O or by a click on its name. Set `editor_url` for it.
@@ -17,6 +19,8 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ### Changed
 
+- Blood 0.0.25 is the version that Veintap supports from here on.
+- A wrong value of `--option` is refused, with the values that there are.
 - `veintap dev my-app` makes the development copy, in `my-app-dev` beside the app. `veintap instrument my-app -o my-app-dev` still does the same.
 - In `ui` apps, the labels of elements that are close together no longer cover each other.
 - What you copy from a `ui` app says which row an element is in, and whether the control it belongs to is on, selected or disabled, in more libraries.

@@ -1,0 +1,149 @@
+/// bloodmagic's glass parts. What it has no component for is in ../shared.blood.
+namespace example
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let pal = bm_glass.GlassPalette.from_theme(if m.own_text == "light" { bm_theme.theme_paper_light() } else { bm_theme.theme_obsidian_dark() })
+    let look = Look { page: pal.bg_top, panel: pal.surface, line: pal.seam, ink: pal.text_primary, faint: pal.text_muted, accent: pal.accent }
+    page(look, mut v, { mut v =>
+        buttons(m, pal, look, mut v)
+        badges(pal, look, mut v)
+        kit_live(m, look, mut v)
+        kit_motion(m, look, mut v)
+        media(m, pal, look, mut v)
+        kit_loading(m, look, mut v)
+        kit_form(m, look, mut v)
+        tabs(m, pal, look, mut v)
+        table(pal, look, mut v)
+        openers(pal, look, mut v)
+        list(m, pal, look, mut v)
+        kit_nesting(look, mut v)
+        texts(pal, look, mut v)
+        own(m, pal, look, mut v)
+    }, { mut v => kit_layers(m, look, mut v) })
+}
+
+/// Its one button, in the look for chosen or for plain.
+fn choice(mut v: ui.View<Msg>, key: str, label: str, is_on: bool, tint: ui.Color, pal: bm_glass.GlassPalette, move msg: Msg) {
+    let look = bm_glass.choice_style(mut v, pal, is_on, tint)
+    bm_glass.choice(mut v, key, label, look, move msg, pal)
+}
+
+fn buttons(m: Model, pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Buttons", look) { mut v =>
+        line(mut v, "looks") { mut v =>
+            choice(mut v, "default", "Default", true, pal.accent, pal, .Click)
+            choice(mut v, "secondary", "Secondary", false, pal.accent, pal, .Click)
+            outline_button(look, mut v)
+            ui.kit.button(mut v, "ghost", "Ghost", ui.kit.ButtonStyle { kind: .Ghost }, .Dark, .Click)
+            choice(mut v, "danger", "Danger", true, ui.Color.srgb(225, 60, 60, 1.0), pal, .Click)
+        }
+        line(mut v, "more") { mut v =>
+            ui.kit.icon_button(mut v, "settings", "Settings", "gearshape", .Md, .Secondary, .Dark, .Click)
+            icon_text_button("New project", look, mut v)
+            ui.kit.button(mut v, "off", "Disabled", ui.kit.ButtonStyle { disabled: true }, .Dark, .Click)
+            v.text("count", "${m.clicks} clicks", faint(mut v, look))
+        }
+    }
+}
+
+fn badges(pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Badges", look) { mut v =>
+        line(mut v, "badges") { mut v =>
+            bm_glass.draw_badge(mut v, "default", "Default", pal.accent, pal.accent, false)
+            bm_glass.draw_chip(mut v, "secondary", "Secondary", pal.secondary)
+            bm_glass.draw_chip(mut v, "danger", "Overdue", ui.Color.srgb(225, 94, 120, 1.0))
+            bm_glass.draw_badge(mut v, "live", "Live", pal.live_dot, pal.live_dot, true)
+        }
+    }
+}
+
+fn media(m: Model, pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Media card", look) { mut v =>
+        v.col("player", ui.Box { w: .Fill, h: .Hug, gap: 8.0, pad: ui.Insets.all(14.0), style: boxed(mut v, look) }) { mut v =>
+            v.text("song", "Venous Return", words(mut v, 17.0, ui.FACE_SEMIBOLD, look.ink))
+            v.text("band", "The Capillaries", faint(mut v, look))
+            bars(m, look, mut v)
+            line(mut v, "controls") { mut v =>
+                ui.kit.icon_button(mut v, "back", "Previous", "backward.fill", .Md, .Ghost, .Dark, .Click)
+                ui.kit.icon_button(mut v, "play", if m.is_playing { "Pause" } else { "Play" }, if m.is_playing { "pause.fill" } else { "play.fill" }, .Md, .Primary, .Dark, .Play)
+                ui.kit.icon_button(mut v, "next", "Next", "forward.fill", .Md, .Ghost, .Dark, .Click)
+            }
+        }
+    }
+}
+
+fn tabs(m: Model, pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Tabs", look) { mut v =>
+        bm_glass.draw_strip(mut v, "tabs", ui.Size { w: 330.0, h: 52.0 }, .Toolbar, pal) { mut v =>
+            v.row("choices", ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+                let names = tab_names()
+                for ix in 0..names.len() {
+                    v.row_at("tab", ix, ui.Box { w: .Hug, h: .Hug }) { mut v => choice(mut v, "go", names[ix], m.tab == ix, pal.accent, pal, .Go { ix }) }
+                }
+            }
+        }
+        v.text("panel", tab_text(m.tab), plain(mut v, look))
+    }
+}
+
+fn table(pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Table", look) { mut v =>
+        let list = invoices()
+        for ix in 0..list.len() {
+            v.row(list[ix].number, ui.Box { w: .Fill, h: ui.Sizing.fixed(34.0), align: .Center }) { mut v =>
+                v.text_box("number", list[ix].number, .Fill, .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
+                v.text_box("customer", list[ix].customer, .Fill, .Hug, plain(mut v, look))
+                v.row("status", ui.Box { w: .Fill, h: .Hug }) { mut v => bm_glass.draw_chip(mut v, "chip", list[ix].status, if list[ix].status == "Paid" { pal.live_dot } else { pal.idle_dot }) }
+                v.text_box("amount", list[ix].amount, .Fill, .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
+            }
+        }
+    }
+}
+
+fn openers(pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Overlays", look) { mut v =>
+        line(mut v, "openers") { mut v =>
+            choice(mut v, "dialog", "Open dialog", false, pal.accent, pal, .Open { layer: .Dialog })
+            choice(mut v, "menu", "Open menu", false, pal.accent, pal, .Open { layer: .Menu })
+            choice(mut v, "tip", "Show tip", false, pal.accent, pal, .Open { layer: .Tip })
+            choice(mut v, "toast", "Show toast", false, pal.accent, pal, .Open { layer: .Toast })
+        }
+    }
+}
+
+fn list(m: Model, pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "List", look) { mut v =>
+        for ix in 0..m.tasks.len() {
+            v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: ui.Sizing.fixed(38.0), gap: 8.0, align: .Center }) { mut v =>
+                v.text_box("name", m.tasks[ix].name, .Fill, .Hug, plain(mut v, look))
+                choice(mut v, "up", "Move up", false, pal.accent, pal, .Up { ix })
+                choice(mut v, "remove", "Remove", false, pal.accent, pal, .Remove { ix })
+            }
+        }
+        line(mut v, "add_row") { mut v => choice(mut v, "add", "Add a task", false, pal.accent, pal, .Add) }
+    }
+}
+
+fn texts(pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Text", look) { mut v =>
+        v.text("heading", "A heading", words(mut v, 22.0, ui.FACE_BOLD, look.ink))
+        prose(look, mut v)
+        line(mut v, "keys") { mut v =>
+            bm_glass.shortcut(mut v, "key", "Ctrl+C", pal.accent, pal)
+            v.text("does", "copies what you point at", faint(mut v, look))
+        }
+    }
+}
+
+fn own(m: Model, pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Only in bloodmagic", look) { mut v =>
+        choice(mut v, "lights", if m.own_text == "light" { "Lights off" } else { "Lights on" }, false, pal.accent, pal, .OwnText(if m.own_text == "light" { "" } else { "light" }))
+        bm_glass.draw_param_stepper(mut v, "exposure", "Exposure", "${m.own * 10} %", m.own.to_f32() / 10.0, 200.0, .Own { ix: if m.own > 0 { m.own - 1 } else { 0 } }, .Own { ix: if m.own < 10 { m.own + 1 } else { 10 } }, pal)
+        bm_glass.draw_hardware_receipt(mut v, "receipt", bm_glass.ReceiptData {
+            device_name: "Studio GPU", unified_memory: true, working_set_mb: 5461, max_threads_per_tg: 1024, pixel_count: 2073600,
+            gpu_us: 2400, wall_us: 6900, target_hz: 120, paused: false, skipped_frames: 0, frame_count: 1200
+        }, pal, 200.0)
+        bm_glass.draw_strip(mut v, "brand", ui.Size { w: 330.0, h: 60.0 }, .Toolbar, pal) { mut v => bm_glass.draw_brand(mut v, "Studio", pal) }
+    }
+}

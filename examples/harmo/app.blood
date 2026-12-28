@@ -1,0 +1,212 @@
+/// Harmo. What it has no component for is in ../shared.blood.
+namespace example
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let t = harmo.Tokens.resolve(.Blood, .Red)
+    let look = Look { page: t.bg, panel: t.bg_secondary, line: t.border, ink: t.text, faint: t.text_secondary, accent: t.primary }
+    page(look, mut v, { mut v =>
+        buttons(m, t, look, mut v)
+        badges(t, look, mut v)
+        live(m, t, look, mut v)
+        kit_motion(m, look, mut v)
+        media(m, t, look, mut v)
+        loading(m, t, look, mut v)
+        form(m, t, look, mut v)
+        tabs(m, t, look, mut v)
+        table(t, look, mut v)
+        openers(t, look, mut v)
+        list(m, t, look, mut v)
+        nesting(t, look, mut v)
+        texts(t, look, mut v)
+        own(m, t, look, mut v)
+    }, { mut v => layers(m, t, look, mut v) })
+}
+
+fn buttons(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Buttons", look) { mut v =>
+        line(mut v, "looks") { mut v =>
+            harmo.button(mut v, "default", "Default", harmo.ButtonSpec {}, t, .Click)
+            harmo.button(mut v, "secondary", "Secondary", harmo.ButtonSpec { variant: .Secondary }, t, .Click)
+            outline_button(look, mut v)
+            harmo.button(mut v, "ghost", "Ghost", harmo.ButtonSpec { variant: .Tertiary }, t, .Click)
+            harmo.button(mut v, "danger", "Danger", harmo.ButtonSpec { destructive: true }, t, .Click)
+        }
+        line(mut v, "more") { mut v =>
+            harmo.icon_button(mut v, "settings", harmo.IconButtonSpec { label: "Settings", icon: .Settings }, t, .Click)
+            icon_text_button("New project", look, mut v)
+            harmo.button(mut v, "off", "Disabled", harmo.ButtonSpec { disabled: true }, t, .Click)
+            v.text("count", "${m.clicks} clicks", faint(mut v, look))
+        }
+    }
+}
+
+fn badges(t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Badges", look) { mut v =>
+        line(mut v, "badges") { mut v =>
+            harmo.badge(mut v, "default", "Default", .Accent, t)
+            harmo.badge(mut v, "secondary", "Secondary", .Neutral, t)
+            harmo.badge(mut v, "danger", "Overdue", .Danger, t)
+            harmo.tag(mut v, "live", "Live", .Some(t.success), t)
+        }
+    }
+}
+
+fn live(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Live data", look) { mut v =>
+        harmo.stat_group(mut v, "counters", t) { mut v =>
+            let list = stats(m)
+            for ix in 0..list.len() {
+                harmo.stat_tile(mut v, "counter$ix", harmo.StatSpec { label: list[ix].label.clone(), value: list[ix].value.clone(), trend: list[ix].change.clone() }, t)
+            }
+        }
+        clock(m, look, mut v)
+    }
+}
+
+fn media(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Media card", look) { mut v =>
+        harmo.card(mut v, "player", .Raised, t) { mut v =>
+            v.text("song", "Venous Return", words(mut v, 16.0, ui.FACE_SEMIBOLD, look.ink))
+            v.text("band", "The Capillaries", faint(mut v, look))
+            bars(m, look, mut v)
+            line(mut v, "controls") { mut v =>
+                harmo.icon_button(mut v, "back", harmo.IconButtonSpec { label: "Previous", icon: .ChevronsLeft }, t, .Click)
+                harmo.button(mut v, "play", if m.is_playing { "Pause" } else { "Play" }, harmo.ButtonSpec { size: .Small }, t, .Play)
+                harmo.icon_button(mut v, "next", harmo.IconButtonSpec { label: "Next", icon: .ChevronsRight }, t, .Click)
+            }
+        }
+    }
+}
+
+fn loading(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Loading", look) { mut v =>
+        ui.kit.skeleton_lines(mut v, "lines", 2, 12.0, 8.0, .Dark)
+        harmo.meter_bar(mut v, "progress", (m.ticks % 40).to_f32() / 40.0, t)
+        line(mut v, "wait") { mut v =>
+            ui.kit.spinner(mut v, "spinner", 18.0, look.accent)
+            v.text("text", "Loading results", faint(mut v, look))
+        }
+    }
+}
+
+fn form(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Form", look) { mut v =>
+        harmo.text_input(mut v, "email", harmo.InputSpec { label: "Email", placeholder: "ada@lovelace.dev", value: m.email.value.clone() }, t, { move text => .EmailText(move text) })
+        ui.kit.select(mut v, "role", "Select a role", roles(), m.role, m.is_role_open, .Dark, .ToggleRoles, { ix => .PickRole { ix } })
+        harmo.text_area(mut v, "notes", harmo.TextAreaSpec { label: "Notes", placeholder: "Tell us what you think" }, [m.notes.value.clone()], t, { _ix, move text => .NotesText(move text) }, { _ix => .Close })
+        harmo.checkbox(mut v, "accept", harmo.CheckboxSpec { label: "Accept terms", state: if m.accepts { .Checked } else { .Unchecked } }, t, .Accept)
+        line(mut v, "notify_row") { mut v =>
+            harmo.switch(mut v, "notify", harmo.SwitchSpec { label: "Notifications", checked: m.notifies }, t, .Notify)
+            v.text("notify_label", "Notifications", faint(mut v, look))
+        }
+        volume(m, look, mut v)
+    }
+}
+
+fn tabs(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Tabs", look) { mut v =>
+        harmo.tabs(mut v, "tabs", tab_names(), [90.0, 80.0, 70.0], m.tab, t, { ix => .Go { ix } })
+        v.text("panel", tab_text(m.tab), plain(mut v, look))
+    }
+}
+
+const COLUMNS: [ui.GridTrack; 4] = [.Fr { n: 1.0 }, .Fr { n: 1.6 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }]
+
+fn table(t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Table", look) { mut v =>
+        harmo.card(mut v, "table", .Tinted, t) { mut v =>
+            harmo.table_header(mut v, "head", ["Invoice", "Customer", "Status", "Amount"], COLUMNS, t)
+            let list = invoices()
+            for ix in 0..list.len() { invoice_row(list[ix], t, look, mut v) }
+        }
+    }
+}
+
+fn invoice_row(invoice: Invoice, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    harmo.table_row(mut v, invoice.number, COLUMNS, harmo.TableRowSpec {}, t) { mut v =>
+        harmo.table_cell(mut v, "number") { mut v => v.text("text", invoice.number, words(mut v, 13.0, ui.FACE_MONO, look.ink)) }
+        harmo.table_cell(mut v, "customer") { mut v => v.text("text", invoice.customer, plain(mut v, look)) }
+        harmo.table_cell(mut v, "status") { mut v =>
+            harmo.status(mut v, "badge", invoice.status, match invoice.status { "Paid" => .Success, "Overdue" => .Error, _ => .Neutral }, true, t)
+        }
+        harmo.table_cell(mut v, "amount") { mut v => v.text("text", invoice.amount, words(mut v, 13.0, ui.FACE_MONO, look.ink)) }
+    }
+}
+
+fn openers(t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Overlays", look) { mut v =>
+        line(mut v, "openers") { mut v =>
+            harmo.button(mut v, "dialog", "Open dialog", harmo.ButtonSpec { variant: .Secondary }, t, .Open { layer: .Dialog })
+            harmo.button(mut v, "menu", "Open menu", harmo.ButtonSpec { variant: .Secondary }, t, .Open { layer: .Menu })
+            harmo.button(mut v, "tip", "Show tip", harmo.ButtonSpec { variant: .Secondary }, t, .Open { layer: .Tip })
+            harmo.button(mut v, "toast", "Show toast", harmo.ButtonSpec { variant: .Secondary }, t, .Open { layer: .Toast })
+        }
+    }
+}
+
+/// Harmo has no menu and no tooltip: those are the shared ones.
+fn layers(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    harmo.dialog(mut v, "ask", harmo.DialogSpec { open: m.layer == .Dialog, title: "Discard the sample?" }, t, .Close) { mut v =>
+        v.text("text", "It can't be used after this.", plain(mut v, look))
+        line(mut v, "answers") { mut v =>
+            harmo.button(mut v, "keep", "Keep it", harmo.ButtonSpec { variant: .Secondary }, t, .Close)
+            harmo.button(mut v, "discard", "Discard", harmo.ButtonSpec { destructive: true }, t, .Close)
+        }
+    }
+    if m.layer == .Toast {
+        harmo.toaster(mut v, "toasts", [harmo.ToastEntry { id: 1, kind: .Success, title: "Saved", description: "All changes are stored" }], false, t, .Open { layer: .Toast }, { _is_over => .Open { layer: .Toast } }, { _id => .Close })
+    } else {
+        kit_floats(m, mut v)
+    }
+}
+
+fn list(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "List", look) { mut v =>
+        for ix in 0..m.tasks.len() {
+            v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.text_box("name", m.tasks[ix].name, .Fill, .Hug, plain(mut v, look))
+                harmo.button(mut v, "up", "Move up", harmo.ButtonSpec { variant: .Secondary, size: .XSmall }, t, .Up { ix })
+                harmo.button(mut v, "remove", "Remove", harmo.ButtonSpec { variant: .Tertiary, size: .XSmall }, t, .Remove { ix })
+            }
+        }
+        line(mut v, "add_row") { mut v => harmo.button(mut v, "add", "Add a task", harmo.ButtonSpec { size: .Small }, t, .Add) }
+    }
+}
+
+fn nesting(t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Nesting", look) { mut v =>
+        harmo.card(mut v, "outer", .Raised, t) { mut v =>
+            v.text("name", "Outer card", plain(mut v, look))
+            harmo.card(mut v, "inner", .Tinted, t) { mut v => v.text("core", "The innermost text", plain(mut v, look)) }
+        }
+        clipped(look, mut v)
+    }
+}
+
+fn texts(t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Text", look) { mut v =>
+        v.text("heading", "A heading", words(mut v, 22.0, ui.FACE_SEMIBOLD, look.ink))
+        prose(look, mut v)
+        line(mut v, "keys") { mut v =>
+            harmo.kbd(mut v, "key", "Ctrl+C", t)
+            v.text("does", "copies what you point at", faint(mut v, look))
+        }
+    }
+}
+
+fn own(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Only in Harmo", look) { mut v =>
+        harmo.segmented_sliding(mut v, "view", ["List", "Board", "Chart"], 80.0, m.own % 3, t, { ix => .Own { ix } })
+        harmo.meter(mut v, "stock", harmo.MeterSpec { segments: 5, filled: 1 + m.own % 3, kind: .Info }, t)
+        harmo.banner_with_action(mut v, "news", harmo.BannerSpec { kind: .Warning, message: "O negative is running low.", action_label: "Order" }, t, .Click)
+        harmo.setting_switch(mut v, "digest", harmo.SettingSpec { title: "Weekly digest", description: "One mail, on Mondays", checked: m.notifies }, t, .Notify)
+        harmo.radio_group(mut v, "sort", ["Newest first", "Oldest first", "By name"], m.own % 3, t, { ix => .Own { ix } })
+        harmo.search_input(mut v, "find", harmo.SearchSpec { value: m.own_text.clone(), shortcut: "Ctrl+K" }, t, .OwnText(""), { move text => .OwnText(move text) })
+        line(mut v, "team") { mut v =>
+            harmo.avatar(mut v, "ada", harmo.AvatarSpec { initials: "AL", accent: .Some(.Red) }, t)
+            harmo.avatar(mut v, "charles", harmo.AvatarSpec { initials: "CD" }, t)
+        }
+        harmo.empty_state_with_action(mut v, "empty", harmo.EmptyStateSpec { icon: .Inbox, title: "No donors today", description: "Invite the first one.", action_label: "Invite", framed: true }, t, .Click)
+    }
+}

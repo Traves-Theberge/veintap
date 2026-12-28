@@ -14,7 +14,7 @@ Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, a
 [**Try the demo**](https://traves-theberge.github.io/veintap/demo/) · [Watch the film](https://traves-theberge.github.io/veintap/#film) · [Guide](docs/guide.md) · [Libraries](docs/libraries.md) · [Changelog](CHANGELOG.md)
 
 > [!WARNING]
-> Veintap is new and Blood is pre-alpha, so both can change without notice. Use Blood **0.0.25**.
+> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25**, not older versions.
 
 ## How it works
 
@@ -60,6 +60,14 @@ veintap serve my-site-dev/dist
 
 Build production from your own source, which holds nothing of Veintap. The [guide](docs/guide.md) has every step, the options, and fixes for problems.
 
+### An app made with `ui`
+
+```bash
+veintap dev my-app
+```
+
+The copy, `my-app-dev`, has the picker in its window, or around its canvas in a browser. Build and run it as you do your app. The [guide](docs/guide.md#apps-made-with-ui) says what it can set up by itself, and what is left to do for the rest.
+
 ### A terminal app
 
 Try the picker in a sample app first:
@@ -77,15 +85,18 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 
 | Libraries | Draw | Status |
 | --- | --- | --- |
-| [blood-web](https://github.com/anomalyco/blood-web) | Web pages | **Works** |
-| [blood-clot](https://github.com/ChandlerBaskins/blood-clot), [Oxy](https://github.com/mysbryce/oxy)'s web pages | Web pages | Tested |
-| `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts), [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Harmo](https://github.com/windrunner21/harmo-blood), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/joenilan/plasma-ui) | Native windows and canvas | Tested |
+| [blood-web](https://github.com/anomalyco/blood-web), [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | Web pages | **Works** |
+| [Oxy](https://github.com/mysbryce/oxy)'s web pages | Web pages | Tested |
+| `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts) | Canvas and native windows | **Works** |
+| [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Harmo](https://github.com/windrunner21/harmo-blood), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/zomlit/plasma-ui) | Canvas and native windows | Tested |
 | `tui`, [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | Terminals | **Works** |
 | [batatui](https://github.com/orhun/batatui) | Terminals | In progress |
 | [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | Phones and native views | In progress |
 
 - **Works**: you can use it today.
-- **Tested**: Veintap finds the library's parts in our tests. The command that sets it up in your app is coming next.
+- **Tested**: it passes our tests, but something is still missing. For bloodcn, TOTEMui and Harmo that is an update to Blood 0.0.25 that their authors haven't merged yet.
+
+Picking in `ui` apps is tested in Chrome and in windows without a screen. We haven't tried it in a window on a screen yet. [Nine sample apps](examples/README.md) show it, one for each library.
 
 [Every library we know of](docs/libraries.md) has its status there. **Is yours missing, or is there something in it that you can't pick?** Please [open an issue](https://github.com/Traves-Theberge/veintap/issues/new?template=library.yml). If you make a UI library for Blood, we would love to hear from you.
 

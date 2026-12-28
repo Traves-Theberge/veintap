@@ -1,0 +1,15 @@
+/// Hemocharts, painted into `ui.View`.
+Package {
+    name: "example"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "hemocharts", source: .Git { url: "https://github.com/fcaravaca/hemocharts", rev: "7cc0ad65c7c4ce725102b4da72019d41e68ad0dd", path: "packages/core" }, caps: [] }
+        Dep { name: "hemocharts.ui", source: .Git { url: "https://github.com/fcaravaca/hemocharts", rev: "7cc0ad65c7c4ce725102b4da72019d41e68ad0dd", path: "packages/ui" }, caps: [] }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "ui.web", source: .Blood, allow_ffi: true }
+        Dep { name: "veintap.overlay" }
+        Dep { name: "veintap.index" }
+    ]
+    ffi: Ffi { symbols: ["open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*", "overlay_call", "read_target", "set_editor_url"] }
+}

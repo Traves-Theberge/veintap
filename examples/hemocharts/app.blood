@@ -1,0 +1,71 @@
+/// Hemocharts. It has charts only: the other sections are Blood's `ui.kit`, in ../shared.blood.
+namespace example
+
+fn size(width: u64, height: u64) -> hemocharts.Options { hemocharts.Options { width, height } }
+
+fn days() -> Vec<str> { ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] }
+
+fn values() -> Vec<f64> { [31.0, 42.0, 38.0, 55.0, 61.0, 47.0, 40.0] }
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let look = blood_look()
+    page(look, mut v, { mut v =>
+        kit_buttons(m, look, mut v)
+        kit_badges(look, mut v)
+        kit_live(m, look, mut v)
+        kit_motion(m, look, mut v)
+        media(m, look, mut v)
+        kit_loading(m, look, mut v)
+        kit_form(m, look, mut v)
+        kit_tabs(m, look, mut v)
+        kit_table(look, mut v)
+        kit_openers(look, mut v)
+        kit_list(m, look, mut v)
+        kit_nesting(look, mut v)
+        kit_text(look, mut v)
+        own(m, look, mut v)
+    }, { mut v => kit_layers(m, look, mut v) })
+}
+
+fn chart(mut v: ui.View<Msg>, key: str, width: f32, height: f32, frame: hemocharts.Frame) {
+    v.stack(key, ui.Box.fixed(width, height)) { mut v => hemocharts.ui.paint_colored(mut v, frame, 1.0) }
+}
+
+/// The bars of the media card are a chart here.
+fn media(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Media card", look) { mut v =>
+        ui.kit.card_titled(mut v, "player", "Venous Return", "The Capillaries", .Default, .Dark) { mut v =>
+            let wave = hemocharts.Chart { series: [hemocharts.Series.area("sound", [4.0, 9.0, 6.0, 12.0, 8.0, 14.0, 5.0])], options: hemocharts.Options { width: 260, height: 120, pad: 4.0 }, legend: false }
+            chart(mut v, "wave", 260.0, 120.0, hemocharts.themed(wave, hemocharts.Theme.blood()))
+            line(mut v, "controls") { mut v =>
+                ui.kit.icon_button(mut v, "back", "Previous", "backward.fill", .Md, .Ghost, .Dark, .Click)
+                ui.kit.icon_button(mut v, "play", if m.is_playing { "Pause" } else { "Play" }, if m.is_playing { "pause.fill" } else { "play.fill" }, .Md, .Primary, .Dark, .Play)
+                ui.kit.icon_button(mut v, "next", "Next", "forward.fill", .Md, .Ghost, .Dark, .Click)
+            }
+        }
+    }
+}
+
+fn own(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Only in Hemocharts", look) { mut v =>
+        let theme = hemocharts.Theme.blood()
+        ui.kit.segments(mut v, "kind", ["Columns", "Rows"], m.own, 300.0, .Dark, { ix => .Own { ix } })
+        chart(mut v, "days", 576.0, 200.0, if m.own == 0 { hemocharts.themed(hemocharts.categories_with(days(), values(), size(576, 200)), theme) } else { hemocharts.hbar(days(), values(), size(576, 200), theme) })
+        v.text("line_name", "A line", faint(mut v, look))
+        chart(mut v, "line", 576.0, 160.0, hemocharts.themed(hemocharts.values_with(values(), size(576, 160)), theme))
+        v.row("round", ui.Box { w: .Fill, h: .Hug, gap: 24.0 }) { mut v =>
+            chart(mut v, "uses", 220.0, 180.0, hemocharts.doughnut_themed(slices(), 0.6, size(220, 180), theme))
+            chart(mut v, "share", 220.0, 180.0, hemocharts.pie_themed(slices(), size(220, 180), theme))
+        }
+        chart(mut v, "heat", 300.0, 140.0, hemocharts.heatmap_themed([[1.0, 4.0, 2.0], [3.0, 5.0, 1.0]], size(300, 140), theme))
+    }
+}
+
+fn slices() -> Vec<hemocharts.Slice> {
+    [
+        hemocharts.Slice { value: 46.0, label: "Homes" }
+        hemocharts.Slice { value: 31.0, label: "Farms" }
+        hemocharts.Slice { value: 23.0, label: "Mills" }
+    ]
+}

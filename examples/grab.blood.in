@@ -1,0 +1,50 @@
+
+struct State {
+    model: Model
+    grab: veintap.overlay.Grab
+    surface: ui.web.Surface<Msg>
+    has_started: bool = false
+}
+
+const START_KEY: i32 = 57344
+
+/// Sends `msg` once, when the page has opened.
+fn start(mut v: ui.View<Msg>, move msg: Msg) { v.key(.Char { ch: 57344 }, ui.Mods {}, move msg) }
+
+fn new_grab() -> veintap.overlay.Grab {
+    let index = veintap.index.Index {}
+    veintap.index.scan("EXAMPLE_PATH", SOURCE, mut index)
+    if !SHARED.is_empty() { veintap.index.scan("examples/shared.blood", SHARED, mut index) }
+    scan_libraries(mut index)
+    veintap.overlay.Grab.new(move index, veintap.overlay.Options { toolbar: .Always, confirms_copy: true })
+}
+
+@export("overlay_call")
+pub fn overlay_call(handle: u64, call: u32, mods: u32, code: i32, data: [u8], mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let len = out.len()
+    s.grab.host_call(call, mods, code, data, mut out[0..len])
+}
+
+/// What is pointed out, for live.mjs: left, top, width, height, component, tag, source, whether it is known.
+@export("read_target")
+pub fn read_target(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    let .Some(mark) = s.grab.target else { return 0u32 }
+    let text = "${mark.rect.x}\t${mark.rect.y}\t${mark.rect.w}\t${mark.rect.h}\t${mark.component}\t${mark.tag}\t${mark.source}\t${mark.is_known}"
+    let bytes = std.bytes.of_str(text)
+    if bytes.len() > out.len() { return 0u32 }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_u32()
+}
+
+/// Gives the menu its "Open", for live.mjs: the samples have no editor to open.
+@export("set_editor_url")
+pub fn set_editor_url(handle: u64, url: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
+    defer { std.hot.box_put<State>(handle, move s) }
+    s.grab.options.editor_url = std.text.from_utf8_lossy(url).clone()
+    1u32
+}
