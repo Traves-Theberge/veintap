@@ -81,12 +81,15 @@ jobs:
         run: |
           ./scripts/install.sh
           echo "VEINTAP=$HOME/.local/bin/veintap" >> "$GITHUB_ENV"
+          echo "INSTALLED=$HOME/.local/share/veintap" >> "$GITHUB_ENV"
       # Windows PowerShell 5.1, which every Windows has.
       - name: Install the command
         if: runner.os == 'Windows'
         shell: powershell
         run: |
           .\scripts\install.ps1
-          "VEINTAP=$env:LOCALAPPDATA\Programs\Veintap\veintap.exe" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
+          "VEINTAP=$env:LOCALAPPDATA\Programs\Veintap\veintap.exe", "INSTALLED=$env:LOCALAPPDATA\Programs\Veintap" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
       - name: Use the command
         run: ./tests/guide/command.sh
+      - name: Pack the command as a release does, and use what was packed
+        run: ./scripts/pack.sh "$INSTALLED" veintap-test dist && ./tests/guide/packed.sh dist

@@ -49,7 +49,8 @@ runs:
         home="$HOME/toolchains/blood-$VERSION"
         mkdir -p "$home"
         case "$file" in
-          *.zip) unzip -q "$archive" -d "$home"; cygpath -w "$home/bin" >> "$GITHUB_PATH" ;;
+          # Windows has a tar that reads zip files. Git Bash has no unzip.
+          *.zip) "$(cygpath -S)/tar.exe" -xf "$archive" -C "$home"; cygpath -w "$home/bin" >> "$GITHUB_PATH" ;;
           *) tar -xzf "$archive" -C "$home"; echo "$home" >> "$GITHUB_PATH" ;;
         esac
         rm "$archive"
