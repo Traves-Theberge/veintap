@@ -140,7 +140,7 @@ Found a bug? [Open an issue](https://github.com/Traves-Theberge/veintap/issues/n
 
 Veintap is a port of [React Grab](https://github.com/aidenybai/react-grab) to Blood and its UI libraries. Written in Blood, for Blood UI.
 
-React Grab, and the design and behaviour that Veintap follows, are by Aiden Bai. The goal is to do everything that React Grab does, in the same way. Not here yet: plugins and the public API, opening in your editor, freezing the page while you pick, picking inside frames, and the `init` and `watch` commands.
+React Grab, and the design and behaviour that Veintap follows, are by Aiden Bai. The goal is to do everything that React Grab does, in the same way. Not here yet: plugins, and the `init` and `watch` commands. On web pages, opening in your editor, freezing the page while you pick, a public API and picking inside frames are coming next.
 
 Veintap is not affiliated with React Grab or with Blood's authors.
 

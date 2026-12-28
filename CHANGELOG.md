@@ -11,11 +11,16 @@ There is no numbered release yet, so entries are grouped by the day they reached
 - `veintap serve` shows a built site on your computer. It is written in Blood, on Blood's own web server.
 - Tests for 16 UI libraries, with [their results](packages/compat/README.md), one component at a time.
 - The first pickers for libraries with a renderer of their own: ichor by pc-style, blood-native with rubro, and bloodcell. They work in our tests, not yet in a real app.
+- The picker for `ui` apps opens an element's source in your editor, from the menu, with Ctrl+O or by a click on its name. Set `editor_url` for it.
+- In `ui` apps, the app holds still while you pick, and goes on where it was. `freezes: false` turns that off.
+- The picker for `ui` apps can be controlled from your own code: turn it on and off, change its options and what is copied, add rows to its menu, and hear what happens. `hue` changes its colours.
 
 ### Changed
 
 - In `ui` apps, the labels of elements that are close together no longer cover each other.
 - What you copy from a `ui` app says which row an element is in, and whether the control it belongs to is on, selected or disabled, in more libraries.
+- A drawing in a `ui` app is copied as `<canvas>` and a picture as `<image>`, not as `<spacer>`.
+- `veintap.overlay.Options` is no longer copied by itself: write `.clone()` where you use one twice.
 
 ### Fixed
 
@@ -23,6 +28,7 @@ There is no numbered release yet, so entries are grouped by the day they reached
 - In `ui` apps, the fade at the end of a list was picked instead of the row under it, and the icon of some close buttons instead of the button.
 - In `ui` apps, a dialog's title that a library moves to another place in the window is found again.
 - In `ui` apps, a faint line under the arrow of a menu is gone.
+- In `ui` apps, a field that was clicked no longer stays lit after the shortcut.
 
 ## 2026-12-28
 

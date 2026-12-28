@@ -1,0 +1,158 @@
+/// An app that moves by itself holds still while it is inspected.
+namespace veintap.overlay_freeze_tests
+
+const MS: u64 = 1000000
+
+@derive(Copy, Eq)
+enum Msg { Tick, Slide }
+
+@derive(Copy)
+struct Model { ticks: u64 = 0, is_far: bool = false }
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { v.key(.Char { ch: 120 }, ui.Mods {}, .Tick) }
+    v.key(.Char { ch: 121 }, ui.Mods {}, .Slide)
+    let far = v.spring("far", if m.is_far { 200.0 } else { 0.0 }, motion.SETTLE)
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        v.text("count", "Tick ${m.ticks}", ui.StyleId.none())
+        v.stack("space", ui.Box { w: ui.Sizing.fixed(1.0 + far), h: ui.Sizing.fixed(10.0) }) { _v => () }
+        v.button("add", "Add", .Slide)
+    }
+}
+
+fn on(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let next = move cmds
+    match msg {
+        .Tick => { m.ticks += 1; next.after(std.time.millis(100), .Tick) }
+        .Slide => m.is_far = !m.is_far
+    }
+    move next
+}
+
+struct Rig {
+    g: veintap.overlay.Grab
+    s: ui.web.Surface<Msg>
+    m: Model = Model {}
+    now: u64 = 1000000000
+    wakeup: ui.Wakeup = .Idle
+}
+
+fn Rig.send(mut r: Rig, kind: u32, a: i32, b: i32) {
+    r.now += 10 * MS
+    r.wakeup = veintap.overlay.step(mut r.g, mut r.s, mut r.m, r.now, kind, 0, a, b, draw, on).wakeup
+}
+fn Rig.wait(mut r: Rig, ms: u64) { for _ in 0..(ms / 10) { r.send(0, 0, 0) } }
+fn Rig.far(r: Rig) -> f32 {
+    let .Some(node) = r.s.win.slab.v.decl.find(ui.key("root").child("space")) else { return 0.0 }
+    (veintap.visible_rect(r.s.win, node.to_u64()) ?? ui.Rect.zero()).w - 1.0
+}
+
+fn rig(options: veintap.overlay.Options) -> Rig {
+    let r = Rig { g: veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, options), s: ui.web.Surface.open<Msg>(480.0, 360.0, false) }
+    r.wait(40)
+    r.send(ui.engine.EV_KEY, 120, 0)
+    r.wait(250)
+    r
+}
+fn quiet() -> veintap.overlay.Options { veintap.overlay.Options { toolbar: .Never } }
+
+test "timers stand still while picking and go on without a jump" {
+    let r = rig(quiet())
+    std.test.assert_eq("before", r.m.ticks, 3)
+    r.g.activate(r.s.win)
+    r.wait(2000)
+    std.test.assert_eq("while picking", r.m.ticks, 3)
+    r.g.deactivate()
+    r.wait(100)
+    std.test.assert_eq("one tick, not twenty", r.m.ticks, 4)
+    r.wait(1000)
+    std.test.assert_eq("the old pace", r.m.ticks, 14)
+}
+
+test "a still app asks for no frame, and afterwards for its timer at the right time" {
+    let r = rig(quiet())
+    r.g.activate(r.s.win)
+    r.send(ui.engine.EV_MOVE, 7600, 5600)
+    r.wait(1000)
+    assert r.wakeup is .Idle
+    r.g.deactivate()
+    r.wait(20)
+    let .At { deadline_ns } = r.wakeup else { assert false; return }
+    assert deadline_ns > r.now && deadline_ns <= r.now + 100 * MS
+}
+
+test "motion that has begun ends first, and new motion waits" {
+    let r = rig(quiet())
+    r.send(ui.engine.EV_KEY, 121, 0)
+    r.wait(30)
+    r.g.activate(r.s.win)
+    let early = r.far()
+    assert early > 0.0 && early < 200.0
+    r.wait(600)
+    let still = r.far()
+    assert still > early
+    r.wait(1000)
+    std.test.assert_eq("still", r.far(), still)
+}
+
+test "an app that changes from outside is still shown as it is" {
+    let r = rig(quiet())
+    r.g.activate(r.s.win)
+    r.wait(600)
+    r.m.is_far = true
+    r.s.win.invalidate()
+    r.wait(300)
+    std.test.assert_eq("motion waits", r.far(), 0.0)
+    r.g.deactivate()
+    r.wait(1500)
+    std.test.assert_eq("then runs", r.far(), 200.0)
+}
+
+test "a clock that was moved on doesn't hold the app back" {
+    let r = rig(quiet())
+    r.g.activate(r.s.win)
+    r.wait(1000)
+    r.g.deactivate()
+    r.wait(10)
+    // As when a field is edited, which brings the host's time.
+    r.s.win.now_ns = r.now
+    let ticks = r.m.ticks
+    r.wait(500)
+    assert r.m.ticks >= ticks + 4
+}
+
+test "the app holds still under the pointer on the toolbar's button" {
+    let r = rig(veintap.overlay.Options {})
+    r.wait(1500)
+    let bar = r.g.bar.rect(r.s.win.vp(), r.now)
+    r.send(ui.engine.EV_MOVE, ((bar.x + 12.0) * 16.0).to_i32(), ((bar.y + 12.0) * 16.0).to_i32())
+    let ticks = r.m.ticks
+    r.wait(800)
+    std.test.assert_eq("on the button", r.m.ticks, ticks)
+    r.send(ui.engine.EV_MOVE, 160, 1600)
+    r.wait(400)
+    assert r.m.ticks >= ticks + 3
+}
+
+test "holding still can be turned off, also while picking" {
+    let r = rig(veintap.overlay.Options { freezes: false, ..quiet() })
+    r.g.activate(r.s.win)
+    r.wait(500)
+    std.test.assert_eq("goes on", r.m.ticks, 8)
+    r.g.set_options(quiet())
+    r.wait(1000)
+    std.test.assert_eq("held", r.m.ticks, 8)
+    r.g.set_options(veintap.overlay.Options { freezes: false, ..quiet() })
+    r.wait(500)
+    std.test.assert_eq("goes on again", r.m.ticks, 13)
+}
+
+test "picking on and off many times loses no tick" {
+    let r = rig(quiet())
+    for _ in 0..20 {
+        r.g.toggle(r.s.win)
+        r.wait(50)
+    }
+    // Half of the second was spent picking.
+    std.test.assert_eq("ticks", r.m.ticks, 8)
+}

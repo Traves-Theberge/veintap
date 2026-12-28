@@ -1,0 +1,182 @@
+/// Opening an element's source in an editor.
+namespace veintap.overlay_tests
+
+const OPEN_KEY: i32 = 111
+const TAKE_OPENING: u32 = 11
+
+fn editor() -> veintap.overlay.Options { veintap.overlay.Options { editor_url: "vscode://file/app/{file}:{line}:{col}", ..quiet() } }
+fn Rig.opened(mut r: Rig) -> str { if r.g.take_opening() is .Some(opening) { opening.url.clone() } else { "" } }
+
+test "the shortcut opens the element's source and picking goes on" {
+    let r = keyed(editor())
+    r.chord()
+    r.hover(add())
+    r.key(OPEN_KEY, CMD)
+    std.test.assert_eq("url", r.opened(), "vscode://file/app/src/main.blood:6:9")
+    assert r.g.is_active() && r.copied() == "" && r.opened() == ""
+    r.hover(reset())
+    r.key(OPEN_KEY, CMD)
+    std.test.assert_eq("another element", r.opened(), "vscode://file/app/src/main.blood:7:9")
+}
+
+test "the menu opens the source" {
+    let r = keyed(editor())
+    r.chord()
+    r.right_click(add())
+    r.wait(400)
+    assert r.says("Open") && r.says("Ctrl+O")
+    r.click_row(3)
+    std.test.assert_eq("click", r.opened(), "vscode://file/app/src/main.blood:6:9")
+    assert !r.g.is_active() && !r.g.has_open_menu()
+    r.chord()
+    r.right_click(add())
+    r.key(OPEN_KEY, CMD)
+    std.test.assert_eq("key", r.opened(), "vscode://file/app/src/main.blood:6:9")
+}
+
+test "with several elements the first one's source opens" {
+    let r = keyed(editor())
+    r.chord()
+    r.click_on(SHIFT, reset())
+    r.click_on(SHIFT, add())
+    r.key(OPEN_KEY, CMD | SHIFT)
+    assert r.opened() == ""
+    r.key(OPEN_KEY, CMD)
+    std.test.assert_eq("url", r.opened(), "vscode://file/app/src/main.blood:7:9")
+}
+
+test "nothing opens without an element, a certain source or an editor" {
+    let r = keyed(editor())
+    r.key(OPEN_KEY, CMD)
+    assert r.opened() == ""
+    r.chord()
+    r.move_to(-5.0, -5.0)
+    r.key(OPEN_KEY, CMD)
+    assert r.opened() == "" && r.g.is_active()
+
+    let index = sites()
+    index.sites.push(site(16, "v.button", "add", .Named, .Some(2)))
+    r = rig_with(index, editor(), false)
+    r.chord()
+    r.right_click(add())
+    r.wait(400)
+    r.click_row(3)
+    assert r.opened() == "" && r.g.has_open_menu()
+
+    r = active()
+    r.right_click(add())
+    assert !r.says("Open")
+    r.key(27, 0)
+    r.key(OPEN_KEY, CMD)
+    assert r.opened() == "" && r.g.is_active()
+}
+
+test "a path is safe in an address" {
+    let index = sites()
+    for i in 0..index.sites.len() { index.sites[i].file = "a b/ü&{line}.blood" }
+    let r = rig_with(index, veintap.overlay.Options { editor_url: "/__open-in-editor?file={file}&line={line}", ..quiet() }, false)
+    r.chord()
+    r.hover(add())
+    r.key(OPEN_KEY, CMD)
+    std.test.assert_eq("url", r.opened(), "/__open-in-editor?file=a%20b/%C3%BC%26%7Bline%7D.blood&line=6")
+}
+
+test "the browser file takes an address once" {
+    let r = keyed(editor())
+    r.chord()
+    r.hover(add())
+    r.key(OPEN_KEY, CMD)
+    std.test.assert_eq("url", r.call(TAKE_OPENING, 0, 0, ""), "vscode://file/app/src/main.blood:6:9")
+    std.test.assert_eq("again", r.call(TAKE_OPENING, 0, 0, ""), "")
+}
+
+test "a source that couldn't be opened is said at the element, and can be tried again" {
+    let r = keyed(editor())
+    r.chord()
+    r.right_click(add())
+    r.key(OPEN_KEY, CMD)
+    let first = r.opened()
+    assert !r.g.is_active() && r.g.message() == ""
+    r.g.open_failed()
+    r.settle()
+    assert r.says("Couldn't open") && r.says("Retry") && r.says("Ok")
+    let label = r.rect(panel("message", 0))
+    assert near(label.y, r.rect(add()).bottom() + 12.0)
+    r.key(13, 0)
+    std.test.assert_eq("again", r.opened(), first)
+    assert r.copied() == "" && r.g.message() == ""
+    r.g.open_failed()
+    r.key(27, 0)
+    assert r.g.message() == "" && r.opened() == ""
+    r.g.open_failed()
+    std.test.assert_eq("nothing was asked for", r.g.message(), "")
+}
+
+test "a failure shows while picking goes on" {
+    let r = keyed(editor())
+    r.chord()
+    r.hover(add())
+    r.key(OPEN_KEY, CMD)
+    let _ = r.call(12, 0, 0, "")
+    r.settle()
+    assert r.says("Couldn't open") && !r.says("draw.button")
+    r.hover(reset())
+    assert r.says("Couldn't open") && r.says("draw.button") && r.g.is_active()
+    r.key(27, 0)
+    assert r.g.is_active() && !r.says("Couldn't open")
+}
+
+test "only web addresses, the page's own server and known editors are opened" {
+    for good in ["http://localhost:3000/open?f={file}", "https://a.test/{file}", "/__open?f={file}", "cursor://file/{file}:{line}", "zed://file/{file}"] {
+        assert veintap.overlay.may_open(good)
+    }
+    for bad in ["", "javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "data:text/html,x", "file:///etc/{file}", "blob:x", "//evil.test/{file}", "/\\evil.test", "http:evil", "{file}", "unknown://{file}"] {
+        assert !veintap.overlay.may_open(bad)
+    }
+    let r = keyed(veintap.overlay.Options { editor_url: "javascript:alert('{file}')", ..quiet() })
+    r.chord()
+    r.hover(add())
+    r.key(OPEN_KEY, CMD)
+    assert r.opened() == ""
+}
+
+fn Rig.click_name(mut r: Rig, panel_key: str) {
+    let name = r.rect(on_panel(panel_key, "name", 0))
+    r.click(0, name.x + 4.0, name.y + 6.0)
+}
+
+test "the name at the top of the menu opens the source" {
+    let r = keyed(editor())
+    r.chord()
+    r.right_click(add())
+    r.wait(400)
+    r.click_name("menu")
+    std.test.assert_eq("url", r.opened(), "vscode://file/app/src/main.blood:6:9")
+    assert !r.g.is_active() && r.copied() == "" && r.m.count == 0
+}
+
+test "the name over a comment opens the source and keeps what was typed" {
+    let r = keyed(editor())
+    r.chord()
+    r.hover(add())
+    r.key(13, 0)
+    r.type_text("Red")
+    r.wait(400)
+    r.click_name("note")
+    std.test.assert_eq("url", r.opened(), "vscode://file/app/src/main.blood:6:9")
+    assert r.g.mode is .Comment && r.g.comment() == "Red" && r.says("draw.button")
+    r.g.open_failed()
+    r.settle()
+    assert r.says("Couldn't open") && r.g.comment() == "Red"
+    r.click_name("note")
+    std.test.assert_eq("again", r.opened(), "vscode://file/app/src/main.blood:6:9")
+    assert r.says("draw.button") && !r.says("Couldn't open")
+}
+
+test "a name without a source or an editor is only a name" {
+    let r = active()
+    r.right_click(add())
+    r.wait(400)
+    r.click_name("menu")
+    assert r.g.has_open_menu() && r.opened() == ""
+}

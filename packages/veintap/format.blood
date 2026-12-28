@@ -25,8 +25,9 @@ pub struct Element {
     pub selector: str = ""
 }
 
-fn kind_tag(kind: ui.engine.Kind) -> str {
-    match kind {
+/// What the node is called. Blood keeps canvases and images as spacers that something is drawn in.
+fn tag_of(d: ui.engine.Decl, node: u64) -> str {
+    match d.kind[node] {
         .Row { .. } => "row"
         .Col { .. } => "col"
         .Stack => "stack"
@@ -35,7 +36,7 @@ fn kind_tag(kind: ui.engine.Kind) -> str {
         .List { .. } => "list"
         .Text => "text"
         .Button => "button"
-        .Spacer => "spacer"
+        .Spacer => if is_canvas(d, node) { "canvas" } else if is_image(d, node) { "image" } else { "spacer" }
         .Icon => "icon"
         .Surface { .. } => "surface"
     }
@@ -89,7 +90,7 @@ pub fn Resolver.element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Elemen
     if is_word(node) { return r.word_element(w, node) }
     let d = w.slab.v.decl
     let t = trace(r, d, node)
-    let e = Element { tag: kind_tag(d.kind[node]), label: label_of(w, node), selector: t.selector.clone(), found: Found {} }
+    let e = Element { tag: tag_of(d, node), label: label_of(w, node), selector: t.selector.clone(), found: Found {} }
     let own = w.a11y.node(d.id[node])
     let call = ""
     let key = ""
@@ -243,6 +244,25 @@ pub fn Resolver.format(r: Resolver, elements: [Element], comment: str, context_l
         push_element(mut out, r, elements[i], context_lines)
     }
     out
+}
+
+/// Where one call is written.
+@derive(Eq)
+pub struct Source {
+    pub file: str
+    pub line: u32
+    pub col: u32
+    /// The function that the call is in: `app.draw`.
+    pub function: str
+    /// The call itself: `v.button`, or `hero.button` for a component.
+    pub call: str
+}
+
+/// The one place that `element` comes from; `.None` when there are several or none is known.
+pub fn Resolver.source(r: Resolver, element: Element) -> Option<Source> {
+    if element.found.places.len() != 1 { return .None }
+    let s = r.index.sites[element.found.places[0].site.to_u64()]
+    .Some(Source { file: s.file.clone(), line: s.line, col: s.col, function: s.owner.clone(), call: s.call.clone() })
 }
 
 /// The locations alone, one a line and each once; empty when no source is known.

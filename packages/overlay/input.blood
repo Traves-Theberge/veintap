@@ -6,6 +6,7 @@ const DRAG_START_PT: f32 = 2.0
 /// Offers an event to the overlay before the app sees it. When this returns `true`, the overlay
 /// used it and the app must not get it.
 pub fn Grab.input<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, ev: ui.engine.HostEvent) -> bool {
+    if !g.options.enabled { return false }
     g.now_ns = std.num.max(g.now_ns, ev.t_ns)
     let mods = ui.engine.mac_mods(ev.mods)
     match ev.kind {
@@ -23,9 +24,12 @@ pub fn Grab.input<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, ev: ui.engine.HostEven
             }
         }
         ui.engine.EV_KEY | ui.engine.EV_TEXT => {
-            if ev.input(g.x, g.y) is .Some(input) && input is .Key { key, mods: held } {
-                g.key(w, key, held, (ev.mods & ui.engine.MOD_REPEAT) != 0u32)
-            } else { false }
+            g.clicked_focus = .None
+            let .Some(input) = ev.input(g.x, g.y) else { return false }
+            let .Key { key, mods: held } = input else { return false }
+            let is_taken = g.key(w, key, held, (ev.mods & ui.engine.MOD_REPEAT) != 0u32)
+            if !is_taken && g.hold.is_waiting && w.eph.pointer_focus { g.clicked_focus = .Some(w.eph.focus) }
+            is_taken
         }
         ui.engine.EV_KEY_UP | ui.engine.EV_MODS => {
             g.commit_without_shift(w, ev.kind, mods)
@@ -85,6 +89,11 @@ fn Grab.is_on<Msg>(g: Grab, w: ui.Scene<Msg>, id: ui.Id) -> bool {
     rect.contains(g.x, g.y)
 }
 
+/// The element's name at the top of a menu or a comment opens the source.
+fn Grab.is_on_name<Msg>(g: Grab, w: ui.Scene<Msg>, panel: ui.Id) -> bool {
+    g.is_on(w, box_in(box_in(panel, "in", 0), "name", 0)) && g.can_open()
+}
+
 /// The part of the overlay under the pointer, as the last frame showed it.
 fn Grab.spot_at<Msg>(g: Grab, w: ui.Scene<Msg>) -> Option<Spot> {
     let layer = layer_id()
@@ -92,6 +101,7 @@ fn Grab.spot_at<Msg>(g: Grab, w: ui.Scene<Msg>) -> Option<Spot> {
         let menu = box_in(layer, "menu", 0)
         let panel = box_in(menu, "panel", 0)
         for i in 0..g.menu.items.len() { if g.is_on(w, box_in(box_in(panel, "in", 0), "row", i)) { return .Some(.Row { at: i }) } }
+        if g.is_on_name(w, panel) { return .Some(.Name) }
         if g.is_on(w, panel) { return .Some(.Menu) }
     }
     if g.has_failed() {
@@ -103,6 +113,7 @@ fn Grab.spot_at<Msg>(g: Grab, w: ui.Scene<Msg>) -> Option<Spot> {
     if g.mode is .Comment {
         let panel = box_in(box_in(layer, "note", 0), "panel", 0)
         if g.is_on(w, box_in(box_in(panel, "in", 0), "submit", 0)) { return .Some(.Submit) }
+        if g.is_on_name(w, panel) { return .Some(.Name) }
         if g.is_on(w, panel) { return .Some(.Note) }
     }
     if !g.is_over_bar(w.vp()) { return .None }
@@ -169,6 +180,7 @@ fn Grab.hover<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, did_move: bool) -> bool {
             let dy = g.y - y
             if dx * dx + dy * dy > DRAG_START_PT * DRAG_START_PT {
                 g.set_mode(.Drag { x, y })
+                g.tell(.DragStarted { x, y })
                 g.cover(w, x, y)
             }
         }
@@ -186,7 +198,7 @@ fn Grab.press<Msg>(mut g: Grab, w: ui.Scene<Msg>, button: ui.Button, mods: ui.Mo
     g.bar.phase = .Still
     let is_left = button is .Left
     let is_on_bar = g.spot is .Some(.BarAction | .BarFold)
-    if g.has_open_menu() && !(g.spot is .Some(.Row { .. } | .Menu)) {
+    if g.has_open_menu() && !(g.spot is .Some(.Row { .. } | .Menu | .Name)) {
         let was_bar_menu = g.menu.kind is .Bar
         g.dismiss_menu()
         // The press that closes a menu does nothing else, except on the toolbar.
@@ -216,9 +228,11 @@ fn Grab.press<Msg>(mut g: Grab, w: ui.Scene<Msg>, button: ui.Button, mods: ui.Mo
         .Pick => {
             if !g.is_keyboard { g.follow_pointer(w) }
             if button is .Right {
-                if g.target is .Some(_) {
+                if g.target is .Some(mark) {
+                    let id = mark.id
                     g.anchor = g.pointer_share(g.subject_rect())
                     g.set_mode(.Menu { x: g.x, y: g.y })
+                    g.tell(.MenuOpened { id, x: g.x, y: g.y })
                     g.open_menu(.Element)
                 }
                 g.ignores_release = true
@@ -246,9 +260,13 @@ fn Grab.click<Msg>(mut g: Grab, w: ui.Scene<Msg>, spot: Spot) {
         }
         .BarFold => g.collapse_bar(!g.bar.state.is_collapsed)
         .Row { at } => g.run_item(w, at)
-        .Retry => g.retry_copy()
+        .Retry => g.retry()
         .Ok => g.drop_feedback()
         .Submit => g.submit_comment(w)
+        .Name => {
+            g.open_source()
+            if g.has_open_menu() { g.stop() }
+        }
         .Menu | .Label | .Note => ()
     }
 }
@@ -283,6 +301,7 @@ fn Grab.release<Msg>(mut g: Grab, w: ui.Scene<Msg>, mods: ui.Mods) -> bool {
             g.set_mode(.Pick)
             let had_picked = !g.picked.is_empty()
             let covered = std.mem.replace(mut g.covered, [])
+            g.tell(.DragEnded { ids: [mark.id for mark in covered], rect: drag_rect(x, y, g.x, g.y) })
             for mark in covered {
                 if !([other.id for other in g.picked]).contains(mark.id) { g.picked.push(mark.clone()) }
             }
@@ -299,7 +318,7 @@ fn Grab.submit_comment<Msg>(mut g: Grab, w: ui.Scene<Msg>) { g.take(w, g.subject
 fn Grab.key<Msg>(mut g: Grab, w: ui.Scene<Msg>, key: ui.KeyIn, mods: ui.Mods, is_repeat: bool) -> bool {
     if g.has_open_menu() { g.menu_key(w, key, mods, is_repeat); return true }
     if g.has_failed() && key is .Enter | .Escape && !is_repeat {
-        if key is .Enter { g.retry_copy() } else { g.drop_feedback() }
+        if key is .Enter { g.retry() } else { g.drop_feedback() }
         return true
     }
     let is_shortcut = g.shortcut().is(key, mods)
@@ -319,6 +338,11 @@ fn Grab.key<Msg>(mut g: Grab, w: ui.Scene<Msg>, key: ui.KeyIn, mods: ui.Mods, is
             .Right => g.walk(w, .Next)
             .Tab => g.walk(w, if mods.shift { .Previous } else { .Next })
             _ => {
+                let is_open = !is_shortcut && (mods.cmd || mods.ctrl) && !mods.shift && !mods.opt && plain_key(key) == plain_key(.Char { ch: OPEN_LETTER })
+                if is_open && g.can_open() {
+                    if !is_repeat { g.open_source() }
+                    return true
+                }
                 if g.hold.is_holding && !is_shortcut && (mods.cmd || mods.ctrl) { g.end_hold(); return false }
                 // The shortcut again copies what is outlined.
                 if is_shortcut && !is_repeat && !g.hold.is_holding { g.take(w, g.subject(), "", .Copy, false) }

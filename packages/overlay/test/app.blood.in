@@ -1,0 +1,29 @@
+/// The page of browser.mjs: a button, a field, a text that counts and a canvas that turns.
+namespace example
+
+enum Msg { Tick, Add, Email(ui.FieldChange) }
+
+struct Model { ticks: u64 = 0, clicks: u64 = 0, email: ui.TextField = ui.TextField {} }
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    v.col("root", ui.Box { h: .Fill, gap: 16.0, pad: ui.Insets.all(24.0) }) { mut v =>
+        v.text("ticks", "Tick ${m.ticks}", ui.StyleId.none())
+        v.button("add", "Clicked ${m.clicks} times", .Add)
+        v.text_field("email", "Email", m.email, ui.FieldSpec {}, { move change => .Email(move change) })
+        v.canvas("dial", ui.Size { w: 120.0, h: 40.0 }) { mut c, t =>
+            let x = 100.0 * t.cycle_ms(1000)
+            c.line(ui.canvas.Pt.new(x, 0.0), ui.canvas.Pt.new(x, 40.0), ui.canvas.StrokeStyle { width: 4.0, ink: ui.Color.srgb(220, 30, 40, 1.0) })
+        }
+    }
+}
+
+fn on(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let next = move cmds
+    match move msg {
+        .Tick => { m.ticks += 1; next.after(std.time.millis(100), .Tick) }
+        .Add => m.clicks += 1
+        .Email(change) => { let _ = m.email.apply_change(change) }
+    }
+    move next
+}

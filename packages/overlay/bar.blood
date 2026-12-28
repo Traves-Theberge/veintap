@@ -45,7 +45,14 @@ pub enum Edge { Top, Bottom, Left, Right }
 
 /// What a click on an element does.
 @derive(Copy, Eq, Show)
-pub enum Action { Copy, CopyPath, Comment }
+pub enum Action {
+    Copy
+    CopyPath
+    Comment
+    Open
+    /// The app's own row, by its place in `Options.items`.
+    Item { at: u64 }
+}
 
 /// What the toolbar remembers. A collapsed toolbar turns the shortcut off too.
 @derive(Copy, Eq, Show)
@@ -203,6 +210,7 @@ fn chevron_angle(e: Edge, is_collapsed: bool) -> f32 {
 fn nearest_turn(from: f32, to: f32) -> f32 { to - std.f32.round((to - from) / 360.0) * 360.0 }
 
 fn Grab.has_toolbar(g: Grab) -> bool {
+    if !g.options.enabled { return false }
     match g.options.toolbar {
         .Always => true
         // Collapsed it stays, because it is the only way back.
@@ -212,7 +220,7 @@ fn Grab.has_toolbar(g: Grab) -> bool {
 }
 
 /// Whether the shortcut works: a collapsed toolbar turns it off.
-pub fn Grab.is_enabled(g: Grab) -> bool { g.options.toolbar is .Never || !g.bar.state.is_collapsed }
+pub fn Grab.is_enabled(g: Grab) -> bool { g.options.enabled && (g.options.toolbar is .Never || !g.bar.state.is_collapsed) }
 
 /// Where the toolbar is and what it remembers.
 pub fn Grab.bar_state(g: Grab) -> BarState { g.bar.state }
@@ -226,7 +234,7 @@ pub fn Grab.take_bar_state(mut g: Grab) -> Option<BarState> {
 /// Puts the toolbar back as it was, without motion.
 pub fn Grab.restore_bar(mut g: Grab, state: BarState) {
     g.bar.state = BarState { ratio: if state.ratio >= 0.0 { within(state.ratio, 0.0, 1.0) } else { 0.5 }, ..state }
-    if state.action is .CopyPath { g.bar.state.action = .Copy }
+    if state.action is .CopyPath | .Open | .Item { .. } { g.bar.state.action = .Copy }
     g.bar.phase = .Still
     g.bar.snap.jump(0.0)
     g.bar.fold.jump(if state.is_collapsed { 1.0 } else { 0.0 })

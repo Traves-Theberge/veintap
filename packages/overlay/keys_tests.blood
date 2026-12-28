@@ -35,6 +35,21 @@ test "another key makes it a different shortcut" {
     assert !r.g.is_active()
 }
 
+test "the shortcut doesn't light up what was clicked last" {
+    let r = rig()
+    r.click_on(0, add())
+    assert r.s.win.eph.focus == add() && !r.s.win.focus_visible()
+    r.send(ui.engine.EV_KEY, CMD, 99, 0)
+    assert !r.s.win.focus_visible()
+    r.wait(100)
+    r.click_on(0, reset())
+    r.move_to(-1.0, -1.0)
+    assert !r.g.is_active() && r.m.has_reset
+    assert !r.s.win.focus_visible() && r.s.win.eph.focus == add()
+    r.key(120, 0)
+    assert r.s.win.focus_visible()
+}
+
 test "toggled on, picking outlives the keys" {
     let r = active()
     r.key_up(99, CMD)
@@ -118,7 +133,7 @@ test "the shortcut again copies what is outlined" {
 fn Rig.call(mut r: Rig, call: u32, mods: u32, code: i32, text: str) -> str {
     let out: [u8; 256] = [0u8; 256]
     let n = r.g.host_call(call, mods, code, std.bytes.of_str(text), mut out[0..256])
-    if call == 4 || call == 8 { std.text.from_utf8_lossy(out[0..n.to_u64()]) } else { "$n" }
+    if call == 4 || call == 8 || call == TAKE_OPENING { std.text.from_utf8_lossy(out[0..n.to_u64()]) } else { "$n" }
 }
 
 test "the browser file learns which keys to forward" {

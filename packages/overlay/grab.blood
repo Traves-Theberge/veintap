@@ -9,8 +9,9 @@ const FADE_MS: u64 = 250
 @derive(Copy, Eq, Show)
 pub enum Toolbar { WhileActive, Always, Never }
 
-@derive(Copy)
 pub struct Options {
+    /// `false` leaves the overlay out: it draws nothing and takes no event.
+    pub enabled: bool = true
     pub toolbar: Toolbar = .Always
     /// Enclosing calls written after each element.
     pub context_lines: u64 = veintap.DEFAULT_CONTEXT_LINES
@@ -25,6 +26,16 @@ pub struct Options {
     pub confirms_copy: bool = false
     /// Writes shortcuts as on a Mac.
     pub is_mac: bool = false
+    /// Holds the app's timers, motion and canvases still while picking.
+    pub freezes: bool = true
+    pub shows: Parts = Parts {}
+    /// Turns the overlay's colours by this many degrees: 120 is green, 240 blue.
+    pub hue: f32 = 0.0
+    /// Rows of your own at the end of an element's menu. A choice comes as the event `ItemChosen`.
+    pub items: Vec<MenuItem> = []
+    /// The address that opens a source in an editor, with `{file}`, `{line}` and `{col}` in it. Empty,
+    /// there is no "Open".
+    pub editor_url: str = ""
 }
 
 @derive(Copy, Eq, Show)
@@ -54,6 +65,7 @@ pub struct Mark {
     /// Its source location, or why there is none.
     pub source: str
     pub is_known: bool
+    priv place: Option<veintap.Source>
 }
 
 @derive(Copy, Eq)
@@ -70,11 +82,13 @@ struct Feedback {
     until_ns: u64 = 0
     /// Kept to try again.
     text: str = ""
+    /// What couldn't be opened; without it, a failure is one of copying.
+    opening: Option<Opening> = .None
 }
 
 /// A part of the overlay that the pointer can be on.
 @derive(Copy, Eq)
-enum Spot { BarAction, BarFold, Row { at: u64 }, Menu, Retry, Ok, Label, Submit, Note }
+enum Spot { BarAction, BarFold, Row { at: u64 }, Menu, Retry, Ok, Label, Submit, Note, Name }
 
 /// One per window.
 pub struct Grab {
@@ -93,6 +107,7 @@ pub struct Grab {
     priv menu: Menu = Menu {}
     priv flow: Flow = Flow {}
     priv hold: Hold = Hold {}
+    priv freeze: Freeze = Freeze {}
     /// What a click does in this round of picking.
     priv armed: Action = .Copy
     priv is_from_bar: bool = false
@@ -108,12 +123,21 @@ pub struct Grab {
     /// The size of a device pixel in points, or 0 while the host hasn't said.
     priv px: f32 = 0.0
     priv copied: Option<str> = .None
+    /// The text that the host hasn't confirmed yet.
+    priv unconfirmed: Option<str> = .None
+    priv events: Vec<Event> = []
+    priv opening: Option<Opening> = .None
+    priv asked: Option<Asked> = .None
+    /// While a comment is typed, its head says that the editor didn't open.
+    priv failed_in_note: bool = false
     priv trail: Vec<ui.Id> = []
     priv is_keyboard: bool = false
     priv x: f32 = -1.0
     priv y: f32 = -1.0
     priv app_holds_pointer: bool = false
     priv ignores_release: bool = false
+    /// What had the app's focus from a click when the shortcut went down.
+    priv clicked_focus: Option<ui.Id> = .None
     priv now_ns: u64 = 0
     priv drawn_ns: u64 = 0
     priv seen_frame: u64 = 0
@@ -123,7 +147,7 @@ pub struct Grab {
 }
 
 pub fn Grab.new(move index: veintap.index.Index, options: Options) -> Grab {
-    let g = Grab { options, resolver: veintap.Resolver.new(move index) }
+    let g = Grab { options: options.clone(), resolver: veintap.Resolver.new(move index) }
     g.bar.chevron.jump(chevron_angle(.Bottom, false))
     g
 }
@@ -145,12 +169,16 @@ pub fn Grab.set_pixel_ratio(mut g: Grab, ratio: f32) {
 pub fn Grab.is_active(g: Grab) -> bool { !(g.mode is .Off) }
 
 /// The text to put on the clipboard, once.
-pub fn Grab.take_copy(mut g: Grab) -> Option<str> { std.mem.replace(mut g.copied, .None) }
+pub fn Grab.take_copy(mut g: Grab) -> Option<str> {
+    let text = std.mem.replace(mut g.copied, .None)
+    if !g.options.confirms_copy && text.clone() is .Some(taken) { g.tell(.Copied { text: taken }) }
+    text
+}
 
 /// The message over the last copied elements, while it shows.
 pub fn Grab.message(g: Grab) -> str {
     if g.feedback.marks.is_empty() { return "" }
-    match g.feedback.outcome { .Copying => "Copying…", .Copied => "Copied", .Failed => "Couldn't copy" }
+    match g.feedback.outcome { .Copying => "Copying…", .Copied => "Copied", .Failed => if g.feedback.opening is .Some(_) { "Couldn't open" } else { "Couldn't copy" } }
 }
 
 /// The comment typed so far.
@@ -158,6 +186,7 @@ pub fn Grab.comment(g: Grab) -> str { g.note.text.clone() }
 
 /// The host wrote the clipboard. Needed only with `Options.confirms_copy`.
 pub fn Grab.copy_done(mut g: Grab) {
+    if std.mem.replace(mut g.unconfirmed, .None) is .Some(text) { g.tell(.Copied { text: text.clone() }) }
     if g.feedback.marks.is_empty() || !(g.feedback.outcome is .Copying) { return }
     g.feedback.outcome = .Copied
     g.feedback.until_ns = g.now_ns + COPIED_MS * MS
@@ -166,15 +195,20 @@ pub fn Grab.copy_done(mut g: Grab) {
 
 /// The host couldn't write the clipboard. The label offers to try again until it is answered.
 pub fn Grab.copy_failed(mut g: Grab) {
+    g.unconfirmed = .None
+    g.tell(.CopyFailed)
     if g.feedback.marks.is_empty() { return }
     g.feedback.outcome = .Failed
     g.is_dirty = true
 }
 
+fn Grab.dye(g: Grab) -> Dye { Dye.new(g.options.hue) }
+
 fn Grab.has_failed(g: Grab) -> bool { !g.feedback.marks.is_empty() && g.feedback.outcome is .Failed }
 
-fn Grab.retry_copy(mut g: Grab) {
-    g.copied = .Some(g.feedback.text.clone())
+fn Grab.retry(mut g: Grab) {
+    if g.feedback.opening.clone() is .Some(opening) { g.retry_open(opening); return }
+    g.hand_over(g.feedback.text.clone())
     g.start_feedback()
 }
 
@@ -199,12 +233,13 @@ pub fn Grab.insert_text(mut g: Grab, text: str) -> bool {
 }
 
 pub fn Grab.activate<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
-    if g.is_active() { return }
+    if g.is_active() || !g.is_enabled() { return }
     g.feedback = Feedback {}
     g.armed = .Copy
     g.is_from_bar = false
     g.close_menu()
     g.set_mode(.Pick)
+    g.tell(.Activated)
     g.follow_pointer(w)
 }
 
@@ -218,6 +253,7 @@ pub fn Grab.deactivate(mut g: Grab) {
     g.covered.clear()
     g.trail.clear()
     g.is_keyboard = false
+    g.tell(.Deactivated)
 }
 
 pub fn Grab.toggle<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
@@ -234,7 +270,10 @@ pub fn Grab.set_hidden(mut g: Grab, move ids: Vec<ui.Id>) {
 fn Grab.set_mode(mut g: Grab, mode: Mode) {
     if g.mode == mode { return }
     if g.mode is .Menu { .. } { g.close_menu() }
+    let was_comment = g.mode is .Comment
     g.mode = mode
+    g.failed_in_note = false
+    if was_comment { g.tell(.CommentEnded) } else if mode is .Comment { g.tell(.CommentStarted) }
     g.is_dirty = true
 }
 
@@ -258,6 +297,7 @@ fn mark_of<Msg>(r: veintap.Resolver, w: ui.Scene<Msg>, node: u64) -> Mark {
     let (component, tag) = r.name_parts(element)
     Mark {
         component: move component
+        place: r.source(element)
         id: veintap.id_of(w, node)
         rect: veintap.visible_rect(w, node) ?? ui.Rect.zero()
         corners: veintap.visible_corners(w, node)
@@ -277,6 +317,7 @@ fn Grab.aim<Msg>(mut g: Grab, w: ui.Scene<Msg>, node: Option<u64>) {
     }
     if g.target is .Some(mark) && mark.id == veintap.id_of(w, at) { return }
     g.target = .Some(mark_of(g.resolver, w, at))
+    g.tell(.Hovered { id: veintap.id_of(w, at) })
     g.is_dirty = true
 }
 
@@ -358,7 +399,8 @@ fn Grab.take<Msg>(mut g: Grab, w: ui.Scene<Msg>, ids: [ui.Id], comment: str, act
     if elements.is_empty() || text.is_empty() { g.back_to_pick(); return }
     let anchor = if marks.len() > 1 { 0.5 } else if g.mode is .Comment | .Menu { .. } { g.anchor } else { g.pointer_share(marks[0].rect) }
     if g.hold.is_holding { g.back_to_pick() } else { g.deactivate() }
-    g.copied = .Some(text.clone())
+    g.tell(.Selected { ids: [mark.id for mark in marks], comment: comment.clone() })
+    g.hand_over(text)
     g.feedback = Feedback { anchor, marks: move marks, is_together, text: move text }
     g.start_feedback()
 }
@@ -482,6 +524,7 @@ fn Grab.spans(g: Grab) -> Vec<Span> {
 /// Prepares the scene for the next frame: redraws the app when the overlay changed.
 pub fn Grab.before_step<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, now_ns: u64) {
     g.now_ns = std.num.max(g.now_ns, now_ns)
+    g.unlight_focus(mut w)
     g.is_reduced = !(w.motion.pref is .Full)
     // The app answers the held keys first, so a copy of its own still works.
     if g.hold.is_waiting && g.now_ns >= g.hold.due_ns { g.finish_hold(w) }
@@ -506,6 +549,7 @@ const REDRAWS_MAX: u64 = 3
 /// Whether the frame just laid out has to be drawn again before it is shown, because an
 /// annotation is off its element. The overlay is declared before the app's layout is known.
 fn Grab.wants_redraw<Msg>(mut g: Grab, mut w: ui.Scene<Msg>) -> bool {
+    g.unlight_focus(mut w)
     g.follow_app(w)
     g.settle_flow(w)
     if !g.is_dirty || w.quit { return false }

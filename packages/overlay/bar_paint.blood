@@ -11,9 +11,10 @@ fn bar_button<Msg>(mut v: ui.View<Msg>, key: str, room: ui.Size, x: f32, y: f32,
     place(mut v, key, 0, room, at, ui.Style { bg: .Some(ink), radius: BAR_BUTTON_RADIUS, opacity: ui.clamp01(alpha), scale }) { _v => () }
 }
 
-fn Grab.button_ink(g: Grab, spot: Spot) -> ui.Color { if g.pressed == .Some(spot) { rgb(0x1A0607u32).with_alpha(0.33) } else { veil() } }
+fn Grab.button_ink(g: Grab, spot: Spot) -> ui.Color { if g.pressed == .Some(spot) { g.dye().rgb(0x1A0607u32).with_alpha(0.33) } else { g.dye().veil() } }
 
 fn Grab.paint_bar<Msg>(g: Grab, mut v: ui.View<Msg>) {
+    let dye = g.dye()
     let px = g.px
     let now = g.now_ns
     let vp = v.vp()
@@ -37,20 +38,20 @@ fn Grab.paint_bar<Msg>(g: Grab, mut v: ui.View<Msg>) {
     }
     let down = if g.last_pressed == .Some(.BarFold) { g.press_scale(.BarFold, 0.97) } else { 1.0 }
     g.paint_drip(mut v, rect)
-    let style = ui.Style { opacity: shown, scale: mix(1.0, DIM_SCALE, g.bar.dim.at(now)) * down * mix(0.6, 1.0, grown), ..cast(radii) }
+    let style = ui.Style { opacity: shown, scale: mix(1.0, DIM_SCALE, g.bar.dim.at(now)) * down * mix(0.6, 1.0, grown), ..cast(dye, radii) }
     place(mut v, "toolbar", 0, vp, rect, style) { mut v =>
         let room = ui.Size { w: rect.w, h: rect.h }
-        skin(mut v, room, radii, px)
+        skin(mut v, dye, room, radii, px)
         let inside = g.bar.inside.at(now)
         if inside > 0.0 {
             let (x, y) = if is_across { (BAR_ICON_MIDDLE, BAR_SHORT / 2.0) } else { (BAR_SHORT / 2.0, BAR_ICON_MIDDLE) }
             let on = g.bar.on.at(now)
             if g.spot == .Some(.BarAction) && !g.is_active() { bar_button(mut v, "hover", room, x, y, g.button_ink(.BarAction), inside, 1.0) }
-            bar_button(mut v, "on", room, x, y, fresh(), ui.clamp01(on) * inside, mix(0.4, 1.0, on))
+            bar_button(mut v, "on", room, x, y, dye.fresh(), ui.clamp01(on) * inside, mix(0.4, 1.0, on))
             let at = ui.Rect { x: x - 7.0, y: y - 7.0, w: 14.0, h: 14.0 }
             place(mut v, "action", 0, room, at, ui.Style { opacity: inside, scale: g.lively_scale(.BarAction) }) { mut v =>
                 let whole = shown * inside
-                let ink = if whole > 0.0 { bone().scale_alpha(half_layer(whole) / whole) } else { bone() }
+                let ink = if whole > 0.0 { dye.bone().scale_alpha(half_layer(whole) / whole) } else { dye.bone() }
                 v.canvas_static("icon", ui.Size { w: 14.0, h: 14.0 }) { mut c => paint_icon(mut c, .Select, Pen { size: 14.0, turn: g.bar.turn.at(now), ink }, 0) }
             }
         }
@@ -63,12 +64,13 @@ fn Grab.paint_bar<Msg>(g: Grab, mut v: ui.View<Msg>) {
         let y = middle_y - 9.0
         // The scene has no room for a box that starts outside its parent.
         let size: f32 = 18.0 + std.num.min(std.num.min(x, y), 0.0) * 2.0
-        draw_icon(mut v, "chevron", room, std.num.max(x, 0.0), std.num.max(y, 0.0), .Chevron, Pen { size, turn: g.bar.chevron.at(now), ink: if is_lit { bone() } else { soft() } }, 0)
+        draw_icon(mut v, "chevron", room, std.num.max(x, 0.0), std.num.max(y, 0.0), .Chevron, Pen { size, turn: g.bar.chevron.at(now), ink: if is_lit { dye.bone() } else { dye.soft() } }, 0)
     }
     if g.bar.tip_ns != 0 && now >= g.bar.tip_ns { g.paint_tip(mut v, rect) }
 }
 
 fn Grab.paint_tip<Msg>(g: Grab, mut v: ui.View<Msg>, bar: ui.Rect) {
+    let dye = g.dye()
     let text: str = if g.bar.state.action is .Comment { "Comment" } else { "Copy" }
     let w = text_width(mut v, text, TIP_PT) + 16.0
     let vp = v.vp()
@@ -81,12 +83,12 @@ fn Grab.paint_tip<Msg>(g: Grab, mut v: ui.View<Msg>, bar: ui.Rect) {
         .Right => (bar.x - TIP_GAP - w, middle_y - TIP_H / 2.0)
     }
     let share = if g.bar.is_tip_quick { 1.0 } else { Curve.Run.at(g.since(g.bar.tip_ns, TIP_FADE_MS)) }
-    let style = ui.Style { opacity: share, scale: mix(0.9, 1.0, share), ..cast(round(8.0)) }
+    let style = ui.Style { opacity: share, scale: mix(0.9, 1.0, share), ..cast(dye, round(8.0)) }
     let at = snap_rect(ui.Rect { x: within(x, EDGE, vp.w - w - EDGE), y, w, h: TIP_H }, g.px)
     place(mut v, "tip", 0, vp, at, style) { mut v =>
         let room = ui.Size { w: at.w, h: at.h }
-        let line = ui.Style { border: .Some(edge_ink()), border_w: thin(1.0, g.px), radius: 8.0 }
+        let line = ui.Style { border: .Some(dye.edge_ink()), border_w: thin(1.0, g.px), radius: 8.0 }
         place(mut v, "edge", 0, room, ui.Rect { x: 0.0, y: 0.0, w: at.w, h: at.h }, line) { _v => () }
-        write(mut v, "text", room, 0.0, 3.0, at.w, text, TIP_PT, bone(), .Center)
+        write(mut v, "text", room, 0.0, 3.0, at.w, text, TIP_PT, dye.bone(), .Center)
     }
 }

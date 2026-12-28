@@ -29,13 +29,14 @@ impl<Msg, A: ui.App<Msg>> ui.App<Msg> for Inspected<A> {
 fn show<A: ui.App<Msg>, Msg: std.Clone>(mut s: Inspected<A>, mut sh: ui.Window, mut w: ui.Scene<Msg>) needs { ui.WindowHost } {
     s.grab.before_step(mut w, s.grab.now_ns)
     let kind = w.step_host_deferred(s, mut sh)
+    s.grab.rest_scrolls(mut w)
     for _ in 0..REDRAWS_MAX {
         if !s.grab.wants_redraw(mut w) { break }
         kind = kind.join(w.step_host_deferred(s, mut sh))
     }
     sh.encode(w, kind)
     let is_waiting = !(s.grab.after_step(w) is .Idle)
-    let _ = sh.present(mut w, kind, w.wants_frame() || is_waiting)
+    let _ = sh.present(mut w, kind, (!s.grab.freeze.is_still && w.wants_frame()) || is_waiting)
 }
 
 /// Handles `events`, then draws and presents one frame. Returns `false` when the window should close.
@@ -47,7 +48,9 @@ pub fn turn<A: ui.App<Msg>, Msg: std.Clone>(
         if i > 0 && ui.engine.ev_needs_routes(events[i]) { show(mut s, mut sh, mut w) }
         if outside_text(s.grab, sh, events[i]) is .Some(text) { let _ = s.grab.insert_text(text); continue }
         if s.grab.input(mut w, events[i]) { continue }
-        if !sh.route_event(events[i], mut w, mut s) { return false }
+        // Without a time, the event has the scene's.
+        let t_ns = if events[i].t_ns == 0 { 0 } else { s.grab.app_time(w, events[i].t_ns) }
+        if !sh.route_event(ui.engine.HostEvent { t_ns, ..events[i] }, mut w, mut s) { return false }
     }
     show(mut s, mut sh, mut w)
     if s.grab.take_copy() is .Some(text) && !sh.clipboard_write(text) { s.grab.copy_failed() }
@@ -55,7 +58,8 @@ pub fn turn<A: ui.App<Msg>, Msg: std.Clone>(
 }
 
 /// Runs `app` in a window until it closes, with the overlay in front. Returns 2 when the window
-/// can't be opened.
+/// can't be opened. It has no "Open", as `ui` opens nothing but web and mail addresses: a loop of
+/// your own can, with `take_opening`.
 pub fn run<A: ui.App<Msg>, Msg: std.Clone>(
     move grab: Grab, title: str, width: f32, height: f32, move app: A,
 ) -> u8 needs { ui.WindowHost } {
@@ -64,6 +68,7 @@ pub fn run<A: ui.App<Msg>, Msg: std.Clone>(
     defer sh.close()
     let w = ui.Scene.new<Msg>(width, height)
     let s = Inspected { app: move app, grab: move grab }
+    s.grab.options.editor_url = ""
     let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 } for _ in 0..EVENTS_MAX]
     let count: u64 = 0
     while turn(mut s, mut sh, mut w, events[0..count]) {

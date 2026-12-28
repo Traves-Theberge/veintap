@@ -71,3 +71,21 @@ let apart = std.f32.abs(outline.x - button.x) + std.f32.abs(outline.y - button.y
         }
     }
 }
+
+test "the desktop loop stops the app's clock while picking" {
+    provide { ui.WindowHost } {
+        let grab = veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, veintap.overlay.Options { toolbar: .Never })
+        let s = veintap.overlay.Inspected { app: Model {}, grab: move grab }
+        let sh = ui.Window.headless(.Dark)
+        let w = ui.Scene.open<Msg>(64, 320.0, 200.0)
+        let tick = event(ui.engine.EV_TICK, 0, 0, 0)
+        assert veintap.overlay.turn(mut s, mut sh, mut w, [tick])
+        assert w.now_ns == tick.t_ns
+        s.grab.activate(w)
+        assert veintap.overlay.turn(mut s, mut sh, mut w, [ui.engine.HostEvent { t_ns: 5000000000, ..tick }])
+        assert w.now_ns == tick.t_ns
+        s.grab.deactivate()
+        assert veintap.overlay.turn(mut s, mut sh, mut w, [ui.engine.HostEvent { t_ns: 5100000000, ..tick }])
+        std.test.assert_eq("goes on from there", w.now_ns, tick.t_ns + 100000000)
+    }
+}

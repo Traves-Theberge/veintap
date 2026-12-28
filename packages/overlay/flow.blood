@@ -161,10 +161,11 @@ struct Look {
     /// The arrow is filled as the label is.
     is_fresh: bool = false
     px: f32
+    dye: Dye
 }
 
 fn Grab.panel_look(g: Grab, key: str, ix: u64, spot: Callout) -> Look {
-    let look = Look { rect: snap_rect(spot.panel, g.px), px: g.px, is_fresh: key == "message" && g.feedback.outcome is .Copied && g.since(g.copied_ns(), 100) >= 1.0 }
+    let look = Look { rect: snap_rect(spot.panel, g.px), px: g.px, dye: g.dye(), is_fresh: key == "message" && g.feedback.outcome is .Copied && g.since(g.copied_ns(), 100) >= 1.0 }
     if ix == 0 && key == g.flow.panel.key() {
         look.settled = Curve.Run.at(g.since(g.flow.settle_ns, SETTLE_MS))
         let from = g.flow.label_from
@@ -189,16 +190,16 @@ fn Grab.is_gliding(g: Grab) -> bool { !(g.flow.panel is .None) && g.flow.label_f
 
 /// The colours of the outline: red just inside the edge, and a fine light and dark line outside it,
 /// so that one of them shows on any colour. At the window's edge only the red has room.
-fn outline<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, rect: ui.Rect, corners: ui.CornerRadii, px: f32, fill: f32, alpha: f32) {
+fn outline<Msg>(mut v: ui.View<Msg>, dye: Dye, key: str, ix: u64, rect: ui.Rect, corners: ui.CornerRadii, px: f32, fill: f32, alpha: f32) {
     if !(rect.w > 0.0 && rect.h > 0.0) { return }
     let at = snap_rect(rect, px)
     let fine = thin(1.0, px)
     let vp = v.vp()
-    ring(mut v, "$key-deep", ix, at, corners, fine * 2.0, ui.Style { border: .Some(deep().with_alpha(0.5 * alpha)), border_w: fine })
-    ring(mut v, "$key-bone", ix, at, corners, fine, ui.Style { border: .Some(bone().with_alpha(0.85 * alpha)), border_w: fine })
+    ring(mut v, "$key-deep", ix, at, corners, fine * 2.0, ui.Style { border: .Some(dye.deep().with_alpha(0.5 * alpha)), border_w: fine })
+    ring(mut v, "$key-bone", ix, at, corners, fine, ui.Style { border: .Some(dye.bone().with_alpha(0.85 * alpha)), border_w: fine })
     let style = ui.Style {
-        bg: if fill > 0.0 { .Some(blood().with_alpha(fill * alpha)) } else { .None }
-        border: .Some(blood().with_alpha(alpha)), border_w: thin(1.5, px), radii: .Some(corners)
+        bg: if fill > 0.0 { .Some(dye.blood().with_alpha(fill * alpha)) } else { .None }
+        border: .Some(dye.blood().with_alpha(alpha)), border_w: thin(1.5, px), radii: .Some(corners)
     }
     place(mut v, key, ix, vp, at, style) { _v => () }
 }
@@ -218,19 +219,20 @@ fn ring<Msg>(mut v: ui.View<Msg>, key: str, ix: u64, at: ui.Rect, corners: ui.Co
 
 /// The target's outline in its place, and over it the layer that runs there.
 fn Grab.paint_target<Msg>(g: Grab, mut v: ui.View<Msg>, mark: Mark) {
-    outline(mut v, "target", 0, mark.rect, mark.corners, g.px, FILL_ALPHA, 1.0)
+    let dye = g.dye()
+    outline(mut v, dye, "target", 0, mark.rect, mark.corners, g.px, FILL_ALPHA, 1.0)
     if !(mark.rect.w > 0.0) || g.flow.id != mark.id { return }
     let vp = v.vp()
     let wake = g.since(g.flow.run_ns, WAKE_MS)
     if !g.flow.is_latch && wake < 1.0 {
         let (rect, alpha) = wake_at(g.flow.from, mark.rect, wake)
         let radii = mix_radii(g.flow.from_corners, mark.corners, wake)
-        place(mut v, "wake", 0, vp, in_window(rect, vp), ui.Style { bg: .Some(rgb(0xC3122Au32).with_alpha(alpha)), radii: .Some(radii) }) { _v => () }
+        place(mut v, "wake", 0, vp, in_window(rect, vp), ui.Style { bg: .Some(dye.rgb(0xC3122Au32).with_alpha(alpha)), radii: .Some(radii) }) { _v => () }
     }
     if g.since(g.flow.run_ns, g.flow.run_ms()) >= 1.0 { return }
     let share = g.run_share()
     let alpha = if g.flow.is_latch { Curve.Out.at(g.since(g.flow.run_ns, 160)) } else { 1.0 }
-    outline(mut v, "run", 0, in_window(mix_rect(g.flow.from, mark.rect, share), vp), mix_radii(g.flow.from_corners, mark.corners, share), g.px, 0.0, alpha)
+    outline(mut v, dye, "run", 0, in_window(mix_rect(g.flow.from, mark.rect, share), vp), mix_radii(g.flow.from_corners, mark.corners, share), g.px, 0.0, alpha)
 }
 
 /// When the last copy was written.
@@ -238,6 +240,7 @@ fn Grab.copied_ns(g: Grab) -> u64 { std.u64.saturating_sub(g.feedback.until_ns, 
 
 /// A copied element drains towards its label.
 fn Grab.paint_drain<Msg>(g: Grab, mut v: ui.View<Msg>, ix: u64, mark: Mark, is_label_above: bool) {
+    let dye = g.dye()
     if !(g.feedback.outcome is .Copied) || !(mark.rect.w > 0.0) { return }
     let share = g.since(g.copied_ns(), DRAIN_MS)
     if share >= 1.0 { return }
@@ -249,7 +252,7 @@ fn Grab.paint_drain<Msg>(g: Grab, mut v: ui.View<Msg>, ix: u64, mark: Mark, is_l
     let h = at.h * left
     place(mut v, "drain", ix, vp, at, ui.Style { radii: .Some(mark.corners), clip_children: true }) { mut v =>
         let rect = ui.Rect { x: 0.0, y: if is_label_above { 0.0 } else { at.h - h }, w: at.w, h }
-        place(mut v, "blood", 0, own, rect, ui.Style { bg: .Some(rgb(0xD4162Bu32).with_alpha(alpha)) }) { _v => () }
+        place(mut v, "blood", 0, own, rect, ui.Style { bg: .Some(dye.rgb(0xD4162Bu32).with_alpha(alpha)) }) { _v => () }
     }
 }
 
@@ -266,19 +269,20 @@ fn wave_at(share: f32, drift: f32) -> f32 {
 
 /// Blood that runs in where the arrow is and rises in the label once.
 fn Grab.paint_pool<Msg>(g: Grab, mut v: ui.View<Msg>, room: ui.Size, radius: f32, tip_x: f32, is_above: bool) {
+    let dye = g.dye()
     let now = std.u64.saturating_sub(g.now_ns, g.copied_ns()).to_f32() / MS.to_f32()
     let level = if g.is_reduced { 1.0 } else { eased(0.35, 0.1, 0.3, 1.0, (now - 120.0) / 840.0) }
     let whole = ui.Rect { x: 0.0, y: 0.0, w: room.w, h: room.h }
     place(mut v, "pool", 0, room, whole, ui.Style { radii: .Some(round(radius)), clip_children: true }) { mut v =>
         let top = room.h - level * (room.h + WAVE_H)
         let body = within(top + WAVE_H, 0.0, room.h)
-        if body < room.h { place(mut v, "fill", 0, room, ui.Rect { x: 0.0, y: body, w: room.w, h: room.h - body }, ui.Style { gradient: fade(fresh(), fresh_low()) }) { _v => () } }
+        if body < room.h { place(mut v, "fill", 0, room, ui.Rect { x: 0.0, y: body, w: room.w, h: room.h - body }, ui.Style { gradient: fade(dye.fresh(), dye.fresh_low()) }) { _v => () } }
         let stream = if g.is_reduced { 1.0 } else { now / 600.0 }
         if stream < 1.0 {
             let long = room.h * eased(0.42, 0.0, 1.0, 1.0, stream / 0.3)
             let wide = 3.0 * (1.0 - eased(0.42, 0.0, 1.0, 1.0, (stream - 0.65) / 0.35))
             let at = ui.Rect { x: std.num.max(tip_x - wide / 2.0, 0.0), y: if is_above { room.h - long } else { 0.0 }, w: wide, h: long }
-            place(mut v, "stream", 0, room, at, ui.Style { bg: .Some(fresh()) }) { _v => () }
+            place(mut v, "stream", 0, room, at, ui.Style { bg: .Some(dye.fresh()) }) { _v => () }
         }
         if level <= 0.0 || top + WAVE_H <= 0.0 { return }
         v.canvas_static("waves", room) { mut c =>
@@ -286,7 +290,7 @@ fn Grab.paint_pool<Msg>(g: Grab, mut v: ui.View<Msg>, room: ui.Size, radius: f32
             let step = std.num.max(room.w / 200.0, 1.0)
             while x < room.w {
                 let from = top + wave_at(x / room.w, now / 1300.0)
-                if from < room.h && from < body { c.line(ui.canvas.Pt.new(x, std.num.max(from, 0.0)), ui.canvas.Pt.new(x, body + 0.5), ui.canvas.StrokeStyle { width: step * 1.5, ink: fresh() }) }
+                if from < room.h && from < body { c.line(ui.canvas.Pt.new(x, std.num.max(from, 0.0)), ui.canvas.Pt.new(x, body + 0.5), ui.canvas.StrokeStyle { width: step * 1.5, ink: dye.fresh() }) }
                 x += step
             }
         }

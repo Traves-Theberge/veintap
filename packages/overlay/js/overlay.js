@@ -8,6 +8,7 @@
 const EV = { move: 3, down: 4, up: 5, key: 7, mods: 14, keyUp: 18 };
 const CALL = {
   wantsKey: 1, wantsPointer: 2, isActive: 3, takeCopy: 4, copyDone: 5, copyFailed: 6, insertText: 7, takeBar: 8, restoreBar: 9, pixelRatio: 10,
+  takeOpening: 11, openFailed: 12,
 };
 const RIGHT = 1 << 16;
 const REPEAT = 16;
@@ -24,6 +25,22 @@ const STORE = "veintap-overlay";
 const modsOf = (event) =>
   (event.metaKey || event.ctrlKey ? 1 : 0) | (event.shiftKey ? 2 : 0) | (event.altKey ? 4 : 0);
 const codeOf = (event) => CODES[event.key] ?? ([...event.key].length === 1 ? event.key.codePointAt(0) : 0);
+
+// An address on this server is its own "open in editor" request; any other is a link to an editor.
+const open = (url, onFail) => {
+  if (url.startsWith("/")) {
+    const fail = (reason) => {
+      console.warn(`veintap: couldn't open ${url}: ${reason}`);
+      onFail();
+    };
+    fetch(url).then((response) => response.ok || fail(response.status), fail);
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = url;
+  if (/^https?:/i.test(url)) Object.assign(link, { target: "_blank", rel: "noopener noreferrer" });
+  link.click();
+};
 
 /// `surface` is the element that shows the app, `exports` the wasm instance's, with `overlay_call`,
 /// `handle` the surface's, and `step(kind, mods, a, b)` steps the surface with an event and draws it.
@@ -63,16 +80,18 @@ export const connect = ({ surface, exports, handle, step }) => {
   };
 
   const after = () => {
+    const answer = (id) => () => {
+      call(id);
+      step(0, 0, 0, 0);
+    };
     const text = take(CALL.takeCopy);
     if (text) {
-      const answer = (id) => () => {
-        call(id);
-        step(0, 0, 0, 0);
-      };
       Promise.resolve()
         .then(() => navigator.clipboard.writeText(text))
         .then(answer(CALL.copyDone), answer(CALL.copyFailed));
     }
+    const address = take(CALL.takeOpening);
+    if (address) open(address, answer(CALL.openFailed));
     const bar = take(CALL.takeBar);
     if (bar) {
       try {
