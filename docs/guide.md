@@ -41,11 +41,13 @@ The folder holds the program `veintap`, `veintap.js`, `veintap.wasm`, `blood-dom
 
 ## Set up a blood-web site
 
-Your site is in `my-site`. Make the development copy:
+Your site is in `my-site`. Make a development copy of it:
 
 ```sh
-veintap instrument my-site -o my-site-dev
+veintap dev my-site
 ```
+
+It is written to `my-site-dev`, beside your site; `-o` names another folder.
 
 ```txt
 Copied 7 files to my-site-dev and marked the elements in 2 of them.
@@ -72,7 +74,7 @@ veintap serve dist
 
 A small toolbar appears at the bottom of the page. Hold **Ctrl+C** (**⌘C** on a Mac) for a moment, point at an element, and click. Its source is on your clipboard.
 
-`instrument` does not copy `dist`, `target`, `.git`, `.blood`, `*_tests.blood` or symbolic links. Files that your build expects in `dist` or `target` must be built again in the copy.
+`veintap dev` does not copy `dist`, `target`, `.git`, `.blood`, `*_tests.blood` or symbolic links. Files that your build expects in `dist` or `target` must be built again in the copy.
 
 ## Other kinds of Blood site
 
@@ -93,7 +95,7 @@ The command is the same for each. It prints what it did, and what it left alone.
 For plain pages, serving the copy is all there is to do:
 
 ```sh
-veintap instrument my-pages -o my-pages-dev
+veintap dev my-pages
 veintap serve my-pages-dev
 ```
 
@@ -102,13 +104,13 @@ These get no picker, and the command says so: pages with a `<base>` tag, and pag
 To mark the elements without adding the picker, use `--no-picker`:
 
 ```sh
-veintap instrument my-site -o my-site-dev --no-picker
+veintap dev my-site --no-picker
 ```
 
 ## The daily loop
 
 1. Edit your own source, in `my-site`. Never edit the copy: the next run writes over it.
-2. Run `veintap instrument my-site -o my-site-dev` again.
+2. Run `veintap dev my-site` again.
 3. Build the copy again, and reload the page.
 
 The copy keeps its build cache. Files that you delete from your site stay in the copy; delete the `my-site-dev` folder to start afresh.
@@ -168,7 +170,7 @@ Make this button say "Add"
 
 The first line is the element, the function that draws it, and its file, line and column. The lines below it are the elements around it. The agent opens `counter/counter.blood` at line 40, finds the button in `draw`, and changes `v.text("+")` to `v.text("Add")`. It does not have to search.
 
-The paths start at the folder you gave to `veintap instrument`, so start your agent in `my-site`, not in the copy.
+The paths start at the folder you gave to `veintap dev`, so start your agent in `my-site`, not in the copy.
 
 If the element itself has no mark, the text says whose source it gives:
 
@@ -178,10 +180,10 @@ If the element itself has no mark, the text says whose source it gives:
 
 ## Options
 
-Give an option to `instrument` with `--option`, as often as you need:
+Give an option to `veintap dev` with `--option`, as often as you need:
 
 ```sh
-veintap instrument my-site -o my-site-dev --option toolbar=off --option context-lines=0
+veintap dev my-site --option toolbar=off --option context-lines=0
 ```
 
 | Option | Meaning | Default |
@@ -224,7 +226,7 @@ grep -ril veintap my-site/dist
 
 **The console says that the picker did not start.** A file could not be loaded. Check in the Network tab that `veintap.js`, `veintap.wasm` and a `blood-dom` file are found, and check your content security policy. Open the page through a server, not as a `file://` address.
 
-**The line is wrong after an edit.** The page is from before the edit. Run `veintap instrument` again, build the copy again, and reload.
+**The line is wrong after an edit.** The page is from before the edit. Run `veintap dev` again, build the copy again, and reload.
 
 **An island starts twice, or acts twice on one click.** Two copies of blood-web's script are running, because yours has a name without `blood-dom`. Give its address with `--option runtime=/your/script.js`.
 
@@ -242,4 +244,4 @@ grep -ril veintap my-site/dist
 - Elements that JavaScript adds have no mark either. The text then names the nearest marked element around them.
 - Closed shadow roots can't be entered.
 - While you pick, touch can't scroll the page.
-- `veintap instrument` does not watch your files. Run it after each edit.
+- `veintap dev` does not watch your files. Run it after each edit.

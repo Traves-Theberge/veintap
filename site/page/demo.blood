@@ -55,7 +55,7 @@ pub fn demo_page(links: Links) -> web.Document {
 
     let h = head("Demo: Veintap", "Pick any element on a live Blood page and see where it is written.", "demo/", links)
     // The one exception to "never ship it": this page exists to show the picker, so it is built from
-    // the instrumented copy and loads the picker in production. Don't copy this into an app.
+    // the development copy and loads the picker in production. Don't copy this into an app.
     h.module_script(links.picker)
     h.module_script(links.script)
     h.module_script(links.gpu_script)

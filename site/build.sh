@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the project's site into dist/site. It is built from a copy made by `veintap instrument`,
+# Builds the project's site into dist/site. It is built from a copy made by `veintap dev`,
 # with the real picker on it: the page is the demo, and so the one exception to "never ship it".
 # VEINTAP_REV is the revision that links to the source name; by default, main.
 set -euo pipefail

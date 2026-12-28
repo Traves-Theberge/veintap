@@ -30,10 +30,10 @@ Press Ctrl+G, click something, and paste. `q` quits.
    `allow_ffi` is for Blood's own terminal calls, which `tui` needs too.
 
 2. Call `veintap.tui.run` where you called `tui.run`. It takes the same arguments.
-3. Mark a copy of the app, and build and run the copy:
+3. Make a development copy of the app, and build and run it in `my-app-dev`:
 
    ```bash
-   veintap instrument my-app -o my-app-dev
+   veintap dev my-app
    ```
 
 ## Controls

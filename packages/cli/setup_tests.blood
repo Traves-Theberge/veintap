@@ -112,8 +112,8 @@ test "without the picker's files, a site says what to do" {
 }
 
 test "picker options" {
-    assert parse(["instrument", "a", "-o", "b", "--no-picker"])? == .Instrument { dir: "a", out: "b", picker: .None }
-    assert parse(["instrument", "a", "-o", "b", "--option", "toolbar=off", "--option", "wasm=a\"&"])? == .Instrument { dir: "a", out: "b", picker: .Some(" data-toolbar=\"off\" data-wasm=\"a&quot;&amp;\"") }
+    assert parse(["instrument", "a", "-o", "b", "--no-picker"])? == .Dev { dir: "a", out: .Some("b"), picker: .None }
+    assert parse(["instrument", "a", "-o", "b", "--option", "toolbar=off", "--option", "wasm=a\"&"])? == .Dev { dir: "a", out: .Some("b"), picker: .Some(" data-toolbar=\"off\" data-wasm=\"a&quot;&amp;\"") }
     assert wrong(["instrument", "a", "-o", "b", "--option", "colour=red"]).starts_with("unknown picker option: colour. There are: activation-mode")
     assert wrong(["instrument", "a", "-o", "b", "--option", "toolbar"]).starts_with("--option needs NAME=VALUE")
     std.test.assert_eq("both", wrong(["instrument", "a", "-o", "b", "--no-picker", "--option", "toolbar=off"]), "--option has no use with --no-picker")

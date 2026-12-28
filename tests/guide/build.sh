@@ -45,7 +45,7 @@ if [ -d "$clot" ]; then
 fi
 for site in "${sites[@]}"; do
   find "$site" -type f -exec sha256sum {} + > "$work/before"
-  veintap instrument "$site" -o "$site-dev"
+  veintap dev "$site"
   sha256sum --check --quiet "$work/before"
   build "$site-dev"
   build "$site"
@@ -55,9 +55,9 @@ sed -i '1i // A new first line.' shop/counter/counter.blood
 sed -i '1i <!-- A new first line. -->' plain/about/index.html
 sed -i 's/Start here/Start there/' manual/pages.blood
 options=(--option toolbar=off --option context-lines=0)
-veintap instrument shop -o shop-dev
-veintap instrument plain -o plain-dev
-veintap instrument manual -o manual-dev "${options[@]}"
+veintap dev shop
+veintap dev plain
+veintap dev manual "${options[@]}"
 for site in shop manual; do build "$site-dev"; build "$site"; done
 # As the program says for a server's own pages.
 cp -r served-dev/veintap served-dev/dist/

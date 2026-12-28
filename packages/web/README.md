@@ -5,7 +5,7 @@ Point at an element of a page drawn with [blood-web](https://github.com/anomalyc
     [<button id="add">Add one</button> in counter.draw (at src/main.blood:17:13)]
       in counter.draw <div> (at src/main.blood:16:9)
 
-It reads the `data-veintap="file:line:col|owner"` attributes that `veintap instrument` adds to a development copy of the app.
+It reads the `data-veintap="file:line:col|owner"` attributes that `veintap dev` adds to a development copy of the app.
 
 The first line shows the element with its own text and up to 8 attributes: first `id`, `class`, `aria-label`, `data-testid`, `role`, `name` and `title`, then those that say what it does, such as `href` and `type`, then the rest. Long values are cut. Attributes that blood-web, blood-clot or Veintap add (`data-b`, `data-bw-…`, `data-c`, `data-veintap`, …) are left out. An element without a source of its own is shown inside the nearest one that has it: `[<em id="inner">one</em> inside <button id="add"> in counter.draw (ancestor's source, at …)]`.
 
@@ -37,7 +37,7 @@ Serve `js/veintap.js` and `veintap.wasm` from one folder and add this to the **d
 
 With `web.Document`, add `"/veintap/veintap.js"` to `Head.module_scripts` in the development copy only.
 
-**Never ship it.** There is no production switch inside, on purpose: nothing of Veintap may reach a production build. Build production from the original source, not from the instrumented copy, then check it; this must print nothing:
+**Never ship it.** There is no production switch inside, on purpose: nothing of Veintap may reach a production build. Build production from the original source, not from the development copy, then check it; this must print nothing:
 
 ```sh
 grep -rl "veintap" dist/

@@ -20,4 +20,4 @@ picker.wait_deadline(screen, deadline)     // was screen.wait_deadline(deadline)
 picker.read_event(mut screen, bytes)       // was screen.read_event(bytes)
 ```
 
-Mark a copy of the app with `veintap instrument`, and build and run the copy. The controls are those of `veintap.tui`.
+Make a development copy of the app with `veintap dev my-app`, and build and run `my-app-dev`. The controls are those of `veintap.tui`.

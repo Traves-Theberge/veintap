@@ -1,6 +1,6 @@
 # veintap.html
 
-Marks the elements of `.html` files for the web picker. `veintap instrument` uses it for each `.html` file it copies:
+Marks the elements of `.html` files for the web picker. `veintap dev` uses it for each `.html` file it copies:
 
     <button data-veintap="board/board.html:5:5|board.Board" class="add" (click)="add()">
 
@@ -13,7 +13,7 @@ Only the attribute is added, and no line moves. Files that aren't UTF-8 are copi
 
 ## Use
 
-- **blood-clot:** run its `webc` and `blood build` in the instrumented copy, not in the source.
+- **blood-clot:** run its `webc` and `blood build` in the development copy, not in the source.
 - **Oxy:** give `oxy.webview.run` the page folder of the copy, and put the picker's files in that folder.
 - Add the picker's script to the copy's page, as in [veintap.web](../web/README.md).
 
