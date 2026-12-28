@@ -2,9 +2,11 @@
 
 What changed in Veintap, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-There is no numbered release yet, so entries are grouped by the day they reached `main`.
+0.1.0 is the first release. What came before it is grouped by the day it reached `main`.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-28
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.1.0)
 
 ### Added
 
@@ -21,6 +23,7 @@ There is no numbered release yet, so entries are grouped by the day they reached
 ### Changed
 
 - Veintap has a new logo, on the site and in the README.
+- The film opens and closes on the logo, and lists the libraries that work now.
 - The guide covers terminal apps too.
 - Blood 0.0.25 is the version that Veintap supports from here on.
 - A wrong value of `--option` is refused, with the values that there are.

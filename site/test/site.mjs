@@ -178,8 +178,9 @@ test("the staged demo picks, pastes and bleeds, with the box on the headline in 
 
   await button("Reset").click();
   await page.waitForFunction(() => document.querySelector("#sample").style.getPropertyValue("--blood") === "0");
-  await page.waitForTimeout(500);
   await setPicker("0");
+  // The colour runs out of the letters, which takes longer on a busy computer.
+  for (let tries = 0; tries < 20 && (await pixels(".headline", "red")) > 0; tries++) await page.waitForTimeout(250);
   assert.equal(await pixels(".headline", "red"), 0);
   await setPicker("1");
   await button("Pause").first().click();
