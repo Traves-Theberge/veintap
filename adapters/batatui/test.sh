@@ -4,31 +4,20 @@
 # batatui itself is unmodified and gets no FFI grant. Only its own terminal loop needs one, and the adapter's
 # loop takes its place.
 # Run it as: ./scripts/blood.sh exec bash adapters/batatui/test.sh [test | terminal | build | check]
-# BATATUI names a clone of batatui to test with instead of the revision below.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="${VEINTAP_BATATUI_WORK:-$HOME/.cache/veintap-tui/kitchen}"
-mkdir -p "$work/packages" "$work/source" "$work/adapter" "$work/batatui"
-if [ -z "${BATATUI:-}" ]; then
-    rev=148b86ce2f21cf4f38402358762f7bb8d625d682
-    BATATUI="$HOME/.cache/veintap-tui/batatui-$rev"
-    if [ ! -f "$BATATUI/package.blood" ]; then
-        rm -rf "$BATATUI"
-        git clone --quiet https://github.com/orhun/batatui.git "$BATATUI"
-        git -C "$BATATUI" checkout --quiet "$rev"
-    fi
-fi
+mkdir -p "$work/packages" "$work/source" "$work/adapter"
 for package in index term html; do rsync -a --delete --exclude package.lock --exclude test "$root/packages/$package/" "$work/packages/$package/"; done
 rsync -a --delete --exclude package.lock --exclude test "${VEINTAP_CLI_SOURCE:-$root/packages/cli}/" "$work/packages/cli/"
 rsync -a --delete --exclude package.lock --exclude test "$root/adapters/batatui/" "$work/adapter/"
 rsync -a --delete --exclude package.lock --exclude kitchen_tests.blood "$root/adapters/batatui/test/app/" "$work/source/"
-rsync -a --delete --exclude .git --exclude package.lock "$BATATUI/" "$work/batatui/"
-printf 'Workspace {\n    members: ["packages/*", "batatui", "adapter", "app"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/*", "adapter", "app"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
 
 cd "$work"
 rm -rf app
 cp -r source app
-if [ ! -f package.lock ] || [ -n "$(find packages source batatui adapter -name package.blood -newer package.lock)" ]; then blood pkg lock; fi
+if [ ! -f package.lock ] || [ -n "$(find packages source adapter -name package.blood -newer package.lock)" ]; then blood pkg lock; fi
 blood build packages/cli -o veintap-cli
 rm -rf app
 ./veintap-cli instrument source -o app
