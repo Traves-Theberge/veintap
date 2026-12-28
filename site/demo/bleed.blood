@@ -18,6 +18,8 @@ pub struct Bleed {
     priv dpr: f32 = 1.0
     priv is_lost: bool = false
     priv is_built: bool = false
+    /// The browser has compiled the shader, or the blood could not wait for that.
+    priv is_shaded: bool = false
 }
 
 /// Where a drip starts, when, how much blood feeds it, and how wide its foot is.
@@ -268,7 +270,12 @@ pub fn Bleed.form(mut b: Bleed, mut cmds: web.Cmds<Msg>) {
     if !b.forming.step() { return }
     b.film = b.forming.texture()
     b.forming = Forming {}
-    // Before it is needed: the shader takes a moment too.
+    shade("blood", FULL_VERT, "$WET$BLEED_MAIN", mut cmds)
+}
+
+/// The shader is ready: all is set up now, before the blood is needed.
+pub fn Bleed.shaded(mut b: Bleed, mut cmds: web.Cmds<Msg>) {
+    b.is_shaded = true
     b.paint(mut cmds)
 }
 
@@ -315,11 +322,12 @@ priv fn Bleed.paint(mut b: Bleed, mut cmds: web.Cmds<Msg>) {
         if b.now == 0.0 { return }
         b.film = film()
     }
+    if !b.is_shaded && b.now == 0.0 { return }
     let gpu = web.GpuBuf.new()
     gpu.resize(b.w, b.h, b.dpr)
     if !b.is_built {
         b.is_built = true
-        gpu.create_frag_program(1, "$WET$BLEED_MAIN")
+        gpu.create_program(1, FULL_VERT, "$WET$BLEED_MAIN")
         gpu.create_texture_rgba(1, FILM_W.to_u32(), FILM_H.to_u32(), b.film, true, false)
         gpu.set_blend(web.GPU_BLEND_NONE)
     }

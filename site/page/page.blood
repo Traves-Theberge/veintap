@@ -17,6 +17,8 @@ pub struct Links {
     /// The film. Empty when there is none, and then the page has no place for it.
     pub film: str = ""
     pub film_still: str = ""
+    /// The folder of the guide's clips.
+    pub clips: str = ""
     /// The text of docs/libraries.md.
     pub libraries: str = ""
     /// The live use cases are left out until each plays to its end.

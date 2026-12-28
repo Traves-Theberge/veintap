@@ -108,7 +108,7 @@ pub fn on(mut s: State, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -
             true
         }
         .Turn(i) => s.scene.turn(i, mut cmds),
-        .Stir => s.flood.stir(number(ev.value), mut cmds),
+        .Stir => s.flood.told(ev.value, mut cmds),
         .Told => s.story.told(ev.value, mut cmds),
         .ToggleStory => s.story.toggle(mut cmds),
         .ResetStory => s.story.reset(mut cmds),

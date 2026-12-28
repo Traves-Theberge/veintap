@@ -56,6 +56,95 @@ film?.addEventListener("click", (event) => {
   player.focus();
 });
 
+// The guide's clips: a video loads near the window, over its still, and plays only while it is seen.
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+for (const clip of document.querySelectorAll("[data-clip]")) {
+  const button = clip.querySelector("button");
+  let video;
+  let isNear = false;
+  let isSeen = false;
+  const pause = (isPaused) => {
+    clip.classList.toggle("is-paused", isPaused);
+    button.setAttribute("aria-label", isPaused ? "Play the clip" : "Pause the clip");
+  };
+  const run = () => {
+    if (!isSeen || document.hidden || clip.classList.contains("is-paused")) return video?.pause();
+    // A browser may want a click first, and then the button is there for it.
+    video?.play().catch(({ name }) => name === "NotAllowedError" && pause(true));
+  };
+  const unload = () => {
+    video?.remove();
+    video = undefined;
+    button.hidden = true;
+    clip.classList.remove("is-loaded");
+  };
+  const load = () => {
+    if (video || !isNear || calm.matches) return;
+    video = Object.assign(document.createElement("video"), { src: clip.dataset.clip, muted: true, loop: true, playsInline: true, preload: "auto", tabIndex: -1 });
+    // The still's text says what it shows.
+    video.setAttribute("aria-hidden", "true");
+    video.addEventListener("loadeddata", () => {
+      clip.classList.add("is-loaded");
+      button.hidden = false;
+    });
+    video.addEventListener("error", () => {
+      near.disconnect();
+      unload();
+    });
+    button.before(video);
+    run();
+  };
+  button.addEventListener("click", () => {
+    pause(!clip.classList.contains("is-paused"));
+    run();
+  });
+  const near = new IntersectionObserver(([{ isIntersecting }]) => {
+    isNear = isIntersecting;
+    load();
+  }, { rootMargin: "400px" });
+  near.observe(clip);
+  new IntersectionObserver(([{ isIntersecting }]) => {
+    isSeen = isIntersecting;
+    run();
+  }, { threshold: 0.25 }).observe(clip);
+  document.addEventListener("visibilitychange", run);
+  calm.addEventListener("change", () => (calm.matches ? unload() : load()));
+}
+
+// See `shade` in demo/film.blood. The first WebGL context waits for the browser's graphics process, and a
+// shader for its compiler, so both are done in a worker first. The browser keeps the result for blood-gpu.
+const compile = ({ data }) => {
+  try {
+    const gl = new OffscreenCanvas(1, 1).getContext("webgl2", { antialias: false, depth: false, premultipliedAlpha: true });
+    const program = gl.createProgram();
+    [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((kind, at) => {
+      const shader = gl.createShader(kind);
+      gl.shaderSource(shader, data[at]);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    });
+    gl.linkProgram(program);
+    gl.getProgramParameter(program, gl.LINK_STATUS);
+  } finally {
+    postMessage("");
+    close();
+  }
+};
+const shade = (sources) =>
+  new Promise((done) => {
+    const worker = new Worker(`data:text/javascript,${encodeURIComponent(`onmessage = ${compile}`)}`);
+    // Without this the shader is only slower, so a browser that can't do it says nothing.
+    worker.onerror = (event) => (event.preventDefault(), done());
+    worker.onmessage = done;
+    worker.postMessage(sources);
+  });
+for (const [canvas, inbox] of [["#flood", "#stir"], ["#blood", "#told"]]) {
+  document.querySelector(canvas)?.addEventListener("bw-port", async ({ detail }) => {
+    await shade(detail.split("\n//----\n"));
+    tell(inbox, "shaded");
+  });
+}
+
 // The staged demos: Blood says what the hand does, and the picker's own demo driver does it. That driver
 // has one hand, so the stages take turns with it.
 const waiting = [];

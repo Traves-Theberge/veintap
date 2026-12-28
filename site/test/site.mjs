@@ -16,6 +16,7 @@ const dist = process.env.SITE || join(repository, "dist/site");
 const TYPES = {
   ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm",
   ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".xml": "text/xml",
+  ".webp": "image/webp", ".mp4": "video/mp4",
 };
 
 let server, browser, origin, context, page, problems;
@@ -281,7 +282,7 @@ test("the pages' blood keeps running while the page is seen, and is drawn once w
 
 test("nothing on the page moves as it loads", async () => {
   for (const width of [390, 1280]) {
-    for (const path of ["", "demo/"]) {
+    for (const path of ["", "demo/", "guide/", "guide/#open-menu"]) {
       await open({ path, viewport: { width, height: 900 }, before: () => {
         window.shift = 0;
         new PerformanceObserver((list) => list.getEntries().forEach((entry) => (window.shift += entry.value))).observe({ type: "layout-shift", buffered: true });
@@ -649,6 +650,87 @@ test("the guide has its contents, and its commands copy", async () => {
   await button("Copy the commands").first().click();
   assert.match(await clipboard(), /^git clone .*\ncd veintap\n\.\/scripts\/install\.sh$/);
   clean();
+});
+
+const CLIPS = ["pick-one", "pick-several", "add-comment", "open-menu"];
+const video = (name) => page.locator(`#${name} video`);
+const isMoving = (name) => video(name).evaluate(async (el) => {
+  const from = el.currentTime;
+  await new Promise((done) => setTimeout(done, 400));
+  return el.currentTime !== from;
+});
+/** Scrolls to a clip and waits until its video is over the still. */
+const watch = async (name) => {
+  await page.locator(`#${name}`).evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.locator(`#${name}.is-loaded`).waitFor();
+};
+
+test("the guide's clips stand by their steps, say what they show, and load only near the window", async () => {
+  const asked = [];
+  await open({ path: "404.html" });
+  page.on("request", (request) => request.url().endsWith(".mp4") && asked.push(request.url().match(/([\w-]+)\.mp4/)[1]));
+  // Leaving a page cancels what it still loads, which isn't the guide's fault.
+  await page.goto("about:blank");
+  problems.length = 0;
+  await page.goto(`${origin}/veintap/guide/`);
+  await page.waitForTimeout(800);
+  assert.deepEqual(asked, []);
+  assert.equal(await page.locator("video").count(), 0);
+  const steps = await page.locator(".clip").evaluateAll((all) => all.map((el) => [el.id, el.previousElementSibling.querySelector("strong").textContent, el.querySelector("img").alt.length > 40]));
+  assert.deepEqual(steps, [["pick-one", "Pick one element.", true], ["pick-several", "Pick several.", true], ["add-comment", "Add a comment.", true], ["open-menu", "Open the menu.", true]]);
+  await watch("pick-one");
+  assert.ok(!asked.includes("open-menu"), String(asked));
+  for (const name of CLIPS) await watch(name);
+  assert.deepEqual([...new Set(asked)].sort(), [...CLIPS].sort());
+  clean();
+  for (const path of ["", "demo/"]) {
+    await page.goto(`${origin}/veintap/${path}`);
+    assert.equal(await page.locator(".clip").count(), 0);
+  }
+});
+
+test("a clip plays without sound, again and again, only while it is seen, and its button stops it", async () => {
+  await open({ path: "guide/" });
+  await watch("pick-one");
+  assert.deepEqual(await video("pick-one").evaluate((el) => [el.muted, el.loop, el.videoWidth, el.videoHeight]), [true, true, 1280, 720]);
+  assert.ok(await isMoving("pick-one"));
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await page.waitForTimeout(200);
+  assert.ok(!(await isMoving("pick-one")));
+
+  await watch("pick-one");
+  assert.ok(await isMoving("pick-one"));
+  const pause = page.locator("#pick-one").getByRole("button");
+  assert.equal(await pause.getAttribute("aria-label"), "Pause the clip");
+  await pause.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await pause.getAttribute("aria-label"), "Play the clip");
+  assert.ok(!(await isMoving("pick-one")));
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  await watch("pick-one");
+  assert.ok(!(await isMoving("pick-one")), "a stopped clip stays stopped");
+  await pause.click();
+  assert.ok(await isMoving("pick-one"));
+  clean();
+});
+
+test("with less motion, without JavaScript, or if its video fails, a clip is its still", async () => {
+  for (const options of [{ reducedMotion: "reduce" }, { javaScriptEnabled: false }, { block: "**/*.mp4" }]) {
+    await open({ path: "guide/", ...options });
+    for (const name of CLIPS) {
+      await page.locator(`#${name}`).scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator(`#${name} :is(video, button:visible)`).count(), 0, JSON.stringify(options));
+      const { isThere, ratio } = await page.locator(`#${name} img`).evaluate((el) => ({ isThere: el.naturalWidth === 1280, ratio: el.clientWidth / el.clientHeight }));
+      assert.ok(isThere && Math.abs(ratio - 16 / 9) < 0.02, `${name}: ${ratio}`);
+    }
+    if (options.reducedMotion) clean();
+    await context.close();
+  }
+  await open({ path: "guide/" });
+  await watch("add-comment");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await video("add-comment").waitFor({ state: "detached" });
 });
 
 test("nothing is cut off, and no page scrolls sideways", async () => {

@@ -6,20 +6,16 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ## [Unreleased]
 
-### Added
-
-- The picker for `ui` apps has the toolbar, menus, comments, keys and look of the web picker.
-- What you copy from a `ui` app says the element's text, key, role and state, and where a library draws it.
-- `veintap index --library NAME=DIR` adds a library's source to the index.
-
-### Fixed
-
-- In a `ui` app, text and numbers inside a component can be picked by themselves.
+Nothing yet.
 
 ## 2026-12-28
 
 ### Added
 
+- The picker for `ui` apps has the toolbar, menus, comments, keys and look of the web picker.
+- What you copy from a `ui` app says the element's text, key, role and state, and where a library draws it.
+- `veintap index --library NAME=DIR` adds a library's source to the index.
+- Short clips in the guide show how to pick, pick several, comment and use the menu.
 - A website, written in Blood, with a demo of the picker that you can use. It is built and published by GitHub Actions.
 - `scripts/install.sh`, which builds Veintap and installs the `veintap` command.
 - `veintap instrument` adds the picker to the pages of the copy by itself. `--no-picker` leaves it out, and `--option` sets the picker's options.
@@ -31,6 +27,7 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ### Changed
 
+- The site answers sooner while it loads.
 - **The project is now called Veintap.** It was Hemostat. The command, the packages, the `data-veintap` attribute and the browser's storage keys have the new name, and the old ones no longer work.
 - The picker has a new look, and its label, menus and toolbar move from one state to the next.
 - The picker's words are the same everywhere: you pick an element, it is copied, and you paste it.
@@ -43,6 +40,7 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ### Fixed
 
+- In a `ui` app, text and numbers inside a component can be picked by themselves.
 - The first build on a new computer failed when the cache folder didn't exist.
 
 ## 2026-12-27

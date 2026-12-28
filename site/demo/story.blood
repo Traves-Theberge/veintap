@@ -100,11 +100,15 @@ pub fn Story.start(mut s: Story, mut cmds: web.Cmds<Msg>) {
     s.cue.start("stage", STORY_VIEW, mut cmds)
 }
 
-/// What page.js says: `copied` and the text, or what `Cue.told` knows.
+/// What page.js says: `copied` and the text, that the blood's shader is ready, or what `Cue.told` knows.
 pub fn Story.told(mut s: Story, text: str, mut cmds: web.Cmds<Msg>) -> bool {
     if text.starts_with("copied\n") {
         // Only the element's own line, as in a prompt. The comment is before it, and what is around it after.
         for line in text.lines() { if line.starts_with("[<") { s.reference = line.clone(); break } }
+        return false
+    }
+    if text == SHADED {
+        s.bleed.shaded(mut cmds)
         return false
     }
     match s.cue.told(text, mut cmds) {

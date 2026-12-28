@@ -117,7 +117,11 @@ The copy keeps its build cache. Files that you delete from your site stay in the
 
 **Pick one element.** Hold **Ctrl+C**, point, and click. A short press is still an ordinary copy. In a text field, or with text selected, hold a little longer.
 
+[![A number on a page is outlined, copied, and pasted into a coding agent with its file and line.](../film/clips/pick-one.webp)](https://traves-theberge.github.io/veintap/guide/#pick-one)
+
 **Pick several.** Hold **Shift** and click each one. Release **Shift** to copy them all.
+
+[![Three numbers are picked while Shift is held; the label says 3 elements, then Copied 3 elements.](../film/clips/pick-several.webp)](https://traves-theberge.github.io/veintap/guide/#pick-several)
 
 **Drag.** Draw a rectangle to copy what it covers.
 
@@ -125,7 +129,11 @@ The copy keeps its build cache. Files that you delete from your site stay in the
 
 **Add a comment.** Press **Enter**, type what you want changed, and press **Enter** again. The comment is copied above the source.
 
+[![Comment is chosen in the menu, 'make this bigger' is typed under the picked number, and it is copied.](../film/clips/add-comment.webp)](https://traves-theberge.github.io/veintap/guide/#add-comment)
+
 **Open the menu.** Right-click an element to copy it, comment on it, or copy only its path.
+
+[![The menu of a picked element opens with Copy, Comment and Copy path; Copy is chosen.](../film/clips/open-menu.webp)](https://traves-theberge.github.io/veintap/guide/#open-menu)
 
 **Use the toolbar.** Its button starts and stops picking. Right-click the button to choose what a click does: copy or comment. Drag the toolbar to any edge. Its arrow folds it, and while it is folded the picker is off.
 
