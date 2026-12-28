@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Follows "Apps made with ui" of docs/guide.md for two fresh apps, and picks in their copies on a
-# window without a screen. Then makes and builds the copy of Blood's own browser example, in target/ui.
+# window without a screen. Then makes and builds the copy of Blood's own browser example, in target/ui,
+# where browser.sh picks in it.
 #   ./scripts/blood.sh exec bash tests/ui/build.sh
 # BLOOD_REPO is a checkout of https://github.com/anomalyco/blood at v0.0.25; without it, the browser example is left out.
 set -euo pipefail
