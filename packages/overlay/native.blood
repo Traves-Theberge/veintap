@@ -1,6 +1,5 @@
 /// Attaches the overlay to a desktop app. `ui.run` and `ui.app.run` show neither their events nor
-/// their scene, so `run` here is the same loop built from the parts that `ui` makes public. Blood
-/// can't pass a block that wraps `draw` to those parts, so the app has to be a `ui.App`.
+/// their scene, so this is the same loop built from the parts that `ui` makes public.
 namespace veintap.overlay
 
 const POLL_MS: u64 = 16
@@ -18,61 +17,94 @@ fn outside_text(g: Grab, sh: ui.Window, ev: ui.engine.HostEvent) -> Option<str> 
 /// An app with the overlay in front.
 pub struct Inspected<A> { pub app: A, pub grab: Grab }
 
-impl<Msg, A: ui.App<Msg>> ui.App<Msg> for Inspected<A> {
-    fn draw(s: Inspected<A>, mut v: ui.View<Msg>) {
-        ui.App.draw(s.app, mut v)
-        s.grab.paint(mut v)
-    }
-    fn on(mut s: Inspected<A>, msg: Msg, mut cmds: ui.Cmds<Msg>) { ui.App.on(mut s.app, msg, mut cmds) }
-}
-
-fn show<A: ui.App<Msg>, Msg: std.Clone>(mut s: Inspected<A>, mut sh: ui.Window, mut w: ui.Scene<Msg>) needs { ui.WindowHost } {
-    s.grab.before_step(mut w, s.grab.now_ns)
-    let kind = w.step_host_deferred(s, mut sh)
-    s.grab.rest_scrolls(mut w)
-    for _ in 0..REDRAWS_MAX {
-        if !s.grab.wants_redraw(mut w) { break }
-        kind = kind.join(w.step_host_deferred(s, mut sh))
-    }
-    sh.encode(w, kind)
-    let is_waiting = !(s.grab.after_step(w) is .Idle)
-    let _ = sh.present(mut w, kind, (!s.grab.freeze.is_still && w.wants_frame()) || is_waiting)
-}
+/// Blood 0.0.25 expands a block that draws and then paints only through a call in between.
+@inline
+fn route<A, Msg: std.Clone + std.Storable>(
+    mut app: A, sh: ui.Window, mut w: ui.Scene<Msg>, event: ui.engine.HostEvent,
+    draw: |A, mut ui.View<Msg>| -> () from { draw },
+    on: |mut A, move Msg, move ui.Cmds<Msg>| -> ui.Cmds<Msg> from { w, on },
+) -> bool needs { ui.WindowHost } { sh.route_event_with(event, mut w, mut app, draw, on) }
 
 /// Handles `events`, then draws and presents one frame. Returns `false` when the window should close.
-pub fn turn<A: ui.App<Msg>, Msg: std.Clone>(
-    mut s: Inspected<A>, mut sh: ui.Window, mut w: ui.Scene<Msg>, events: [ui.engine.HostEvent],
+@inline
+pub fn turn_with<A, Msg: std.Clone + std.Storable>(
+    mut g: Grab, mut app: A, mut sh: ui.Window, mut w: ui.Scene<Msg>, events: [ui.engine.HostEvent],
+    draw: |A, mut ui.View<Msg>| -> () from { draw },
+    on: |mut A, move Msg, move ui.Cmds<Msg>| -> ui.Cmds<Msg> from { w, on },
 ) -> bool needs { ui.WindowHost } {
-    for i in 0..events.len() {
+    for i in 0..events.len() + 1 {
         // Keys go to what earlier events of the batch focused or opened.
-        if i > 0 && ui.engine.ev_needs_routes(events[i]) { show(mut s, mut sh, mut w) }
-        if outside_text(s.grab, sh, events[i]) is .Some(text) { let _ = s.grab.insert_text(text); continue }
-        if s.grab.input(mut w, events[i]) { continue }
+        if i == events.len() || (i > 0 && ui.engine.ev_needs_routes(events[i])) {
+            g.before_step(mut w, g.now_ns)
+            let kind: ui.engine.FrameKind = .Idle
+            for step in 0..REDRAWS_MAX + 1 {
+                if step > 0 && !g.wants_redraw(mut w) { break }
+                kind = kind.join(w.step_host_with_deferred(app, mut sh, { (app: A, mut v: ui.View<Msg>) -> () => draw(app, mut v); g.paint(mut v) }))
+                if step == 0 { g.rest_scrolls(mut w) }
+            }
+            sh.encode(w, kind)
+            let is_waiting = !(g.after_step(w) is .Idle)
+            let _ = sh.present(mut w, kind, (!g.freeze.is_still && w.wants_frame()) || is_waiting)
+        }
+        if i == events.len() { break }
+        if outside_text(g, sh, events[i]) is .Some(text) { let _ = g.insert_text(text); continue }
+        if g.input(mut w, events[i]) { continue }
         // Without a time, the event has the scene's.
-        let t_ns = if events[i].t_ns == 0 { 0 } else { s.grab.app_time(w, events[i].t_ns) }
-        if !sh.route_event(ui.engine.HostEvent { t_ns, ..events[i] }, mut w, mut s) { return false }
+        let t_ns = if events[i].t_ns == 0 { 0 } else { g.app_time(w, events[i].t_ns) }
+        if !route(mut app, sh, mut w, ui.engine.HostEvent { t_ns, ..events[i] },
+            { (app: A, mut v: ui.View<Msg>) -> () => draw(app, mut v); g.paint(mut v) }, on) { return false }
     }
-    show(mut s, mut sh, mut w)
-    if s.grab.take_copy() is .Some(text) && !sh.clipboard_write(text) { s.grab.copy_failed() }
+    if g.take_copy() is .Some(text) && !sh.clipboard_write(text) { g.copy_failed() }
     !w.quit
 }
 
-/// Runs `app` in a window until it closes, with the overlay in front. Returns 2 when the window
-/// can't be opened. It has no "Open", as `ui` opens nothing but web and mail addresses: a loop of
-/// your own can, with `take_opening`.
-pub fn run<A: ui.App<Msg>, Msg: std.Clone>(
-    move grab: Grab, title: str, width: f32, height: f32, move app: A,
+/// `turn_with` for a `ui.App`.
+pub fn turn<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(
+    mut s: Inspected<A>, mut sh: ui.Window, mut w: ui.Scene<Msg>, events: [ui.engine.HostEvent],
+) -> bool needs { ui.WindowHost } {
+    turn_with(mut s.grab, mut s.app, mut sh, mut w, events,
+        { (app: A, mut v: ui.View<Msg>) -> () => ui.App.draw(app, mut v) },
+        { (mut app: A, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> =>
+            let sink = move cmds
+            ui.App.on(mut app, msg, mut sink)
+            move sink
+        })
+}
+
+/// Takes the place of `ui.app.run(..)`: same arguments after `grab`, with the overlay in front.
+/// Returns 2 when the window can't be opened. It has no "Open", as `ui` opens nothing but web and
+/// mail addresses: a loop of your own can, with `take_opening`.
+@inline
+pub fn run_app<S, Msg: std.Clone + std.Storable>(
+    move grab: Grab, title: str, width: f32, height: f32, move state: S,
+    draw: |S, mut ui.View<Msg>| -> () from { draw },
+    on: |mut S, move Msg, mut ui.Cmds<Msg>| -> () from { on },
 ) -> u8 needs { ui.WindowHost } {
     let sh = ui.Window.open(width, height, title, .Dark, .Standard {})
-    if !sh.is_open() { return 2 }
+    if !sh.is_open() { return 2u8 }
     defer sh.close()
     let w = ui.Scene.new<Msg>(width, height)
-    let s = Inspected { app: move app, grab: move grab }
-    s.grab.options.editor_url = ""
+    let app = move state
+    let g = move grab
+    g.options.editor_url = ""
     let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 } for _ in 0..EVENTS_MAX]
     let count: u64 = 0
-    while turn(mut s, mut sh, mut w, events[0..count]) {
+    while turn_with(mut g, mut app, mut sh, mut w, events[0..count], draw,
+        { (mut app: S, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> =>
+            let sink = move cmds
+            on(mut app, move msg, mut sink)
+            move sink
+        }) {
         count = sh.poll_window(POLL_MS, mut events[0..EVENTS_MAX], mut w, ui.OutlineText {})
     }
-    0
+    0u8
+}
+
+/// `run_app` for a `ui.App`.
+pub fn run<A: ui.App<Msg>, Msg: std.Clone + std.Storable>(
+    move grab: Grab, title: str, width: f32, height: f32, move app: A,
+) -> u8 needs { ui.WindowHost } {
+    run_app(move grab, title, width, height, move app,
+        { (app: A, mut v: ui.View<Msg>) -> () => ui.App.draw(app, mut v) },
+        { (mut app: A, move msg: Msg, mut cmds: ui.Cmds<Msg>) -> () => ui.App.on(mut app, msg, mut cmds) })
 }

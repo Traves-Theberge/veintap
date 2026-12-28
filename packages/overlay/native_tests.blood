@@ -89,3 +89,35 @@ test "the desktop loop stops the app's clock while picking" {
         std.test.assert_eq("goes on from there", w.now_ns, tick.t_ns + 100000000)
     }
 }
+
+fn draw(m: Model, mut v: ui.View<Msg>) { ui.App.draw(m, mut v) }
+fn on(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> { match msg { .Add => m.count += 1 }; move cmds }
+
+test "an app made of functions works, then is inspected" {
+    provide { ui.WindowHost } {
+        let grab = veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, veintap.overlay.Options { toolbar: .Never })
+        let m = Model {}
+        let sh = ui.Window.headless(.Dark)
+        let w = ui.Scene.open<Msg>(64, 320.0, 200.0)
+        let none: Vec<ui.engine.HostEvent> = []
+        assert veintap.overlay.turn_with(mut grab, mut m, mut sh, mut w, none, draw, on)
+        let click = [event(ui.engine.EV_MOVE, 0, 160, 160), event(ui.engine.EV_DOWN, 0, 160, 160), event(ui.engine.EV_UP, 0, 160, 160)]
+        assert veintap.overlay.turn_with(mut grab, mut m, mut sh, mut w, click, draw, on)
+        assert m.count == 1
+        grab.activate(w)
+        assert veintap.overlay.turn_with(mut grab, mut m, mut sh, mut w, click, draw, on)
+        assert m.count == 1
+        assert !grab.is_active()
+        assert !veintap.overlay.turn_with(mut grab, mut m, mut sh, mut w, [event(ui.engine.EV_QUIT, 0, 0, 0)], draw, on)
+    }
+}
+
+fn on_plain(mut m: Model, move msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Add => m.count += 1 } }
+
+/// Only checked: calling these would open a window.
+fn opens_a_window(move grab: veintap.overlay.Grab) -> u8 needs { ui.WindowHost } {
+    veintap.overlay.run_app(move grab, "App", 320.0, 200.0, Model {}, draw, on_plain)
+}
+fn opens_a_window_for_an_app(move grab: veintap.overlay.Grab) -> u8 needs { ui.WindowHost } {
+    veintap.overlay.run(move grab, "App", 320.0, 200.0, Model {})
+}
