@@ -1,0 +1,8 @@
+/// Drives the built kitchen in a real terminal: `terminal BINARY SOURCE`.
+Package {
+    name: "kitchen_terminal"
+    version: "0.1.0"
+    entry: "kitchen_terminal.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+    deps: [Dep { name: "veintap.tmux", caps: [.Clock, .Fs, .Process, .Stdio] }]
+}
