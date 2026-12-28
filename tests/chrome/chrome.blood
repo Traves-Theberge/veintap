@@ -1,0 +1,93 @@
+namespace veintap.chrome
+
+const ANSWER_MS: u64 = 20_000
+const STEP_MS: i64 = 100
+const WAIT_STEPS: u64 = 100
+
+@derive(Eq, Show)
+pub struct Failed { pub message: str }
+
+pub struct Page {
+    priv socket: http.WsConn
+    priv session: str = ""
+    priv commands: u64 = 0
+}
+
+/// Opens `url` in a new tab of a Chrome that was started with `--remote-debugging-port`. `browser` is
+/// its address, `ws://127.0.0.1:PORT/devtools/browser/ID`.
+pub fn Page.open(browser: str, url: str) -> Page
+    needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } fails { Failed } {
+    let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true }
+    let socket = provide { http.LiteralLookup } { try { http.WsConn.connect(browser, [], .None, config)? } catch { problem => fail Failed { message: "can't reach Chrome: $problem" } } }
+    let page = Page { socket }
+    try {
+        let target = text_at(page.call("Target.createTarget", "{\"url\":${std.json.encode(url)}}")?, ["targetId"])?
+        page.session = text_at(page.call("Target.attachToTarget", "{\"targetId\":${std.json.encode(target)},\"flatten\":true}")?, ["sessionId"])?
+    } catch { Failed { message } => {
+        page.close()
+        fail Failed { message }
+    } }
+    page
+}
+
+pub fn Page.close(move page: Page) needs { std.sys.Clock, std.sys.Net, std.sys.Poll } {
+    let Page { socket, session: _, commands: _ } = move page
+    socket.abort()
+}
+
+/// Sends a command and returns its result, both as JSON.
+pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+    page.commands += 1
+    let session = if page.session.is_empty() { "" } else { ",\"sessionId\":${std.json.encode(page.session)}" }
+    let deadline = std.sys.Clock.now() + ANSWER_MS * 1_000_000
+    try {
+        page.socket.send_text("{\"id\":${page.commands},\"method\":\"$method\",\"params\":$params$session}", deadline)?
+        while page.socket.next_event(deadline)? is .Some(event) {
+            let .Message(.Text(answer)) = event else { continue }
+            let said = std.json.Cursor.new(std.bytes.of_str(answer))
+            // Events have no id.
+            if said.opt_u64("id")? != .Some(page.commands) { continue }
+            if said.get_field("result")? is .Some(result) { return std.text.from_utf8_lossy(result.raw()?) }
+            fail Failed { message: "$method: $answer" }
+        }
+    } catch {
+        Failed { message } => fail Failed { message },
+        std.json.Bad { .. } => fail Failed { message: "$method: Chrome's answer isn't JSON" },
+        problem => fail Failed { message: "$method: $problem" },
+    }
+    fail Failed { message: "$method: Chrome closed the connection" }
+}
+
+/// The text that a JavaScript expression, or its promise, gives.
+pub fn Page.text(mut page: Page, script: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+    text_at(page.call("Runtime.evaluate", "{\"expression\":${std.json.encode(script)},\"awaitPromise\":true,\"returnByValue\":true}")?, ["result", "value"])?
+}
+
+/// Waits until the expression gives a text other than "".
+pub fn Page.wait_text(mut page: Page, script: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+    for _ in 0..WAIT_STEPS {
+        let text = page.text(script)?
+        if !text.is_empty() { return text }
+        std.sys.Clock.sleep(std.time.millis(STEP_MS))
+    }
+    fail Failed { message: "waited in vain for $script" }
+}
+
+pub fn Page.move_to(mut page: Page, at: (i64, i64)) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+    let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"mouseMoved\",\"x\":${at.0},\"y\":${at.1}}")?
+}
+
+pub fn Page.click(mut page: Page, at: (i64, i64)) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+    page.move_to(at)?
+    for way in ["mousePressed", "mouseReleased"] {
+        let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"$way\",\"x\":${at.0},\"y\":${at.1},\"button\":\"left\",\"clickCount\":1}")?
+    }
+}
+
+fn text_at(json: str, path: [str]) -> str fails { Failed } {
+    try { inner_text(std.json.Cursor.new(std.bytes.of_str(json)), path)? } catch { std.json.Bad { .. } => fail Failed { message: "no text in Chrome's answer: $json" } }
+}
+
+fn inner_text(at: std.json.Cursor, path: [str]) -> str fails { std.json.Bad } {
+    if path.is_empty() { at.as_str()? } else { inner_text(at.field(path[0])?, path[1..path.len()])? }
+}

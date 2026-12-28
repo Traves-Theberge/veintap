@@ -1,0 +1,90 @@
+namespace veintap.compat.buk.tests
+
+const FILE: str = "packages/compat/buk/app.blood"
+
+impl buk.Tested<veintap.compat.buk.Msg> for veintap.compat.buk.App {
+    fn change(mut s: veintap.compat.buk.App, mut _k: buk.Kit<veintap.compat.buk.Msg>, move m: veintap.compat.buk.Msg, mut _c: ui.Cmds<buk.Msg<veintap.compat.buk.Msg>>) { veintap.compat.buk.update(mut s, m) }
+}
+
+/// The kit's own window for tests keeps the state that opens menus.
+fn open(move app: veintap.compat.buk.App) -> buk.Studio<veintap.compat.buk.App, veintap.compat.buk.Msg> needs { ui.WindowHost, buk.Host, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let x = buk.Studio.open(1100.0, 700.0, move app, veintap.compat.buk.draw)?
+    x.rest(1000)
+    x
+}
+
+fn judge() -> veintap.compat.Judge needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } { veintap.compat.Judge.new(FILE, std.sys.Fs.read_text(FILE)?) }
+
+test "the bar, a head, repeated rows and buttons lead to their calls" {
+    provide { std.sys.Host, buk.Host, ui.WindowHost } {
+        let j = judge()?
+        let x = open(veintap.compat.buk.App {})?
+        j.expect(x.w, "place in the bar", j.text(x.w, "Settings"), j.line_of("buk.bar(k, mut v", 0))
+        j.expect(x.w, "button in the bar", j.text(x.w, "Export"), j.line_of("buk.button(k, mut v, \"export\"", 0))
+        j.expect(x.w, "title", j.text(x.w, "Your notes"), j.line_of("buk.head(k, mut v", 0))
+        j.expect(x.w, "menu button", j.text(x.w, "More"), j.line_of("buk.menu_button(k, mut v", 0))
+        for i in 0..3 {
+            j.expect(x.w, "button $i", j.text(x.w, "Open $i"), j.line_of("buk.button(k, mut v, \"open\"", 0))
+        }
+        j.expect(x.w, "text of a row", j.text(x.w, "Budget"), j.line_of("buk.body(k, mut v, \"name\"", 0))
+        x.close()
+    }
+}
+
+test "settings and the controls in them lead to their own calls" {
+    provide { std.sys.Host, buk.Host, ui.WindowHost } {
+        let j = judge()?
+        let x = open(veintap.compat.buk.App { place: 1 })?
+        j.expect(x.w, "group", j.text(x.w, "App"), j.line_of("buk.setting_group(k, mut v", 0))
+        j.expect(x.w, "setting", j.text(x.w, "Theme"), j.line_of("buk.setting(k, mut v, \"theme\"", 0))
+        j.expect(x.w, "segments", j.text(x.w, "Light"), j.line_of("buk.segments(k, mut v", 0))
+        j.expect(x.w, "second setting", j.text(x.w, "Save by itself"), j.line_of("buk.setting(k, mut v, \"autosave\"", 0))
+        x.close()
+    }
+}
+
+test "a dialog leads to its call, and what the app puts in it to its own" {
+    provide { std.sys.Host, buk.Host, ui.WindowHost } {
+        let j = judge()?
+        let x = open(veintap.compat.buk.App { is_asking: true })?
+        j.expect(x.w, "title of the dialog", j.text(x.w, "Delete the note?"), j.line_of("buk.dialog(k, mut v", 0))
+        j.expect(x.w, "button of the dialog", j.text(x.w, "Keep it"), j.line_of("buk.dialog(k, mut v", 0))
+        j.expect(x.w, "text in the dialog", j.text(x.w, "Report of May"), j.line_of("buk.body(k, mut v, \"which\"", 0))
+        x.close()
+    }
+}
+
+test "a row of an open menu leads to the call of its button" {
+    provide { std.sys.Host, buk.Host, ui.WindowHost } {
+        let j = judge()?
+        let x = open(veintap.compat.buk.App {})?
+        x.click_on("More")
+        x.rest(600)
+        j.expect(x.w, "row of the menu", j.text(x.w, "Rename"), j.line_of("buk.menu_button(k, mut v", 0))
+        x.close()
+    }
+}
+
+/// The same app with a kit that starts anew each frame, for the overlay.
+struct Still { app: veintap.compat.buk.App }
+
+impl ui.App<buk.Msg<veintap.compat.buk.Msg>> for Still {
+    fn draw(s: Still, mut v: ui.View<buk.Msg<veintap.compat.buk.Msg>>) {
+        let k = buk.Kit.new<veintap.compat.buk.Msg>(true, true, 1100.0, 700.0)
+        veintap.compat.buk.draw(s.app, k, mut v)
+        k.close()
+    }
+    fn on(mut s: Still, msg: buk.Msg<veintap.compat.buk.Msg>, mut _cmds: ui.Cmds<buk.Msg<veintap.compat.buk.Msg>>) {
+        if msg is .App(m) { veintap.compat.buk.update(mut s.app, m) }
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = veintap.compat.open<Still, buk.Msg<veintap.compat.buk.Msg>>(Still { app: veintap.compat.buk.App {} }, FILE, std.sys.Fs.read_text(FILE)?, 1100.0, 700.0)
+        b.expect_grab("button", b.text("Export"), b.line_of("buk.button(k, mut v, \"export\"", 0))
+        assert b.app.app.exports == 0
+        b.click(b.text("Export"))
+        assert b.app.app.exports == 1
+    }
+}

@@ -4,7 +4,7 @@ Bugs, ideas and missing libraries go in [the issues](https://github.com/Traves-T
 
 ## Set up
 
-Veintap supports Blood 0.0.25 and has no workarounds for older versions. You need Linux or WSL, [Blood](https://github.com/anomalyco/blood) 0.0.25, Clang, `wasm-ld` and rsync. The browser tests also need Node.js, Chrome and [Playwright](https://playwright.dev).
+Veintap supports Blood 0.0.25 and every newer version from the same source, and has no workarounds for older ones. CI tests them all. You need Linux or WSL, [Blood](https://github.com/anomalyco/blood) 0.0.25 or newer, Clang, `wasm-ld` and rsync. The browser tests also need Node.js, Chrome and [Playwright](https://playwright.dev).
 
 ## Check a change
 
@@ -16,7 +16,7 @@ blood check
 blood lint
 ```
 
-Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scripts/blood.sh`, which works on a copy on the Linux disk. It looks for Blood in `~/toolchains/blood-0.0.25`:
+Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scripts/blood.sh`, which works on a copy on the Linux disk. It looks for Blood in `~/toolchains/blood-0.0.25`, or for the version in `BLOOD_VERSION`:
 
 ```bash
 ./scripts/blood.sh test
@@ -29,6 +29,21 @@ The picker's browser tests need the picker built first. `PLAYWRIGHT` is the fold
 ```bash
 ./scripts/blood.sh build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
 PLAYWRIGHT=/path/to/playwright-core node packages/web/test/browser.mjs
+```
+
+The terminal pickers are tested in tmux:
+
+```bash
+./scripts/blood.sh exec bash packages/tui/test.sh terminal
+./scripts/blood.sh exec bash packages/eddatui/test.sh terminal
+./scripts/blood.sh exec bash adapters/batatui/test.sh terminal
+```
+
+The setup of apps made with `ui` is tested with Blood's own browser example. `BLOOD_REPO` is a checkout of Blood v0.0.25:
+
+```bash
+BLOOD_REPO=/path/to/blood ./scripts/blood.sh exec bash tests/ui/build.sh
+CHROME=/path/to/chrome ./scripts/blood.sh exec bash tests/ui/browser.sh
 ```
 
 The site builds to `dist/site`:

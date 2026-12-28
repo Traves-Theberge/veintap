@@ -78,3 +78,14 @@ test "the guide's Markdown becomes blocks and spans" {
     ]
     assert veintap.site.anchor("Keep it out of production") == "keep-it-out-of-production"
 }
+
+test "a captured screen becomes blocks, borders and words in their colours" {
+    let screen = "\u{1b}[38;2;255;0;0m\u{1b}[48;2;0;0;255m▄─ab\u{1b}[0m cd\n"
+    let links = veintap.site.Links { screens: [screen.clone(), "", ""] }
+    let html = veintap.site.home_page(links).render()
+    assert html.contains("id=\"terminal\"") && html.contains(">ab</text>") && html.contains(">cd</text>")
+    // A blue ground of four cells, half a red block on it, and a red line.
+    assert html.contains("M0 0h36v19h-36z")
+    assert html.contains("M0 19v-9.500h9V19z") && html.contains("M9 9.5H18") && html.contains("#ff0000") && html.contains("#0000ff")
+    assert !veintap.site.home_page(veintap.site.Links {}).render().contains("id=\"terminal\"")
+}

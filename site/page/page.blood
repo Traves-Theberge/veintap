@@ -18,6 +18,8 @@ pub struct Links {
     pub film: str = ""
     /// The folder of the guide's clips.
     pub clips: str = ""
+    /// Three screens of a terminal: blood running down, an element pointed at, and the menu.
+    pub screens: Vec<str> = []
     /// The text of docs/libraries.md.
     pub libraries: str = ""
     /// The live use cases are left out until each plays to its end.
@@ -69,6 +71,7 @@ pub fn home_page(links: Links) -> web.Document {
         }
         v.div { v => v.class("staged"); island(links, .Story, "", .Load, "", mut v) }
         if links.has_uses { uses(links, mut v) }
+        if links.screens.len() == 3 { terminals(links, mut v) }
         film(links, mut v)
         quick_start(links, mut v)
         v.hr()
@@ -222,12 +225,37 @@ priv fn use_case(links: Links, id: str, title: str, about: str, mut v: web.View<
     }
 }
 
+/// Real screens of the sample in examples/terminal/harbor.
+priv fn terminals(links: Links, mut v: web.View<web.NoMsg>) {
+    v.section { v =>
+        v.class("section")
+        v.id("terminal")
+        v.h2 { v => v.text("In your terminal, too") }
+        v.p { v => whole_names("Press Ctrl+G in an app made with tui, batatui or eddacraft-tui. Blood runs down, and you can point at anything the app draws.", mut v) }
+        v.div { v =>
+            v.class("screens")
+            figure(links.screens[0], Crop { x: 0, y: 0, w: 88, h: 24 }, "Ctrl+G starts picking. The toolbar shows the keys.", "An order board in a terminal. Blood runs down from the top edge over a header, three cards and a table. A toolbar at the bottom says Picking, and lists the keys Click, Enter, M, Space and Esc.", mut v)
+            figure(links.screens[1], Crop { x: 29, y: 2, w: 45, h: 12 }, "Point: the label names the function and the line.", "A card of the order board glows red. Its label says box, in card, main.blood, line 54.", mut v)
+            figure(links.screens[2], Crop { x: 29, y: 2, w: 45, h: 12 }, "Right-click, or press M, for the menu.", "A menu under the same card, with Copy, Comment and Copy path, and the element's file and line.", mut v)
+        }
+        v.p { v => v.text("This sample comes with Veintap. In your clone, run it with:") }
+        code_block("bash examples/terminal/run.sh harbor", true, mut v)
+    }
+}
+
+priv fn figure(text: str, crop: Crop, caption: str, about: str, mut v: web.View<web.NoMsg>) {
+    v.figure { v =>
+        v.div { v => v.class("screens__frame"); screen(text, crop, about, mut v) }
+        v.figcaption { v => v.text(caption) }
+    }
+}
+
 priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
     v.section { v =>
         v.class("section")
         v.id("quick-start")
         v.h2 { v => v.text("Quick start") }
-        v.p { v => whole_names("For websites, and for apps made with ui. You need Blood 0.0.25, Clang, wasm-ld, Git and curl, on Linux or in WSL. After the install command above, make a development copy:", mut v) }
+        v.p { v => whole_names("For websites, and for apps made with ui. You need Blood 0.0.25 or newer, Clang, wasm-ld, Git and curl, on Linux or in WSL. After the install command above, make a development copy:", mut v) }
         code_block(QUICK_START, true, mut v)
         v.p { v =>
             v.text("Build and open the copy as you do your own. Hold Ctrl+C (⌘C on a Mac), click an element, and paste into your agent. Your own source never changes, and nothing of Veintap is in what you publish. The ")
@@ -242,7 +270,7 @@ priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
 priv fn status(source: str, mut v: web.View<web.NoMsg>) {
     section("What works today", mut v) { v =>
         v.id("libraries")
-        v.p { v => v.text("The libraries marked Works are ready to use. Those marked Tested pass our tests, but something is still missing, such as an update that their author hasn’t merged yet. Veintap supports Blood 0.0.25. Both are young, so they can change without notice.") }
+        v.p { v => v.text("The libraries marked Works are ready to use. Those marked Tested pass our tests, but something is still missing, such as an update that their author hasn’t merged yet. Veintap supports Blood 0.0.25 and newer, but some libraries aren’t on 0.0.26 yet. Blood and Veintap are both young, so they can change without notice.") }
         for group in library_groups(source) {
             v.h3 { v => v.class("status__group"); draw_spans(group.title, mut v) }
             v.dl { v =>

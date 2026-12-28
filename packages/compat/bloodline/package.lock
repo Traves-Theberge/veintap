@@ -12,7 +12,7 @@ Lock {
       name: "bloodlineui"
       url: "https://github.com/boomytc/BloodlineUI"
       version: "0.1.0"
-      commit: "8eea19b05c250a8a2e962a8837d75e9d93d3abba"
+      commit: "fcb45e79e9185cf0020afb6af03b0be02a6d441d"
       hash: "blake3:ea93080b1015bf33dbba83c37655289bcd2acd6139820079649123228c1e9521"
       path: "packages/kit"
       deps: ["ui"]
@@ -37,6 +37,7 @@ Lock {
       name: "motion"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
+      ref: "refs/tags/v0.0.25"
       commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
       hash: "blake3:476683addcae8391cecd627aca49806035c7c1797df3788368155657e2fed84f"
       path: "pkg/motion"

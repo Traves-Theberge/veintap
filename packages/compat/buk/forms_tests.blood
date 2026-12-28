@@ -1,0 +1,25 @@
+namespace veintap.compat.buk.forms.tests
+
+const FILE: str = "packages/compat/buk/forms.blood"
+
+test "a button of Blood UI Kit leads to its call in a loop, in each branch and in a helper" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        // The page, the start of the call, the function it is in and the boxes between it and the page.
+        let forms: Vec<(u64, str, str, u64)> = [
+            (0, "\"tag\", buk.Button { text: \"Tag", "draw", 1),
+            (1, "\"yes\", buk.Button { text: \"Yes", "draw", 0),
+            (2, "\"no\", buk.Button { text: \"No", "draw", 0),
+            (3, "\"same\", buk.Button { text: \"On", "draw", 0),
+            (4, "\"same\", buk.Button { text: \"Off", "draw", 0),
+            (5, "\"helped\", buk.Button { text: \"Helped", "draw_from_helper", 1),
+        ]
+        for form in forms {
+            let (page, args, owner, depth) = form
+            let b = veintap.compat.open<veintap.compat.buk.forms.Forms, buk.Msg<veintap.compat.buk.forms.Msg>>(veintap.compat.buk.forms.Forms { page }, FILE, source, 900.0, 900.0)
+            b.audit_call(mut report, "buk.button", "buk.button(k, mut v, $args", owner, depth)
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

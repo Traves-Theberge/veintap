@@ -45,7 +45,7 @@ priv const FLOOR: u32 = 92
 priv const TOP: u32 = 93
 priv const UNIT: f32 = 100.0
 /// The page's column and the space beside its text, as in styles.css.
-priv const COLUMN: f32 = 672.0
+priv const COLUMN: f32 = 880.0
 priv const MARGIN: f32 = 24.0
 /// Below this width beside the text there is room for one drip on each side.
 priv const NARROW: f32 = 0.9

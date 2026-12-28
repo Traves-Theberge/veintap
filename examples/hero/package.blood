@@ -3,9 +3,9 @@ Package {
     name: "example"
     version: "0.1.0"
     deps: [
-        Dep { name: "hero", source: .Git { url: "https://github.com/Porabuild/BloodHeroUI", rev: "9ba142db506c52d034abbe92f3d2b79d4418cfe3", path: "packages/components" }, caps: [] }
-        Dep { name: "hero.core", source: .Git { url: "https://github.com/Porabuild/BloodHeroUI", rev: "9ba142db506c52d034abbe92f3d2b79d4418cfe3", path: "packages/core" }, caps: [] }
-        Dep { name: "hero.theme", source: .Git { url: "https://github.com/Porabuild/BloodHeroUI", rev: "9ba142db506c52d034abbe92f3d2b79d4418cfe3", path: "packages/theme" }, caps: [] }
+        Dep { name: "hero", source: .Git { url: "https://github.com/Porabuild/BloodHeroUI", rev: "45948fcfb06e7c44eeff29336495b0c045b58f0f", path: "packages/components" }, caps: [] }
+        Dep { name: "hero.core", source: .Git { url: "https://github.com/Porabuild/BloodHeroUI", rev: "45948fcfb06e7c44eeff29336495b0c045b58f0f", path: "packages/core" }, caps: [] }
+        Dep { name: "hero.theme", source: .Git { url: "https://github.com/Porabuild/BloodHeroUI", rev: "45948fcfb06e7c44eeff29336495b0c045b58f0f", path: "packages/theme" }, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "ui.web", source: .Blood, allow_ffi: true }

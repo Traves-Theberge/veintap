@@ -1,0 +1,6 @@
+/// Runs a built terminal app in tmux, for tests that need a real terminal.
+Package {
+    name: "veintap.tmux"
+    version: "0.1.0"
+    caps: [.Clock, .Fs, .Process, .Stdio]
+}

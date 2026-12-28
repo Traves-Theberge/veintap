@@ -1,0 +1,83 @@
+/// Every public component of Blood UI Kit that draws something, one to a page. `pages_tests.blood` picks everything
+/// each of them draws.
+namespace veintap.compat.buk.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<buk.Msg<Msg>> for Pages {
+    fn draw(a: Pages, mut v: ui.View<buk.Msg<Msg>>) {
+        let k = buk.Kit.new<Msg>(true, true, 900.0, 900.0)
+        let ink = k.t.ink
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => buk.button(k, mut v, "the_button", buk.Button { text: "Name" }, .Go)
+                1 => buk.card_grid(k, mut v, "the_card_grid", buk.Grid { count: 2 }, { move _cards, i, _w, mut v => v.text("in_card_grid$i", "Inside", ui.StyleId.none()) })
+                2 => buk.card(k, mut v, buk.Cards { count: 1 }, 0, buk.Card { text: "Name", note: "Note", width: 200.0, picture_height: 120.0 }, .Go)
+                3 => buk.chips(k, mut v, "the_chips", buk.Chips { name: "Name" }, [buk.Choice { text: "One" }, buk.Choice { text: "Two" }], { _i => .Go })
+                4 => buk.segments(k, mut v, "the_segments", buk.Segments { name: "Name" }, [buk.Choice { text: "One" }, buk.Choice { text: "Two" }], { _i => .Go })
+                5 => buk.switch(k, mut v, "the_switch", buk.Switch { text: "Text", name: "Name", checked: true }, { _on => .Go })
+                6 => buk.colour_field(k, mut v, "the_colour_field", buk.Colours { name: "Name", colours: [0xff0000, 0x00ff00] }, { _d => .Go })
+                7 => buk.tip_card(k, mut v, "the_tip_card", "Text")
+                8 => buk.control(k, mut v, "the_control", "Name", ui.Box {}, buk.Ways {}, .Go, { mut v => v.text("in_control", "Inside", ui.StyleId.none()) })
+                9 => buk.dialog(k, mut v, "the_dialog", buk.Dialog<Msg> { title: "Name", text: "Text", main: .Some(("Save", .Go)), cancel: .Some(("Cancel", .Go)), far: .Some(("Delete", .Go)) }, { mut v => v.text("in_dialog", "Inside", ui.StyleId.none()) })
+                10 => buk.field(k, mut v, "the_field", buk.Field<Msg> { text: "Ada", name: "Name", help: "Help" }, { _t => .Go })
+                11 => buk.search(k, mut v, "the_search", buk.Search { hint: "Search" }, { _t => .Go })
+                12 => buk.secret(k, mut v, "the_secret", buk.Secret<Msg> { text: "abc", name: "Name", help: "Help" }, { _t => .Go })
+                13 => buk.text_box(k, mut v, "the_text_box", buk.TextBox<Msg> { text: "Ada", name: "Name", help: "Help" }, { _t => .Go })
+                14 => buk.read_text(k, mut v, "the_read_text", "Name", "Text")
+                15 => buk.key_cap(k, mut v, "the_key_cap", "Ctrl")
+                16 => buk.key_field(k, mut v, "the_key_field", buk.KeyField<Msg> { keys: ["Ctrl", "K"], name: "Name", begin: .Some(.Go), clear: .Some(.Go) }, { _h => .None })
+                17 => buk.list(k, mut v, "the_list", buk.List { name: "Name", count: 3 }, { _i => false }, { _i, _done => .Go }, { i => buk.ListRow { name: "Row $i" } }, { move _look, mut v => v.text("in_list", "Inside", ui.StyleId.none()) })
+                18 => buk.menu_button(k, mut v, "the_menu_button", buk.Button { text: "Name" }, buk.Menu { rows: [buk.Row { text: "One" }] }, { _i => .Go })
+                19 => buk.mark_row(mut v, "the_mark_row", [buk.Mark { icon: .Gear, text: "One" }, buk.Mark { icon: .Info, text: "Two" }], false, ink)
+                20 => buk.mark_pill(k, mut v, "the_mark_pill", [buk.Mark { icon: .Gear, text: "One" }])
+                21 => buk.badge(k, mut v, "the_badge", "Text", .Info)
+                22 => buk.link(k, mut v, "the_link", "Text", false, .Go)
+                23 => buk.setting(k, mut v, "the_setting", buk.Setting<Msg> { title: "Name", text: "Text", link: .Some(("More", .Go)) }, { mut v => v.text("in_setting", "Inside", ui.StyleId.none()) })
+                24 => buk.setting_group(k, mut v, "the_setting_group", "Name", { mut v => v.text("in_setting_group", "Inside", ui.StyleId.none()) })
+                25 => buk.band(k, mut v, "the_band", buk.Band<Msg> { icon: .Info, text: "Text", action: .Some(("Update", .Go)), other: .Some(("Later", .Go)), close: .Some(.Go) })
+                26 => buk.empty(k, mut v, "the_empty", buk.Empty<Msg> { title: "Name", text: "Text", main: .Some(("Add", .Go)) })
+                27 => buk.picture_view(k, mut v, "the_picture_view", .Image { image: ui.ImageId { raw: 1 } }, ui.Box { w: .Fixed { pt: 80.0 }, h: .Fixed { pt: 60.0 } }, 6.0)
+                28 => buk.picture_ring(k, mut v, 8.0)
+                29 => buk.pick_list(k, mut v, "the_pick_list", buk.Picks { name: "Name", entries: [buk.Pick { text: "One", checked: true }, buk.Pick { text: "Two" }] }, { _i => .Go }, .Go)
+                30 => buk.pick_button(k, mut v, "the_pick_button", buk.PickButton { picks: buk.Picks { name: "Name", entries: [buk.Pick { text: "One" }] }, none: "None" }, { _i => .Go }, .Go)
+                31 => buk.scroll(k, mut v, "the_scroll", buk.Scroll {}, { mut v => v.text("in_scroll", "Inside", ui.StyleId.none()) })
+                32 => buk.screen(k, mut v, "the_screen", buk.Screen<Msg> {}, { mut v => v.text("in_screen", "Inside", ui.StyleId.none()) })
+                33 => buk.head(k, mut v, buk.Head<Msg> { title: "Name", page: true, back: .Some(.Go), sub: "Text", action: .Some(("Try again", .Go)) }, { mut v => v.text("in_head", "Inside", ui.StyleId.none()) })
+                34 => buk.stage(k, mut v, false, { mut v => v.text("in_stage", "Inside", ui.StyleId.none()) })
+                35 => buk.side(k, mut v, { mut v => v.text("in_side", "Inside", ui.StyleId.none()) })
+                36 => buk.side_group(k, mut v, "the_side_group", "Name", .Some((true, .Go)), { mut v => v.text("in_side_group", "Inside", ui.StyleId.none()) })
+                37 => buk.dock(k, mut v, buk.Dock { sheet: true }, { mut v => v.text("in_dock", "Inside", ui.StyleId.none()) })
+                38 => buk.filter_row(k, mut v, { mut v => v.text("in_filter_row", "Inside", ui.StyleId.none()) })
+                39 => buk.page_body(k, mut v, "the_page_body", buk.Page {}, { mut v => v.text("in_page_body", "Inside", ui.StyleId.none()) })
+                40 => buk.columns(k, mut v, "the_columns", { _w, mut v => v.text("in_columns_1", "Inside", ui.StyleId.none()) }, { _w, mut v => v.text("in_columns_2", "Inside", ui.StyleId.none()) })
+                41 => buk.notices(k, mut v, [buk.Band<Msg> { text: "Text" }])
+                42 => buk.slider(k, mut v, "the_slider", buk.Slider { value: 0.5, name: "Name", said: "50%" }, { _s => .Go })
+                43 => buk.slider_row(k, mut v, "the_slider_row", buk.Slider { value: 0.5, name: "Name", said: "50%" }, 80.0, { _s => .Go })
+                44 => buk.progress(k, mut v, "the_progress", buk.Progress { value: 0.5, label: "Name", text: "Half" })
+                45 => buk.words(mut v, "the_words", "Text", .Text, 14.0, ink)
+                46 => buk.words_cut(mut v, "the_words_cut", "Text", .Text, 14.0, ink)
+                47 => buk.words_wrap(mut v, "the_words_wrap", "Text", .Text, 14.0, ink)
+                48 => buk.words_right(mut v, "the_words_right", "Text", .Text, 14.0, ink, 120.0)
+                49 => buk.paragraph(mut v, "the_paragraph", "Text", .Text, 14.0, ink, 200.0)
+                50 => buk.h1(k, mut v, "the_h1", "Text")
+                51 => buk.h2(k, mut v, "the_h2", "Text")
+                52 => buk.group_title(k, mut v, "the_group_title", "Text")
+                53 => buk.h3(k, mut v, "the_h3", "Text")
+                54 => buk.body(k, mut v, "the_body", "Text")
+                55 => buk.soft(k, mut v, "the_soft", "Text")
+                56 => buk.label(k, mut v, "the_label", "Text")
+                57 => buk.icon(mut v, "the_icon", .Gear, 20.0, ink)
+                58 => buk.message(k, mut v, "the_message", "Text", "Undo", false, .Go)
+                59 => buk.choice_cards(k, mut v, "the_choice_cards", buk.Choices { name: "Name" }, [buk.Way { icon: .Gear, title: "One", text: "Text" }, buk.Way { icon: .Info, title: "Two", text: "Text" }], { _i => .Go })
+                60 => buk.bar(k, mut v, buk.Bar { name: "Name" }, ["One", "Two"], { _i => .Go }, { mut v => v.text("in_bar", "Inside", ui.StyleId.none()) })
+                _ => ()
+            }
+        }
+        k.close()
+    }
+    fn on(mut _a: Pages, _msg: buk.Msg<Msg>, mut _cmds: ui.Cmds<buk.Msg<Msg>>) {}
+}

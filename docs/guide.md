@@ -7,7 +7,7 @@ You work on a development copy. For websites and most apps made with `ui`, your 
 ## What you need
 
 - Linux, or Windows with WSL. macOS and Windows itself [come next](https://github.com/Traves-Theberge/veintap/issues/18).
-- [Blood](https://github.com/anomalyco/blood) 0.0.25 as `blood` on your `PATH`.
+- [Blood](https://github.com/anomalyco/blood) 0.0.25 or newer as `blood` on your `PATH`.
 - Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`.
 - One of these: a site made with [blood-web](https://github.com/anomalyco/blood-web) or [blood-clot](https://github.com/ChandlerBaskins/blood-clot), plain `.html` pages, an app made with Blood's `ui`, or a terminal app. [Every library](libraries.md) has its status in our list.
 - For web pages, Chrome. Veintap is tested there.
@@ -148,10 +148,10 @@ The copy is a workspace, with the picker's packages in its `veintap` folder. Not
 
 ## Terminal apps
 
-Try the picker in a sample first, from your clone of Veintap. The samples are `tui`, `batatui` and `eddatui`:
+Try the picker in a sample first, from your clone of Veintap. The samples are `harbor`, made with `tui`, and a smaller one for each library: `tui`, `batatui` and `eddatui`:
 
 ```sh
-bash examples/terminal/run.sh tui
+bash examples/terminal/run.sh harbor
 ```
 
 Press **Ctrl+G** to start picking, because Ctrl+C quits terminal apps. Click a part of the app, and paste. While you pick, the app stands still.

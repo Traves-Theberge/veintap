@@ -11,6 +11,11 @@ die() { echo "install.sh: $1" >&2; exit 1; }
 case "$PWD" in /mnt/?/*) die "Blood can't build on a Windows disk: clone Veintap into your Linux home folder" ;; esac
 for tool in blood clang wasm-ld curl sha256sum; do command -v "$tool" >/dev/null || die "$tool is not on your PATH"; done
 
+# Veintap is built with the Blood that builds your apps.
+oldest=0.0.25
+version="$(blood --version | awk '{ print $2; exit }')"
+[ "$(printf '%s\n' "$oldest" "$version" | sort -V | head -n 1)" = "$oldest" ] || die "Veintap needs Blood $oldest or newer, and this is $version"
+
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -27,8 +32,8 @@ use web
 mkdir "$work/packages" "$work/built"
 cp -r "${used[@]}" "$work/packages/"
 members=$(printf '"%s", ' "${used[@]}")
-printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n%s\n}\n' "${members%, }" "$(sed -n '/^    grants: \[/,/^    \]/p' workspace.blood)" > "$work/workspace.blood"
-if [ -f package.lock ]; then cp package.lock "$work/"; fi
+printf 'Workspace {\n    members: [%s]\n    toolchain: "%s"\n%s\n}\n' "${members%, }" "$version" "$(sed -n '/^    grants: \[/,/^    \]/p' workspace.blood)" > "$work/workspace.blood"
+if [ -f package.lock ] && [ "$version" = "$oldest" ]; then cp package.lock "$work/"; fi
 
 # blood-web's browser file, from the revision that the picker is built with.
 rev=$(sed -n 's/.*rev: "\([0-9a-f]*\)".*/\1/p' packages/web/package.blood)

@@ -15,6 +15,9 @@ pub fn Rect.is_empty(r: Rect) -> bool { r.w <= 0 || r.h <= 0 }
 pub fn Rect.cells(r: Rect) -> i64 { if r.is_empty() { 0 } else { r.w.to_i64() * r.h.to_i64() } }
 pub fn Rect.has(r: Rect, x: i32, y: i32) -> bool { x >= r.x && y >= r.y && x < r.right() && y < r.bottom() }
 
+/// The rectangle without `by` cells on every side.
+fn Rect.inset(r: Rect, by: i32) -> Rect { Rect { x: r.x + by, y: r.y + by, w: r.w - by * 2, h: r.h - by * 2 } }
+
 pub fn Rect.overlap(a: Rect, b: Rect) -> Rect {
     let x = std.num.max(a.x, b.x)
     let y = std.num.max(a.y, b.y)

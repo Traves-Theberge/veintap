@@ -8,7 +8,7 @@ struct Stage {
 }
 
 fn stage_with(options: batatui.Options, cols: u64, rows: u64) -> Stage {
-    let st = Stage { s: veintap.batatui.session(options, veintap.term.Options {}, false) }
+    let st = Stage { s: veintap.batatui.session(options, veintap.term.Options { toolbar: false }, false) }
     let _ = st.s.resize(mut st.k, batatui.rect(0, 0, cols, rows))
     st.turn()
     st
@@ -97,26 +97,26 @@ fn picked(mut st: Stage, wanted: [(str, str)]) needs { std.test.Asserts } {
     std.test.assert_eq("${wanted.len()} parts\n$misses", misses, "")
 }
 
-/// Asserts that what was sent shows the outline on exactly the edge of `area`, or on all of it when it is too
-/// small to have an inside, and that no glyph of the element changed. In the picture, `#` is a cell of the
-/// outline and `!` one whose glyph changed. `over` is what was drawn over the element later.
+/// Asserts that what was sent shows the outline's colour on exactly `area`, and that no glyph of the element
+/// changed, other than a blank that a line is drawn on. In the picture, `#` is a cell of the outline and `!`
+/// one whose glyph changed. `over` is what was drawn over the element later.
 fn Stage.lines_up(mut st: Stage, name: str, area: batatui.Rect, over: batatui.Rect = batatui.Rect {}) needs { std.test.Asserts } {
     let f = batatui.Terminal {}.frame(st.s.terminal.previous.area)
     st.k.view(mut f, std.time.Timestamp { ns: 0 })
     let sent = st.s.terminal.previous
     let got = ""
     let want = ""
-    let has_inside = area.w >= 3 && area.h >= 3
+    let look: veintap.term.Look = if area.w >= 3 && area.h >= 3 { .Wash } else { .Outline }
+    let rgb = look.colours().1
+    let marked: batatui.Color = .Rgb((rgb >> 16 & 255).to_u8(), (rgb >> 8 & 255).to_u8(), (rgb & 255).to_u8())
     for y in sent.area.y..sent.area.bottom() {
         for x in sent.area.x..sent.area.right() {
             let at = sent.index(x, y)
             let is_in = area.contains(x, y)
-            let is_inner = x > area.x && x + 1 < area.right() && y > area.y && y + 1 < area.bottom()
-            let is_half = is_inner && ((sent.cells[at].hidden && x == area.x + 1) || (x + 2 == area.right() && sent.cells[at + 1].hidden))
             // Only the first cell of a wide character is sent, and it colours both.
             let seen = if sent.cells[at].hidden { at - 1 } else { at }
-            got.push(if is_in && sent.cells[at].symbol != f.buffer.cells[at].symbol { "!" } else if sent.cells[seen].style.bg == .Rgb(211, 19, 44) { "#" } else { "." })
-            want.push(if is_in && !over.contains(x, y) && (!has_inside || !is_inner || is_half) { "#" } else { "." })
+            got.push(if is_in && !over.contains(x, y) && sent.cells[at].symbol != f.buffer.cells[at].symbol && f.buffer.cells[at].symbol != " " { "!" } else if sent.cells[seen].style.bg == marked { "#" } else { "." })
+            want.push(if is_in && !over.contains(x, y) { "#" } else { "." })
         }
         got.push("\n")
         want.push("\n")
@@ -169,7 +169,7 @@ test "zero cells of error: a widget, text, wide and joined characters" {
     let st = stage()
     st.start()
     st.mouse(35, 1, 1)
-    st.lines_up("block", batatui.rect(1, 1, 20, 5))
+    st.lines_up("block", batatui.rect(1, 1, 20, 5), batatui.rect(2, 2, 18, 3))
     st.mouse(35, 3, 3)
     st.lines_up("name in a list", batatui.rect(2, 3, 8, 1))
     st.widget()
@@ -234,7 +234,7 @@ test "zero cells of error: inline, where the terminal says where the app is" {
     assert st.s.corner is .None
     st.bytes("\u{1b}[13;1R")
     st.mouse(35, 1, 13)
-    st.lines_up("inline", batatui.rect(1, 1, 20, 5))
+    st.lines_up("inline", batatui.rect(1, 1, 20, 5), batatui.rect(2, 2, 18, 3))
     assert st.k.keys == 0
     st.click(3, 14)
     has(st.copied(), "[<text \"Soup\"> in row 1 inside <batatui.List> in kitchen.view (at ${place("f.render_stateful_widget(")})")
@@ -244,7 +244,7 @@ test "zero cells of error: a fixed area of the screen" {
     let st = stage_with(batatui.Options { viewport: .Fixed(batatui.rect(5, 3, 45, 9)) }, 60, 20)
     st.start()
     st.mouse(35, 6, 4)
-    st.lines_up("fixed", batatui.rect(6, 4, 20, 5))
+    st.lines_up("fixed", batatui.rect(6, 4, 20, 5), batatui.rect(7, 5, 18, 3))
 }
 
 test "an element that goes takes its outline with it" {

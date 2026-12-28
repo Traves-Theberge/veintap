@@ -24,7 +24,7 @@
 Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, and paste it into your coding agent. The agent gets the file, the line and the function that drew it, so it doesn't have to search. It works on web pages, in apps made with Blood's `ui`, and in terminal apps.
 
 > [!WARNING]
-> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25**, not older versions.
+> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25** and newer, tested up to 0.0.26. Some libraries [aren't on 0.0.26 yet](docs/libraries.md).
 
 ## How it works
 
@@ -43,7 +43,7 @@ What you paste is the element, the function that draws it, and where that is wri
 
 ## Quick start
 
-You need Blood 0.0.25, Clang, `wasm-ld`, Git and curl, on Linux or in WSL. On WSL, work in your Linux home folder, not in `/mnt/c`. macOS and Windows itself [come next](https://github.com/Traves-Theberge/veintap/issues/18).
+You need Blood 0.0.25 or newer, Clang, `wasm-ld`, Git and curl, on Linux or in WSL. On WSL, work in your Linux home folder, not in `/mnt/c`. macOS and Windows itself [come next](https://github.com/Traves-Theberge/veintap/issues/18).
 
 ```bash
 git clone https://github.com/Traves-Theberge/veintap.git
@@ -84,7 +84,7 @@ Try the picker in a sample app first:
 
 ```bash
 cd veintap
-bash examples/terminal/run.sh tui       # or: batatui, eddatui
+bash examples/terminal/run.sh harbor    # or: tui, batatui, eddatui
 ```
 
 Press **Ctrl+G**, click something with the mouse, and paste. The copied text goes through your terminal to your clipboard, so your terminal must allow that.

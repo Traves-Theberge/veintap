@@ -1,0 +1,201 @@
+namespace veintap.tmux
+
+const COLS: u64 = 60
+const ROWS: u64 = 24
+const STEP_MS: i64 = 50
+const WAIT_STEPS: u64 = 100
+
+@derive(Eq, Show)
+pub struct Failed { pub message: str }
+
+/// A test app, and the tmux server that it runs in. Each start gets a server of its own.
+pub struct App {
+    priv binary: str
+    priv source: str
+    /// Holds the socket and the terminal's settings from before and after the app.
+    priv folder: str
+    priv starts: u64 = 0
+    priv passed: u64 = 0
+}
+
+@derive(Copy)
+pub enum Button { Down, Up, Moved }
+
+/// Opens the app that a test's arguments name: `CHECKS BINARY SOURCE`.
+pub fn App.open(args: [str]) -> App needs { std.sys.Fs, std.sys.Process } fails { Failed } {
+    if args.len() != 2 { fail Failed { message: "give the built app and its main.blood" } }
+    let source = std.sys.Fs.read_text(args[1]) catch { _ => fail Failed { message: "can't read ${args[1]}" } }
+    App {
+        binary: output(["realpath", args[0].clone()])?.trim().clone(),
+        source,
+        folder: output(["mktemp", "-d"])?.trim().clone(),
+    }
+}
+
+/// Stops tmux, prints the result and returns the exit status for it.
+pub fn App.close(app: App, result: Result<(), Failed>) -> u8 needs { std.sys.Process, std.sys.Stdio } {
+    if result is .Err(problem) { std.sys.Stdio.eprintln("FAIL: ${problem.message}\n${(try app.screen()).ok() ?? ""}") }
+    try {
+        app.stop()?
+        let _ = output(["rm", "-rf", app.folder.clone()])?
+    } catch { Failed { message } => std.sys.Stdio.eprintln(message) }
+    say("${app.passed} passed")
+    if result is .Ok(_) { 0 } else { 1 }
+}
+
+pub fn App.ok(mut app: App, name: str) needs { std.sys.Stdio } {
+    app.passed += 1
+    say("ok $name")
+}
+
+fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") catch { std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln(kind.message()) } }
+
+/// Runs a tmux command on the app's server and returns what it prints.
+pub fn App.tmux(app: App, args: [str]) -> str needs { std.sys.Process } fails { Failed } {
+    output(app.command(args))?
+}
+
+fn App.command(app: App, args: [str]) -> Vec<str> {
+    let argv: Vec<str> = ["tmux", "-S", "${app.folder}/socket${app.starts}", "-f", "/dev/null"]
+    for arg in args { argv.push(arg.clone()) }
+    argv
+}
+
+fn App.stop(app: App) needs { std.sys.Process } fails { Failed } {
+    if app.starts > 0 { let _ = app.tmux(["kill-server"])? }
+}
+
+/// Starts the app with `args` in a shell of its own, and waits until it shows `ready`.
+pub fn App.start(mut app: App, args: str, ready: str) needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    app.stop()?
+    app.starts += 1
+    app.tmux(["new-session", "-d", "-s", "app", "-x", "$COLS", "-y", "$ROWS", "sh"])?
+    app.tmux(["set", "-g", "set-clipboard", "on"])?
+    app.send(["PS1='shell> '; stty -g > ${app.folder}/before; clear; ${app.binary} $args; echo left $$?", "Enter"])?
+    app.wait_for(ready)?
+}
+
+/// Sends keys by tmux's names for them, such as `C-g`.
+pub fn App.send(app: App, keys: [str]) needs { std.sys.Process } fails { Failed } {
+    let args: Vec<str> = ["send-keys", "-t", "app"]
+    for key in keys { args.push(key.clone()) }
+    let _ = app.tmux(args)?
+}
+
+/// Sends the mouse report of a terminal, for the cell that `at` returned.
+pub fn App.mouse(app: App, button: Button, cell: (u64, u64)) needs { std.sys.Process } fails { Failed } {
+    let (code, end): (u64, str) = match button { .Down => (0, "M"), .Up => (0, "m"), .Moved => (35, "M") }
+    let _ = app.tmux(["send-keys", "-t", "app", "-l", "\u{1b}[<$code;${cell.0};${cell.1}$end"])?
+}
+
+pub fn App.click(app: App, cell: (u64, u64)) needs { std.sys.Process } fails { Failed } {
+    app.mouse(.Down, cell)?
+    app.mouse(.Up, cell)?
+}
+
+pub fn App.resize(app: App, cols: u64, rows: u64) needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    app.tmux(["resize-window", "-t", "app", "-x", "$cols", "-y", "$rows"])?
+    std.sys.Clock.sleep(std.time.millis(500))
+}
+
+pub fn App.screen(app: App) -> str needs { std.sys.Process } fails { Failed } { app.tmux(["capture-pane", "-p", "-t", "app"])? }
+
+pub fn App.wait_for(app: App, text: str) needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    for _ in 0..WAIT_STEPS {
+        if app.screen()?.contains(text) { return }
+        std.sys.Clock.sleep(std.time.millis(STEP_MS))
+    }
+    fail Failed { message: "waited for \"$text\"" }
+}
+
+pub fn App.wait_gone(app: App, text: str) needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    for _ in 0..WAIT_STEPS {
+        if !app.screen()?.contains(text) { return }
+        std.sys.Clock.sleep(std.time.millis(STEP_MS))
+    }
+    fail Failed { message: "\"$text\" stayed" }
+}
+
+/// The cell where `text` starts on the screen, counted from 1.
+pub fn App.at(app: App, text: str) -> (u64, u64) needs { std.sys.Process } fails { Failed } { cell_of(app.screen()?, text)? }
+
+/// The place in the source of the first line that has `call`.
+pub fn App.place(app: App, call: str) -> str fails { Failed } { place_in(app.source, call)? }
+
+/// Takes the text that the app sent to the clipboard.
+pub fn App.copied(app: App) -> str needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    for _ in 0..WAIT_STEPS {
+        // Fails while there is nothing to show.
+        let text = run(app.command(["show-buffer"]))?.stdout
+        if !text.is_empty() {
+            app.tmux(["delete-buffer"])?
+            return text
+        }
+        std.sys.Clock.sleep(std.time.millis(STEP_MS))
+    }
+    fail Failed { message: "nothing was copied" }
+}
+
+/// Fails unless the last copy has `text`.
+pub fn App.expect_copied(app: App, text: str) needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    let copied = app.copied()?
+    if !copied.contains(text) { fail Failed { message: "\"$text\" is not in the copied text:\n$copied" } }
+}
+
+pub fn App.expect_shown(app: App, text: str) needs { std.sys.Process } fails { Failed } {
+    if !app.screen()?.contains(text) { fail Failed { message: "\"$text\" is not on the screen" } }
+}
+
+/// Ends the app with SIGTERM, as a shell does when its window closes.
+pub fn App.terminate(app: App) needs { std.sys.Process } fails { Failed } {
+    let shell = app.tmux(["display", "-p", "-t", "app", "#{pane_pid}"])?.trim().clone()
+    let pid = output(["pgrep", "-P", shell])?.trim().clone()
+    let _ = output(["kill", "-TERM", pid])?
+}
+
+/// Waits until the app has ended with `status`, and checks that it gave the terminal back: its main
+/// screen, no mouse reports, the cursor and the settings.
+pub fn App.left(app: App, status: u64) needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    app.wait_for("left $status")?
+    app.send(["stty -g > ${app.folder}/after; echo kept", "Enter"])?
+    // Once as typed and once as printed.
+    app.wait_for("\nkept")?
+    if output(["cat", "${app.folder}/before"])? != output(["cat", "${app.folder}/after"])? { fail Failed { message: "the terminal's settings changed" } }
+    app.expect_restored()?
+}
+
+/// The part of `left` that also holds after a crash.
+pub fn App.expect_restored(app: App) needs { std.sys.Process } fails { Failed } {
+    let flags = app.tmux(["display", "-p", "-t", "app", "#{alternate_on}#{mouse_any_flag}#{cursor_flag}"])?.trim().clone()
+    if flags != "001" { fail Failed { message: "left behind: alternate screen, mouse, cursor = $flags" } }
+}
+
+fn output(argv: Vec<str>) -> str needs { std.sys.Process } fails { Failed } {
+    let done = run(argv)?
+    if done.status != (.Code { code: 0 }) { fail Failed { message: "$argv: ${done.status} ${done.stderr}" } }
+    done.stdout
+}
+
+fn run(argv: Vec<str>) -> std.sys.Output needs { std.sys.Process } fails { Failed } {
+    let command = std.sys.argv_command(argv)
+    command.stdout = .Capture
+    std.sys.Process.run_status(command) catch { std.sys.IoError { .. } => fail Failed { message: "can't run ${argv[0]}" } }
+}
+
+fn cell_of(screen: str, text: str) -> (u64, u64) fails { Failed } {
+    let row: u64 = 0
+    for line in screen.split("\n") {
+        row += 1
+        if std.text.find_sub_in(line, 0, line.len(), text) is .Some(at) { return (line[0..at].str_width() + 1, row) }
+    }
+    fail Failed { message: "\"$text\" is not on the screen" }
+}
+
+fn place_in(source: str, call: str) -> str fails { Failed } {
+    let number: u64 = 0
+    for line in source.split("\n") {
+        number += 1
+        if std.text.find_sub_in(line, 0, line.len(), call) is .Some(at) { return "main.blood:$number:${std.text.char_count(line[0..at]) + 1}" }
+    }
+    fail Failed { message: "no $call in the source" }
+}

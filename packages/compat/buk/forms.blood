@@ -1,0 +1,40 @@
+/// The ways an app can call a component of Blood UI Kit, one to a page. `forms_tests.blood` picks each.
+namespace veintap.compat.buk.forms
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub struct Forms { pub page: u64 }
+
+fn draw_from_helper(k: buk.Kit<Msg>, mut v: ui.View<buk.Msg<Msg>>) {
+    buk.button(k, mut v, "helped", buk.Button { text: "Helped" }, .Go)
+}
+
+impl ui.App<buk.Msg<Msg>> for Forms {
+    fn draw(a: Forms, mut v: ui.View<buk.Msg<Msg>>) {
+        let k = buk.Kit.new<Msg>(true, true, 900.0, 900.0)
+        v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => for i in 0..3 {
+                    v.row_at("line", i, ui.Box { h: .Hug }) { mut v => buk.button(k, mut v, "tag", buk.Button { text: "Tag $i" }, .Go) }
+                }
+                1 | 2 => if a.page == 1 {
+                    buk.button(k, mut v, "yes", buk.Button { text: "Yes" }, .Go)
+                } else {
+                    buk.button(k, mut v, "no", buk.Button { text: "No" }, .Go)
+                }
+                3 | 4 => if a.page == 3 {
+                    buk.button(k, mut v, "same", buk.Button { text: "On" }, .Go)
+                } else {
+                    buk.button(k, mut v, "same", buk.Button { text: "Off" }, .Go)
+                }
+                _ => {
+                    v.col("left", ui.Box { h: .Hug }) { mut v => draw_from_helper(k, mut v) }
+                    v.col("right", ui.Box { h: .Hug }) { mut v => draw_from_helper(k, mut v) }
+                }
+            }
+        }
+        k.close()
+    }
+    fn on(mut _a: Forms, _msg: buk.Msg<Msg>, mut _cmds: ui.Cmds<buk.Msg<Msg>>) {}
+}

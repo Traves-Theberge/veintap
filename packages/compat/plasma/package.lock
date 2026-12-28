@@ -28,16 +28,17 @@ Lock {
       name: "motion"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
+      ref: "refs/tags/v0.0.25"
       commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
       hash: "blake3:476683addcae8391cecd627aca49806035c7c1797df3788368155657e2fed84f"
       path: "pkg/motion"
     }
     LockedDep {
       name: "plasma"
-      url: "https://github.com/joenilan/plasma-ui"
+      url: "https://github.com/zomlit/plasma-ui"
       version: "0.2.0"
-      commit: "f2beeb2e68a963ba6f801fe0ffe5fe702b5dc0ea"
-      hash: "blake3:9db513a526d9172df0c75ea795674868569e66513018c4ce4b50f508f8421e2b"
+      commit: "38a5137e45b51d013a806d536106417c2f6f436b"
+      hash: "blake3:5683f9004f407b7dc32950a51643dddbc7170d16405acc0534f5e95dc73b7053"
       path: "plasma"
       deps: ["ui"]
     }

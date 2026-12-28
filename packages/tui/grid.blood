@@ -1,45 +1,91 @@
 /// Puts the picker's changes on a finished `terminal.Grid`, before it is sent to the terminal.
 namespace veintap.tui
 
-const ACCENT: u32 = 0xd3132c
-const DARK: u32 = 0x161616
-const WHITE: u32 = 0xffffff
+/// How many colours the terminal has. Blood's own type for it isn't the same one in every version.
+@derive(Copy, Eq, Show)
+pub enum Depth { Mono, Sixteen, Many }
 
-fn style_of(look: veintap.term.Look, depth: terminal.ColorDepth) -> terminal.Style {
+fn style_of(look: veintap.term.Look, depth: Depth) -> terminal.Style {
     if depth is .Mono {
         let attr = match look {
-            .Lit => terminal.attr_with(terminal.ATTR_BOLD, terminal.ATTR_UNDERLINE)
+            // On a reversed panel a key stands out by not being reversed.
+            .Key => terminal.ATTR_BOLD
+            .Lit | .Brand | .Title => terminal.attr_with(terminal.ATTR_BOLD, terminal.ATTR_UNDERLINE)
             .Chosen => terminal.attr_with(terminal.ATTR_REVERSE, terminal.ATTR_UNDERLINE)
             _ => terminal.ATTR_REVERSE
         }
         return terminal.style_full(.Default, .Default, attr)
     }
-    let is_basic = depth is .C16
-    let white = if is_basic { terminal.ansi(terminal.ANSI_BRIGHT_WHITE) } else { terminal.hex_color(WHITE) }
-    let dark = if is_basic { terminal.ansi(terminal.ANSI_BLACK) } else { terminal.hex_color(DARK) }
-    let (fg, bg) = match look {
-        .Outline => (white, if is_basic { terminal.ansi(terminal.ANSI_RED) } else { terminal.hex_color(ACCENT) })
-        .Chosen => (white, if is_basic { terminal.ansi(terminal.ANSI_MAGENTA) } else { terminal.hex_color(0x8a1f6e) })
-        .Drag => (white, if is_basic { terminal.ansi(terminal.ANSI_BLUE) } else { terminal.hex_color(0x4a5568) })
-        .Copied => (white, if is_basic { terminal.ansi(terminal.ANSI_GREEN) } else { terminal.hex_color(0x15803d) })
-        .Panel => (white, dark)
-        .Lit => (dark, white)
+    if depth is .Sixteen {
+        let white = terminal.ansi(terminal.ANSI_BRIGHT_WHITE)
+        let red = terminal.ansi(terminal.ANSI_RED)
+        let black = terminal.ansi(terminal.ANSI_BLACK)
+        let (fg, bg) = match look {
+            .Outline | .Copied | .Brand | .Lit | .Drip | .Key => (white, red)
+            .Chosen => (white, terminal.ansi(terminal.ANSI_MAGENTA))
+            .Line | .Edge | .Rim | .Mark => (red, black)
+            .Wash | .Panel | .Title | .Quiet => (white, black)
+        }
+        return terminal.style_full(fg, bg, terminal.ATTR_NONE)
     }
-    terminal.style_full(fg, bg, terminal.ATTR_NONE)
+    let (fg, bg) = look.colours()
+    terminal.style_full(terminal.hex_color(fg), terminal.hex_color(bg), if look.is_bold() { terminal.ATTR_BOLD } else { terminal.ATTR_NONE })
+}
+
+/// The colour that text has inside an outline: its own, unless it is too dark there.
+fn lit(ink: terminal.Color) -> terminal.Color {
+    match ink {
+        .Default => terminal.hex_color(veintap.term.PALE)
+        .Rgb { r, g, b } => terminal.hex_color(veintap.term.glow(r.to_u32() << 16 | g.to_u32() << 8 | b.to_u32()))
+        .Ansi { idx } | .Palette { idx } => if idx == 0u8 || idx == 8u8 || (idx >= 232u8 && idx < 246u8) { terminal.hex_color(veintap.term.FAINT) } else { ink }
+    }
+}
+
+/// The cell's text and background as they look, turned round if the cell is reversed.
+fn seen(g: terminal.Grid, at: u64) -> (terminal.Color, terminal.Color) {
+    let b = g.next_b.get(at)
+    let (fg, bg) = (terminal.unpack_fg(b), terminal.unpack_bg(b))
+    if terminal.attr_has(terminal.unpack_attr(g.next_a.get(at)), terminal.ATTR_REVERSE) { (bg, fg) } else { (fg, bg) }
+}
+
+fn put(mut g: terminal.Grid, x: i32, y: i32, w: i32, text: str, style: terminal.Style) {
+    if x < 0 || y < 0 || w <= 0 || y.to_u64() >= g.rows { return }
+    terminal.clear_rect(mut g, terminal.rect(x.to_u64(), y.to_u64(), w.to_u64(), 1), style)
+    let _ = terminal.put_str_clipped(mut g, x.to_u64(), y.to_u64(), w.to_u64(), text, style)
+}
+
+fn bleed(mut g: terminal.Grid, x: i32, y: i32, from: i32, to: i32, depth: Depth) {
+    if x < 0 || y < 0 || x.to_u64() >= g.cols || y.to_u64() >= g.rows { return }
+    let at = y.to_u64() * g.cols + x.to_u64()
+    let a = g.next_a.get(at)
+    let glyph = terminal.unpack_glyph(a)
+    let (_, ground) = seen(g, at)
+    let full = style_of(.Drip, depth)
+    let is_blank = terminal.unpack_width(a) == 1u8 && (glyph == 32u32 || glyph == 0u32)
+    match veintap.term.stain(from, to, if !is_blank { .Text } else if ground is .Default { .Bare } else { .Painted }) {
+        .Clean => ()
+        // Blood hides a border, and lets words through.
+        .Full => if glyph >= 0x2500u32 && glyph < 0x2580u32 { put(mut g, x, y, 1, " ", full) } else { tint(mut g, x, y, 1, .Drip, depth) }
+        .Red(block) => put(mut g, x, y, 1, block, terminal.style_full(full.bg, ground, terminal.ATTR_NONE))
+        .Ground(block) => put(mut g, x, y, 1, block, terminal.style_full(ground, full.bg, terminal.ATTR_NONE))
+    }
 }
 
 /// Gives one cell other colours. Its glyph, weight and link stay.
-fn tint_cell(mut g: terminal.Grid, at: u64, style: terminal.Style, is_mono: bool) {
+fn tint_cell(mut g: terminal.Grid, at: u64, look: veintap.term.Look, depth: Depth) {
+    let style = style_of(look, depth)
+    let is_mono = depth is .Mono
+    let ink = if look is .Wash && !is_mono && !(depth is .Sixteen) { lit(seen(g, at).0) } else { style.fg }
     let a = g.next_a.get(at)
     let old = terminal.unpack_attr(a)
     let plain = terminal.attr_without(old, terminal.ATTR_REVERSE)
     // Without colours a reversed element would vanish in a reversed outline, so that one is turned back.
     let attr = if !is_mono { plain } else if terminal.attr_has(old, terminal.ATTR_REVERSE) { terminal.attr_with(plain, terminal.ATTR_UNDERLINE) } else { terminal.attr_with(old, style.attr) }
     g.next_a.set(at, terminal.pack_cell_a_flags(terminal.unpack_glyph(a), attr, terminal.unpack_width(a), terminal.unpack_flags(a)))
-    g.next_b.set(at, terminal.pack_cell_b(style.fg, style.bg))
+    g.next_b.set(at, terminal.pack_cell_b(ink, style.bg))
 }
 
-fn tint(mut g: terminal.Grid, x: i32, y: i32, w: i32, style: terminal.Style, is_mono: bool) {
+fn tint(mut g: terminal.Grid, x: i32, y: i32, w: i32, look: veintap.term.Look, depth: Depth) {
     let from = std.num.max(x, 0).to_u64()
     let to = std.num.min(std.num.max(x + w, 0).to_u64(), g.cols)
     if y < 0 || y.to_u64() >= g.rows || from >= to { return }
@@ -48,22 +94,20 @@ fn tint(mut g: terminal.Grid, x: i32, y: i32, w: i32, style: terminal.Style, is_
     // The two halves of a wide character can only change together.
     while from > 0 && terminal.unpack_width(g.next_a.get(base + from)) == 0u8 { from -= 1 }
     while to < g.cols && terminal.unpack_width(g.next_a.get(base + to)) == 0u8 { to += 1 }
-    for col in from..to { tint_cell(mut g, base + col, style, is_mono) }
+    for col in from..to { tint_cell(mut g, base + col, look, depth) }
     terminal.mark_row_damaged(mut g, row)
 }
 
 /// Applies `patches` to the frame that is about to be encoded.
-pub fn apply(patches: [veintap.term.Patch], mut g: terminal.Grid, depth: terminal.ColorDepth) {
+pub fn apply(patches: [veintap.term.Patch], mut g: terminal.Grid, depth: Depth) {
     terminal.reset_clips(mut g)
     for patch in patches {
         match patch {
-            .Tint { x, y, w, look } => tint(mut g, x, y, w, style_of(look, depth), depth is .Mono)
-            .Put { x, y, w, text, look } => {
-                if x < 0 || y < 0 || w <= 0 || y.to_u64() >= g.rows { continue }
-                let style = style_of(look, depth)
-                terminal.clear_rect(mut g, terminal.rect(x.to_u64(), y.to_u64(), w.to_u64(), 1), style)
-                let _ = terminal.put_str_clipped(mut g, x.to_u64(), y.to_u64(), w.to_u64(), text, style)
-            }
+            // Without colours it would only flicker.
+            .Blood { .. } if depth is .Mono => ()
+            .Tint { x, y, w, look } => tint(mut g, x, y, w, look, depth)
+            .Blood { x, y, from, to } => bleed(mut g, x, y, from, to, depth)
+            .Put { x, y, w, text, look } => put(mut g, x, y, w, text, style_of(look, depth))
         }
     }
 }

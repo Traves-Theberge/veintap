@@ -22,8 +22,14 @@ fetch() {
     fi
     echo "$folder"
 }
-# This commit is v0.0.25.
-blood_repo="${BLOOD_REPO:-$(fetch https://github.com/anomalyco/blood 427981f4d5a53da52eaa1f70b75170bd23c2de46)}"
+# The commits of these releases.
+case "${BLOOD_VERSION:-0.0.25}" in
+    0.0.25) release=427981f4d5a53da52eaa1f70b75170bd23c2de46 ;;
+    0.0.26) release=5e39bf1df33b6f948a10ad29dc8060682bf0233d ;;
+    *) release="" ;;
+esac
+[ -n "${BLOOD_REPO:-$release}" ] || { echo "build.sh: set BLOOD_REPO to a checkout of Blood $BLOOD_VERSION" >&2; exit 1; }
+blood_repo="${BLOOD_REPO:-$(fetch https://github.com/anomalyco/blood "$release")}"
 for package in veintap index overlay; do
     rsync -a --delete --exclude package.lock --exclude '*_tests.blood' "${VEINTAP_PACKAGES:-$root/packages}/$package/" "$work/packages/$package/"
 done

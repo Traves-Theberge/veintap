@@ -11,8 +11,9 @@ const MAX_BATCH: u64 = 256
 /// Paints the app's last layout again and lays the picker's marks over it, in the same frame.
 pub fn mark<Msg>(mut p: veintap.term.Picker, mut rt: tui.Runtime<Msg>) {
     if !p.is_shown() { return }
-    p.show(read_frame(rt))
-    apply(p.patches(), mut rt.grid, rt.caps.color)
+    if p.needs_frame(rt.grid.cols, rt.grid.rows) { p.show(read_frame(rt)) }
+    let depth: Depth = match rt.caps.color { .Mono => .Mono, .C16 => .Sixteen, _ => .Many }
+    apply(p.patches(), mut rt.grid, depth)
     if p.is_active() { terminal.hide_cursor(mut rt.grid) }
     let _ = p.take_dirty()
 }
@@ -29,8 +30,7 @@ pub fn repaint<Msg>(mut p: veintap.term.Picker, mut rt: tui.Runtime<Msg>) {
 /// Gives the picker first refusal of an event. `true` means that the app must not get it.
 pub fn takes<Msg>(mut p: veintap.term.Picker, rt: tui.Runtime<Msg>, ev: terminal.Event, now_ns: u64) -> bool {
     let .Some(input) = input_of(ev, rt.rx.view_of()) else { return false }
-    let was_shown = p.is_shown()
-    if !was_shown && input is .Key { .. } { p.show(read_frame(rt)) }
+    if !p.is_active() && input is .Key { .. } | .Press { .. } { p.show(read_frame(rt)) }
     p.input(input, now_ns)
 }
 
@@ -57,7 +57,7 @@ pub fn run<S: std.Storable, Msg: std.Portable + std.Clone + std.Storable>(
     draw: |mut S, mut tui.View<Msg>| -> (),
     on: |mut S, move Msg| -> tui.Action,
     on_event: |mut S, terminal.Event, [u8]| -> tui.Action,
-) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup } {
+) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup, std.sys.Env } {
     run_with(veintap.term.Options {}, mut rt, mut state, config, wch, rx_ch, draw, on, on_event)
 }
 
@@ -83,7 +83,7 @@ pub fn run_with<S: std.Storable, Msg: std.Portable + std.Clone + std.Storable>(
     draw: |mut S, mut tui.View<Msg>| -> (),
     on: |mut S, move Msg| -> tui.Action,
     on_event: |mut S, terminal.Event, [u8]| -> tui.Action,
-) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup } {
+) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup, std.sys.Env } {
     let h = tui.open_host(config)
     if !h.is_tty() { return terminal.Host.close(move h) }
     let size = h.size()
@@ -140,7 +140,7 @@ pub fn run_with<S: std.Storable, Msg: std.Portable + std.Clone + std.Storable>(
             if rt.layout_dirty {
                 // Hit testing needs the layout that the last event led to, before the next one is read.
                 rt.paint_with_canvas(if still_at != 0 { still_at } else { now }, { mut v => draw(mut state, mut v) }, { _, _, mut _g => () })
-                if p.is_shown() { p.show(read_frame(rt)) }
+                if p.is_active() { p.show(read_frame(rt)) }
                 rt.dirty = true
             }
             if takes(mut p, rt, ev, now) { continue }

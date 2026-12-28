@@ -3,18 +3,48 @@ namespace veintap.batatui
 
 const ALL_BITS: u64 = 511
 
+fn colour(rgb: u32) -> batatui.Color { .Rgb((rgb >> 16 & 255).to_u8(), (rgb >> 8 & 255).to_u8(), (rgb & 255).to_u8()) }
+
 fn style_of(look: veintap.term.Look) -> batatui.Style {
-    let white: batatui.Color = .Rgb(255, 255, 255)
-    let dark: batatui.Color = .Rgb(22, 22, 22)
-    let (fg, bg): (batatui.Color, batatui.Color) = match look {
-        .Outline => (white, .Rgb(211, 19, 44))
-        .Chosen => (white, .Rgb(138, 31, 110))
-        .Drag => (white, .Rgb(74, 85, 104))
-        .Copied => (white, .Rgb(21, 128, 61))
-        .Panel => (white, dark)
-        .Lit => (dark, white)
+    let (fg, bg) = look.colours()
+    batatui.Style { fg: colour(fg), bg: colour(bg), add: if look.is_bold() { batatui.BOLD } else { 0 } }
+}
+
+/// The colour that text has inside an outline: its own, unless it is too dark there.
+fn lit(ink: batatui.Color) -> batatui.Color {
+    match ink {
+        .Inherit | .Reset => colour(veintap.term.PALE)
+        .Rgb(r, g, b) => colour(veintap.term.glow(r.to_u32() << 16 | g.to_u32() << 8 | b.to_u32()))
+        .Black | .DarkGray => colour(veintap.term.FAINT)
+        .Indexed(at) => if at == 0u8 || at == 8u8 || (at >= 232u8 && at < 246u8) { colour(veintap.term.FAINT) } else { ink }
+        _ => ink
     }
-    batatui.Style { fg, bg }
+}
+
+/// A cell's text and background as they look, turned round if the cell is reversed.
+fn seen(style: batatui.Style) -> (batatui.Color, batatui.Color) {
+    if style.add & batatui.REVERSED != 0 && style.remove & batatui.REVERSED == 0 { (style.bg, style.fg) } else { (style.fg, style.bg) }
+}
+
+fn is_border(symbol: str) -> bool {
+    for code in symbol.chars() { return code >= 0x2500 && code < 0x2580 }
+    false
+}
+
+fn bleed(mut b: batatui.Buffer, x: i32, y: i32, from: i32, to: i32) {
+    let (at, end) = span_of(b, x, y, 1)
+    if at == end { return }
+    let cell = b.cells[at].clone()
+    let is_blank = !cell.hidden && cell.symbol == " " && (end % b.area.w == 0 || !b.cells[end].hidden)
+    let (_, ground) = seen(cell.style)
+    let red = style_of(.Drip)
+    match veintap.term.stain(from, to, if !is_blank { .Text } else if ground is .Inherit | .Reset { .Bare } else { .Painted }) {
+        .Clean => ()
+        // Blood hides a border, and lets words through.
+        .Full => if is_border(cell.symbol) { b.cells[at] = batatui.Cell { style: red } } else { apply([.Tint { x, y, w: 1, look: .Drip }], mut b) }
+        .Red(block) => b.cells[at] = batatui.Cell { symbol: block, style: batatui.Style { fg: red.bg, bg: ground } }
+        .Ground(block) => b.cells[at] = batatui.Cell { symbol: block, style: batatui.Style { fg: ground, bg: red.bg } }
+    }
 }
 
 /// The cells `x..x + w` of row `y` that are in the buffer.
@@ -36,9 +66,10 @@ pub fn apply(patches: [veintap.term.Patch], mut b: batatui.Buffer) {
                 let style = style_of(look)
                 for i in from..to {
                     let old = b.cells[i].style
-                    b.cells[i].style = batatui.Style { fg: style.fg, bg: style.bg, underline: old.underline, add: old.add & (ALL_BITS ^ batatui.REVERSED), remove: old.remove }
+                    b.cells[i].style = batatui.Style { fg: if look is .Wash { lit(seen(old).0) } else { style.fg }, bg: style.bg, underline: old.underline, add: old.add & (ALL_BITS ^ batatui.REVERSED), remove: old.remove }
                 }
             }
+            .Blood { x, y, from, to } => bleed(mut b, x, y, from, to)
             .Put { x, y, w, text, look } => {
                 let (from, to) = span_of(b, x, y, w)
                 if from == to { continue }
@@ -56,7 +87,7 @@ pub fn apply(patches: [veintap.term.Patch], mut b: batatui.Buffer) {
 /// Lays the picker's marks over a drawn frame. For an app with a loop of its own; `run_app` does it too.
 pub fn mark(mut p: veintap.term.Picker, mut f: batatui.Frame) {
     if p.is_shown() {
-        p.show(read_frame(f.buffer))
+        if p.needs_frame(f.buffer.area.w, f.buffer.area.h) { p.show(read_frame(f.buffer)) }
         apply(p.patches(), mut f.buffer)
         if p.is_active() { f.cursor = .None }
     }

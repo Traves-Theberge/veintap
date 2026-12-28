@@ -11,7 +11,7 @@ struct Stage {
 
 fn stage_at(cols: u16, rows: u16) -> Stage fails { mermaid.Error } {
     let caps = terminal.caps_for_env("xterm-256color", "truecolor", .None, .Some("ghostty"), false)
-    let s = Stage { screen: terminal.Screen.from_caps(caps, .Dark, cols, rows), tap: veintap.eddatui.picker(), desk: new_desk()? }
+    let s = Stage { screen: terminal.Screen.from_caps(caps, .Dark, cols, rows), tap: veintap.eddatui.picker_with(veintap.term.Options { toolbar: false }), desk: new_desk()? }
     s.frame()
     s
 }
@@ -110,25 +110,23 @@ fn picked(mut st: Stage, wanted: [(str, str)]) needs { std.test.Asserts } {
     std.test.assert_eq("${wanted.len()} parts\n$misses", misses, "")
 }
 
-/// Asserts that what the terminal got shows the outline on exactly the edge of `area`, or on all of it when
-/// it is too small to have an inside, and that no glyph of the element changed. In the picture, `#` is a cell
-/// of the outline and `!` one whose glyph changed.
+/// Asserts that what the terminal got shows the outline's colour on exactly `area`, and that no glyph of the
+/// element changed, other than a blank that a line is drawn on. In the picture, `#` is a cell of the outline
+/// and `!` one whose glyph changed.
 fn Stage.lines_up(s: Stage, name: str, area: ui.tokens.Area) needs { std.test.Asserts } {
     let g = s.screen.grid
     let got = ""
     let want = ""
-    let has_inside = area.w >= 3u16 && area.h >= 3u16
+    let marked = terminal.hex_color(if area.w >= 3u16 && area.h >= 3u16 { veintap.term.Look.Wash.colours().1 } else { veintap.term.Look.Outline.colours().1 })
     for y in 0..g.rows {
         for x in 0..g.cols {
             let at = y * g.cols + x
             let is_in = area.contains(x, y)
-            let is_inner = x > area.x.to_u64() && x + 1 < area.right() && y > area.y.to_u64() && y + 1 < area.bottom()
-            let is_same = terminal.unpack_glyph(g.front_a.get(at)) == terminal.unpack_glyph(g.next_a.get(at))
-            let is_red = terminal.unpack_bg(g.front_b.get(at)) == terminal.hex_color(0xd3132c)
+            let old = terminal.unpack_glyph(g.next_a.get(at))
+            let is_same = terminal.unpack_glyph(g.front_a.get(at)) == old || old == 32u32 || old == 0u32
+            let is_red = terminal.unpack_bg(g.front_b.get(at)) == marked
             got.push(if is_in && !is_same { "!" } else if is_red { "#" } else { "." })
-            // Half a wide character can't have a colour of its own.
-            let is_half = is_inner && (terminal.cell_width(g, x, y) == 0u8 && x == area.x.to_u64() + 1 || terminal.cell_width(g, x, y) == 2u8 && x + 2 == area.right())
-            want.push(if is_in && (!has_inside || !is_inner || is_half) { "#" } else { "." })
+            want.push(if is_in { "#" } else { "." })
         }
         got.push("\n")
         want.push("\n")

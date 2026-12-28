@@ -18,7 +18,7 @@ fn page() -> Frame {
 }
 
 fn started() -> Picker {
-    let p = Picker.new(Options {})
+    let p = Picker.new(Options { toolbar: false })
     p.show(page())
     let _ = p.input(.Move { x: 13, y: 4 }, 0)
     assert p.input(.Key { code: 'g', ctrl: true }, 0)
@@ -136,7 +136,7 @@ test "a right click opens the menu, and a click on a row runs it" {
     let _ = p.input(.Release { x: 13, y: 4 }, 0)
     let r = p.menu_rect()
     assert r.overlap(Rect { x: 12, y: 3, w: 10, h: 3 }).is_empty()
-    let _ = p.input(.Press { button: .Left, x: r.x + 1, y: r.y + 2 }, 0)
+    let _ = p.input(.Press { button: .Left, x: r.x + 1, y: r.y + 3 }, 0)
     assert p.take_copy() == .Some("a.blood:5:9")
 }
 
@@ -190,17 +190,131 @@ test "the label never lies on its element while there is room beside it" {
         let f = Frame.new(40, 12)
         f.nodes.push(leaf(at.0, at.1, 10, 3, "Box", NONE))
         f.seal()
-        let p = Picker.new(Options {})
+        let p = Picker.new(Options { toolbar: false })
         p.show(move f)
         let _ = p.input(.Key { code: 'g', ctrl: true }, 0)
-        let labels: u64 = 0
+        let label = ""
         for patch in p.patches() {
-            if patch is .Put { x, y, w, text: _, look: _ } {
-                labels += 1
+            if patch is .Put { x, y, w, text, look: _ } {
+                label.push(text)
                 assert Rect { x, y, w, h: 1 }.overlap(Rect { x: at.0, y: at.1, w: 10, h: 3 }).is_empty()
                 assert x >= 0 && x + w <= 40 && y >= 0 && y < 12
             }
         }
-        assert labels == 1
+        assert label == " text  source unknown "
     }
+}
+
+/// A page whose cells are all blank, with a box of 12 by 5 cells and the toolbar.
+fn boxed() -> Picker {
+    let f = Frame.new(60, 16)
+    f.nodes.push(Node { kind: "col", area: Rect { w: 60, h: 16 }, whole: 960, is_painted: false })
+    f.nodes.push(Node { kind: "box", area: Rect { x: 4, y: 2, w: 12, h: 5 }, whole: 60, parent: 0 })
+    f.ink = Vec.filled<bool>(960, false)
+    f.seal()
+    let p = Picker.new(Options {})
+    p.show(move f)
+    p
+}
+
+/// What the patches write into row `y`.
+fn written(p: Picker, y: i32) -> str {
+    let out = ""
+    for patch in p.patches() { if patch is .Put { x: _, y: row, w: _, text, look: _ } && row == y { out.push(text) } }
+    out
+}
+
+test "the toolbar is there before anyone picks, and a click on it starts and stops picking" {
+    let p = boxed()
+    assert written(p, 13) == "││ ◆ Veintap   Ctrl+G  "
+    let r = p.toolbar_rect()
+    assert r.h == 3 && r.w == width_of("││ ◆ Veintap   Ctrl+G  ") && (r.x * 2 + r.w - 60).abs() <= 1
+    for wanted in [true, false] {
+        assert p.input(.Press { button: .Left, x: r.x + 2, y: r.y + 1 }, 0)
+        assert p.input(.Release { x: r.x + 2, y: r.y + 1 }, 0)
+        assert p.is_active() == wanted
+    }
+    assert p.take_copy() is .None
+}
+
+test "the toolbar follows a drag, stays in the window and doesn't start picking" {
+    let p = boxed()
+    let r = p.toolbar_rect()
+    let _ = p.input(.Press { button: .Left, x: r.x, y: r.y }, 0)
+    assert p.input(.Move { x: 0, y: 0 }, 0)
+    assert p.input(.Move { x: -30, y: -9 }, 0)
+    assert p.input(.Release { x: 0, y: 0 }, 0)
+    let now = p.toolbar_rect()
+    assert now.x == 0 && now.y == 0 && !p.is_active()
+}
+
+test "the toolbar keeps off what the app drew, and out of a small window" {
+    let p = boxed()
+    let f = Frame.new(60, 15)
+    f.ink = [i >= 60 * 14 for i in 0..900]
+    f.seal()
+    assert p.needs_frame(60, 15)
+    p.show(move f)
+    assert !p.needs_frame(60, 15) && p.toolbar_rect().overlap(Rect { y: 14, w: 60, h: 1 }).is_empty()
+    // With text in every row but one there is no room for the line around it.
+    let full = Frame.new(60, 16)
+    full.ink = [i < 60 * 15 for i in 0..960]
+    full.seal()
+    p.show(move full)
+    assert p.toolbar_rect().h == 1 && p.toolbar_rect().y == 15
+    p.show(Frame.new(60, 5))
+    assert p.toolbar_rect().is_empty() && p.patches().is_empty()
+}
+
+test "a larger element gets a line on its blank sides, and its text keeps its place" {
+    let p = boxed()
+    p.frame.ink[2 * 60 + 6] = true
+    let _ = p.input(.Move { x: 8, y: 4 }, 0)
+    let _ = p.input(.Key { code: 'g', ctrl: true }, 0)
+    let lines: u64 = 0
+    let colours: u64 = 0
+    for patch in p.patches() {
+        if patch is .Put { x, y, w, text: _, look: .Line } { lines += 1; assert w == 1 && Rect { x: 4, y: 2, w: 12, h: 5 }.has(x, y) && (y > 2 || x == 4 || x == 15) }
+        if patch is .Tint { x: _, y: 2, w, look: .Wash } { colours += w.to_u64() }
+    }
+    // Text lies on the top side: only its ends, which belong to the blank sides, get a line.
+    assert lines == 20 && colours == 10
+}
+
+test "blood runs down for a moment when picking starts, unless motion is off" {
+    for motion in [true, false] {
+        let p = boxed()
+        p.options.motion = motion
+        let _ = p.input(.Key { code: 'g', ctrl: true }, 1_000)
+        p.tick(400_000_000)
+        let drops: u64 = 0
+        for patch in p.patches() { if patch is .Blood { from, to, .. } { drops += 1; assert from >= 0 && from < to && to <= 8 } }
+        assert (drops > 0) == motion && (p.deadline() > 0) == motion
+        p.tick(2_000_000_000)
+        for patch in p.patches() { assert !(patch is .Blood { .. }) }
+        assert p.deadline() == 0
+    }
+}
+
+test "blood fills a cell as far as the terminal can show it" {
+    assert stain(0, 8, .Text) == .Full && stain(3, 3, .Painted) == .Clean
+    assert stain(0, 3, .Painted) == .Ground("▅") && stain(5, 8, .Bare) == .Red("▃")
+    assert stain(0, 1, .Bare) == .Red("▔") && stain(0, 5, .Bare) == .Red("▀") && stain(0, 7, .Bare) == .Full
+    assert stain(0, 4, .Text) == .Clean && stain(0, 5, .Text) == .Full
+}
+
+test "bright text keeps its colour in an outline and dark text gets lighter" {
+    assert glow(0x7fc48a) == 0x7fc48a && glow(0xffffff) == 0xffffff
+    assert glow(0x000000) == 0x886f72
+}
+
+test "the toolbar keeps the way out when there is little room" {
+    let p = boxed()
+    let _ = p.input(.Key { code: 'g', ctrl: true }, 0)
+    let f = Frame.new(26, 16)
+    f.seal()
+    p.show(move f)
+    let text = ""
+    for part in p.toolbar_parts(.Pick) { text.push(part.text) }
+    assert text.contains(" Esc ") && !text.contains(" M ") && width_of(text) <= 24
 }
