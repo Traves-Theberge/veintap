@@ -1,0 +1,47 @@
+name: Library support
+description: A Blood UI library that Veintap doesn't support, or a part of one that can't be picked
+title: "Support: "
+labels: ["library support"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you! See [the libraries we know](https://github.com/Traves-Theberge/veintap/blob/main/docs/libraries.md) first. If yours is there, tell us what is missing.
+  - type: input
+    id: library
+    attributes:
+      label: Library
+      description: Its name and the address of its repository.
+      placeholder: https://github.com/you/your-ui
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is missing?
+      options:
+        - The library isn't supported at all
+        - Something in it can't be picked
+        - The copied source is wrong
+        - The outline is in the wrong place
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Smallest example
+      description: A few lines of Blood that draw it, what you pointed at, and what was copied.
+      render: blood
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of Blood, of the library, and your system.
+      placeholder: Blood 0.0.25, library 0.3.1, Ubuntu 24.04
+  - type: checkboxes
+    id: author
+    attributes:
+      label: About you
+      options:
+        - label: I work on this library
+        - label: I can help to test it

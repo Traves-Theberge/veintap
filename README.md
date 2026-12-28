@@ -22,12 +22,17 @@ The copied context is the element, the function that draws it, and where that is
 
 ## Supported UI libraries
 
-| Library | Draws | Status |
+| Libraries | Draw | Status |
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web) | Web pages | **Works** |
-| `ui`, `ui.kit`, `ui.web` | Native windows and canvas | In progress |
-| [serum](https://github.com/rishabhx29/serumui) | On `ui` | In progress |
-| [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | On `ui` | In progress |
+| [blood-clot](https://github.com/ChandlerBaskins/blood-clot), [Oxy](https://github.com/mysbryce/oxy)'s web pages | Web pages | In progress |
+| `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts), [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Harmo](https://github.com/windrunner21/harmo-blood) | Native windows and canvas | In progress |
+| `tui`, [batatui](https://github.com/orhun/batatui), [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | Terminals | In progress |
+| [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | Phones and native views | In progress |
+
+[All libraries we know of](docs/libraries.md), with their status.
+
+**Is yours missing, or is there something in it that you can't pick?** Please [open an issue](https://github.com/Traves-Theberge/veintap/issues/new?template=library.yml). If you make a UI library for Blood, we would love to hear from you.
 
 ## Quick Start
 
