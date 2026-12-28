@@ -80,6 +80,21 @@ pub fn run_app<S, Msg: std.Clone + std.Storable>(
     draw: |S, mut ui.View<Msg>| -> () from { draw },
     on: |mut S, move Msg, mut ui.Cmds<Msg>| -> () from { on },
 ) -> u8 needs { ui.WindowHost } {
+    run_ui(move grab, title, width, height, move state, draw,
+        { (mut app: S, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> =>
+            let sink = move cmds
+            on(mut app, move msg, mut sink)
+            move sink
+        })
+}
+
+/// Takes the place of `ui.run(..)`, as `run_app` does for `ui.app.run(..)`.
+@inline
+pub fn run_ui<S, Msg: std.Clone + std.Storable>(
+    move grab: Grab, title: str, width: f32, height: f32, move state: S,
+    draw: |S, mut ui.View<Msg>| -> () from { draw },
+    on: |mut S, move Msg, move ui.Cmds<Msg>| -> ui.Cmds<Msg> from { on },
+) -> u8 needs { ui.WindowHost } {
     let sh = ui.Window.open(width, height, title, .Dark, .Standard {})
     if !sh.is_open() { return 2u8 }
     defer sh.close()
@@ -89,12 +104,7 @@ pub fn run_app<S, Msg: std.Clone + std.Storable>(
     g.options.editor_url = ""
     let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 } for _ in 0..EVENTS_MAX]
     let count: u64 = 0
-    while turn_with(mut g, mut app, mut sh, mut w, events[0..count], draw,
-        { (mut app: S, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> =>
-            let sink = move cmds
-            on(mut app, move msg, mut sink)
-            move sink
-        }) {
+    while turn_with(mut g, mut app, mut sh, mut w, events[0..count], draw, on) {
         count = sh.poll_window(POLL_MS, mut events[0..EVENTS_MAX], mut w, ui.OutlineText {})
     }
     0u8
