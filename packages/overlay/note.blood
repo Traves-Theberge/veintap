@@ -1,6 +1,6 @@
 /// The comment being typed. The overlay edits it itself: a `ui` field would need a message of the
 /// app's own type.
-namespace hemostat.overlay
+namespace veintap.overlay
 
 struct Note { text: str = "", caret: u64 = 0 }
 

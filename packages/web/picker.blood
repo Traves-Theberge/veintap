@@ -1,5 +1,5 @@
 /// The picker as a state machine: facts from the page go in, effects come out.
-namespace hemostat.web
+namespace veintap.web
 
 pub const DRAG_START_PX: i64 = 4
 /// A drag selects an element when this share of its area is inside the rectangle.

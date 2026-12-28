@@ -1,8 +1,8 @@
 /// Element picker for pages drawn with blood-web: a zero-import wasm island plus one JS adapter.
 Package {
-    name: "hemostat.web"
+    name: "veintap.web"
     version: "0.1.0"
-    entry: "hemostat.web.root"
+    entry: "veintap.web.root"
     caps: []
     test_caps: []
     deps: [

@@ -1,5 +1,5 @@
 /// Finds nodes by where the last presented frame showed them.
-namespace hemostat
+namespace veintap
 
 /// Below this opacity a surface can't be seen.
 const MIN_ALPHA: f32 = 0.02

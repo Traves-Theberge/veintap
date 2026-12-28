@@ -1,10 +1,10 @@
-namespace hemostat.index
+namespace veintap.index
 
 /// The attribute that names where an element was written: `file:line:col|owner`.
-pub const ATTRIBUTE: str = "data-hemostat"
+pub const ATTRIBUTE: str = "data-veintap"
 
 /// Returns `text` with a statement at the start of each `web.View` element's block that sets
-/// `data-hemostat` to the element's place in `text`.
+/// `data-veintap` to the element's place in `text`.
 ///
 /// The statement goes on the line of the block's `=>`, so no line moves. A block that sets the
 /// attribute itself is left alone, so instrumenting twice changes nothing.

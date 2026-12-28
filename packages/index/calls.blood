@@ -1,6 +1,6 @@
 /// Which calls of `ui.View` and `web.View` declare a node, and how each one is keyed.
 /// Read from Blood 0.0.25 `pkg/ui/{view,editor}.blood` and blood-web `pkg/web/{view,html}.blood`.
-namespace hemostat.index
+namespace veintap.index
 
 /// What a call that declares something does with the blocks passed to it.
 @derive(Copy, Eq, Show)

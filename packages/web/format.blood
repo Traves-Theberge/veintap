@@ -1,10 +1,10 @@
 /// The clipboard text for picked elements.
-namespace hemostat.web
+namespace veintap.web
 
 pub const NAME_MAX: u64 = 100
 pub const CONTEXT_LINES: u32 = 3
 
-/// An element as the page reports it: the picked one, or an ancestor that has `data-hemostat`.
+/// An element as the page reports it: the picked one, or an ancestor that has `data-veintap`.
 @derive(Eq, Show)
 pub struct Frame {
     pub tag: str
@@ -14,7 +14,7 @@ pub struct Frame {
     pub deep: str = ""
     /// `aria-label`, `alt`, `placeholder` or `title`.
     pub label: str = ""
-    /// The raw `data-hemostat` value.
+    /// The raw `data-veintap` value.
     pub raw: str = ""
 }
 
@@ -34,7 +34,7 @@ pub struct Element {
     /// False once the element has left the page.
     pub alive: bool = true
     pub rect: Rect
-    /// The element itself, then its ancestors that have `data-hemostat`, nearest first.
+    /// The element itself, then its ancestors that have `data-veintap`, nearest first.
     pub chain: Vec<Frame>
 }
 

@@ -1,6 +1,6 @@
 /// The index as text, for an app to embed or load.
 ///
-///     hemostat-index 1 3
+///     veintap-index 1 3
 ///     fsrc/main.blood
 ///     ocounter.draw
 ///     N15:5	-	v.col	root
@@ -10,7 +10,7 @@
 /// The first line gives the version and the number of sites. `f` and `o` lines set the file and
 /// owner of the sites after them. A site is its kind, line, column, parent, call and key, split by
 /// tabs. `\\`, `\n`, `\r` and `\t` stand for those characters in a value.
-namespace hemostat.index
+namespace veintap.index
 
 /// The text isn't an index this version can read.
 @derive(Eq, Show)
@@ -20,7 +20,7 @@ pub struct Malformed {
     pub reason: str
 }
 
-priv const HEADER: str = "hemostat-index 1 "
+priv const HEADER: str = "veintap-index 1 "
 
 pub fn encode(index: Index) -> str {
     let out: str = HEADER.clone()
@@ -64,7 +64,7 @@ pub fn decode(text: str) -> Index fails { Malformed } {
         if row.ends_with("\r") { row = text[at..end - 1] }
         at = end + 1
         if line == 1 {
-            if !row.starts_with(HEADER) { fail Malformed { line, reason: "not a hemostat index, or another version of one" } }
+            if !row.starts_with(HEADER) { fail Malformed { line, reason: "not a veintap index, or another version of one" } }
             let .Some(count) = number(row[HEADER.len()..row.len()]) else { fail Malformed { line, reason: "bad site count" } }
             expected = count.to_u64()
             continue

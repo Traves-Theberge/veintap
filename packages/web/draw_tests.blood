@@ -1,4 +1,4 @@
-namespace hemostat.web
+namespace veintap.web
 
 priv fn html(p: Picker) -> str {
     let v = web.View.new<Msg>()

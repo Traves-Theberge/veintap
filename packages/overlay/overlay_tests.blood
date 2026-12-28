@@ -1,5 +1,5 @@
 /// Drives the overlay through `ui.web.Surface` with a browser host's events.
-namespace hemostat.overlay_tests
+namespace veintap.overlay_tests
 
 @derive(Copy, Eq)
 enum Msg { Add, Reset, Name }
@@ -30,12 +30,12 @@ fn on(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     move cmds
 }
 
-fn site(line: u32, call: str, key: str, kind: hemostat.index.KeyKind, parent: Option<u32>) -> hemostat.index.Site {
-    hemostat.index.Site { file: "src/main.blood", line, col: 9, call: call.clone(), key: key.clone(), kind, owner: "counter.draw", parent }
+fn site(line: u32, call: str, key: str, kind: veintap.index.KeyKind, parent: Option<u32>) -> veintap.index.Site {
+    veintap.index.Site { file: "src/main.blood", line, col: 9, call: call.clone(), key: key.clone(), kind, owner: "counter.draw", parent }
 }
 
-fn sites() -> hemostat.index.Index {
-    hemostat.index.Index { sites: [
+fn sites() -> veintap.index.Index {
+    veintap.index.Index { sites: [
         site(3, "v.col", "root", .Named, .None),
         site(4, "v.text", "count", .Named, .Some(0)),
         site(5, "v.row", "buttons", .Named, .Some(0)),
@@ -47,7 +47,7 @@ fn sites() -> hemostat.index.Index {
 }
 
 struct Rig {
-    g: hemostat.overlay.Grab
+    g: veintap.overlay.Grab
     s: ui.web.Surface<Msg>
     m: Model = Model {}
     now: u64 = 1000000000
@@ -60,7 +60,7 @@ const RIGHT: u32 = 65536
 
 fn Rig.send(mut r: Rig, kind: u32, mods: u32, a: i32, b: i32) {
     r.now += 16000000
-    r.wakeup = hemostat.overlay.step(mut r.g, mut r.s, mut r.m, r.now, kind, mods, a, b, draw, on).wakeup
+    r.wakeup = veintap.overlay.step(mut r.g, mut r.s, mut r.m, r.now, kind, mods, a, b, draw, on).wakeup
 }
 
 /// Runs the frames that the app and the overlay ask for.
@@ -68,13 +68,13 @@ fn Rig.settle(mut r: Rig) {
     for _ in 0..4 { r.send(0, 0, 0, 0) }
 }
 
-fn rig_with(move index: hemostat.index.Index, options: hemostat.overlay.Options, is_reduced: bool) -> Rig {
-    let r = Rig { g: hemostat.overlay.Grab.new(move index, options), s: ui.web.Surface.open<Msg>(480.0, 360.0, is_reduced) }
+fn rig_with(move index: veintap.index.Index, options: veintap.overlay.Options, is_reduced: bool) -> Rig {
+    let r = Rig { g: veintap.overlay.Grab.new(move index, options), s: ui.web.Surface.open<Msg>(480.0, 360.0, is_reduced) }
     r.settle()
     r
 }
 
-fn rig() -> Rig { rig_with(sites(), hemostat.overlay.Options {}, false) }
+fn rig() -> Rig { rig_with(sites(), veintap.overlay.Options {}, false) }
 
 fn active() -> Rig {
     let r = rig()
@@ -106,7 +106,7 @@ fn reset() -> ui.Id { root().child("buttons").child("reset") }
 
 fn Rig.rect(r: Rig, id: ui.Id) -> ui.Rect {
     let .Some(node) = r.s.win.slab.v.decl.find(id) else { return ui.Rect.zero() }
-    hemostat.visible_rect(r.s.win, node.to_u64()) ?? ui.Rect.zero()
+    veintap.visible_rect(r.s.win, node.to_u64()) ?? ui.Rect.zero()
 }
 fn Rig.center(r: Rig, id: ui.Id) -> (f32, f32) {
     let rect = r.rect(id)
@@ -125,7 +125,7 @@ fn Rig.target(r: Rig) -> ui.Id { if r.g.target is .Some(mark) { mark.id } else {
 fn Rig.copied(mut r: Rig) -> str { r.g.take_copy() ?? "" }
 fn Rig.nodes(r: Rig) -> u64 { r.s.win.slab.v.decl.id.len() }
 fn Rig.has(r: Rig, id: ui.Id) -> bool { r.s.win.slab.v.decl.find(id) is .Some(_) }
-fn layer() -> ui.Id { ui.key("hemostat.overlay") }
+fn layer() -> ui.Id { ui.key("veintap.overlay") }
 fn Rig.says(r: Rig, text: str) -> bool {
     let decl = r.s.win.slab.v.decl
     std.text.from_utf8_lossy(decl.bytes.view_of()).contains(text)
@@ -384,7 +384,7 @@ test "the context menu works from the keyboard and closes" {
 }
 
 test "the toolbar toggles the overlay" {
-    let r = rig_with(sites(), hemostat.overlay.Options { toolbar: .Always }, false)
+    let r = rig_with(sites(), veintap.overlay.Options { toolbar: .Always }, false)
     assert !r.g.is_active()
     let bar = r.box_of("toolbar")
     assert bar.w > 0.0 && bar.bottom() < 360.0
@@ -398,7 +398,7 @@ test "the toolbar toggles the overlay" {
 }
 
 test "without an index the text still names the element" {
-    let r = rig_with(hemostat.index.Index { sites: [] }, hemostat.overlay.Options {}, false)
+    let r = rig_with(veintap.index.Index { sites: [] }, veintap.overlay.Options {}, false)
     r.chord()
     r.hover(add())
     assert r.says("no source index")
@@ -407,7 +407,7 @@ test "without an index the text still names the element" {
 }
 
 test "Copy path does nothing when the source is unknown" {
-    let r = rig_with(hemostat.index.Index { sites: [site(3, "v.col", "other", .Named, .None)] }, hemostat.overlay.Options {}, false)
+    let r = rig_with(veintap.index.Index { sites: [site(3, "v.col", "other", .Named, .None)] }, veintap.overlay.Options {}, false)
     r.chord()
     let (x, y) = r.center(add())
     r.move_to(x, y)
@@ -487,7 +487,7 @@ test "labels stay inside a small window" {
 }
 
 test "reduced motion removes the fade" {
-    let r = rig_with(sites(), hemostat.overlay.Options {}, true)
+    let r = rig_with(sites(), veintap.overlay.Options {}, true)
     r.chord()
     let (x, y) = r.center(add())
     r.click(0, x, y)

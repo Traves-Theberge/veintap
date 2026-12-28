@@ -1,4 +1,4 @@
-namespace hemostat.web
+namespace veintap.web
 
 priv const VIEW: Rect = Rect { x: 0, y: 0, w: 1000, h: 800 }
 

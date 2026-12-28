@@ -1,6 +1,6 @@
 /// The toolbar: where it sits, how it is dragged, and what it remembers.
 /// Its sizes are fixed by style.blood, so nothing has to be measured.
-namespace hemostat.web
+namespace veintap.web
 
 pub const BAR_MARGIN: i64 = 16
 pub const BAR_LONG: i64 = 50

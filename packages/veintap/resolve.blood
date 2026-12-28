@@ -3,7 +3,7 @@
 /// `ui.Id` keeps only a hash of the key path, but a child's id is a pure function of its parent's
 /// id and its own key. Testing the known keys under a node's parent names the node, so the
 /// inspected app needs no changes. Equal keys are then told apart by the calls around them.
-namespace hemostat
+namespace veintap
 
 const MAX_SCOPE_DEPTH: u64 = 3
 const MAX_SCOPE_PATHS: u64 = 4096
@@ -12,7 +12,7 @@ struct KeyGroup { hash: u64, sites: Vec<u32> = [] }
 
 /// A source index prepared for lookups. Build it once.
 pub struct Resolver {
-    pub index: hemostat.index.Index
+    pub index: veintap.index.Index
     priv named: Map<u64, Vec<u32>>
     priv rows: Vec<KeyGroup> = []
     priv scopes: Vec<KeyGroup> = []
@@ -57,7 +57,7 @@ fn add_to_group(mut groups: Vec<KeyGroup>, hash: u64, site: u32) {
     groups.push(KeyGroup { hash, sites: [site] })
 }
 
-pub fn Resolver.new(move index: hemostat.index.Index) -> Resolver {
+pub fn Resolver.new(move index: veintap.index.Index) -> Resolver {
     let r = Resolver { index: move index, named: Map.new<u64, Vec<u32>>() }
     for i in 0..r.index.sites.len() {
         let site = i.to_u32()

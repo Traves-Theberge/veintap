@@ -1,5 +1,5 @@
 /// The overlay's state, and what it does with the elements it finds.
-namespace hemostat.overlay
+namespace veintap.overlay
 
 const COPIED_NS: u64 = 1500000000
 const FADE_NS: u64 = 125000000
@@ -12,7 +12,7 @@ pub enum Toolbar { WhileActive, Always, Never }
 pub struct Options {
     pub toolbar: Toolbar = .WhileActive
     /// Enclosing calls written after each element.
-    pub context_lines: u64 = hemostat.DEFAULT_CONTEXT_LINES
+    pub context_lines: u64 = veintap.DEFAULT_CONTEXT_LINES
 }
 
 @derive(Copy, Eq, Show)
@@ -52,7 +52,7 @@ pub struct Grab {
     pub picked: Vec<Mark> = []
     /// The elements in the dragged rectangle.
     pub covered: Vec<Mark> = []
-    priv resolver: hemostat.Resolver
+    priv resolver: veintap.Resolver
     priv note: Note = Note {}
     priv flash: Flash = Flash {}
     priv copied: Option<str> = .None
@@ -68,8 +68,8 @@ pub struct Grab {
     priv is_dirty: bool = false
 }
 
-pub fn Grab.new(move index: hemostat.index.Index, options: Options) -> Grab {
-    Grab { options, resolver: hemostat.Resolver.new(move index) }
+pub fn Grab.new(move index: veintap.index.Index, options: Options) -> Grab {
+    Grab { options, resolver: veintap.Resolver.new(move index) }
 }
 
 pub fn Grab.is_active(g: Grab) -> bool { !(g.mode is .Off) }
@@ -128,7 +128,7 @@ fn Grab.set_mode(mut g: Grab, mode: Mode) {
 
 fn layer_id() -> ui.Id { ui.key(LAYER_KEY) }
 
-fn mark_of<Msg>(r: hemostat.Resolver, w: ui.Scene<Msg>, node: u64) -> Mark {
+fn mark_of<Msg>(r: veintap.Resolver, w: ui.Scene<Msg>, node: u64) -> Mark {
     let element = r.element(w, node)
     let places = element.found.places
     let source = if places.len() == 1 {
@@ -142,7 +142,7 @@ fn mark_of<Msg>(r: hemostat.Resolver, w: ui.Scene<Msg>, node: u64) -> Mark {
     }
     Mark {
         id: w.slab.v.decl.id[node]
-        rect: hemostat.visible_rect(w, node) ?? ui.Rect.zero()
+        rect: veintap.visible_rect(w, node) ?? ui.Rect.zero()
         tag: element.tag.clone()
         is_known: !places.is_empty()
         source: move source
@@ -166,11 +166,11 @@ fn Grab.aim<Msg>(mut g: Grab, w: ui.Scene<Msg>, node: Option<u64>) {
 fn Grab.follow_pointer<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
     g.is_keyboard = false
     g.trail.clear()
-    g.aim(w, hemostat.pick(w, g.x, g.y, layer_id()))
+    g.aim(w, veintap.pick(w, g.x, g.y, layer_id()))
 }
 
 /// Out remembers the way back, as in React Grab: In returns to where Out came from.
-fn Grab.walk<Msg>(mut g: Grab, w: ui.Scene<Msg>, way: hemostat.Way) {
+fn Grab.walk<Msg>(mut g: Grab, w: ui.Scene<Msg>, way: veintap.Way) {
     let .Some(mark) = g.target else { return }
     let id = mark.id
     let .Some(node) = node_of(w, id) else { return }
@@ -179,7 +179,7 @@ fn Grab.walk<Msg>(mut g: Grab, w: ui.Scene<Msg>, way: hemostat.Way) {
         g.trail.truncate(g.trail.len() - 1)
         if node_of(w, back) is .Some(at) { g.aim(w, .Some(at)); return }
     }
-    let .Some(next) = hemostat.neighbour(w, node, way, layer_id()) else { return }
+    let .Some(next) = veintap.neighbour(w, node, way, layer_id()) else { return }
     match way {
         .Out => g.trail.push(id)
         .Next | .Previous => g.trail.clear()
@@ -196,7 +196,7 @@ fn drag_rect(x0: f32, y0: f32, x1: f32, y1: f32) -> ui.Rect {
 }
 
 fn Grab.cover<Msg>(mut g: Grab, w: ui.Scene<Msg>, x0: f32, y0: f32) {
-    let nodes = hemostat.pick_rect(w, drag_rect(x0, y0, g.x, g.y), g.x, g.y, layer_id())
+    let nodes = veintap.pick_rect(w, drag_rect(x0, y0, g.x, g.y), g.x, g.y, layer_id())
     let is_same = nodes.len() == g.covered.len()
     for i in 0..std.num.min(nodes.len(), g.covered.len()) {
         if g.covered[i].id != w.slab.v.decl.id[nodes[i]] { is_same = false }
@@ -213,7 +213,7 @@ fn Grab.subject(g: Grab) -> Vec<ui.Id> {
 
 /// Copies the elements that are still there and leaves the overlay; with none left it stays.
 fn Grab.take<Msg>(mut g: Grab, w: ui.Scene<Msg>, ids: [ui.Id], comment: str, is_path: bool) {
-    let elements: Vec<hemostat.Element> = []
+    let elements: Vec<veintap.Element> = []
     let marks: Vec<Mark> = []
     for id in ids {
         let .Some(node) = node_of(w, id) else { continue }
@@ -253,7 +253,7 @@ fn move_marks<Msg>(mut marks: Vec<Mark>, w: ui.Scene<Msg>) -> bool {
     let did_change = marks.len() != count
     for i in 0..marks.len() {
         let .Some(node) = node_of(w, marks[i].id) else { continue }
-        let rect = hemostat.visible_rect(w, node) ?? ui.Rect.zero()
+        let rect = veintap.visible_rect(w, node) ?? ui.Rect.zero()
         if rect != marks[i].rect { marks[i].rect = rect; did_change = true }
     }
     did_change

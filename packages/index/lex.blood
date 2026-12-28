@@ -1,5 +1,5 @@
 /// A forgiving lexer for Blood source: it never fails, so an index can be built while code is half-typed.
-namespace hemostat.index
+namespace veintap.index
 
 @derive(Copy, Eq, Show)
 pub enum TokenKind {

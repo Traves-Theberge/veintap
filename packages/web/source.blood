@@ -1,5 +1,5 @@
-/// Reads `data-hemostat` values and cleans text that comes from the page.
-namespace hemostat.web
+/// Reads `data-veintap` values and cleans text that comes from the page.
+namespace veintap.web
 
 /// Where one element is written.
 @derive(Eq, Show)

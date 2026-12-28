@@ -1,4 +1,4 @@
-namespace hemostat.index
+namespace veintap.index
 
 /// The tokens of `text`, each in brackets.
 fn split(text: str) -> str {

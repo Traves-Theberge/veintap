@@ -1,4 +1,4 @@
-namespace hemostat.resolve_tests
+namespace veintap.resolve_tests
 
 @derive(Copy, Eq)
 enum Msg { Add }
@@ -6,12 +6,12 @@ enum Msg { Add }
 struct State { count: u64 = 0 }
 
 /// A site at `src/main.blood:line:5`; `parent` counts from zero in the list it is put in.
-fn at(line: u32, owner: str, call: str, key: str, kind: hemostat.index.KeyKind, parent: Option<u32>) -> hemostat.index.Site {
-    hemostat.index.Site { file: "src/main.blood", line, col: 5, call: call.clone(), key: key.clone(), kind, owner: owner.clone(), parent }
+fn at(line: u32, owner: str, call: str, key: str, kind: veintap.index.KeyKind, parent: Option<u32>) -> veintap.index.Site {
+    veintap.index.Site { file: "src/main.blood", line, col: 5, call: call.clone(), key: key.clone(), kind, owner: owner.clone(), parent }
 }
 
-fn resolver(move sites: Vec<hemostat.index.Site>) -> hemostat.Resolver {
-    hemostat.Resolver.new(hemostat.index.Index { sites: move sites })
+fn resolver(move sites: Vec<veintap.index.Site>) -> veintap.Resolver {
+    veintap.Resolver.new(veintap.index.Index { sites: move sites })
 }
 
 fn scene(draw: |State, mut ui.View<Msg>| -> () from { draw }) -> ui.Scene<Msg> {
@@ -21,12 +21,12 @@ fn scene(draw: |State, mut ui.View<Msg>| -> () from { draw }) -> ui.Scene<Msg> {
     w
 }
 
-fn text_of(r: hemostat.Resolver, w: ui.Scene<Msg>, id: ui.Id) -> str {
+fn text_of(r: veintap.Resolver, w: ui.Scene<Msg>, id: ui.Id) -> str {
     let .Some(node) = w.slab.v.decl.find(id) else { return "no such node" }
-    r.format([r.element(w, node.to_u64())], "", hemostat.DEFAULT_CONTEXT_LINES)
+    r.format([r.element(w, node.to_u64())], "", veintap.DEFAULT_CONTEXT_LINES)
 }
 
-fn lines_of(r: hemostat.Resolver, w: ui.Scene<Msg>, node: u64) -> Vec<u32> {
+fn lines_of(r: veintap.Resolver, w: ui.Scene<Msg>, node: u64) -> Vec<u32> {
     [r.index.sites[place.site.to_u64()].line for place in r.resolve(w.slab.v.decl, node).places]
 }
 
@@ -39,7 +39,7 @@ fn counter(s: State, mut v: ui.View<Msg>) {
     }
 }
 
-fn counter_sites() -> Vec<hemostat.index.Site> {
+fn counter_sites() -> Vec<veintap.index.Site> {
     [
         at(3, "counter.draw", "v.col", "root", .Named, .None),
         at(4, "counter.draw", "v.text", "count", .Named, .Some(0)),
@@ -225,7 +225,7 @@ fn with_library(_s: State, mut v: ui.View<Msg>) {
     }
 }
 
-fn library_sites() -> Vec<hemostat.index.Site> {
+fn library_sites() -> Vec<veintap.index.Site> {
     [
         at(2, "a.draw", "v.col", "root", .Named, .None),
         at(3, "a.draw", "kit.chip", "new", .Named, .Some(0)),

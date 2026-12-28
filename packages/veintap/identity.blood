@@ -3,7 +3,7 @@
 /// `child(key)`, `index(n)` and the unkeyed nodes all store `rotl(parent, 13) ^ mix(tag, value)`.
 /// `mix` is a bijection, so for indexes and ordinals the value itself can be recovered. The
 /// constants repeat private ones in `ui` 0.0.25; `identity_tests.blood` fails if they change.
-namespace hemostat
+namespace veintap
 
 const MIX_STEP: u64 = 11400714819323198485
 const UNMIX_A: u64 = 10871156337175269513

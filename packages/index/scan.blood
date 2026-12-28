@@ -1,4 +1,4 @@
-namespace hemostat.index
+namespace veintap.index
 
 /// Adds a `Site` for every call in `text` that declares a node, in source order. It never fails:
 /// from malformed source it takes what it can read.

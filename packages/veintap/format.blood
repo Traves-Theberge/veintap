@@ -1,5 +1,5 @@
 /// Writes the text that is copied for a coding agent.
-namespace hemostat
+namespace veintap
 
 const LABEL_MAX_BYTES: u64 = 100
 const ALTERNATIVES_MAX: u64 = 8

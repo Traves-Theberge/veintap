@@ -1,5 +1,5 @@
 /// Copying the text selected in a field is still an ordinary copy.
-namespace hemostat.overlay_field_tests
+namespace veintap.overlay_field_tests
 
 enum Msg { Changed(str) }
 struct Form { name: str = "Ada" }
@@ -16,7 +16,7 @@ fn on(mut m: Form, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
 }
 
 test "the copy chord activates only when no text is selected" {
-    let g = hemostat.overlay.Grab.new(hemostat.index.Index { sites: [] }, hemostat.overlay.Options {})
+    let g = veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, veintap.overlay.Options {})
     let s = ui.web.Surface.open<Msg>(400.0, 200.0, true)
     let m = Form {}
     let now: u64 = 1000000000
@@ -28,7 +28,7 @@ test "the copy chord activates only when no text is selected" {
     ]
     for (kind, mods, a, b) in events {
         now += 16000000
-        let _ = hemostat.overlay.step(mut g, mut s, mut m, now, kind, mods, a, b, draw, on)
+        let _ = veintap.overlay.step(mut g, mut s, mut m, now, kind, mods, a, b, draw, on)
     }
     assert !s.win.eph.focus.is_none()
     assert !g.is_active()
@@ -41,7 +41,7 @@ test "the copy chord activates only when no text is selected" {
     for i in 0..after.len() {
         let (kind, mods, a, b) = after[i]
         now += 16000000
-        let _ = hemostat.overlay.step(mut g, mut s, mut m, now, kind, mods, a, b, draw, on)
+        let _ = veintap.overlay.step(mut g, mut s, mut m, now, kind, mods, a, b, draw, on)
         if i == 1 { assert g.is_active() }
     }
     assert !g.is_active()

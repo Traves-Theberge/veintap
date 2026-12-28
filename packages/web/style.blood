@@ -1,6 +1,6 @@
 /// The look. The adapter puts it in a constructed stylesheet, which a strict CSP allows.
 /// The picker is dark on light pages and light on dark ones.
-namespace hemostat.web
+namespace veintap.web
 
 pub const STYLE: str = r#"
 :host{all:initial!important;position:fixed!important;inset:0!important;width:auto!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:none!important;overflow:visible!important;display:block!important;direction:ltr!important;pointer-events:none!important;z-index:2147483647!important;color-scheme:dark;

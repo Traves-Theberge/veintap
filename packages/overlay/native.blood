@@ -1,7 +1,7 @@
 /// Attaches the overlay to a desktop app. `ui.run` and `ui.app.run` show neither their events nor
 /// their scene, so `run` here is the same loop built from the parts that `ui` makes public. Blood
 /// can't pass a block that wraps `draw` to those parts, so the app has to be a `ui.App`.
-namespace hemostat.overlay
+namespace veintap.overlay
 
 const POLL_MS: u64 = 16
 const EVENTS_MAX: u64 = 32

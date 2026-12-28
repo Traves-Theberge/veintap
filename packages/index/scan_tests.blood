@@ -1,4 +1,4 @@
-namespace hemostat.index
+namespace veintap.index
 
 /// One line per site: `line:col call kind 'key' <parent owner`.
 fn seen(text: str) -> str {
@@ -239,7 +239,7 @@ test "no prefix, suffix or damaged copy of a real source traps" {
 v.col("a\u{e9}${f("}", r#"x"#, '\'')}", ui.Box { gap: 1.0 }) { mut v, c => v.text("""
     é $x
     """, "", st) }
-let g = v.open_row(b"x", b); v.end(move g) } test "é" (seed: u64) { let v: web.View<M> = x; v.div { v => v.attr("data-hemostat", "x") } }"##
+let g = v.open_row(b"x", b); v.end(move g) } test "é" (seed: u64) { let v: web.View<M> = x; v.div { v => v.attr("data-veintap", "x") } }"##
     let bytes: [u8] = source
     for i in 0..bytes.len() {
         let cut = std.text.from_utf8_lossy(bytes[0..i])

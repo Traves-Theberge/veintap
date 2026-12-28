@@ -1,5 +1,5 @@
 /// What the overlay does with the host's events.
-namespace hemostat.overlay
+namespace veintap.overlay
 
 const DRAG_START_PT: f32 = 2.0
 const KEY_C: u32 = 99

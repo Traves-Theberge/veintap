@@ -1,5 +1,5 @@
 /// Finds node-declaring calls in one pass over the tokens. `scan` and `instrument` both read its result.
-namespace hemostat.index
+namespace veintap.index
 
 /// Which library a view variable belongs to.
 @derive(Copy, Eq, Show)
@@ -69,7 +69,7 @@ priv struct Found {
     /// For an element that can take an attribute: the byte after `=>` in its block, else `NONE`.
     pub block: u64 = NONE
     pub block_view: str = ""
-    /// The block already sets `data-hemostat`.
+    /// The block already sets `data-veintap`.
     pub is_marked: bool = false
 }
 
@@ -314,7 +314,7 @@ priv fn Walk.method(mut w: Walk, i: u64, last: u64, flavor: Flavor, has_args: bo
     if is_web {
         if one_of(method, ["attr", "data"]) && count > 0 && w.top().element != NONE {
             let name = w.literal(args[skip]) ?? ""
-            if name == ATTRIBUTE || (method == "data" && name == "hemostat") {
+            if name == ATTRIBUTE || (method == "data" && name == "veintap") {
                 let at = w.top().element
                 w.found[at].is_marked = true
             }

@@ -1,5 +1,5 @@
 /// What the JS adapter reports, and what it is asked to do. Neither side holds a decision.
-namespace hemostat.web
+namespace veintap.web
 
 @derive(Copy, Eq, Show)
 pub struct Point {
@@ -14,7 +14,7 @@ pub struct Candidate {
     pub rect: Rect
     /// Number of ancestors; candidates of a drag come in document order.
     pub depth: u32 = 0
-    /// `u` the picker's own UI, `i` under `data-hemostat-ignore`, `h` not visible, `r` html or body.
+    /// `u` the picker's own UI, `i` under `data-veintap-ignore`, `h` not visible, `r` html or body.
     pub flags: str = ""
 }
 

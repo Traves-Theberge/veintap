@@ -1,4 +1,4 @@
-// The browser side of Hemostat's web picker. Blood's wasm has no host imports, so it cannot hit-test,
+// The browser side of Veintap's web picker. Blood's wasm has no host imports, so it cannot hit-test,
 // read rects and attributes, see keys before the page does, or write the clipboard. This file does only
 // that: it reports facts, and applies the requests that come back. Every decision is in ../picker.blood.
 // Development only: do not ship it.
@@ -23,7 +23,7 @@ const PAGE_STYLE =
 const base = import.meta.url;
 const options = [...document.scripts].find((script) => script.src === base)?.dataset || {};
 
-const host = document.createElement("hemostat-picker");
+const host = document.createElement("veintap-picker");
 const shadow = host.attachShadow({ mode: "open" });
 const root = shadow.appendChild(document.createElement("div"));
 
@@ -80,7 +80,7 @@ const send = (name, data = "") => {
 // A broken picker must never leave the page unusable.
 const stop = (error) => {
   close();
-  console.error("hemostat: the picker stopped", error ?? "");
+  console.error("veintap: the picker stopped", error ?? "");
 };
 const sendFields = (name, ...fields) => send(name, fields.join(FIELD));
 
@@ -89,7 +89,7 @@ const candidate = (el) => {
   let depth = 0;
   for (let up = el; up; up = parentOf(up)) {
     depth++;
-    if (!flags && up.hasAttribute("data-hemostat-ignore")) flags = "i";
+    if (!flags && up.hasAttribute("data-veintap-ignore")) flags = "i";
   }
   if (el === document.documentElement || el === document.body) flags += "r";
   if (!el.checkVisibility({ visibilityProperty: true })) flags += "h";
@@ -142,13 +142,13 @@ const labelOf = (el) => {
   return "";
 };
 const frameOf = (el) =>
-  [tagOf(el), ownText(el), deepText(el), labelOf(el), el.getAttribute("data-hemostat")].map(clean).join(PART);
+  [tagOf(el), ownText(el), deepText(el), labelOf(el), el.getAttribute("data-veintap")].map(clean).join(PART);
 const describe = (id) => {
   const el = elementOf(id);
   if (!el?.isConnected) return [id, 0, 0, 0, 0, 0, ""].join(FIELD);
   const chain = [frameOf(el)];
   for (let up = parentOf(el); up && chain.length < CHAIN_MAX; up = parentOf(up)) {
-    if (up.hasAttribute("data-hemostat")) chain.push(frameOf(up));
+    if (up.hasAttribute("data-veintap")) chain.push(frameOf(up));
   }
   return [id, ...rectOf(el), 1, chain.join(FRAME)].join(FIELD);
 };
@@ -477,12 +477,12 @@ const runtime = () => {
 };
 
 export const ready = (async () => {
-  if (document.querySelector("hemostat-picker")) return null;
+  if (document.querySelector("veintap-picker")) return null;
   host.setAttribute("popover", "manual");
   document.documentElement.append(host);
   try {
     const { mountWasm } = await import(runtime());
-    app = await mountWasm(new URL(options.wasm || "hemostat.wasm", options.wasm ? document.baseURI : base).href, root, {
+    app = await mountWasm(new URL(options.wasm || "veintap.wasm", options.wasm ? document.baseURI : base).href, root, {
       state: [
         options.toolbar,
         options.contextLines,
@@ -497,7 +497,7 @@ export const ready = (async () => {
     return { close };
   } catch (error) {
     host.remove();
-    console.error("hemostat: the picker did not start", error);
+    console.error("veintap: the picker did not start", error);
     return null;
   }
 })();

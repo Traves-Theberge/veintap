@@ -1,5 +1,5 @@
 /// What the text of a call says about the node it declares.
-namespace hemostat
+namespace veintap
 
 fn method_of(call: str) -> str {
     let from: u64 = 0

@@ -1,5 +1,5 @@
 /// Resolves a live scene against the scanner's own index of the source that drew it.
-namespace hemostat.scan_tests
+namespace veintap.scan_tests
 
 @derive(Copy, Eq)
 enum Msg { Go }
@@ -53,9 +53,9 @@ fn text_at(id: ui.Id) -> str {
     let w = ui.Scene.open<Msg>(64, 320.0, 240.0)
     let sh = ui.FakeShell {}
     let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, draw)
-    let index = hemostat.index.Index {}
-    hemostat.index.scan("src/main.blood", SOURCE, mut index)
-    let r = hemostat.Resolver.new(move index)
+    let index = veintap.index.Index {}
+    veintap.index.scan("src/main.blood", SOURCE, mut index)
+    let r = veintap.Resolver.new(move index)
     let .Some(node) = w.slab.v.decl.find(id) else { return "no such node" }
     r.format([r.element(w, node.to_u64())], "", 3)
 }

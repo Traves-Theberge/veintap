@@ -1,4 +1,4 @@
-namespace hemostat.pick_tests
+namespace veintap.pick_tests
 
 @derive(Copy, Eq)
 enum Msg { Go }
@@ -13,7 +13,7 @@ fn scene(draw: |State, mut ui.View<Msg>| -> () from { draw }) -> ui.Scene<Msg> {
 }
 
 fn id_at(w: ui.Scene<Msg>, x: f32, y: f32) -> ui.Id {
-    if hemostat.pick(w, x, y, ui.Id.none()) is .Some(node) { w.slab.v.decl.id[node] } else { ui.Id.none() }
+    if veintap.pick(w, x, y, ui.Id.none()) is .Some(node) { w.slab.v.decl.id[node] } else { ui.Id.none() }
 }
 
 fn box(w: f32, h: f32) -> ui.Box { ui.Box { w: ui.Sizing.fixed(w), h: ui.Sizing.fixed(h) } }
@@ -29,9 +29,9 @@ test "the innermost element at a point, and none outside" {
     })
     assert id_at(w, 10.0, 10.0) == ui.key("root").child("a")
     assert id_at(w, 60.0, 60.0) == ui.key("root")
-    assert hemostat.pick(w, 250.0, 150.0, ui.Id.none()) is .None
-    assert hemostat.pick(w, -5.0, 900.0, ui.Id.none()) is .None
-    assert hemostat.pick(w, 10.0, 10.0, ui.key("root")) is .None
+    assert veintap.pick(w, 250.0, 150.0, ui.Id.none()) is .None
+    assert veintap.pick(w, -5.0, 900.0, ui.Id.none()) is .None
+    assert veintap.pick(w, 10.0, 10.0, ui.key("root")) is .None
 }
 
 test "later layers are in front, and overlays are above everything" {
@@ -84,7 +84,7 @@ test "clipped rows can't be picked, and scrolling moves the ones that can" {
     let w = scene(long_list)
     assert id_at(w, 10.0, 40.0) == ui.key("root").child("list").index(1)
     assert id_at(w, 10.0, 70.0) == ui.key("root")
-    assert hemostat.visible_rect(w, 5) is .None
+    assert veintap.visible_rect(w, 5) is .None
     let sh = ui.FakeShell {}
     let app = State {}
     w.prefer(.Instant)
@@ -103,7 +103,7 @@ test "the empty width beside a text belongs to its container" {
 
 fn ids(w: ui.Scene<Msg>, x: f32, y: f32, width: f32, height: f32) -> Vec<ui.Id> {
     let area = ui.Rect { x, y, w: width, h: height }
-    [w.slab.v.decl.id[node] for node in hemostat.pick_rect(w, area, x + width, y + height, ui.Id.none())]
+    [w.slab.v.decl.id[node] for node in veintap.pick_rect(w, area, x + width, y + height, ui.Id.none())]
 }
 
 fn tiles(_s: State, mut v: ui.View<Msg>) {
@@ -126,13 +126,13 @@ test "neighbours follow the tree and skip what can't be seen" {
     let w = scene(tiles)
     let d = w.slab.v.decl
     let none = ui.Id.none()
-    assert hemostat.neighbour(w, 2, .Out, none) == .Some(1)
-    assert hemostat.neighbour(w, 1, .In, none) == .Some(2)
-    assert hemostat.neighbour(w, 1, .Next, none) == .Some(3)
-    assert hemostat.neighbour(w, 3, .Previous, none) == .Some(1)
-    assert hemostat.neighbour(w, 1, .Previous, none) is .None
-    assert hemostat.neighbour(w, 5, .Next, none) is .None
-    assert hemostat.neighbour(w, 0, .Out, none) is .None
-    assert hemostat.neighbour(w, 2, .In, none) is .None
-    assert d.id[hemostat.neighbour(w, 0, .In, none) ?? 0] == ui.key("root").index(2)
+    assert veintap.neighbour(w, 2, .Out, none) == .Some(1)
+    assert veintap.neighbour(w, 1, .In, none) == .Some(2)
+    assert veintap.neighbour(w, 1, .Next, none) == .Some(3)
+    assert veintap.neighbour(w, 3, .Previous, none) == .Some(1)
+    assert veintap.neighbour(w, 1, .Previous, none) is .None
+    assert veintap.neighbour(w, 5, .Next, none) is .None
+    assert veintap.neighbour(w, 0, .Out, none) is .None
+    assert veintap.neighbour(w, 2, .In, none) is .None
+    assert d.id[veintap.neighbour(w, 0, .In, none) ?? 0] == ui.key("root").index(2)
 }

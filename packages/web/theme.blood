@@ -1,5 +1,5 @@
 /// Whether the page looks dark, from what it declares and then from what it paints.
-namespace hemostat.web
+namespace veintap.web
 
 @derive(Copy, Eq, Show)
 pub struct Colour {

@@ -1,16 +1,16 @@
-namespace hemostat.cli
+namespace veintap.cli
 
 pub const HELP: str = """
-hemostat: find the source of anything a Blood app draws
+veintap: find the source of anything a Blood app draws
 
 Usage:
-  hemostat index <dir> [-o <file>]
+  veintap index <dir> [-o <file>]
       Write an index of every call that draws a node, to stdout or <file>.
-  hemostat instrument <dir> -o <outdir>
-      Copy <dir> to <outdir>, where each blood-web element also sets data-hemostat
+  veintap instrument <dir> -o <outdir>
+      Copy <dir> to <outdir>, where each blood-web element also sets data-veintap
       to its file, line and column. Build and run the copy; <dir> is never changed.
       Files you delete from <dir> later stay in <outdir>: delete it to start afresh.
-  hemostat help
+  veintap help
       Show this text.
 
 Both commands skip .blood, .git, dist, target, *_tests.blood and symbolic links.
@@ -31,15 +31,15 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         0
     } catch {
         Usage { message } => {
-            std.sys.Stdio.eprintln("hemostat: $message\nRun hemostat help to see how to use it.")
+            std.sys.Stdio.eprintln("veintap: $message\nRun veintap help to see how to use it.")
             2
         },
         Failed { message } => {
-            std.sys.Stdio.eprintln("hemostat: $message")
+            std.sys.Stdio.eprintln("veintap: $message")
             1
         },
         std.sys.IoError { path, kind } => {
-            std.sys.Stdio.eprintln(if path.is_empty() { "hemostat: ${kind.message()}" } else { "hemostat: $path: ${kind.message()}" })
+            std.sys.Stdio.eprintln(if path.is_empty() { "veintap: ${kind.message()}" } else { "veintap: $path: ${kind.message()}" })
             1
         },
     }
@@ -89,14 +89,14 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
 
 priv fn write_index(dir: str, out: Option<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let root = source_dir(dir)?
-    let index = hemostat.index.Index {}
+    let index = veintap.index.Index {}
     let files: u64 = 0
     for file in list_files(root)? {
         if !file.ends_with(".blood") { continue }
-        hemostat.index.scan(file, read_source(std.path.join(root, file))?, mut index)
+        veintap.index.scan(file, read_source(std.path.join(root, file))?, mut index)
         files += 1
     }
-    let text = hemostat.index.encode(index)
+    let text = veintap.index.encode(index)
     let unnamed: u64 = 0
     for i in 0..index.sites.len() {
         let site = index.sites[i]
@@ -111,7 +111,7 @@ priv fn write_index(dir: str, out: Option<str>) needs { std.sys.Fs, std.sys.Stdi
 }
 
 /// Marks a directory as ours, so that a later run may write over it.
-priv const MARKER: str = ".hemostat-copy"
+priv const MARKER: str = ".veintap-copy"
 
 priv fn instrument_tree(dir: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let root = source_dir(dir)?
@@ -122,11 +122,11 @@ priv fn instrument_tree(dir: str, out: str) needs { std.sys.Fs, std.sys.Stdio } 
     if std.sys.Fs.exists(target)? {
         if !(std.sys.Fs.stat(target)?.kind is .Dir) { fail Failed { message: "$out is not a directory" } }
         if std.sys.Fs.list(target)?.len() > 0 && !std.sys.Fs.exists(std.path.join(target, MARKER))? {
-            fail Failed { message: "$out already has files in it that hemostat didn't write: choose an empty directory" }
+            fail Failed { message: "$out already has files in it that veintap didn't write: choose an empty directory" }
         }
     }
     std.sys.Fs.make_dir_all(target)?
-    std.sys.Fs.write_atomic(std.path.join(target, MARKER), "Written by hemostat instrument. Safe to delete.\n")?
+    std.sys.Fs.write_atomic(std.path.join(target, MARKER), "Written by veintap instrument. Safe to delete.\n")?
     let marked: u64 = 0
     for file in files {
         let from = std.path.join(root, file)
@@ -137,7 +137,7 @@ priv fn instrument_tree(dir: str, out: str) needs { std.sys.Fs, std.sys.Stdio } 
         std.sys.Fs.make_dir_all(folder)?
         if file.ends_with(".blood") {
             let text = read_source(from)?
-            let copy = hemostat.index.instrument(file, text)
+            let copy = veintap.index.instrument(file, text)
             if copy != text { marked += 1 }
             std.sys.Fs.write_atomic(to, copy)?
         } else { let _ = std.sys.Fs.copy_file(from, to)? }
@@ -171,7 +171,7 @@ priv fn list_files(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fa
     while folders.len() > 0 {
         let folder = folders.pop() catch { NotFound { .. } => break }
         let listing = std.sys.Fs.list_lossless(std.path.join(root, folder))?
-        if listing.invalid.len() > 0 { std.sys.Stdio.eprintln("hemostat: skipped ${listing.invalid.len()} names in $root/$folder that aren't UTF-8") }
+        if listing.invalid.len() > 0 { std.sys.Stdio.eprintln("veintap: skipped ${listing.invalid.len()} names in $root/$folder that aren't UTF-8") }
         for i in 0..listing.entries.len() {
             let entry = listing.entries[i]
             if is_skipped(entry.name) { continue }
@@ -179,7 +179,7 @@ priv fn list_files(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fa
             match entry.kind {
                 .Dir => folders.push(move path),
                 .File => out.push(move path),
-                .Symlink | .Other => std.sys.Stdio.eprintln("hemostat: skipped $path: not a plain file or directory"),
+                .Symlink | .Other => std.sys.Stdio.eprintln("veintap: skipped $path: not a plain file or directory"),
             }
         }
     }

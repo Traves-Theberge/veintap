@@ -1,4 +1,4 @@
-namespace hemostat.web
+namespace veintap.web
 
 priv fn tap(mut p: Picker, msg: Msg) -> Vec<Effect> { tell(mut p, msg, "") }
 

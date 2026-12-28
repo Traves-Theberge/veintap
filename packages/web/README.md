@@ -1,11 +1,11 @@
-# hemostat.web
+# veintap.web
 
 Point at an element of a page drawn with [blood-web](https://github.com/anomalyco/blood-web) and copy where it is written:
 
     [<button "Add one"> in counter.draw (at src/main.blood:17:13)]
       in counter.draw <div> (at src/main.blood:16:9)
 
-It reads the `data-hemostat="file:line:col|owner"` attributes that `hemostat instrument` adds to a development copy of the app.
+It reads the `data-veintap="file:line:col|owner"` attributes that `veintap instrument` adds to a development copy of the app.
 
 ## Use
 
@@ -21,24 +21,24 @@ It reads the `data-hemostat="file:line:col|owner"` attributes that `hemostat ins
 | Right-click, Shift+F10 | Copy, Comment, Copy path |
 | Escape | Off |
 
-The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `hemostat-toolbar`. The picker is dark on light pages and light on dark ones.
+The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `veintap-toolbar`. The picker is dark on light pages and light on dark ones.
 
-Put `data-hemostat-ignore` on anything that must not be picked.
+Put `data-veintap-ignore` on anything that must not be picked.
 
 ## Include it, in development only
 
-Serve `js/hemostat.js` and `hemostat.wasm` from one folder and add this to the **development** page:
+Serve `js/veintap.js` and `veintap.wasm` from one folder and add this to the **development** page:
 
 ```html
-<script type="module" src="/hemostat/hemostat.js"></script>
+<script type="module" src="/veintap/veintap.js"></script>
 ```
 
-With `web.Document`, add `"/hemostat/hemostat.js"` to `Head.module_scripts` in the development copy only.
+With `web.Document`, add `"/veintap/veintap.js"` to `Head.module_scripts` in the development copy only.
 
-**Never ship it.** There is no production switch inside, on purpose: nothing of Hemostat may reach a production build. Build production from the original source, not from the instrumented copy, then check it; this must print nothing:
+**Never ship it.** There is no production switch inside, on purpose: nothing of Veintap may reach a production build. Build production from the original source, not from the instrumented copy, then check it; this must print nothing:
 
 ```sh
-grep -rl "hemostat" dist/
+grep -rl "veintap" dist/
 ```
 
 Options are attributes of the script tag:
@@ -50,8 +50,8 @@ Options are attributes of the script tag:
 | `data-key-hold-duration="100"` | How long to hold the keys, in milliseconds |
 | `data-allow-activation-inside-input="false"` | Ignore the keys in text fields |
 | `data-context-lines="3"` | Enclosing elements to list, 0 to 20 |
-| `data-runtime` | URL of the page's `blood-dom` file. Found by itself when a module script's name contains `blood-dom`; otherwise the file `blood-dom.min.js` beside `hemostat.js` is used |
-| `data-wasm` | URL of `hemostat.wasm`, if it is not beside `hemostat.js` |
+| `data-runtime` | URL of the page's `blood-dom` file. Found by itself when a module script's name contains `blood-dom`; otherwise the file `blood-dom.min.js` beside `veintap.js` is used |
+| `data-wasm` | URL of `veintap.wasm`, if it is not beside `veintap.js` |
 
 If the page loads `blood-dom` in another way, `data-runtime` must name that same URL: two copies of the runtime would mount every island twice.
 
@@ -61,7 +61,7 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 
 ## How it is built
 
-`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `theme.blood` reads the page's theme, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `island.blood` the wasm exports. `js/hemostat.js` does only what wasm without host imports cannot:
+`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `theme.blood` reads the page's theme, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `island.blood` the wasm exports. `js/veintap.js` does only what wasm without host imports cannot:
 
 | The JS | Why |
 |---|---|
@@ -81,7 +81,7 @@ From the repository root, in WSL:
 ```sh
 ./scripts/blood.sh test packages/web
 ./scripts/blood.sh check packages/web && ./scripts/blood.sh lint packages/web
-./scripts/blood.sh exec bash -c 'mkdir -p target && blood build hemostat.web.root -o target/hemostat.wasm --emit cdylib --target wasm32-unknown-unknown --opt z'
+./scripts/blood.sh exec bash -c 'mkdir -p target && blood build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z'
 ```
 
 The browser test also needs `js/blood-dom.min.js` from the pinned blood-web commit in `target/`, and Playwright with its Chromium. `target/counter.wasm`, blood-web's counter example, is optional. `TARGET` names another folder for these files, and `SHOTS` one for screenshots:

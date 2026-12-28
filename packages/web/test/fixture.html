@@ -5,29 +5,29 @@
     <title>Hand-instrumented page</title>
     <link rel="stylesheet" href="/fixture.css" />
     <script type="module" src="/assets/blood-dom.min.js"></script>
-    <script type="module" src="/hemostat/hemostat.js"></script>
+    <script type="module" src="/veintap/veintap.js"></script>
   </head>
   <body>
-    <main id="page" data-hemostat="src/main.blood:10:5|counter.page">
-      <h1 id="title" data-hemostat="src/main.blood:11:9|counter.page">Counter</h1>
-      <p id="prose" data-hemostat="src/main.blood:12:9|counter.page">Some prose to select.</p>
-      <div id="buttons" data-hemostat="src/main.blood:16:9|counter.draw">
-        <button id="add" data-hemostat="src/main.blood:17:13|counter.draw">Add <em id="inner">one</em></button>
-        <button id="reset" data-hemostat="src/main.blood:18:13|counter.draw">Reset</button>
-        <button id="off" disabled data-hemostat="src/main.blood:19:13|counter.draw">Off</button>
+    <main id="page" data-veintap="src/main.blood:10:5|counter.page">
+      <h1 id="title" data-veintap="src/main.blood:11:9|counter.page">Counter</h1>
+      <p id="prose" data-veintap="src/main.blood:12:9|counter.page">Some prose to select.</p>
+      <div id="buttons" data-veintap="src/main.blood:16:9|counter.draw">
+        <button id="add" data-veintap="src/main.blood:17:13|counter.draw">Add <em id="inner">one</em></button>
+        <button id="reset" data-veintap="src/main.blood:18:13|counter.draw">Reset</button>
+        <button id="off" disabled data-veintap="src/main.blood:19:13|counter.draw">Off</button>
       </div>
-      <input id="field" value="typed text" data-hemostat="src/main.blood:20:9|counter.draw" />
-      <div data-hemostat-ignore><button id="ignored" data-hemostat="src/main.blood:21:9|counter.draw">Ignored</button></div>
-      <p id="hostile" data-hemostat="src/main.blood:22:9|counter.draw">"&gt;&lt;img src=x onerror=alert(1)&gt;
+      <input id="field" value="typed text" data-veintap="src/main.blood:20:9|counter.draw" />
+      <div data-veintap-ignore><button id="ignored" data-veintap="src/main.blood:21:9|counter.draw">Ignored</button></div>
+      <p id="hostile" data-veintap="src/main.blood:22:9|counter.draw">"&gt;&lt;img src=x onerror=alert(1)&gt;
         second line</p>
-      <p id="broken" data-hemostat="src/main.blood:oops|x">Broken attribute</p>
-      <div id="scroller" data-hemostat="src/main.blood:23:9|counter.draw">
-        <p id="row-a" data-hemostat="src/main.blood:24:13|counter.row">Row A</p>
-        <p id="row-b" data-hemostat="src/main.blood:24:13|counter.row">Row B</p>
-        <p id="row-c" data-hemostat="src/main.blood:24:13|counter.row">Row C</p>
+      <p id="broken" data-veintap="src/main.blood:oops|x">Broken attribute</p>
+      <div id="scroller" data-veintap="src/main.blood:23:9|counter.draw">
+        <p id="row-a" data-veintap="src/main.blood:24:13|counter.row">Row A</p>
+        <p id="row-b" data-veintap="src/main.blood:24:13|counter.row">Row B</p>
+        <p id="row-c" data-veintap="src/main.blood:24:13|counter.row">Row C</p>
       </div>
-      <x-card id="card" data-hemostat="src/main.blood:25:9|counter.draw"></x-card>
-      <iframe id="frame" src="/frame.html" title="Frame" data-hemostat="src/main.blood:26:9|counter.draw"></iframe>
+      <x-card id="card" data-veintap="src/main.blood:25:9|counter.draw"></x-card>
+      <iframe id="frame" src="/frame.html" title="Frame" data-veintap="src/main.blood:26:9|counter.draw"></iframe>
     </main>
     <p id="orphan">Not from Blood</p>
     <script src="/fixture.js"></script>

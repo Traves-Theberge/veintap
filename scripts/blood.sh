@@ -6,8 +6,8 @@ export PATH="$HOME/toolchains/blood-0.0.25:$PATH"
 export BLOOD_TOOLCHAIN=local BLOOD_JOBS="${BLOOD_JOBS:-4}" BLOOD_THREADS="${BLOOD_THREADS:-4}"
 
 project="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-mirror="${HEMOSTAT_MIRROR:-$HOME/.cache/hemostat-mirror}"
-need_mb="${HEMOSTAT_FREE_MB:-2560}"
+mirror="${VEINTAP_MIRROR:-$HOME/.cache/veintap-mirror}"
+need_mb="${VEINTAP_FREE_MB:-2560}"
 mkdir -p "$mirror" "$HOME/.cache"
 
 free_mb() { awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo; }

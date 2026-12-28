@@ -1,7 +1,7 @@
 /// The wasm exports that blood-web's `mountWasm` calls.
-namespace hemostat.web
+namespace veintap.web
 
-priv const SAVED_KEY: str = "hemostat-toolbar"
+priv const SAVED_KEY: str = "veintap-toolbar"
 
 priv fn send(effects: Vec<Effect>, p: Picker, mut cmds: web.Cmds<Msg>) {
     // Styles come first: a `Hit` or `Focus` must see the UI where it is about to be.

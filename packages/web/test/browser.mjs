@@ -1,6 +1,6 @@
 // Drives the picker in headless Chromium on a hand-instrumented page and reads the real clipboard.
 //   PLAYWRIGHT=/path/to/node_modules/playwright-core node packages/web/test/browser.mjs
-// Needs hemostat.wasm and blood-dom.min.js in target/, or in the folder TARGET (see README.md).
+// Needs veintap.wasm and blood-dom.min.js in target/, or in the folder TARGET (see README.md).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -16,8 +16,8 @@ const FILES = {
   "/": ["fixture.html", "text/html"],
   "/fixture.css": ["fixture.css", "text/css"],
   "/fixture.js": ["fixture.js", "text/javascript"],
-  "/hemostat/hemostat.js": ["../js/hemostat.js", "text/javascript"],
-  "/hemostat/hemostat.wasm": [`${built}/hemostat.wasm`, "application/wasm"],
+  "/veintap/veintap.js": ["../js/veintap.js", "text/javascript"],
+  "/veintap/veintap.wasm": [`${built}/veintap.wasm`, "application/wasm"],
   "/assets/counter.wasm": [`${built}/counter.wasm`, "application/wasm"],
   "/assets/blood-dom.min.js": [`${built}/blood-dom.min.js`, "text/javascript"],
 };
@@ -39,7 +39,7 @@ before(async () => {
     let body = await readFile(here(file));
     const query = new URL(request.url, "http://x").searchParams;
     if (path === "/" && query.has("options")) {
-      body = String(body).replace("hemostat.js\"", `hemostat.js" ${query.get("options")}`);
+      body = String(body).replace("veintap.js\"", `veintap.js" ${query.get("options")}`);
     }
     response.writeHead(200, { "content-type": type, "content-security-policy": CSP }).end(body);
   });
@@ -67,15 +67,15 @@ const open = async (query = "") => {
   page.on("console", (message) => message.type() === "error" && !/favicon/.test(message.location().url) && problems.push(message.text()));
   page.on("request", (request) => requests.push(new URL(request.url()).pathname));
   await page.goto(`${origin}/${query}`);
-  await page.locator("hemostat-picker .say").waitFor({ state: "attached" });
-  await page.evaluate(async () => (await import("/hemostat/hemostat.js")).ready);
+  await page.locator("veintap-picker .say").waitFor({ state: "attached" });
+  await page.evaluate(async () => (await import("/veintap/veintap.js")).ready);
   await page.evaluate(() => navigator.clipboard.writeText("untouched"));
 };
 const clipboard = () => page.evaluate(() => navigator.clipboard.readText()).then((text) => text.replaceAll("\r\n", "\n"));
 // The modifier of a shortcut goes down before the picker can know what follows, so the page does see it.
 const events = () =>
   page.evaluate(() => window.pageEvents.splice(0).filter((event) => !/:(Control|Shift)$/.test(event)));
-const ui = (selector) => page.locator(`hemostat-picker ${selector}`);
+const ui = (selector) => page.locator(`veintap-picker ${selector}`);
 const isPicking = async () => (await ui("#toggle").getAttribute("aria-pressed")) === "true";
 const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 // Chromium reports a copy even with nothing selected, so picking starts when the keys are let go.
@@ -96,7 +96,7 @@ const middle = async (selector) => {
   return [box.x + box.width / 2, box.y + box.height / 2];
 };
 /** The focused element inside the picker. */
-const inner = () => page.evaluate(() => document.querySelector("hemostat-picker").shadowRoot.activeElement?.id);
+const inner = () => page.evaluate(() => document.querySelector("veintap-picker").shadowRoot.activeElement?.id);
 const hover = async (selector) => {
   await page.mouse.move(...(await middle(selector)));
   await frame();
@@ -344,7 +344,7 @@ test("hostile page text stays text", async () => {
   await start();
   await hover("#hostile");
   await page.keyboard.press("Enter");
-  assert.equal(await page.locator("hemostat-picker img").count(), 0);
+  assert.equal(await page.locator("veintap-picker img").count(), 0);
   await page.keyboard.press("Enter");
   await copied(`[<p "\\"><img src=x onerror=alert(1)> second line"> in counter.draw (at src/main.blood:22:9)]${PAGE_LINE}`);
   clean();
@@ -378,7 +378,7 @@ test("the highlight follows a scroll", async () => {
 test("stays above a modal dialog", async () => {
   await page.evaluate(() => {
     const dialog = document.body.appendChild(document.createElement("dialog"));
-    dialog.innerHTML = '<p id="modal" data-hemostat="src/main.blood:30:1|counter.modal">Modal</p>';
+    dialog.innerHTML = '<p id="modal" data-veintap="src/main.blood:30:1|counter.modal">Modal</p>';
     dialog.showModal();
   });
   await start();
@@ -424,15 +424,15 @@ test("honours reduced motion and the start options", async () => {
 });
 
 test("the page's styles do not reach the picker, and it cleans up after itself", async () => {
-  assert.equal(await page.locator("hemostat-picker").evaluate((host) => getComputedStyle(host).display), "block");
-  assert.equal(await page.locator("hemostat-picker").evaluate((host) => getComputedStyle(host).opacity), "1");
+  assert.equal(await page.locator("veintap-picker").evaluate((host) => getComputedStyle(host).display), "block");
+  assert.equal(await page.locator("veintap-picker").evaluate((host) => getComputedStyle(host).opacity), "1");
   const sheets = () => page.evaluate(() => document.adoptedStyleSheets.length);
   await start();
   assert.equal(await sheets(), 1);
   await page.keyboard.press("Escape");
   assert.equal(await sheets(), 0);
-  await page.evaluate(async () => (await (await import("/hemostat/hemostat.js")).ready).close());
-  assert.equal(await page.locator("hemostat-picker").count(), 0);
+  await page.evaluate(async () => (await (await import("/veintap/veintap.js")).ready).close());
+  assert.equal(await page.locator("veintap-picker").count(), 0);
   await page.keyboard.press("Control+c");
   clean();
 });
@@ -442,7 +442,7 @@ test("lives beside a real blood-web island that redraws", { skip: !hasCounter &&
   await page.evaluate(() => {
     const island = document.createElement("div");
     island.id = "island";
-    island.dataset.hemostat = "src/main.blood:40:1|counter.root";
+    island.dataset.veintap = "src/main.blood:40:1|counter.root";
     island.dataset.bwIsland = "counter";
     island.dataset.bwSrc = "/assets/counter.wasm";
     island.dataset.bwMode = "mount";
@@ -622,7 +622,7 @@ test("the label's arrow points at the pointer and the label stays in the window"
 });
 
 test("the picker takes the theme opposite to the page's, and follows it", async () => {
-  const theme = () => page.locator("hemostat-picker").getAttribute("data-theme");
+  const theme = () => page.locator("veintap-picker").getAttribute("data-theme");
   const set = async (change) => {
     await page.evaluate(change);
     return theme();

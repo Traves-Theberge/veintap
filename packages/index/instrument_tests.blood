@@ -1,4 +1,4 @@
-namespace hemostat.index
+namespace veintap.index
 
 fn web(body: str) -> str { "namespace app\nfn draw(mut v: web.View<M>) {\n$body\n}" }
 
@@ -12,13 +12,13 @@ fn marked(body: str) -> str {
 
 test "each element block starts by setting its place" {
     std.test.assert_eq("lines", marked("v.div { v =>\n    v.class(\"x\")\n    v.el(\"b\") { v => v.text(\"hi\") }\n}"),
-        "v.div { v => v.attr(\"data-hemostat\", \"src/a.blood:3:1|app.draw\")\n    v.class(\"x\")\n    v.el(\"b\") { v => v.attr(\"data-hemostat\", \"src/a.blood:5:5|app.draw\"); v.text(\"hi\") }\n}")
+        "v.div { v => v.attr(\"data-veintap\", \"src/a.blood:3:1|app.draw\")\n    v.class(\"x\")\n    v.el(\"b\") { v => v.attr(\"data-veintap\", \"src/a.blood:5:5|app.draw\"); v.text(\"hi\") }\n}")
 }
 
 test "arguments, comments, empty blocks and other view names" {
-    std.test.assert_eq("a", marked("v.a(\"/x\") { link => // go\n}"), "v.a(\"/x\") { link => link.attr(\"data-hemostat\", \"src/a.blood:3:1|app.draw\") // go\n}")
-    std.test.assert_eq("empty", marked("v.input { v => }"), "v.input { v => v.attr(\"data-hemostat\", \"src/a.blood:3:1|app.draw\") }")
-    std.test.assert_eq("inside", marked("v.p({ v => v.id(\"i\") })"), "v.p({ v => v.attr(\"data-hemostat\", \"src/a.blood:3:1|app.draw\"); v.id(\"i\") })")
+    std.test.assert_eq("a", marked("v.a(\"/x\") { link => // go\n}"), "v.a(\"/x\") { link => link.attr(\"data-veintap\", \"src/a.blood:3:1|app.draw\") // go\n}")
+    std.test.assert_eq("empty", marked("v.input { v => }"), "v.input { v => v.attr(\"data-veintap\", \"src/a.blood:3:1|app.draw\") }")
+    std.test.assert_eq("inside", marked("v.p({ v => v.id(\"i\") })"), "v.p({ v => v.attr(\"data-veintap\", \"src/a.blood:3:1|app.draw\"); v.id(\"i\") })")
 }
 
 test "what has no block to write in is left as it is" {
@@ -29,7 +29,7 @@ test "what has no block to write in is left as it is" {
 
 test "elements inside what is left alone still get theirs" {
     std.test.assert_eq("scope", marked("v.scope({ move m => .C(m) }) { fv => fv.b2(); fv.span { fv => } }"),
-        "v.scope({ move m => .C(m) }) { fv => fv.b2(); fv.span { fv => fv.attr(\"data-hemostat\", \"src/a.blood:3:47|app.draw\") } }")
+        "v.scope({ move m => .C(m) }) { fv => fv.b2(); fv.span { fv => fv.attr(\"data-veintap\", \"src/a.blood:3:47|app.draw\") } }")
 }
 
 test "ui.View code is not touched" {
@@ -39,9 +39,9 @@ test "ui.View code is not touched" {
 
 test "instrumenting twice changes nothing, and a block that marks itself is kept" {
     let once = instrument("a.blood", web("v.div { v =>\n    v.span { v => v.text(\"x\") }\n    if on { v.p { v => } }\n}"))
-    assert once.count("data-hemostat") == 3
+    assert once.count("data-veintap") == 3
     std.test.assert_eq("twice", instrument("b.blood", once), once)
-    let own = "v.div { v =>\n    v.class(\"x\")\n    v.data(\"hemostat\", \"mine\")\n    v.br()\n}"
+    let own = "v.div { v =>\n    v.class(\"x\")\n    v.data(\"veintap\", \"mine\")\n    v.br()\n}"
     std.test.assert_eq("own", marked(own), own)
 }
 

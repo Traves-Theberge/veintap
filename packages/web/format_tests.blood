@@ -1,4 +1,4 @@
-namespace hemostat.web
+namespace veintap.web
 
 priv fn frame(tag: str, text: str, raw: str) -> Frame {
     Frame { tag: tag.clone(), text: text.clone(), deep: text.clone(), raw: raw.clone() }

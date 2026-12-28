@@ -2,9 +2,9 @@
 ///
 /// The scene gives the whole window to its first top-level node and nothing to later ones, so
 /// everything here has a fixed size and an offset from the window's corner.
-namespace hemostat.overlay
+namespace veintap.overlay
 
-const LAYER_KEY: str = "hemostat.overlay"
+const LAYER_KEY: str = "veintap.overlay"
 
 const EDGE: f32 = 8.0
 const GAP: f32 = 6.0
@@ -153,8 +153,8 @@ fn Grab.paint_toolbar<Msg>(g: Grab, mut v: ui.View<Msg>) {
                 bg: .Some(if is_on { blood() } else { ui.Color.clear() })
             })
             v.rect("drop", ui.Box { style: drop, w: ui.Sizing.fixed(10.0), h: ui.Sizing.fixed(10.0) })
-            let name_w = strong_width(mut v, "Hemostat")
-            v.text_box("name", "Hemostat", ui.Sizing.fixed(name_w), .Hug, v.style(text_style(ink(), strong_font())))
+            let name_w = strong_width(mut v, "Veintap")
+            v.text_box("name", "Veintap", ui.Sizing.fixed(name_w), .Hug, v.style(text_style(ink(), strong_font())))
         }
     }
 }

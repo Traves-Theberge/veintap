@@ -1,5 +1,5 @@
 /// The picker's UI. Page text only ever goes through `View.text` and `View.attr`, which escape it.
-namespace hemostat.web
+namespace veintap.web
 
 /// From the label's arrow to the element.
 priv const GAP: i64 = 4
@@ -465,7 +465,7 @@ priv fn draw_bar(p: Picker, mut v: web.View<Msg>) {
         v.id("bar")
         v.class(bar_class(p))
         v.role("toolbar")
-        v.aria_label("Hemostat")
+        v.aria_label("Veintap")
         v.div { v =>
             v.class("panel")
             if b.is_folded { v.on_click(.Unfold) }

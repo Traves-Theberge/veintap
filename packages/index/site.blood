@@ -1,5 +1,5 @@
 /// The shared vocabulary between the scanner, which writes an index, and the resolver, which reads it.
-namespace hemostat.index
+namespace veintap.index
 
 /// How a call site derives the `ui.Id` of the node it declares, relative to the enclosing node.
 @derive(Copy, Eq, Show)

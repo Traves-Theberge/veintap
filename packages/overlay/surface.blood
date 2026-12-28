@@ -1,5 +1,5 @@
 /// Attaches the overlay to a browser app.
-namespace hemostat.overlay
+namespace veintap.overlay
 
 /// Takes the place of `surface.step_with(..)`: same arguments, with the overlay in front. Read
 /// `g.take_copy()` afterwards.
