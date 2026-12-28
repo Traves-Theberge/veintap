@@ -9,7 +9,7 @@
   <a href="https://traves-theberge.github.io/veintap/#film">Watch the film</a> ·
   <a href="docs/guide.md">Guide</a> ·
   <a href="#supported-ui-libraries">Supported libraries</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/Traves-Theberge/veintap/releases/latest">Latest release</a>
 </p>
 
 <p>

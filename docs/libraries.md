@@ -21,7 +21,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | **Works** | HTML templates |
 | [Oxy](https://github.com/mysbryce/oxy), web pages | Tested | HTML files. Not tried in Oxy's own window yet |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | In progress | Its `html"…"` pages have no source yet |
-| [Lyn](https://github.com/lynjsx/lyn-blood) | In progress | Has its own markup files. [What is missing](https://github.com/Traves-Theberge/veintap/issues/17) |
+| [Lyn](https://github.com/lynjsx/lyn-blood) | In progress | [An update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 is with its author. Has its own markup files. [What is missing](https://github.com/Traves-Theberge/veintap/issues/17) |
 
 ## Drawn with Blood's `ui`
 
@@ -65,7 +65,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [clots](https://github.com/devagrawal09/clots) | Planned | Needs [an update](https://github.com/devagrawal09/clots/pull/1) for Blood 0.0.25 and [line numbers](https://github.com/Traves-Theberge/veintap/issues/1) |
 | [SaltyUI](https://github.com/KVoltNeon/SaltyUI) | Planned | |
 | [blood-gtk](https://github.com/nskier/blood-gtk) | Planned | |
-| [NativeScript Android for Blood](https://github.com/herefishyfish/nativescript-android-blood) | Planned | |
+| [NativeScript Android for Blood](https://github.com/herefishyfish/nativescript-android-blood) | Planned | Runs on Blood 0.0.25 |
 
 ## Not in the list
 

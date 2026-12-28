@@ -168,7 +168,7 @@ priv fn page_header(title: str, about: str, links: Links, mut v: web.View<web.No
     }
 }
 
-priv const FILM_ABOUT: str = "The film is 41 seconds long, with sound and no speech. On a page with three numbers, one is picked, “make this bigger” is typed as a comment, and both are copied. Pasted into a coding agent, they come with the file and the line, src/main.blood:7:9, and the agent makes all three numbers bigger. Then three numbers are picked at once while Shift is held. At the end are the libraries that work today and those in progress, and the words “Written in blood for Blood UI”, which bleed away. It closes with Veintap's name and the address of this site."
+priv const FILM_ABOUT: str = "The film is 41 seconds long, with sound and no speech. On a page with three numbers, one is picked, “make this bigger” is typed as a comment, and both are copied. Pasted into a coding agent, they come with the file and the line, src/main.blood:7:9, and the agent makes all three numbers bigger. Then three numbers are picked at once while Shift is held. At the end are the libraries that work today, those that are almost there and those in progress, and the words “Written in blood for Blood UI”, which bleed away. It closes with Veintap's logo, which fills up with blood, and the address of this site."
 
 /// One player for each theme; the style sheet shows the one that matches, and only its poster loads.
 priv fn film(links: Links, mut v: web.View<web.NoMsg>) {
