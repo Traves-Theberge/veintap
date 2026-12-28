@@ -31,6 +31,20 @@ The picker's browser tests need the picker built first. `PLAYWRIGHT` is the fold
 PLAYWRIGHT=/path/to/playwright-core node packages/web/test/browser.mjs
 ```
 
+The terminal pickers are tested in tmux:
+
+```bash
+./scripts/blood.sh exec bash packages/tui/test.sh terminal
+./scripts/blood.sh exec bash packages/eddatui/test.sh terminal
+```
+
+The setup of apps made with `ui` is tested with Blood's own browser example. `BLOOD_REPO` is a checkout of Blood v0.0.25:
+
+```bash
+BLOOD_REPO=/path/to/blood ./scripts/blood.sh exec bash tests/ui/build.sh
+CHROME=/path/to/chrome ./scripts/blood.sh exec bash tests/ui/browser.sh
+```
+
 The site builds to `dist/site`:
 
 ```bash
