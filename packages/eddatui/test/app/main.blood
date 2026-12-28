@@ -1,0 +1,113 @@
+/// The loop is that of eddatui's own graph example.
+namespace desk
+
+struct Desk {
+    table: eddatui.DataTable
+    log: eddatui.LogPanel
+    tree: eddatui.Tree
+    graph: eddatui.Graph
+    form: eddatui.OverlayStack
+    is_notice: bool = false
+    is_asking: bool = false
+    banner: str = ""
+    keys: u64 = 0
+    quit: bool = false
+}
+
+fn new_desk() -> Desk fails { mermaid.Error } {
+    let table = eddatui.data_table(["Task", "Owner"])
+    let _ = table.replace([
+        eddatui.TableRow { id: "a", cells: ["Review", "Kim"] }
+        eddatui.TableRow { id: "b", cells: ["日本語", "👩‍💻 Ana"] }
+        eddatui.TableRow { id: "c", cells: ["Cafe\u{301}", "Bo"] }
+        eddatui.TableRow { id: "d", cells: ["Ship", "Kim"] }
+        eddatui.TableRow { id: "e", cells: ["Rest", "Ana"] }
+    ])
+    let log = eddatui.log_panel()
+    let _ = log.append(eddatui.LogEntry { id: "1", level: .Info, message: "Ready" })
+    let _ = log.append(eddatui.LogEntry { id: "2", level: .Warn, message: "Slow disk" })
+    let tree = eddatui.tree()
+    let _ = tree.replace([eddatui.TreeNode { id: "r", label: "Overview" }, eddatui.TreeNode { id: "t", label: "Tasks", depth: 1 }])
+    let _ = tree.expand("r")
+    let form = eddatui.Form.new("Settings")
+    form.input("name", "Name", "Kim")
+    Desk { table, log, tree, graph: eddatui.Graph.new("flowchart LR\nA --> B")?, form: eddatui.OverlayStack.new(move form) }
+}
+
+fn header(d: Desk, mut g: terminal.Grid, y: u64) {
+    let _ = terminal.put_str(mut g, 2, y, "Keys ${d.keys}", terminal.style_fg(.Default))
+    let _ = terminal.put_str(mut g, 14, y, "見出し e\u{301}!", terminal.style_fg(terminal.hex_color(0x3366cc)))
+}
+
+/// The grid isn't emptied unless something moved, as in eddatui's graph example.
+fn draw(mut d: Desk, mut grid: terminal.Grid) {
+    let theme = eddatui.Theme {}
+    let area = eddatui.render_shell(mut grid, "Desk", "q quit", theme, .Unbranded, .TrueColor)
+    let top = area.top
+    if d.is_notice {
+        eddatui.status_badge(mut grid, area, 0, .Warning, theme, .TrueColor, "disk 磁盤 is slow")
+        top += 1
+    }
+    header(d, mut grid, top)
+    let _ = d.table.draw(mut grid, terminal.rect(2, top + 1, 24, 4), theme, .TrueColor)
+    let _ = d.tree.draw(mut grid, terminal.rect(28, top + 1, 40, 3), theme, .TrueColor)
+    let _ = d.log.draw(mut grid, terminal.rect(2, top + 6, 24, 3), theme, .TrueColor)
+    d.graph.draw(mut grid, terminal.rect(28, top + 5, 26, 7), theme)
+    if !d.banner.is_empty() { eddatui.render_banner(mut grid, terminal.rect(2, top + 10, 24, 5), d.banner, theme) }
+    if d.is_asking { let _ = d.form.draw(mut grid, terminal.rect(6, top + 2, 30, 6)) }
+}
+
+fn update(mut d: Desk, ev: terminal.Event, mut grid: terminal.Grid) {
+    if ev is .Resize { .. } { terminal.clear(mut grid) }
+    let .Key { code, kind, .. } = ev else { return }
+    if kind == terminal.KEY_RELEASE { return }
+    d.keys += 1
+    if code == 'q' { d.quit = true }
+    if code == 'j' { d.table.move_down() }
+    if code == 'k' { d.table.move_up() }
+    if code == 'n' { d.is_notice = !d.is_notice; terminal.clear(mut grid) }
+    if code == 'f' { d.is_asking = !d.is_asking; terminal.clear(mut grid) }
+    if code == 'b' { d.banner = if d.banner.is_empty() { "HI" } else { "" }; terminal.clear(mut grid) }
+    if code == '!' { d.keys = d.banner.byte(99).to_u64() }
+}
+
+fn run(mut d: Desk, mut host: terminal.Host) -> bool needs { terminal.HostSys, std.os.Libc, std.os.ExitCleanup, std.sys.Env } {
+    let size = host.size()
+    let caps = terminal.caps_for_env(std.sys.Env.var("TERM") ?? "", std.sys.Env.var("COLORTERM") ?? "", .None, .None, false)
+    let screen = terminal.Screen.from_caps(caps, .Dark, size.ws_col, size.ws_row)
+    screen.caps.mux = if std.sys.Env.var("TMUX").is_some() { .Tmux } else { .None }
+    let veintap_picker = veintap.eddatui.picker()
+    let buf: [u8; 1024] = [0; 1024]
+    let revision = 0u64
+    loop {
+        draw(mut d, mut screen.grid)
+        let written = veintap_picker.present(mut screen, revision)
+        if !host.show(mut screen, written) { return false }
+        let n = host.read(veintap_picker.wait_deadline(screen, 0), mut buf)
+        if n < 0 { return false }
+        screen.keys_from_host(host)
+        loop {
+            let event = veintap_picker.read_event(mut screen, buf[0..n.to_u64()])
+            if event is .None { break }
+            update(mut d, event, mut screen.grid)
+            if d.quit { return true }
+        }
+        revision += 1
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Env } fails { mermaid.Error } {
+    let d = new_desk()?
+    provide { terminal.HostSys, std.os.Libc, std.os.ExitCleanup } {
+        let session = eddatui.open_session(true)
+        match move session {
+            .Active { host } => {
+                let is_ok = run(mut d, mut host)
+                let code = terminal.Host.close(move host)
+                if is_ok && code == 0 { 0 } else { 1 }
+            }
+            .Plain => 2
+            .Failed { .. } => 1
+        }
+    }
+}

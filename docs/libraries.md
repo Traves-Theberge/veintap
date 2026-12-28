@@ -42,9 +42,9 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 
 | Library | Status | Notes |
 | --- | --- | --- |
-| [`tui`](https://github.com/anomalyco/blood) | In progress | |
+| [`tui`](https://github.com/anomalyco/blood) | In progress | [Try it](../packages/tui/README.md) |
 | [batatui](https://github.com/orhun/batatui) | In progress | |
-| [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | In progress | |
+| [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | In progress | [Try it](../packages/eddatui/README.md) |
 | [`ui.terminal`](https://github.com/anomalyco/blood) | Planned | |
 
 ## Own renderers, native views and phones

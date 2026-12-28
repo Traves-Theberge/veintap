@@ -1,0 +1,398 @@
+/// The board, drawn and driven without a terminal. `test.sh` puts this beside the instrumented copy.
+namespace board
+
+const COLS: u16 = 44
+const ROWS: u16 = 20
+
+struct Stage {
+    rt: tui.Runtime<Msg>
+    p: veintap.term.Picker
+    state: State = State {}
+    clip: str = ""
+    now: u64 = 0
+}
+
+fn stage_with(config: tui.RunConfig, cols: u16, rows: u16, is_mono: bool) -> Stage {
+    let caps = if is_mono { terminal.caps_for_env("dumb", "", .None, .None, true) } else { terminal.caps_for_env("xterm-256color", "truecolor", .None, .Some("ghostty"), false) }
+    let s = Stage { rt: tui.Runtime.new<Msg>(cols, rows, ui.tokens.Theme.Dark, caps, config), p: veintap.term.Picker.new(veintap.term.Options {}) }
+    s.draw()
+    s
+}
+
+fn stage() -> Stage { stage_with(tui.RunConfig {}, COLS, ROWS, false) }
+
+fn Stage.draw(mut s: Stage) {
+    s.rt.paint_with_canvas(s.now, { mut v => draw(s.state, mut v) }, { _, _, mut _g => () })
+    veintap.tui.mark(mut s.p, mut s.rt)
+    let _ = s.rt.commit()
+}
+
+/// What `veintap.tui.run` does with one event.
+fn Stage.send(mut s: Stage, ev: terminal.Event) {
+    if !veintap.tui.takes(mut s.p, s.rt, ev, s.now) {
+        let routed = s.rt.route_event(ev)
+        if routed is .Some(at) { if s.rt.msg_at(at) is .Some(msg) { let _ = update(mut s.state, msg) } } else { let _ = on_event(mut s.state, ev) }
+        s.draw()
+    } else if s.p.take_dirty() { veintap.tui.repaint(mut s.p, mut s.rt) }
+    let clip = veintap.tui.clipboard(mut s.p, s.rt)
+    if !clip.is_empty() { s.clip = move clip }
+}
+
+fn Stage.key(mut s: Stage, code: u32, mods: u8 = 0) { s.send(.Key { code, mods, kind: terminal.KEY_PRESS }) }
+fn Stage.mouse(mut s: Stage, kind: u8, x: u32, y: u32, button: u8 = 0) { s.send(.Mouse { kind, button, col: x, row: y, mods: 0 }) }
+fn Stage.start(mut s: Stage) { s.key('g', terminal.MOD_CTRL) }
+
+/// Where `text` begins on the screen, in cells.
+fn Stage.find(s: Stage, text: str) -> (u32, u32) needs { std.test.Asserts } {
+    for y in 0..s.rt.grid.rows {
+        let line = ""
+        for x in 0..s.rt.grid.cols {
+            if terminal.cell_width(s.rt.grid, x, y) == 0u8 { continue }
+            line = ""
+            for k in x..s.rt.grid.cols { if terminal.cell_width(s.rt.grid, k, y) != 0u8 { line.push(terminal.cell_text(s.rt.grid, k, y)) } }
+            if line.starts_with(text) { return (x.to_u32(), y.to_u32()) }
+        }
+    }
+    std.test.assert_eq("on the screen", s.rt.capture_text(), text)
+    (0, 0)
+}
+
+fn Stage.hover(mut s: Stage, text: str) needs { std.test.Asserts } {
+    let (x, y) = s.find(text)
+    s.mouse(terminal.MOUSE_MOVE, x, y)
+}
+
+/// The text that the last copy put on the clipboard, read back from the OSC 52 bytes.
+fn Stage.copied(s: Stage) -> str {
+    let head = "\u{1b}]52;c;"
+    assert s.clip.starts_with(head) && s.clip.ends_with("\u{7}")
+    std.text.from_utf8_lossy((std.enc.base64_decode_vec(s.clip[head.len()..s.clip.len() - 1], .Standard) catch { std.Malformed { .. } => [] }).view_of())
+}
+
+/// The place of the call that begins with `call`, found by searching the source as it was before
+/// `veintap instrument`. `test.sh` puts that in `SOURCE`.
+fn place(call: str) -> str {
+    let line: u64 = 0
+    let found = ""
+    for text in SOURCE.split("\n") {
+        line += 1
+        let at = text.find(call) catch { NotFound { .. } => continue }
+        assert found.is_empty()
+        found = "main.blood:$line:${std.text.char_count(text[0..at]) + 1}"
+    }
+    assert !found.is_empty()
+    found
+}
+
+fn has(text: str, part: str) needs { std.test.Asserts } { if !text.contains(part) { std.test.assert_eq("contains\n$text\n", "", part) } }
+
+fn click(text: str, call: str) -> str needs { std.test.Asserts } {
+    let s = stage()
+    s.hover(text)
+    s.start()
+    let (x, y) = s.find(text)
+    s.mouse(terminal.MOUSE_PRESS, x, y)
+    s.mouse(terminal.MOUSE_RELEASE, x, y)
+    let copied = s.copied()
+    has(copied.lines()[0], "(at ${place(call)})]")
+    assert s.state.added == 0 && !s.state.is_open
+    copied
+}
+
+test "a click copies the line that drew the element" {
+    has(click("Add task", "v.button(\"add\""),
+        "[<button \"Add task\" key=\"add\" focused> in board.draw (at ${place("v.button(\"add\"")})]\n  in board.draw v.row (at ${place("v.row(tui.Box")})\n  in board.draw v.col (at ${place("v.col(")})")
+    has(click("Tasks 0", "v.text(\"Tasks"), "[<text \"Tasks 0\"> in board.draw")
+}
+
+test "every visible part by itself" {
+    let parts: [(str, str, str)] = [
+        ("Tasks 0", "Tasks 0", "v.text(\"Tasks"), ("Add task", "Add task", "v.button(\"add\""), ("Open", "Open", "v.button(\"open\"")
+        ("- Buy", "-", "v.text(\"- "), ("Buy milk", "Buy milk", "v.text(s.tasks[i])"), ("日本語", "日本語を学ぶ", "v.text(s.tasks[i])"), ("Water", "Water plants", "v.text(s.tasks[i])")
+        ("Drink", "Drink 水 now", "v.text(\"Drink"), ("Help", "Help", "tui.kit.panel("), ("Press", "Press", "v.rich()"), ("q", "q", "v.rich()")
+        ("beta", "beta", "v.badge("), ("Beat", "Beat 0 keys 0", "v.text(\"Beat")
+    ]
+    let misses = ""
+    for i in 0..parts.len() {
+        let (at, text, call) = parts[i]
+        let first = click(at, call).lines()[0].clone()
+        if !first.contains(" \"$text\"") { misses.push("$text: $first\n") }
+    }
+    std.test.assert_eq("${parts.len()} parts\n$misses", misses, "")
+}
+
+test "in a list, the call in the helper is found, and who called it" {
+    let copied = click("Buy milk", "v.text(s.tasks[i])")
+    has(copied, "[<text \"Buy milk\"> in row 1 in board.task (at")
+    has(copied, "in board.task v.row_keyed (at ${place("v.row_keyed(")})")
+    has(copied, "in board.draw task (at ${place("task(mut v, s, i) }")})")
+}
+
+test "wide and joined characters are picked and copied whole" {
+    has(click("本", "v.text(s.tasks[i])"), "[<text \"日本語を学ぶ\">")
+    has(click("👩‍💻", "v.text(s.tasks[i])"), "[<text \"Fix cafe\u{301} 👩‍💻 sign\">")
+}
+
+test "text in a block handed to a component, rich text, and a badge in a row opened by hand" {
+    has(click("Drink", "v.text(\"Drink"), "in board.draw card \"tip\" (at ${place("card(mut v, \"tip\"")})")
+    let _ = click("Press q", "v.rich()")
+    has(click("beta", "v.badge("), "in board.draw v.open_row (at ${place("v.open_row()")})")
+}
+
+test "what a library component draws leads to its call" {
+    let copied = click("Help", "tui.kit.panel(")
+    has(copied.lines()[0], "[<text \"Help\"> inside <tui.kit.panel \"help\"> in board.draw")
+}
+
+test "a dialog is picked before what lies under it" {
+    let s = stage()
+    s.state.is_open = true
+    s.draw()
+    s.hover("Really?")
+    s.start()
+    s.key('c')
+    has(s.copied(), "(at ${place("v.text(\"Really?")})")
+}
+
+test "keys alone: start, walk, choose two, copy both" {
+    let s = stage()
+    s.start()
+    assert s.p.is_active() && s.p.target != 0
+    for _ in 0..8 { s.key(terminal.KEY_UP) }
+    s.key(terminal.KEY_DOWN)
+    s.key(' ')
+    s.key(terminal.KEY_RIGHT)
+    s.key(' ')
+    s.key(terminal.KEY_ENTER)
+    assert s.copied().count("[<") == 2
+}
+
+test "a comment goes first, and the app gets none of its keys" {
+    let s = stage()
+    s.hover("Open")
+    s.start()
+    s.key(terminal.KEY_ENTER)
+    for code in "kkq".chars() { s.key(code) }
+    s.key(terminal.KEY_ENTER)
+    std.test.assert_eq("first", s.copied().lines()[0], "kkq")
+    assert s.state.keys == 0
+    s.key('k')
+    assert s.state.keys == 1
+}
+
+test "without the picker the frame is the same, byte for byte" {
+    let s = stage()
+    let plain = tui.TestApp.new<Msg>(COLS, ROWS)
+    plain.draw { mut v => draw(State {}, mut v) }
+    std.test.assert_eq("bytes", std.text.from_utf8_lossy(s.rt.out.view_of()), plain.ansi_str())
+}
+
+// Alignment. A cell is off when it was recoloured and isn't the element's, or is on the element's
+// edge and wasn't. The element's cells are read from the screen without the picker, by its glyphs.
+
+struct Cells { a: Vec<u64>, b: Vec<u64>, text: str }
+
+fn cells_of<M>(rt: tui.Runtime<M>) -> Cells {
+    let c = Cells { a: [], b: [], text: rt.capture_text() }
+    for i in 0..rt.grid.cols * rt.grid.rows { c.a.push(rt.grid.next_a.get(i)); c.b.push(rt.grid.next_b.get(i)) }
+    c
+}
+
+fn Stage.bare(s: Stage) -> Cells {
+    let rt = tui.Runtime.new<Msg>(s.rt.cols, s.rt.rows, ui.tokens.Theme.Dark, s.rt.caps, tui.RunConfig { alt_screen: s.rt.inline_rows == 0u16, inline_rows: s.rt.inline_rows })
+    rt.focus.current = s.rt.focus.current
+    rt.paint_with_canvas(s.now, { mut v => draw(s.state, mut v) }, { _, _, mut _g => () })
+    cells_of(rt)
+}
+
+/// Checks that exactly the cells in `want` have the outline's colour, and that no glyph outside the
+/// label changed. Returns how many cells the outline has.
+fn Stage.check(s: Stage, want: veintap.term.Rect) -> u64 {
+    let bare = s.bare()
+    let accent = terminal.pack_cell_b(terminal.hex_color(0xffffff), terminal.hex_color(0xd3132c))
+    let panel = terminal.pack_cell_b(terminal.hex_color(0xffffff), terminal.hex_color(0x161616))
+    let cols = s.rt.grid.cols
+    let count: u64 = 0
+    let is_small = want.w < 3 || want.h < 3
+    for i in 0..bare.a.len() {
+        let x = (i % cols).to_i32()
+        let y = (i / cols).to_i32()
+        let look = s.rt.grid.next_b.get(i)
+        let is_in = want.has(x, y)
+        if look == panel { assert !is_in; continue }
+        let half = i > 0 && terminal.unpack_width(bare.a[i]) == 0u8
+        let is_edge = is_in && (is_small || x == want.x || y == want.y || x == want.right() - 1 || y == want.bottom() - 1)
+        if is_edge { assert look == accent; count += 1 }
+        // The inner half of a wide character on the edge may go with it, but nothing outside the element.
+        else if look == accent { assert is_in && (half || terminal.unpack_width(bare.a[i]) == 2u8); count += 1 }
+        else { assert look == bare.b[i] }
+        // Behind the label a wide character of something else may lose its half, which leaves a blank.
+        if terminal.unpack_glyph(s.rt.grid.next_a.get(i)) != terminal.unpack_glyph(bare.a[i]) { assert !is_in }
+    }
+    count
+}
+
+fn width(text: str) -> i32 { ui.tokens.str_width_with(text, .Unicode).to_i32() }
+
+/// Checks the outline around `text`, whose element is exactly as wide as it.
+fn Stage.check_text(s: Stage, text: str) needs { std.test.Asserts } {
+    let bare = s.bare()
+    let row: i32 = 0
+    for line in bare.text.split("\n") {
+        if line.contains(text) {
+            let at = line.find(text) catch { NotFound { .. } => return }
+            assert s.check(veintap.term.Rect { x: width(line[0..at]), y: row, w: width(text), h: 1 }) == width(text).to_u64()
+            return
+        }
+        row += 1
+    }
+    std.test.assert_eq("on the screen", bare.text, text)
+}
+
+test "align: plain text, and a bordered box to its border" {
+    let s = stage()
+    s.hover("Tasks 0")
+    s.start()
+    s.check_text("Tasks 0")
+    s.hover("Buy milk")
+    s.check_text("Buy milk")
+    s.hover("┌")
+    let (left, top) = s.find("┌")
+    let (_, bottom) = s.find("└")
+    let (right, _) = s.find("┐")
+    let _ = s.check(veintap.term.Rect { x: left.to_i32(), y: top.to_i32(), w: (right - left).to_i32() + 1, h: (bottom - top).to_i32() + 1 })
+}
+
+test "align: wide characters and combining marks" {
+    for text in ["日本語を学ぶ", "Fix cafe\u{301} 👩‍💻 sign"] {
+        let s = stage()
+        s.hover(text)
+        s.start()
+        s.check_text(text)
+    }
+}
+
+test "align: the layout shifts under a chosen element, in the same frame" {
+    let s = stage()
+    s.hover("Buy milk")
+    s.start()
+    s.key(terminal.KEY_RIGHT)
+    s.key(terminal.KEY_LEFT)
+    s.key(terminal.KEY_RIGHT)
+    s.check_text("Buy milk")
+    s.state.has_banner = true
+    s.draw()
+    s.check_text("Buy milk")
+    s.state.tasks[0] = "Buy two bottles"
+    s.draw()
+    s.check_text("Buy two bottles")
+}
+
+test "align: scrolling moves the outline, and clips it with the element" {
+    let s = stage()
+    s.hover("Water plants")
+    s.start()
+    s.key(terminal.KEY_LEFT)
+    s.key(terminal.KEY_RIGHT)
+    s.check_text("Water plants")
+    let (x, y) = s.find("Water plants")
+    s.mouse(terminal.MOUSE_SCROLL_DOWN, x, y)
+    assert s.state.offset == 1u32
+    s.check_text("Water plants")
+    let first = stage()
+    first.hover("Buy milk")
+    first.start()
+    first.key(terminal.KEY_LEFT)
+    first.key(terminal.KEY_RIGHT)
+    first.mouse(terminal.MOUSE_SCROLL_DOWN, x, y)
+    // Scrolled out: nothing is outlined, and no other cell is taken for it.
+    assert first.check(veintap.term.Rect {}) == 0
+}
+
+test "align: with the pointer, scrolling picks what comes under it" {
+    let s = stage()
+    s.hover("Buy milk")
+    s.start()
+    let (x, y) = s.find("Buy milk")
+    s.mouse(terminal.MOUSE_SCROLL_DOWN, x, y)
+    s.check_text("日本語を学ぶ")
+}
+
+test "align: an element cut off by the window" {
+    let sizes: [(u16, u16); 6] = [(12, 20), (44, 9), (9, 7), (60, 30), (3, 3), (1, 1)]
+    for size in sizes {
+        let s = stage()
+        s.hover("┌")
+        s.start()
+        s.key(terminal.KEY_UP)
+        s.key(terminal.KEY_DOWN)
+        s.rt.resize(size.0, size.1)
+        s.draw()
+        let node = s.p.frame.find(s.p.target) ?? veintap.term.NONE
+        assert node != veintap.term.NONE
+        let card = s.rt.find_node(tui.Id.root().child("tip")) ?? 0
+        let seen = tui.node_visible_rect(s.rt.view.decl, s.rt.laid, card.to_u64())
+        let want = veintap.term.Rect { x: seen.x.to_i32(), y: seen.y.to_i32(), w: seen.w.to_i32(), h: seen.h.to_i32() }
+        let _ = s.check(want)
+        for glyph in ["┌", "└"] {
+            for y in 0..s.rt.grid.rows { if terminal.cell_text(s.rt.grid, 0, y) == glyph { assert want.has(0, y.to_i32()) } }
+        }
+    }
+}
+
+test "align: an element that goes takes its outline and label along" {
+    let s = stage()
+    s.state.has_banner = true
+    s.draw()
+    s.hover("Offline")
+    s.start()
+    s.key(terminal.KEY_UP)
+    s.key(terminal.KEY_DOWN)
+    s.key(' ')
+    s.key('m')
+    s.state.has_banner = false
+    let _ = s.p.input(.Leave, 0)
+    s.draw()
+    assert s.p.chosen.is_empty()
+    let title = s.p.frame.find(s.p.target)
+    assert title is .None || s.p.frame.nodes[(title ?? 0).to_u64()].text != "Offline: changes stay here"
+    let done = stage()
+    done.state.has_banner = true
+    done.draw()
+    done.hover("Offline")
+    done.start()
+    done.key('c')
+    assert done.p.is_shown()
+    done.state.has_banner = false
+    done.draw()
+    assert cells_of(done.rt).b == done.bare().b
+}
+
+test "align: inline mode, by keys" {
+    let s = stage_with(tui.RunConfig { alt_screen: false, inline_rows: 16 }, COLS, 40, false)
+    s.start()
+    s.check_text("Tasks 0")
+}
+
+test "align: without colours the element is reversed and keeps its text" {
+    let s = stage_with(tui.RunConfig {}, COLS, ROWS, true)
+    s.hover("Buy milk")
+    s.start()
+    let (x, y) = s.find("Buy milk")
+    let bare = s.bare()
+    for i in 0..bare.a.len() {
+        let col = (i % COLS.to_u64()).to_u32()
+        let row = (i / COLS.to_u64()).to_u32()
+        let is_in = row == y && col >= x && col < x + 8u32
+        let is_reversed = terminal.attr_has(terminal.unpack_attr(s.rt.grid.next_a.get(i)), terminal.ATTR_REVERSE)
+        if is_in { assert is_reversed && terminal.unpack_glyph(s.rt.grid.next_a.get(i)) == terminal.unpack_glyph(bare.a[i]) }
+    }
+}
+
+test "leaving gives back the app's own frame" {
+    let s = stage()
+    s.hover("Buy milk")
+    s.start()
+    s.key(terminal.KEY_ESCAPE)
+    assert cells_of(s.rt).b == s.bare().b && cells_of(s.rt).a == s.bare().a
+}

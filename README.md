@@ -117,6 +117,8 @@ The parts are separate Blood packages:
 | [`veintap.index`](packages/index) | Scans Blood source for UI calls; reads and writes the index; marks blood-web elements |
 | [`veintap.html`](packages/html) | Marks the elements of plain `.html` pages |
 | [`veintap.web`](packages/web) | The picker for blood-web pages |
+| [`veintap.overlay`](packages/overlay) | The picker for `ui` apps. In progress |
+| [`veintap.tui`](packages/tui), [`veintap.eddatui`](packages/eddatui) | The pickers for terminal apps. In progress |
 | [`veintap.cli`](packages/cli) | The `veintap` command |
 
 ## Parity with React Grab

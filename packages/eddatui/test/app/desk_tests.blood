@@ -1,0 +1,325 @@
+/// The desk, drawn and driven without a terminal. `test.sh` puts this beside the instrumented copy.
+namespace desk
+
+struct Stage {
+    screen: terminal.Screen
+    tap: veintap.eddatui.Picker
+    desk: Desk
+    out: str = ""
+    rev: u64 = 0
+}
+
+fn stage_at(cols: u16, rows: u16) -> Stage fails { mermaid.Error } {
+    let caps = terminal.caps_for_env("xterm-256color", "truecolor", .None, .Some("ghostty"), false)
+    let s = Stage { screen: terminal.Screen.from_caps(caps, .Dark, cols, rows), tap: veintap.eddatui.picker(), desk: new_desk()? }
+    s.frame()
+    s
+}
+
+fn stage() -> Stage fails { mermaid.Error } { stage_at(70, 20)? }
+
+/// One turn of `run`: the app draws, and what the terminal is sent is kept.
+fn Stage.frame(mut s: Stage) {
+    draw(mut s.desk, mut s.screen.grid)
+    let _ = s.tap.present(mut s.screen, s.rev)
+    s.rev += 1
+    s.out = std.text.from_utf8_lossy(s.screen.out.view_of())
+}
+
+fn Stage.bytes(mut s: Stage, text: str) {
+    s.screen.keys_from_start()
+    loop {
+        let event = s.tap.read_event(mut s.screen, std.bytes.of_str(text).view_of())
+        if event is .None { break }
+        update(mut s.desk, event, mut s.screen.grid)
+    }
+    s.frame()
+}
+
+fn Stage.mouse(mut s: Stage, code: u64, x: u64, y: u64, is_up: bool = false) { s.bytes("\u{1b}[<$code;${x + 1};${y + 1}${if is_up { "m" } else { "M" }}") }
+fn Stage.click(mut s: Stage, x: u64, y: u64) { s.mouse(0, x, y); s.mouse(0, x, y, true) }
+fn Stage.start(mut s: Stage) { s.bytes("\u{7}") }
+
+/// Where `text` begins, on the grid as the app drew it.
+fn Stage.find(s: Stage, text: str) -> (u64, u64) needs { std.test.Asserts } {
+    let all = ""
+    for y in 0..s.screen.grid.rows {
+        for x in 0..s.screen.grid.cols {
+            let line = ""
+            for k in x..s.screen.grid.cols { line.push(terminal.cell_text(s.screen.grid, k, y)) }
+            if terminal.cell_width(s.screen.grid, x, y) != 0u8 && line.starts_with(text) { return (x, y) }
+            if x == 0 { all.push("$line\n") }
+        }
+    }
+    std.test.assert_eq("on the screen: $text\n$all", "", text)
+    (0, 0)
+}
+
+fn Stage.copied(s: Stage) -> str {
+    let parts = s.out.split("\u{1b}]52;c;")
+    assert parts.len() == 2 && parts[1].ends_with("\u{7}")
+    std.text.from_utf8_lossy((std.enc.base64_decode_vec(parts[1][0..parts[1].len() - 1], .Standard) catch { std.Malformed { .. } => [] }).view_of())
+}
+
+/// The place of the call that begins with `call`, found by searching the source as it was before
+/// `veintap instrument`. `test.sh` puts that in `SOURCE`.
+fn place(call: str) -> str {
+    let line: u64 = 0
+    let found = ""
+    for text in SOURCE.split("\n") {
+        line += 1
+        let at = text.find(call) catch { NotFound { .. } => continue }
+        assert found.is_empty()
+        found = "main.blood:$line:${std.text.char_count(text[0..at]) + 1}"
+    }
+    assert !found.is_empty()
+    found
+}
+
+fn has(text: str, part: str) needs { std.test.Asserts } { if !text.contains(part) { std.test.assert_eq("contains\n$text\n", "", part) } }
+
+fn click_on(keys: str, text: str, call: str) -> str needs { std.test.Asserts } fails { mermaid.Error } {
+    let s = stage()?
+    if !keys.is_empty() { s.bytes(keys) }
+    let (x, y) = s.find(text)
+    let before = s.desk.keys
+    s.start()
+    s.click(x, y)
+    let copied = s.copied()
+    has(copied.lines()[0], "(at ${place(call)})]")
+    assert s.desk.keys == before
+    copied
+}
+
+
+/// Points at each of `texts` in turn and copies. Every one has to come alone, with the line of the call that
+/// draws it. Lists all that don't at once.
+fn picked(mut st: Stage, wanted: [(str, str)]) needs { std.test.Asserts } {
+    let misses = ""
+    for i in 0..wanted.len() {
+        let (text, call) = wanted[i]
+        let (x, y) = st.find(text)
+        st.start()
+        st.click(x, y)
+        let first = st.copied().lines()[0].clone()
+        if !first.starts_with("[<") || !first.contains(" \"${text.trim()}\"") || !first.contains("(at ${place(call)})]") { misses.push("$text: $first\n") }
+        // The copied sign goes by itself; here it goes at once.
+        st.tap.picker.tick(0xffff_ffff_ffff_ffff)
+        st.frame()
+    }
+    std.test.assert_eq("${wanted.len()} parts\n$misses", misses, "")
+}
+
+/// Asserts that what the terminal got shows the outline on exactly the edge of `area`, or on all of it when
+/// it is too small to have an inside, and that no glyph of the element changed. In the picture, `#` is a cell
+/// of the outline and `!` one whose glyph changed.
+fn Stage.lines_up(s: Stage, name: str, area: ui.tokens.Area) needs { std.test.Asserts } {
+    let g = s.screen.grid
+    let got = ""
+    let want = ""
+    let has_inside = area.w >= 3u16 && area.h >= 3u16
+    for y in 0..g.rows {
+        for x in 0..g.cols {
+            let at = y * g.cols + x
+            let is_in = area.contains(x, y)
+            let is_inner = x > area.x.to_u64() && x + 1 < area.right() && y > area.y.to_u64() && y + 1 < area.bottom()
+            let is_same = terminal.unpack_glyph(g.front_a.get(at)) == terminal.unpack_glyph(g.next_a.get(at))
+            let is_red = terminal.unpack_bg(g.front_b.get(at)) == terminal.hex_color(0xd3132c)
+            got.push(if is_in && !is_same { "!" } else if is_red { "#" } else { "." })
+            // Half a wide character can't have a colour of its own.
+            let is_half = is_inner && (terminal.cell_width(g, x, y) == 0u8 && x == area.x.to_u64() + 1 || terminal.cell_width(g, x, y) == 2u8 && x + 2 == area.right())
+            want.push(if is_in && (!has_inside || !is_inner || is_half) { "#" } else { "." })
+        }
+        got.push("\n")
+        want.push("\n")
+    }
+    if got != want { std.test.assert_eq("$name\n$got\n${s.screen.grid.links[1].replace("\u{1}", "\n<").replace("\u{2}", ">").replace("\u{3}", "/")}", "", want) }
+}
+
+/// Up, from the part under the pointer to the widget that drew it.
+fn Stage.widget(mut s: Stage) {
+    for _ in 0..3 {
+        let node = s.tap.picker.frame.find(s.tap.picker.target) ?? 0
+        if s.tap.picker.frame.nodes[node.to_u64()].kind == "cells" { return }
+        s.bytes("\u{1b}[A")
+    }
+}
+
+test "a click copies the line that drew the widget" {
+    has(click_on("", "Review", "d.table.draw(")?, "in desk.draw")
+    let _ = click_on("", "Overview", "d.tree.draw(")?
+    let _ = click_on("", "Slow disk", "d.log.draw(")?
+    let _ = click_on("", "Desk", "eddatui.render_shell(")?
+    let _ = click_on("n", "disk", "eddatui.status_badge(")?
+    let _ = click_on("f", "Settings", "d.form.draw(")?
+    let _ = click_on("b", "█", "eddatui.render_banner(")?
+}
+
+test "every visible part by itself" {
+    let st = stage()?
+    picked(mut st, [
+        ("Desk", "eddatui.render_shell("), ("q quit", "eddatui.render_shell("), ("Keys 0", "terminal.put_str(mut g, 2"), ("見出し e\u{301}!", "terminal.put_str(mut g, 14")
+        ("Task", "d.table.draw("), ("Owner", "d.table.draw("), ("Review", "d.table.draw("), ("Kim", "d.table.draw("), ("日本語", "d.table.draw("), ("👩‍💻 Ana", "d.table.draw(")
+        ("▼ Overview", "d.tree.draw("), ("· Tasks", "d.tree.draw("), ("[ i ]", "d.log.draw("), ("Ready", "d.log.draw("), ("[ WARN ] Slow disk", "d.log.draw(")
+        ("------>", "d.graph.draw(")
+    ])
+    for name in ["A", "B"] {
+        let (x, y) = st.find("$name   |")
+        st.start()
+        st.click(x, y)
+        has(st.copied().lines()[0], "[<text \"$name\"> in row 2 inside <d.graph.draw> in desk.draw (at ${place("d.graph.draw(")})]")
+        st.tap.picker.tick(0xffff_ffff_ffff_ffff)
+        st.frame()
+    }
+}
+
+test "Up from a cell goes to its row, the table and the function that draws it" {
+    let s = stage()?
+    let (x, y) = s.find("Kim")
+    s.mouse(35, x, y)
+    s.start()
+    let kinds = ""
+    for _ in 0..4 {
+        let node = s.tap.picker.frame.find(s.tap.picker.target) ?? 0
+        kinds.push("${s.tap.picker.frame.element(node).tag} ")
+        s.bytes("\u{1b}[A")
+    }
+    std.test.assert_eq("way out", kinds, "text row d.table.draw d.table.draw ")
+}
+
+test "the graph is one element" {
+    let s = stage()?
+    s.start()
+    s.click(30, 9)
+    has(s.copied().lines()[0], "(at ${place("d.graph.draw(")})]")
+}
+
+test "text in the app's own function leads to its line and to its caller" {
+    let copied = click_on("", "Keys", "terminal.put_str(mut g, 2")?
+    has(copied, "\"Keys 0\"")
+    has(copied, "in desk.draw header (at ${place("header(d, mut grid")})")
+}
+
+test "zero cells of error: a widget, plain text, wide and joined characters" {
+    let s = stage()?
+    s.start()
+    let (x, y) = s.find("Review")
+    s.mouse(35, x, y)
+    s.lines_up("cell of a table", terminal.rect(x, y, 6, 1))
+    s.widget()
+    s.lines_up("table", terminal.rect(2, 2, 24, 4))
+    let (x2, y2) = s.find("見")
+    s.mouse(35, x2 + 1, y2)
+    s.lines_up("wide", terminal.rect(14, 1, 9, 1))
+    let (x3, y3) = s.find("Keys")
+    s.mouse(35, x3, y3)
+    s.lines_up("text", terminal.rect(2, 1, 6, 1))
+    let (x4, y4) = s.find("日")
+    s.mouse(35, x4, y4)
+    s.lines_up("wide cell", terminal.rect(x4, y4, 6, 1))
+    s.widget()
+    s.lines_up("table of wide text", terminal.rect(2, 2, 24, 4))
+}
+
+test "zero cells of error: layout shift, in the frame that it happens" {
+    let s = stage()?
+    s.start()
+    let (x, y) = s.find("Overview")
+    s.mouse(35, x, y)
+    s.widget()
+    s.lines_up("before", terminal.rect(28, 2, 40, 3))
+    s.bytes(" ")
+    // The app changes by itself, as from a worker.
+    s.desk.is_notice = true
+    terminal.clear(mut s.screen.grid)
+    s.frame()
+    let shown = Vec.filled<bool>(1, false)
+    for patch in s.tap.picker.patches() { if patch is .Tint { y, .. } && y == 3 { shown[0] = true } }
+    assert shown[0]
+    for patch in s.tap.picker.patches() { if patch is .Tint { x, y, w, look } && look is .Chosen { assert x >= 28 && x + w <= 68 && y >= 3 && y <= 5 } }
+}
+
+test "zero cells of error: scrolling" {
+    let s = stage()?
+    s.start()
+    s.mouse(35, 4, 3)
+    s.widget()
+    for _ in 0..4 { s.desk.table.move_down(); s.frame(); s.lines_up("scrolled", terminal.rect(2, 2, 24, 4)) }
+    let _ = s.find("Rest")
+}
+
+test "zero cells of error: clipped by the window, at many sizes" {
+    for size in [(70u16, 20u16), (40, 20), (30, 5), (20, 9), (5, 4), (3, 3), (120, 40)] {
+        let s = stage_at(size.0, size.1)?
+        s.start()
+        s.mouse(35, 3, 2)
+        s.widget()
+        let w = std.num.min(24u16, if size.0 > 2u16 { size.0 - 2u16 } else { 0u16 })
+        let h = std.num.min(4u16, if size.1 > 2u16 { size.1 - 2u16 } else { 0u16 })
+        if w > 1u16 { s.lines_up("${size.0}x${size.1}", terminal.rect(2, 2, w.to_u64(), h.to_u64())) }
+    }
+}
+
+test "zero cells of error: a new window size while picking" {
+    let s = stage()?
+    s.start()
+    s.mouse(35, 4, 3)
+    s.widget()
+    s.screen.fit(20, 6)
+    terminal.clear(mut s.screen.grid)
+    s.frame()
+    s.lines_up("smaller", terminal.rect(2, 2, 18, 4))
+    s.screen.fit(90, 30)
+    terminal.clear(mut s.screen.grid)
+    s.frame()
+    s.lines_up("larger", terminal.rect(2, 2, 24, 4))
+}
+
+test "an element that goes takes its outline with it" {
+    let s = stage()?
+    s.bytes("f")
+    s.start()
+    let (x, y) = s.find("Settings")
+    s.mouse(35, x, y)
+    s.bytes(" ")
+    s.bytes("m")
+    s.bytes("\u{1b}[27u")
+    s.desk.is_asking = false
+    terminal.clear(mut s.screen.grid)
+    s.frame()
+    for patch in s.tap.picker.patches() { if patch is .Tint { look, .. } { assert !(look is .Chosen) } }
+}
+
+fn assert_shows(g: terminal.Grid, plain: terminal.Grid) needs { std.test.Asserts } {
+    for y in 0..20 {
+        for x in 0..70 {
+            let at = y * 70 + x
+            // Two grids may number the same joined character differently.
+            assert g.front_a.get(at) == g.next_a.get(at) && g.front_b.get(at) == g.next_b.get(at)
+            std.test.assert_eq("text at $x,$y", terminal.cell_text(g, x, y), terminal.cell_text(plain, x, y))
+            assert terminal.cell_style(g, x, y) == terminal.cell_style(plain, x, y)
+        }
+    }
+}
+
+test "the app's frame is the same with and without the picker, and whole again after it" {
+    let s = stage()?
+    let plain = terminal.new_grid(70, 20)
+    let desk = new_desk()?
+    draw(mut desk, mut plain)
+    assert_shows(s.screen.grid, plain)
+    s.start()
+    s.mouse(35, 4, 3)
+    s.bytes("c")
+    s.tap.picker.tick(0xffff_ffff_ffff_ffff)
+    s.frame()
+    assert_shows(s.screen.grid, plain)
+}
+
+test "the notes don't pile up" {
+    let s = stage()?
+    for _ in 0..3 { s.frame() }
+    let first = s.screen.grid.links[1].len()
+    for _ in 0..50 { s.frame() }
+    assert s.screen.grid.links.len() == 2 && s.screen.grid.links[1].len() == first && first < 20_000
+}

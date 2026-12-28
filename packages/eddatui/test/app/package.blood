@@ -1,0 +1,16 @@
+/// A small watch desk of eddatui widgets, to try the picker on.
+Package {
+    name: "desk"
+    version: "0.1.0"
+    entry: "desk.main"
+    ffi: Ffi {}
+    caps: [.Env]
+    deps: [
+        Dep { name: "eddatui", caps: [.Env] }
+        Dep { name: "veintap.eddatui", caps: [.Env], allow_ffi: true }
+        Dep { name: "veintap.term", caps: [] }
+        Dep { name: "mermaid", source: .Blood }
+        Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood, caps: [] }
+    ]
+}

@@ -1,0 +1,12 @@
+/// Veintap for apps drawn with `tui`: use `veintap.tui.run` in place of `tui.run`.
+Package {
+    name: "veintap.tui"
+    version: "0.1.0"
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "veintap.term", caps: [] }
+        Dep { name: "tui", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood, caps: [] }
+    ]
+}

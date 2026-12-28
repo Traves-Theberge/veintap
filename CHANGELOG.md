@@ -6,7 +6,9 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- Pickers for terminal apps made with `tui` and eddacraft-tui, with a sample of each to try.
 
 ## 2026-12-28
 
