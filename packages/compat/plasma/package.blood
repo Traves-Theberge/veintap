@@ -6,7 +6,7 @@ Package {
     test_caps: [.Fs]
     deps: [
         Dep { name: "veintap.compat" }
-        Dep { name: "plasma", source: .Git { url: "https://github.com/zomlit/plasma-ui", rev: "52a31e1d73a1421fd9d2e0697285132ae88a8e68", path: "plasma" }, caps: [] }
+        Dep { name: "plasma", source: .Git { url: "https://github.com/zomlit/plasma-ui", rev: "38a5137e45b51d013a806d536106417c2f6f436b", path: "plasma" }, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]
 }

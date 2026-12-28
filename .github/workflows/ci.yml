@@ -16,6 +16,17 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The oldest Blood that Veintap supports, and every newer one.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - blood: 0.0.25
+            sha256: 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+          - blood: 0.0.26
+            sha256: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+    env:
+      BLOOD_VERSION: ${{ matrix.blood }}
     permissions:
       contents: read
     steps:
@@ -25,21 +36,21 @@ jobs:
       - name: Install Clang and wasm-ld
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends clang lld
-      - name: Install Blood 0.0.25
+          sudo apt-get install --yes --no-install-recommends clang lld rsync
+      - name: Install Blood ${{ matrix.blood }}
         env:
-          SHA256: 0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84
+          SHA256: ${{ matrix.sha256 }}
         run: |
           archive="$RUNNER_TEMP/blood.tar.gz"
-          curl -fsSL --retry 3 -o "$archive" https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz"
           echo "$SHA256  $archive" | sha256sum --check
-          mkdir -p "$HOME/toolchains/blood-0.0.25"
-          tar -xzf "$archive" -C "$HOME/toolchains/blood-0.0.25"
-          echo "$HOME/toolchains/blood-0.0.25" >> "$GITHUB_PATH"
-      - run: blood pkg lock
-      - run: blood check
-      - run: blood lint
-      - run: blood test
+          mkdir -p "$HOME/toolchains/blood-$BLOOD_VERSION"
+          tar -xzf "$archive" -C "$HOME/toolchains/blood-$BLOOD_VERSION"
+          echo "$HOME/toolchains/blood-$BLOOD_VERSION" >> "$GITHUB_PATH"
+      - run: ./scripts/blood.sh pkg lock
+      - run: ./scripts/blood.sh check
+      - run: ./scripts/blood.sh lint
+      - run: ./scripts/blood.sh test
       - name: Install the command and use it
         run: |
           ./scripts/install.sh

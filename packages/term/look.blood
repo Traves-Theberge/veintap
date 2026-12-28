@@ -35,6 +35,8 @@ pub enum Look {
 const WHITE: u32 = 0xffffff
 const RED: u32 = 0xd3132c
 const HOT: u32 = 0xff4a5f
+/// Not the red of an outlined word: a label often stands right beside one.
+const NAME: u32 = 0xa81226
 const DARK: u32 = 0x5a1a25
 const DEEP: u32 = 0x4a0c18
 const CLOT: u32 = 0x8f0f22
@@ -51,7 +53,8 @@ const READABLE: u32 = 140
 /// Its text and its background, as `0xrrggbb`.
 pub fn Look.colours(look: Look) -> (u32, u32) {
     match look {
-        .Outline | .Copied | .Lit | .Brand | .Drip => (WHITE, RED)
+        .Outline | .Copied | .Lit | .Drip => (WHITE, RED)
+        .Brand => (WHITE, NAME)
         .Chosen => (WHITE, CLOT)
         .Line => (HOT, WASH)
         .Wash => (PALE, WASH)

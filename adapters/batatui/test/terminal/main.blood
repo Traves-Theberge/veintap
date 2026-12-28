@@ -43,7 +43,8 @@ fn resized(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } f
     app.wait_for(app.place("f.render_widget(\"Keys")?)?
     app.resize(50, 18)?
     app.wait_for("main.blood:")?
-    app.expect_shown("Keys 0")?
+    // The blood has to run off first: it fills the blank in this text.
+    app.wait_for("Keys 0")?
     app.send(["C-c"])?
     app.left(0)?
 }

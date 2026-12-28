@@ -4,6 +4,18 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 0.1.0 is the first release. What came before it is grouped by the day it reached `main`.
 
+## [Unreleased]
+
+### Added
+
+- Blood 0.0.26 works. Veintap supports Blood 0.0.25 and every newer version, and is tested on each.
+- The site shows the picker in a terminal. The app in those pictures is a new sample: `bash examples/terminal/run.sh harbor`.
+
+### Changed
+
+- The pickers for terminal apps look better: a framed toolbar that shows the keys, a menu that names the element and its place, outlines that keep the text's own colours, and blood that runs down in fine steps.
+- Calling `veintap.tui.apply` yourself: the last argument is a `veintap.tui.Depth` now, and `veintap.tui.run` needs `std.sys.Env`.
+
 ## [0.1.0] - 2026-12-28
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.1.0)

@@ -106,7 +106,9 @@ fn Stage.lines_up(mut st: Stage, name: str, area: batatui.Rect, over: batatui.Re
     let sent = st.s.terminal.previous
     let got = ""
     let want = ""
-    let marked: batatui.Color = if area.w >= 3 && area.h >= 3 { .Rgb(59, 13, 21) } else { .Rgb(211, 19, 44) }
+    let look: veintap.term.Look = if area.w >= 3 && area.h >= 3 { .Wash } else { .Outline }
+    let rgb = look.colours().1
+    let marked: batatui.Color = .Rgb((rgb >> 16 & 255).to_u8(), (rgb >> 8 & 255).to_u8(), (rgb & 255).to_u8())
     for y in sent.area.y..sent.area.bottom() {
         for x in sent.area.x..sent.area.right() {
             let at = sent.index(x, y)

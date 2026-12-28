@@ -117,7 +117,7 @@ fn Stage.lines_up(s: Stage, name: str, area: ui.tokens.Area) needs { std.test.As
     let g = s.screen.grid
     let got = ""
     let want = ""
-    let marked = terminal.hex_color(if area.w >= 3u16 && area.h >= 3u16 { 0x3b0d15 } else { 0xd3132c })
+    let marked = terminal.hex_color(if area.w >= 3u16 && area.h >= 3u16 { veintap.term.Look.Wash.colours().1 } else { veintap.term.Look.Outline.colours().1 })
     for y in 0..g.rows {
         for x in 0..g.cols {
             let at = y * g.cols + x

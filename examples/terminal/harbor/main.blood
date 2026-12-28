@@ -1,0 +1,111 @@
+/// The order board of a small shop, to try the picker on.
+namespace harbor
+
+@derive(Copy)
+pub enum Msg { Refresh }
+
+struct Order { id: str, customer: str, items: u64, courier: str, state: Progress }
+
+@derive(Copy, Eq)
+enum Progress { Moving, Packing, Late, Done }
+
+const INK: u32 = 0xe8dfe0
+const DIM: u32 = 0x8d7f82
+const LINE: u32 = 0x3a2f31
+const GREEN: u32 = 0x7fc48a
+const AMBER: u32 = 0xe0b25c
+const RED: u32 = 0xff6b7a
+
+fn hex(rgb: u32) -> tui.Color { tui.Color.hex(rgb) }
+
+fn Progress.label(p: Progress) -> (str, u32) {
+    match p {
+        .Moving => ("On its way", GREEN)
+        .Packing => ("Packing", AMBER)
+        .Late => ("Late, 14 min", RED)
+        .Done => ("Delivered", DIM)
+    }
+}
+
+fn orders() -> Vec<Order> {
+    [
+        Order { id: "#4821", customer: "Maya Lindqvist", items: 3, courier: "Tomas", state: .Moving }
+        Order { id: "#4822", customer: "Bram de Wit", items: 1, courier: "Aiko", state: .Moving }
+        Order { id: "#4823", customer: "Noor Haddad", items: 6, courier: "waiting", state: .Packing }
+        Order { id: "#4824", customer: "Ines Moreau", items: 2, courier: "Jonas", state: .Late }
+        Order { id: "#4825", customer: "Theo Okafor", items: 4, courier: "waiting", state: .Packing }
+        Order { id: "#4826", customer: "Lena Brandt", items: 1, courier: "Tomas", state: .Done }
+    ]
+}
+
+fn cell(mut v: tui.View<Msg>, text: str, width: u16, colour: u32) {
+    v.text(text, .{ width: .Fixed(width), foreground: hex(colour) })
+}
+
+fn header(mut v: tui.View<Msg>) {
+    v.row(tui.Box { gap: 3, width: .Fill }) { v =>
+        v.text("harbor", .{ bold: true, foreground: hex(0xffffff) })
+        v.text("Orders", .{ bold: true, foreground: hex(INK) })
+        for tab in ["Stock", "Couriers", "Settings"] { v.text(tab, .{ foreground: hex(DIM) }) }
+    }
+}
+
+fn card(mut v: tui.View<Msg>, title: str, count: str, note: str, colour: u32) {
+    v.box_keyed(title, tui.Box { border: .Rounded, border_color: hex(LINE), padding: tui.Insets.x(2), width: .Fixed(27) }) { v =>
+        v.col() { v =>
+            v.text(title, .{ foreground: hex(DIM) })
+            v.text(count, .{ bold: true, foreground: hex(0xffffff) })
+            v.text(note, .{ foreground: hex(colour) })
+        }
+    }
+}
+
+fn order_row(mut v: tui.View<Msg>, order: Order) {
+    let (label, colour) = order.state.label()
+    v.row_keyed(order.id) { v =>
+        cell(mut v, order.id, 10, 0xffffff)
+        cell(mut v, order.customer, 20, INK)
+        cell(mut v, "${order.items}", 8, INK)
+        cell(mut v, order.courier, 14, if order.courier == "waiting" { DIM } else { INK })
+        cell(mut v, "● $label", 16, colour)
+    }
+}
+
+pub fn draw(mut v: tui.View<Msg>) {
+    v.col(tui.Box { width: .Fill, height: .Fill, padding: tui.Insets.xy(2, 1), gap: 1, background: hex(0x0f0b0c) }) { v =>
+        header(mut v)
+        v.row(tui.Box { gap: 1 }) { v =>
+            card(mut v, "Open orders", "128", "+12 today", GREEN)
+            card(mut v, "Late", "7", "2 need a call", AMBER)
+            card(mut v, "Couriers out", "23", "of 26", DIM)
+        }
+        v.col(tui.Box { border: .Rounded, border_color: hex(LINE), padding: tui.Insets.x(2), width: .Fixed(83) }) { v =>
+            v.row_keyed("titles") { v =>
+                cell(mut v, "Order", 10, DIM)
+                cell(mut v, "Customer", 20, DIM)
+                cell(mut v, "Items", 8, DIM)
+                cell(mut v, "Courier", 14, DIM)
+                cell(mut v, "Status", 16, DIM)
+            }
+            for order in orders() { order_row(mut v, order) }
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc, std.os.ExitCleanup, terminal.HostSys, terminal.TermWakeCtlSys } {
+        let config = tui.RunConfig { title: "harbor", alt_screen: true }
+        let rt = tui.Runtime.new<Msg>(88, 24, ui.tokens.Theme.Dark, terminal.caps_from_env(), config)
+        let wake = terminal.WakeChannel.open()
+        defer terminal.WakeChannel.close(move wake)
+        let inbox = std.sync.Channel.new<Msg>(16)
+        defer std.sync.Channel.release(inbox)
+        let status = veintap.tui.run(
+            mut rt, mut (), config, wake, inbox,
+            { mut _, mut v => draw(mut v) },
+            { mut _, move _ => .Redraw },
+            { mut _, ev, _ => if tui.matches_chord(tui.chord('q', 0), ev) { .Quit } else { .None } },
+        )
+        if status == 0 { 0 } else { 1 }
+    }
+}

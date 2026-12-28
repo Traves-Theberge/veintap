@@ -55,7 +55,7 @@ fn Picker.toolbar_parts(p: Picker, mode: Mode) -> Vec<Part> {
         .Comment => ("Comment", [("Enter", "copy"), ("Alt+Enter", "new line"), ("Esc", "stop")])
         .Menu { .. } => ("Menu", [("↑↓", "choose"), ("Enter", "run"), ("Esc", "back")])
         .Drag { .. } => ("Dragging", [("Let go", "copy"), ("Space", "move"), ("Esc", "back")])
-        _ => if p.chosen.is_empty() { ("Picking", [("Click", "copy"), ("Enter", "comment"), ("Space", "add"), ("M", "menu"), ("Esc", "stop")]) } else { ("${p.chosen.len()} chosen", [("Enter", "copy"), ("Space", "add"), ("M", "menu"), ("Esc", "stop")]) }
+        _ => if p.chosen.is_empty() { ("Picking", [("Click", "copy"), ("Enter", "comment"), ("M", "menu"), ("Space", "add"), ("Esc", "stop")]) } else { ("${p.chosen.len()} chosen", [("Enter", "copy"), ("M", "menu"), ("Space", "add"), ("Esc", "stop")]) }
     }
     // The way out is the last one to go when there is no room.
     let room = p.frame.cols - 2

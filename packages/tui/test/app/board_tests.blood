@@ -205,13 +205,15 @@ fn Stage.bare(s: Stage) -> Cells {
     cells_of(rt)
 }
 
+fn ground_of(look: veintap.term.Look) -> terminal.Color { terminal.hex_color(look.colours().1) }
+
 /// Checks that exactly the cells in `want` have the outline's colours, and that no glyph outside the
 /// label changed. Returns how many cells the outline has.
 fn Stage.check(s: Stage, want: veintap.term.Rect) -> u64 {
     let bare = s.bare()
-    let marked = terminal.hex_color(if want.w < 3 || want.h < 3 { 0xd3132c } else { 0x3b0d15 })
-    let panel = terminal.hex_color(0x1a0a0d)
-    let brand = terminal.hex_color(0xa81226)
+    let marked = ground_of(if want.w < 3 || want.h < 3 { .Outline } else { .Wash })
+    let panel = ground_of(.Panel)
+    let brand = ground_of(.Brand)
     let cols = s.rt.grid.cols
     let count: u64 = 0
     for i in 0..bare.a.len() {

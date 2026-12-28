@@ -26,6 +26,11 @@ fn seen(style: batatui.Style) -> (batatui.Color, batatui.Color) {
     if style.add & batatui.REVERSED != 0 && style.remove & batatui.REVERSED == 0 { (style.bg, style.fg) } else { (style.fg, style.bg) }
 }
 
+fn is_border(symbol: str) -> bool {
+    for code in symbol.chars() { return code >= 0x2500 && code < 0x2580 }
+    false
+}
+
 fn bleed(mut b: batatui.Buffer, x: i32, y: i32, from: i32, to: i32) {
     let (at, end) = span_of(b, x, y, 1)
     if at == end { return }
@@ -35,7 +40,8 @@ fn bleed(mut b: batatui.Buffer, x: i32, y: i32, from: i32, to: i32) {
     let red = style_of(.Drip)
     match veintap.term.stain(from, to, if !is_blank { .Text } else if ground is .Inherit | .Reset { .Bare } else { .Painted }) {
         .Clean => ()
-        .Full => apply([.Tint { x, y, w: 1, look: .Drip }], mut b)
+        // Blood hides a border, and lets words through.
+        .Full => if is_border(cell.symbol) { b.cells[at] = batatui.Cell { style: red } } else { apply([.Tint { x, y, w: 1, look: .Drip }], mut b) }
         .Red(block) => b.cells[at] = batatui.Cell { symbol: block, style: batatui.Style { fg: red.bg, bg: ground } }
         .Ground(block) => b.cells[at] = batatui.Cell { symbol: block, style: batatui.Style { fg: ground, bg: red.bg } }
     }

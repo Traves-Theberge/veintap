@@ -9,7 +9,7 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 - **In progress**: being built and tested. Expect gaps.
 - **Planned**: not started.
 
-**Blood 0.0.25 is the version that Veintap supports.** An app and its libraries are built by one compiler, so a library has to build with 0.0.25 too. Where one doesn't yet, its row links to the update or to what is missing.
+**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. The results below are from 0.0.25. Where one doesn't yet, its row links to the update or to what is missing.
 
 We test the libraries that draw with `ui` one component at a time, in Chrome and in windows without a screen. We haven't tried a window on a screen yet. [The results](../packages/compat/README.md) say what fails.
 
@@ -28,19 +28,19 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | Library | Status | Notes |
 | --- | --- | --- |
 | [`ui`, `ui.kit`, `ui.web`](https://github.com/anomalyco/blood) | **Works** | |
-| [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | `mechanical_keyboard` needs [a fix](https://github.com/rishabhx29/serumui/pull/2) to compile |
-| [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | **Works** | |
-| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | **Works** | |
+| [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | Use commit `aa92375`. Later ones can't be a dependency, since the package was renamed and its namespaces weren't. `mechanical_keyboard` doesn't compile there |
+| [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | **Works** | Not on Blood 0.0.26 yet |
+| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | **Works** | Not on Blood 0.0.26 yet |
 | [bloodmagic](https://github.com/voidfab/bloodmagic) | **Works** | Its glass parts |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | **Works** | Charts lead to the box around them |
-| [bloodcn](https://github.com/dazacode/bloodcn) | Tested | With [an update](https://github.com/dazacode/bloodcn/pull/2) for Blood 0.0.25 that its author hasn't merged yet |
+| [bloodcn](https://github.com/dazacode/bloodcn) | Tested | With [an update](https://github.com/dazacode/bloodcn/pull/2) for Blood 0.0.25 that its author hasn't merged yet. Not on Blood 0.0.26 yet |
 | [TOTEMui](https://github.com/neiii/blood-totem) | Tested | With [an update](https://github.com/neiii/blood-totem/pull/6) for Blood 0.0.25 that its author hasn't merged yet |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | Tested | With [an update](https://github.com/windrunner21/harmo-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet |
 | [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part. [An update](https://github.com/lpturmel/hemlock/pull/14) for Blood 0.0.25 is with its author |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | In progress | Has its own copy of `ui`. [An update](https://github.com/QuillDev/nako-ui/pull/50) for Blood 0.0.25 is with its author |
 | [Vein](https://github.com/jersco/vein) | In progress | Has its own copy of `ui` |
-| [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. [An update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 is with its author |
-| [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery |
+| [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. [An update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 is with its author. Not on Blood 0.0.26 yet |
+| [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery. Not on Blood 0.0.26 yet |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16), and [an update](https://github.com/NoxLoveYa/blood-ui-kit/pull/1) for Blood 0.0.25 |
 
 ## Terminal

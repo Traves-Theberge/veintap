@@ -24,7 +24,8 @@ pub fn Picker.present(mut p: Picker, mut screen: terminal.Screen, rev: u64) -> u
     if is_marked {
         for i in 0..count { a.push(screen.grid.next_a.get(i)); b.push(screen.grid.next_b.get(i)) }
         if p.picker.needs_frame(screen.grid.cols, screen.grid.rows) { p.picker.show(read_frame(screen.grid)) }
-        veintap.tui.apply(p.picker.patches(), mut screen.grid, screen.look.depth)
+        let depth: veintap.tui.Depth = match screen.look.depth { .Mono => .Mono, .C16 => .Sixteen, _ => .Many }
+        veintap.tui.apply(p.picker.patches(), mut screen.grid, depth)
         if p.picker.is_active() { terminal.hide_cursor(mut screen.grid) }
     }
     if p.picker.take_dirty() || is_marked { screen.dirty = true }

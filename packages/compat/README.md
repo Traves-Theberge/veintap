@@ -33,11 +33,11 @@ Measured on 28 December 2026.
 |---|---|---|---|---|---|
 | `ui.kit` | v0.0.25 | as published | 44 of 44 | 6 of 6 | |
 | [SerumUI](https://github.com/rishabhx29/serumui) | `aa92375` | as published | 69 of 69 | 7 of 7 | `mechanical_keyboard` isn't tested: it uses `ui.Color.rgba`, which `ui` no longer has |
-| [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | `9ba142d` | as published | 106 of 106 | 7 of 7 | |
-| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | `8eea19b` | as published | 72 of 72 | 5 of 5 | |
+| [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | `45948fc` | as published | 106 of 106 | 7 of 7 | |
+| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | `fcb45e7` | as published | 72 of 72 | 5 of 5 | |
 | [bloodmagic](https://github.com/voidfab/bloodmagic), `bm_glass` | `2156d26` | as published | 9 of 9 | 5 of 5 | |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | `7cc0ad6` | as published | 2 of 2 | 6 of 6 | Charts only paint, so they lead to the app's box around them |
-| [Plasma](https://github.com/zomlit/plasma-ui) | `52a31e1` | as published | 61 of 61 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
+| [Plasma](https://github.com/zomlit/plasma-ui) | `38a5137` | as published | 61 of 61 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published, in the sandbox, without its window loop | 57 of 61 | 5 of 7 | 4: `card`, `picture_ring`, `head` and `bar`. 6: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | `acd17d0` | as published | no pages | 3 of 3 | |
 | [bloodcn](https://github.com/dazacode/bloodcn) | `61e18c4` | changed copy | 146 of 147 | 5 of 6 | 3: `outside` |
@@ -48,6 +48,9 @@ Measured on 28 December 2026.
 | [Vein](https://github.com/jersco/vein) | `15f9cda` | with its own `ui`, in the sandbox, without the overlay | 146 of 150 | 2 of 3 | 3: `strike`. 4: `move_buttons` and `page_dots`. 5: `toasts` |
 | [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |
+
+On Blood 0.0.26, `ui.kit`, SerumUI, bloodmagic, Hemocharts, TOTEMui and Harmo pass the same tests. BloodHeroUI, BloodlineUI,
+Plasma, Pulse and bloodcn don't compile there yet.
 
 The changed copies of bloodcn, TOTEMui, Harmo and ichor rename `ui.motion.X` to `motion.X`, which Blood 0.0.24
 moved. bloodcn's `table` is also split into functions, because 0.0.25 rejects it.

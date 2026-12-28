@@ -1,0 +1,15 @@
+/// An order board, to try the picker on.
+Package {
+    name: "harbor"
+    version: "0.1.0"
+    entry: "harbor.main"
+    ffi: Ffi {}
+    caps: [.Env]
+    deps: [
+        Dep { name: "veintap.term", caps: [] }
+        Dep { name: "veintap.tui", caps: [.Env], allow_ffi: true }
+        Dep { name: "tui", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood, caps: [] }
+    ]
+}

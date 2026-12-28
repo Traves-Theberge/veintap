@@ -12,7 +12,8 @@ const MAX_BATCH: u64 = 256
 pub fn mark<Msg>(mut p: veintap.term.Picker, mut rt: tui.Runtime<Msg>) {
     if !p.is_shown() { return }
     if p.needs_frame(rt.grid.cols, rt.grid.rows) { p.show(read_frame(rt)) }
-    apply(p.patches(), mut rt.grid, rt.caps.color)
+    let depth: Depth = match rt.caps.color { .Mono => .Mono, .C16 => .Sixteen, _ => .Many }
+    apply(p.patches(), mut rt.grid, depth)
     if p.is_active() { terminal.hide_cursor(mut rt.grid) }
     let _ = p.take_dirty()
 }
@@ -56,7 +57,7 @@ pub fn run<S: std.Storable, Msg: std.Portable + std.Clone + std.Storable>(
     draw: |mut S, mut tui.View<Msg>| -> (),
     on: |mut S, move Msg| -> tui.Action,
     on_event: |mut S, terminal.Event, [u8]| -> tui.Action,
-) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup } {
+) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup, std.sys.Env } {
     run_with(veintap.term.Options {}, mut rt, mut state, config, wch, rx_ch, draw, on, on_event)
 }
 
@@ -82,7 +83,7 @@ pub fn run_with<S: std.Storable, Msg: std.Portable + std.Clone + std.Storable>(
     draw: |mut S, mut tui.View<Msg>| -> (),
     on: |mut S, move Msg| -> tui.Action,
     on_event: |mut S, terminal.Event, [u8]| -> tui.Action,
-) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup } {
+) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup, std.sys.Env } {
     let h = tui.open_host(config)
     if !h.is_tty() { return terminal.Host.close(move h) }
     let size = h.size()

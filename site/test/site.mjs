@@ -325,7 +325,7 @@ test("held Ctrl+C starts it, Escape stops it, and ordinary copying is left alone
 });
 
 test("every marked element names the line that opens it", async () => {
-  const CALLS = { main: "main_el", svg: "svg", path: "svg_path" };
+  const CALLS = { main: "main_el", svg: "svg", path: "svg_path", text: "svg_text" };
   for (const path of ["", "demo/", "guide/", "404.html"]) {
     await open({ path });
     const marks = await page.locator("[data-veintap]").evaluateAll((all) =>
@@ -506,6 +506,8 @@ test("the player, the form, the tabs, the dialog and the tooltip work", async ()
   await button("Play").first().waitFor();
   assert.equal(await page.locator(".equalizer.is-paused").count(), 1);
 
+  await page.getByLabel("Email").scrollIntoViewIfNeeded();
+  await page.locator('[data-bw-island="form"][data-bw-hydrated]').waitFor();
   await page.getByLabel("Email").fill("ada@lovelace.dev");
   await page.getByLabel("Feedback").fill("Sharp.");
   await page.getByLabel("Accept terms").uncheck();
@@ -910,8 +912,9 @@ const lowContrast = async () => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const element = walker.currentNode.parentElement;
-      // The headline is under its own blood, and the title is a picture in its letters: both have tests of their own.
-      if (!walker.currentNode.data.trim() || element.closest(".headline, .title, .sr-only, .scene__none, script, style")) continue;
+      // The headline is under its own blood, and the title is a picture in its letters: both have tests of their
+      // own. A screen is a picture of a terminal, described in words.
+      if (!walker.currentNode.data.trim() || element.closest(".headline, .title, .screen, .sr-only, .scene__none, script, style")) continue;
       if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
       const range = document.createRange();
       range.selectNodeContents(walker.currentNode);

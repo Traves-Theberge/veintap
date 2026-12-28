@@ -198,9 +198,9 @@ fn Picker.menu(p: Picker, current: Option<u64>, mut out: Vec<Patch>) {
 pub fn Picker.patches(p: Picker) -> Vec<Patch> {
     let out: Vec<Patch> = []
     let f = p.frame
-    p.drips(mut out)
     if !p.is_active() {
         for ident in p.copied { if f.find(ident) is .Some(node) { f.outline(node, .Copied, mut out) } }
+        p.drips(mut out)
         p.toolbar(mut out)
         let ground = p.ground(p.copied)
         if !ground.is_empty() { p.line(ground, [Part { text: " ✓ ", look: .Brand }, Part { text: " Copied ", look: .Panel }, Part { text: "sent to the terminal ", look: .Quiet }], mut out) }
@@ -210,11 +210,14 @@ pub fn Picker.patches(p: Picker) -> Vec<Patch> {
     if p.mode is .Drag { x, y, held: _ } {
         for ident in p.covered { if f.find(ident) is .Some(node) { f.outline(node, .Chosen, mut out) } }
         f.ring(NONE, between(x, y, p.x, p.y).overlap(Rect { w: f.cols, h: f.rows }), mut out)
+        p.drips(mut out)
         p.toolbar(mut out)
         return out
     }
     let node = f.find(p.target)
     if node is .Some(at) { f.outline(at, .Outline, mut out) }
+    // Over the outline, which would take its colour, and under what has to be read.
+    p.drips(mut out)
     p.toolbar(mut out)
     match p.mode {
         .Comment => p.comment_box(mut out)
