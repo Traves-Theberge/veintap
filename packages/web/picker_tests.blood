@@ -550,6 +550,7 @@ test "start options: bad values keep the defaults" {
     let r = Picker.from_options("\n\nhold\n250\nfalse\nmac")
     assert r.is_hold_mode && r.hold_ms == 250 && !r.allows_fields && r.is_mac
     assert r.editor_url == "" && Picker.from_options("\n\n\n\n\n\n\n/open?f={file}").editor_url == "/open?f={file}"
+    assert r.freezes && !Picker.from_options("\n\n\n\n\n\n\n\nfalse").freezes && !Picker.from_options("\n\n\n\n\n\ndemo").freezes
 }
 
 priv fn with_editor() -> Picker {
@@ -641,4 +642,30 @@ test "a failed opening shows while picking goes on" {
     let _ = press(mut p, "o", CTRL)
     assert give(mut p, .OpenFailed).contains(Effect.Focus("#retry"))
     assert press(mut p, "Escape", 0).contains(Effect.Eat) && p.mode == .Picking && p.notice is .None
+}
+
+test "the page is held before anything changes, and let go after picking" {
+    let p = Picker {}
+    let begun: Vec<Effect> = []
+    p.start(mut begun)
+    assert begun[0] == Effect.WatchLoops
+    let _ = press(mut p, "c", CTRL)
+    let out = give(mut p, .Timer(p.hold_timer))
+    assert out[out.len() - 2] == Effect.Freeze(true) && out[out.len() - 1] == Effect.Hold(true)
+    assert press(mut p, "Escape", 0).contains(Effect.Freeze(false))
+    hold(mut p)
+    hover(mut p, 2)
+    let _ = press(mut p, "c", CTRL)
+    let _ = give(mut p, .Elements([el(2)]))
+    assert give(mut p, .Copied(true)).contains(Effect.Freeze(false))
+}
+
+test "with freezes=false the page is left alone" {
+    let p = Picker { freezes: false }
+    let begun: Vec<Effect> = []
+    p.start(mut begun)
+    assert !begun.contains(Effect.WatchLoops)
+    let _ = press(mut p, "c", CTRL)
+    assert !give(mut p, .Timer(p.hold_timer)).contains(Effect.Freeze(true))
+    assert !press(mut p, "Escape", 0).contains(Effect.Freeze(false))
 }

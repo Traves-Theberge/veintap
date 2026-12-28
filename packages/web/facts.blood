@@ -92,6 +92,10 @@ pub enum Way { Up, Down, Left, Right }
 pub enum Effect {
     /// Start or stop keeping presses from the page.
     Hold(bool)
+    /// Keep the page still, or let it go on.
+    Freeze(bool)
+    /// Look for the page's loops, so that they can be held later.
+    WatchLoops
     /// Keep the current key event from the page and the browser.
     Eat
     Hit(Point)
@@ -255,6 +259,8 @@ pub fn ids(list: Vec<u32>) -> str {
 pub fn Effect.encode(e: Effect) -> Option<str> {
     match e {
         .Hold(on) => .Some(if on { "hold 1" } else { "hold 0" }),
+        .Freeze(on) => .Some(if on { "freeze 1" } else { "freeze 0" }),
+        .WatchLoops => .Some("loops "),
         .Eat => .Some("eat "),
         .Hit(p) => .Some("hit ${p.x},${p.y}"),
         .Walk { id, way } => {

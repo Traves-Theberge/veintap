@@ -53,11 +53,22 @@ Options are attributes of the script tag:
 | `data-key-hold-duration="100"` | How long to hold the keys, in milliseconds |
 | `data-allow-activation-inside-input="false"` | Ignore the keys in text fields |
 | `data-context-lines="3"` | Enclosing elements to list, 0 to 20 |
+| `data-freezes="false"` | The page goes on moving while you pick. See below |
 | `data-editor-url` | The address that opens a source, with `{file}`, `{line}` and `{col}` in it. See below |
 | `data-runtime` | URL of the page's `blood-dom` file. Found by itself when a module script's name contains `blood-dom`; otherwise the file `blood-dom.min.js` beside `veintap.js` is used |
 | `data-wasm` | URL of `veintap.wasm`, if it is not beside `veintap.js` |
 
 If the page loads `blood-dom` in another way, `data-runtime` must name that same URL: two copies of the runtime would mount every island twice.
+
+### The page stands still
+
+While you pick, the page holds still, and afterwards it goes on from there:
+
+- CSS animations, transitions, Web Animations and animated SVG stop. Animations that follow the scroll go on.
+- `requestAnimationFrame` loops stop; callbacks that run once still run. A loop that reads a clock sees the time that has passed.
+- What is hovered or focused keeps its look, and the page hears nothing of the pointer and the focus. So a menu that shows only while you hover over it can be picked.
+
+Timers, videos and answers from a server go on, and so do the changes that an island makes because of them.
 
 ### Open in an editor
 
@@ -85,6 +96,7 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 | Writes the clipboard and reports whether it worked | blood-web's clipboard command drops failures |
 | Makes the shadow root, puts it in the top layer, adopts the stylesheet | Isolation, and staying above dialogs under a strict CSP |
 | Reports the sizes of the label and menus, and toolbar presses with their times | Panels are placed by their size, and a drag must continue outside our root |
+| Stops animations and `requestAnimationFrame` loops, and pins the look of hovered elements | Only a page's script can |
 | Measures the picked elements in every frame while something is drawn, after the page's own callbacks and before paint | The outline, label and arrow stay on an element that moves |
 | Moves focus in and gives it back | blood-web can focus, but not restore |
 | Removes everything if the wasm traps | A broken picker must not block the page |
@@ -109,9 +121,10 @@ PLAYWRIGHT=/path/to/node_modules/playwright-core node packages/web/test/browser.
 
 ## Limits
 
-- Frames of another origin and closed shadow roots are opaque. In a frame of the same origin, keys and the mouse wheel don't reach the picker, and a rotated frame gets a wrong outline.
+- Frames of another origin and closed shadow roots are opaque. In a frame of the same origin, keys don't reach the picker, `requestAnimationFrame` loops go on, and a rotated frame gets a wrong outline.
 - Page listeners on `window` in the capture phase that were added before the picker's still see presses.
 - Chromium reports a copy for Ctrl+C even with nothing selected. Like React Grab, the picker then starts at the next key repeat or when keys held for 200 ms go up, not in the middle of the hold.
+- A loop is held only if it asks for each frame with `window.requestAnimationFrame`, not with a copy of it from before the picker started.
 - While picking, touch cannot scroll the page.
 - If the element that a comment is about is removed and nothing takes its place, the comment closes and its text is lost.
 - A page that requires Trusted Types can break `blood-dom` itself, and so the picker.

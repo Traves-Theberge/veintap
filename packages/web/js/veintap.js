@@ -19,6 +19,152 @@ const PAGE_STYLE = "*{cursor:crosshair!important;touch-action:none!important}";
 // Frames would take the pointer and send its clicks to their own page. Off while we look what is there.
 const FRAME_STYLE = "iframe,frame,object,embed{pointer-events:none!important}";
 
+// What hovering and focus can change, and how it looked when picking began.
+const COLOURS = "background-color,color,border-top-color,border-right-color,border-bottom-color,border-left-color,box-shadow,opacity,filter,outline-color,outline-style,outline-width".split(",");
+const HOVER_LOOK = [...COLOURS, "transform", "scale", "visibility", "display"];
+const FOCUS_LOOK = [...COLOURS, "outline-offset"];
+const LOOKS = "mouseenter mouseleave mouseover mouseout pointerenter pointerleave pointerover pointerout focus blur focusin focusout".split(" ");
+const DRAWINGS = "svg:has(animate,animateMotion,animateTransform,set)";
+const WHEEL_LINE_PX = 16;
+/** A callback that asked for itself so often is a loop. */
+const LOOP_RUNS = 4;
+
+const own = new WeakSet();
+/** Lets the page's `requestAnimationFrame` loops be held. Callbacks that run once are never held. */
+const watchLoops = () => {
+  const { requestAnimationFrame: request, cancelAnimationFrame: cancel } = window;
+  const runs = new WeakMap();
+  const held = new Map();
+  const replayed = new Map();
+  let running = null;
+  let isAgain = false;
+  let isHeld = false;
+  let lastHeld = 0;
+  const isLoop = (call) => runs.get(call) >= LOOP_RUNS;
+  const run = (call, id, now) => {
+    if (isHeld && isLoop(call)) return held.set(id, call);
+    const before = [running, isAgain];
+    [running, isAgain] = [call, false];
+    try {
+      call(now);
+    } finally {
+      if (!isAgain) runs.delete(call);
+      [running, isAgain] = before;
+    }
+  };
+  const ask = (call) => {
+    if (typeof call !== "function" || own.has(call)) return request.call(window, call);
+    // blood-web makes a new function for each frame of an island, always from the same text.
+    if (running && (call === running || String(call) === String(running))) {
+      isAgain = true;
+      if (!isHeld) runs.set(call, (runs.get(running) ?? 0) + 1);
+    }
+    if (isHeld && isLoop(call)) {
+      held.set(--lastHeld, call);
+      return lastHeld;
+    }
+    const id = request.call(window, (now) => run(call, id, now));
+    return id;
+  };
+  const drop = (id) => {
+    if (held.delete(id)) return;
+    cancel.call(window, replayed.get(id) ?? id);
+    replayed.delete(id);
+  };
+  Object.assign(window, { requestAnimationFrame: ask, cancelAnimationFrame: drop });
+  return {
+    hold: () => (isHeld = true),
+    release() {
+      isHeld = false;
+      for (const [id, call] of held) {
+        replayed.set(id, request.call(window, (now) => (replayed.delete(id), run(call, id, now))));
+      }
+      held.clear();
+    },
+    close() {
+      if (window.requestAnimationFrame === ask) window.requestAnimationFrame = request;
+      if (window.cancelAnimationFrame === drop) window.cancelAnimationFrame = cancel;
+    },
+  };
+};
+
+/** The document or shadow root, and those of the same origin inside it that `selector` leads to. */
+const treesOf = (tree, selector) => [
+  tree,
+  ...[...tree.querySelectorAll(selector)].flatMap((el) => [el.shadowRoot, el.localName === "iframe" && el.contentDocument].filter(Boolean).flatMap((inner) => treesOf(inner, selector))),
+];
+const looksOf = (selector, through, names, host) =>
+  treesOf(document, through).flatMap((tree) => [...tree.querySelectorAll(selector)]).flatMap((el) => {
+    if (el.contains(host) || !el.style) return [];
+    const now = getComputedStyle(el);
+    return [[el, names.map((name) => [name, now.getPropertyValue(name)])]];
+  });
+/** Writes a look into the element's own style. What the page writes there meanwhile stays. */
+const pin = (el, look) => {
+  const [had, text] = [el.hasAttribute("style"), el.style.cssText];
+  const before = look.map(([name]) => [el.style.getPropertyValue(name), el.style.getPropertyPriority(name)]);
+  for (const [name, value] of look) el.style.setProperty(name, value, "important");
+  const pinned = el.style.cssText;
+  const values = look.map(([name]) => el.style.getPropertyValue(name));
+  return () => {
+    if (el.style.cssText === pinned) el.style.cssText = text;
+    else
+      look.forEach(([name], i) => {
+        if (el.style.getPropertyValue(name) === values[i] && el.style.getPropertyPriority(name)) el.style.setProperty(name, ...before[i]);
+      });
+    // Reading it first: Chromium brings back an attribute that is removed while it is out of date.
+    if (!had && el.getAttribute("style") === "") el.removeAttribute("style");
+  };
+};
+
+/**
+ * Stops the page's animations and transitions where they are, and keeps how hovering and focus look.
+ * Returns the function that lets it all go on from there, and then calls `onEnd` with what was hovered.
+ */
+const holdStill = (host, loops, onEnd) => {
+  const undo = [];
+  const letGo = () => {
+    for (const step of undo.splice(0).reverse()) {
+      try {
+        step();
+      } catch (error) {
+        console.warn("veintap: a part of the page may stay still", error);
+      }
+    }
+  };
+  try {
+    // All reading comes first, so that the page is laid out only once.
+    const documents = treesOf(document, "iframe").filter((tree) => tree.nodeType === 9);
+    const hovered = looksOf(":hover", ":hover", HOVER_LOOK, host);
+    const looks = [...hovered, ...looksOf(":focus", ":focus-within", FOCUS_LOOK, host)];
+    // An animation that follows the scroll has no clock to stop.
+    const isPlaying = (doc) => (animation) =>
+      animation.playState === "running" && animation.playbackRate !== 0 && animation.timeline === doc.timeline && animation.effect?.target?.getRootNode().host !== host;
+    const animations = documents.flatMap((doc) => doc.getAnimations().filter(isPlaying(doc)));
+    const drawings = documents.flatMap((doc) => [...doc.querySelectorAll(DRAWINGS)]).filter((svg) => !svg.animationsPaused());
+    undo.push(() => onEnd(hovered.map(([el]) => el)));
+    // `pause()` would cut an animation loose from the page's `animation-play-state` for good; a speed of 0 doesn't.
+    for (const animation of animations) {
+      const speed = animation.playbackRate;
+      undo.push(() => animation.playbackRate === 0 && (animation.playbackRate = speed));
+      animation.playbackRate = 0;
+    }
+    for (const svg of drawings) {
+      undo.push(() => svg.unpauseAnimations());
+      svg.pauseAnimations();
+    }
+    for (const [el, look] of looks) undo.push(pin(el, look));
+    if (loops) {
+      undo.push(loops.release);
+      loops.hold();
+    }
+  } catch (error) {
+    letGo();
+    console.warn("veintap: the page can't be held still", error);
+  }
+  return letGo;
+};
+
 const base = import.meta.url;
 const options = [...document.scripts].find((script) => script.src === base)?.dataset;
 
@@ -29,7 +175,12 @@ const options = [...document.scripts].find((script) => script.src === base)?.dat
 export const start = async ({ scope = null, isDemo = false, onCopy, ...options }) => {
   const host = document.createElement(isDemo ? "veintap-demo" : "veintap-picker");
   const shadow = host.attachShadow({ mode: "open" });
+  // While the page is held, this lies under our panels and takes the pointer, so that nothing is hovered.
+  const shield = shadow.appendChild(document.createElement("div"));
+  shield.className = "shield";
   const root = shadow.appendChild(document.createElement("div"));
+  let loops = null;
+  let letGo = null;
 
   let app = null;
   let isHolding = false;
@@ -120,7 +271,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     zoom = now;
     placeSheet.replaceSync(`:host{transform:translate(${x}px,${y}px)!important;zoom:${1 / zoom}!important}`);
   };
-  const isUi = (event) => event.composedPath().includes(host);
+  const isUi = (event) => event.composedPath()[0] !== shield && event.composedPath().includes(host);
   const isIn = (event, selector) => event.composedPath().some((el) => el.matches?.(selector) && el.getRootNode() === shadow);
 
   const send = (name, data = "") => {
@@ -169,6 +320,45 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       found.add(el);
     }
     return found;
+  };
+
+  /** What is at a point of the page, the innermost element first, without what keeps the pointer from it. */
+  const beneath = (x, y) => {
+    frameSheet.disabled = true;
+    shield.style.pointerEvents = "none";
+    const found = [...under(document, x, y)].filter((node) => node.nodeType === 1);
+    shield.style.pointerEvents = "";
+    frameSheet.disabled = false;
+    return found;
+  };
+
+  const hasRoom = (way, at, size, whole, overflow, isRoot) =>
+    way !== 0 && (isRoot || /auto|scroll/.test(overflow)) && (way < 0 ? at > 1 : at + size < whole - 1);
+  // The shield takes the wheel too. The page itself scrolls by the browser, everything inside it by this.
+  shield.addEventListener("wheel", (event) => {
+    if (event.ctrlKey) return;
+    const unit = [1, WHEEL_LINE_PX, window.innerHeight][event.deltaMode];
+    const [left, top] = [event.deltaX * unit, event.deltaY * unit];
+    for (let el = beneath(event.clientX, event.clientY)[0]; el && el !== document.scrollingElement; el = parentOf(el)) {
+      const isRoot = el === el.ownerDocument.scrollingElement;
+      const { overflowX, overflowY } = getComputedStyle(el);
+      if (!hasRoom(top, el.scrollTop, el.clientHeight, el.scrollHeight, overflowY, isRoot) && !hasRoom(left, el.scrollLeft, el.clientWidth, el.scrollWidth, overflowX, isRoot)) continue;
+      event.preventDefault();
+      el.scrollBy({ left, top, behavior: "instant" });
+      return;
+    }
+  }, { passive: false });
+
+  // The shield kept it from the page that the pointer left these, so their tooltips would stay.
+  const tellLeft = (hovered) => {
+    const now = pointer && beneath(pointer[0] + origin[0], pointer[1] + origin[1])[0];
+    const stays = new Set();
+    for (let el = now; el; el = parentOf(el)) stays.add(el);
+    const left = hovered.filter((el) => el.isConnected && !stays.has(el)).reverse();
+    for (const [Kind, name] of [[PointerEvent, "pointer"], [MouseEvent, "mouse"]]) {
+      left[0]?.dispatchEvent(new Kind(`${name}out`, { bubbles: true, cancelable: true, composed: true, relatedTarget: now }));
+      for (const el of left) el.dispatchEvent(new Kind(`${name}leave`, { relatedTarget: now }));
+    }
   };
 
   const everything = function* (tree) {
@@ -318,12 +508,14 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     isWatching = true;
     probes.observe(probe);
     probes.observe(deepProbe);
-    requestAnimationFrame(function next() {
+    const next = () => {
       isWatching = Boolean(tracked && app);
       if (!isWatching) return probes.disconnect();
       flip(probe);
       requestAnimationFrame(next);
-    });
+    };
+    own.add(next);
+    requestAnimationFrame(next);
   };
 
   const requests = {
@@ -351,16 +543,21 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       // The rest stays known: the "Copied" label can still open the menu of what was copied.
       for (const [id, ref] of elements) if (!ref.deref()?.isConnected && !anchors.has(String(id))) elements.delete(id);
     },
+    loops() {
+      loops = watchLoops();
+    },
+    freeze(value) {
+      letGo?.();
+      letGo = value === "1" ? holdStill(host, loops, tellLeft) : null;
+      shield.classList.toggle("on", Boolean(letGo));
+    },
     eat() {
       current?.preventDefault();
       current?.stopImmediatePropagation();
     },
     hit(point) {
-      frameSheet.disabled = true;
       const [x, y] = point.split(",").map(Number);
-      const found = [...under(document, x + origin[0], y + origin[1])].filter((node) => node.nodeType === 1);
-      frameSheet.disabled = false;
-      sendCandidates(found);
+      sendCandidates(beneath(x + origin[0], y + origin[1]));
     },
     walk(request) {
       const [id, way] = request.split(",");
@@ -541,6 +738,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       hasMoved = true;
       schedule();
     });
+    // What the pointer and the focus do while picking is not meant for the page.
+    for (const type of LOOKS) listen(type, (event) => letGo && event.target !== window && !isUi(event) && event.stopImmediatePropagation());
     listen("pointercancel", (event) => {
       dropBar(event);
       if (isHolding) send("cancel");
@@ -590,6 +789,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     listening.abort();
     cancelAnimationFrame(frame);
     requests.hold("0");
+    requests.freeze("0");
+    loops?.close();
     isPressHeld = false;
     const closing = app;
     app = null;
@@ -624,6 +825,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
         /mac|iphone|ipad/i.test(navigator.platform) ? "mac" : "",
         isDemo ? "demo" : "",
         options.editorUrl,
+        options.freezes,
       ].map((option) => (option ?? "").replaceAll("\n", "")).join("\n"),
     });
     raise();

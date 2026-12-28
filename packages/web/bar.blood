@@ -215,6 +215,7 @@ pub fn Bar.restore(mut b: Bar, saved: str) {
 
 /// The toolbar fades in after the page has settled.
 pub fn Picker.start(mut p: Picker, mut out: Vec<Effect>) {
+    if p.freezes { out.push(.WatchLoops) }
     if !p.has_toolbar { return }
     p.bar.show_timer = p.start_timer(SHOW_MS, mut out)
     p.bar.fresh_timer = p.start_timer(SHOW_MS + APPEAR_MS, mut out)

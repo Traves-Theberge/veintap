@@ -107,6 +107,8 @@ pub struct Picker {
     pub is_hold_mode: bool = false
     pub hold_ms: u32 = HOLD_MS
     pub allows_fields: bool = true
+    /// The page stands still while picking.
+    pub freezes: bool = true
     /// A demo leaves nothing behind in the visitor's storage.
     pub is_demo: bool = false
     pub bar: Bar = Bar {}
@@ -167,6 +169,7 @@ pub fn Picker.from_options(options: str) -> Picker {
     p.is_mac = text_at(lines, 5) == "mac"
     p.is_demo = text_at(lines, 6) == "demo"
     p.editor_url = text_at(lines, 7)
+    p.freezes = !p.is_demo && text_at(lines, 8) != "false"
     p
 }
 
@@ -204,7 +207,14 @@ pub fn Picker.activate(mut p: Picker, mut out: Vec<Effect>) {
     p.is_settled = false
     p.settle_timer = p.start_timer(SETTLE_MS, mut out)
     p.say = "Picking. Point at an element or use the arrow keys. Escape cancels."
+    // What is looked up for this comes before anything is changed.
+    if p.freezes { out.push(.Freeze(true)) }
     out.push(.Hold(true))
+}
+
+priv fn Picker.let_go(p: Picker, mut out: Vec<Effect>) {
+    out.push(.Hold(false))
+    if p.freezes { out.push(.Freeze(false)) }
 }
 
 priv fn Picker.reset(mut p: Picker) {
@@ -235,7 +245,7 @@ pub fn Picker.deactivate(mut p: Picker, mut out: Vec<Effect>) {
     p.notice = .None
     p.say = "Picking off."
     out.push(.Restore)
-    out.push(.Hold(false))
+    p.let_go(mut out)
 }
 
 priv fn Picker.show_notice(mut p: Picker, text: str, ok: bool, mut out: Vec<Effect>) {
@@ -908,7 +918,7 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
             p.show_notice(text, true, mut out)
             p.reset()
             out.push(.Restore)
-            out.push(.Hold(false))
+            p.let_go(mut out)
         }
         .OpenFailed => p.show_open_failure(mut out),
         .Activate(action) => if p.is_enabled() { p.activate(mut out); p.armed = action },
