@@ -46,15 +46,17 @@ if (document.querySelector("#copied-in")) {
   );
 }
 
-const film = document.querySelector("#film");
-film?.addEventListener("click", (event) => {
-  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-  event.preventDefault();
-  const player = Object.assign(document.createElement("video"), { className: "film", src: film.href, controls: true, autoplay: true, playsInline: true });
-  player.setAttribute("aria-label", "The Veintap film");
-  film.replaceWith(player);
-  player.focus();
-});
+// The film goes on in the other theme's colours when the theme changes; the one now hidden would still be heard.
+const films = [...document.querySelectorAll(".film video")];
+new MutationObserver(() => {
+  const playing = films.find((film) => !film.paused);
+  const shown = films.find((film) => film.checkVisibility());
+  if (!playing || playing === shown) return;
+  playing.pause();
+  shown.currentTime = playing.currentTime;
+  // If the browser refuses, its own controls are there.
+  shown.play().catch(() => {});
+}).observe(page, { attributeFilter: ["data-theme"] });
 
 // The guide's clips: a video loads near the window, over its still, and plays only while it is seen.
 const calm = matchMedia("(prefers-reduced-motion: reduce)");

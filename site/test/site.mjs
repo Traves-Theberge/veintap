@@ -652,6 +652,52 @@ test("the guide has its contents, and its commands copy", async () => {
   clean();
 });
 
+test("the film waits for its reader, matches the theme, and goes on when the theme changes", async () => {
+  await open({ path: "404.html" });
+  await page.goto("about:blank");
+  problems.length = 0;
+  const asked = [];
+  page.on("request", (request) => request.url().includes("/film/") && asked.push(request.url().split("/film/")[1]));
+  await page.goto(`${origin}/veintap/`);
+  const [dark, light] = [page.locator(".film--dark video"), page.locator(".film--light video")];
+  assert.ok(await page.locator("#several-stage").evaluate((el) => el.compareDocumentPosition(document.querySelector(".film")) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight);
+  assert.equal(await page.locator("section#film h2").textContent(), "Watch the film", "the README links to #film");
+  const film = page.getByLabel("The Veintap film").filter({ visible: true });
+  assert.equal(await film.count(), 1);
+  await film.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  const before = await height();
+  await page.waitForTimeout(1500);
+  assert.deepEqual(asked, ["veintap-film-dark.webp"]);
+  assert.deepEqual(await dark.evaluate((el) => [el.paused, el.controls, el.autoplay, el.muted, Math.abs(el.clientWidth / el.clientHeight - 16 / 9) < 0.02]), [true, true, false, false, true]);
+  const about = await page.locator(`#${await film.getAttribute("aria-describedby")}`).textContent();
+  assert.match(about, /no speech.*picked.*coding agent/);
+  await shot("film-dark");
+
+  await dark.focus();
+  await page.keyboard.press("Space");
+  await page.waitForFunction(() => document.querySelector(".film--dark video").currentTime > 1);
+  assert.equal(await height(), before);
+  await button("Light mode").click();
+  await page.waitForFunction(() => document.querySelector(".film--light video").currentTime > 1);
+  assert.deepEqual([await dark.isVisible(), await dark.evaluate((el) => el.paused), await light.evaluate((el) => el.paused)], [false, true, false]);
+  await light.scrollIntoViewIfNeeded();
+  await shot("film-light");
+  assert.equal(await height(), before);
+  clean();
+});
+
+test("without JavaScript the film plays with the browser's own controls", async () => {
+  await open({ javaScriptEnabled: false });
+  const film = page.getByLabel("The Veintap film").filter({ visible: true });
+  assert.equal(await film.count(), 1);
+  await film.scrollIntoViewIfNeeded();
+  await film.focus();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(1500);
+  assert.ok(await film.evaluate((el) => el.controls && !el.paused && el.currentTime > 0.3));
+});
+
 const CLIPS = ["pick-one", "pick-several", "add-comment", "open-menu"];
 const video = (name) => page.locator(`#${name} video`);
 const isMoving = (name) => video(name).evaluate(async (el) => {

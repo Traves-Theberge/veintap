@@ -6,7 +6,7 @@
 
 Point at an element of a page made with [Blood](https://github.com/anomalyco/blood), click, and paste into your coding agent. It gets the file, the line and the function that drew the element, so it doesn't have to search.
 
-[**Try it on the site**](https://traves-theberge.github.io/veintap/demo/) · [Guide](docs/guide.md) · [Libraries](docs/libraries.md)
+[**Try it on the site**](https://traves-theberge.github.io/veintap/demo/) · [Watch the film](https://traves-theberge.github.io/veintap/#film) · [Guide](docs/guide.md) · [Libraries](docs/libraries.md)
 
 Veintap is a port of [React Grab](https://github.com/aidenybai/react-grab) to Blood and its UI libraries. Written in Blood, for Blood UI.
 
