@@ -31,8 +31,8 @@ const LOOP_RUNS = 4;
 
 const own = new WeakSet();
 /** Lets the page's `requestAnimationFrame` loops be held. Callbacks that run once are never held. */
-const watchLoops = () => {
-  const { requestAnimationFrame: request, cancelAnimationFrame: cancel } = window;
+const watchLoops = (win) => {
+  const { requestAnimationFrame: request, cancelAnimationFrame: cancel } = win;
   const runs = new WeakMap();
   const held = new Map();
   const replayed = new Map();
@@ -53,7 +53,7 @@ const watchLoops = () => {
     }
   };
   const ask = (call) => {
-    if (typeof call !== "function" || own.has(call)) return request.call(window, call);
+    if (typeof call !== "function" || own.has(call)) return request.call(win, call);
     // blood-web makes a new function for each frame of an island, always from the same text.
     if (running && (call === running || String(call) === String(running))) {
       isAgain = true;
@@ -63,27 +63,27 @@ const watchLoops = () => {
       held.set(--lastHeld, call);
       return lastHeld;
     }
-    const id = request.call(window, (now) => run(call, id, now));
+    const id = request.call(win, (now) => run(call, id, now));
     return id;
   };
   const drop = (id) => {
     if (held.delete(id)) return;
-    cancel.call(window, replayed.get(id) ?? id);
+    cancel.call(win, replayed.get(id) ?? id);
     replayed.delete(id);
   };
-  Object.assign(window, { requestAnimationFrame: ask, cancelAnimationFrame: drop });
+  Object.assign(win, { requestAnimationFrame: ask, cancelAnimationFrame: drop });
   return {
     hold: () => (isHeld = true),
     release() {
       isHeld = false;
       for (const [id, call] of held) {
-        replayed.set(id, request.call(window, (now) => (replayed.delete(id), run(call, id, now))));
+        replayed.set(id, request.call(win, (now) => (replayed.delete(id), run(call, id, now))));
       }
       held.clear();
     },
     close() {
-      if (window.requestAnimationFrame === ask) window.requestAnimationFrame = request;
-      if (window.cancelAnimationFrame === drop) window.cancelAnimationFrame = cancel;
+      if (win.requestAnimationFrame === ask) win.requestAnimationFrame = request;
+      if (win.cancelAnimationFrame === drop) win.cancelAnimationFrame = cancel;
     },
   };
 };
@@ -154,9 +154,9 @@ const holdStill = (host, loops, onEnd) => {
       svg.pauseAnimations();
     }
     for (const [el, look] of looks) undo.push(pin(el, look));
-    if (loops) {
-      undo.push(loops.release);
-      loops.hold();
+    for (const loop of loops) {
+      undo.push(loop.release);
+      loop.hold();
     }
   } catch (error) {
     letGo();
@@ -179,7 +179,9 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   const shield = shadow.appendChild(document.createElement("div"));
   shield.className = "shield";
   const root = shadow.appendChild(document.createElement("div"));
-  let loops = null;
+  // By document: a frame that loads another page keeps its window.
+  const loops = new Map();
+  let isWatchingLoops = false;
   let letGo = null;
 
   let app = null;
@@ -592,11 +594,13 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       for (const [id, ref] of elements) if (!ref.deref()?.isConnected && !anchors.has(String(id))) elements.delete(id);
     },
     loops() {
-      loops ??= watchLoops();
+      isWatchingLoops = true;
+      enterFrames();
     },
     freeze(value) {
+      if (value === "1") enterFrames();
       letGo?.();
-      letGo = value === "1" ? holdStill(host, loops, tellLeft) : null;
+      letGo = value === "1" ? holdStill(host, loops.values(), tellLeft) : null;
       shield.classList.toggle("on", Boolean(letGo));
     },
     eat() {
@@ -723,8 +727,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   };
 
   const listening = new AbortController();
-  const listen = (type, handler) =>
-    window.addEventListener(type, (event) => event.isTrusted !== isDemo && handler(event), {
+  const listen = (type, handler, win = window) =>
+    win.addEventListener(type, (event) => event.isTrusted !== isDemo && handler(event), {
       capture: true,
       passive: false,
       signal: listening.signal,
@@ -773,7 +777,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   const placeOf = (event) => {
     const el = event.composedPath()[0];
     if (isUi(event)) return "ui";
-    const isField = document.designMode === "on" || el?.isContentEditable || el?.matches?.(FIELDS);
+    const isField = (el?.ownerDocument ?? document).designMode === "on" || el?.isContentEditable || el?.matches?.(FIELDS);
     return isField ? "field" : "page";
   };
 
@@ -782,7 +786,43 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     try {
       if (el.selectionStart !== el.selectionEnd) return true;
     } catch {}
-    return String(getSelection()) !== "";
+    return String((el.ownerDocument?.defaultView ?? window).getSelection()) !== "";
+  };
+
+  /** What a window with the focus hears first: the page's own, and that of each frame of the same origin. */
+  const listenToKeys = (win) => {
+    listen("keydown", (event) => {
+      if (event.isComposing || (isDemo && !isHolding)) return;
+      current = event;
+      const mods = event.shiftKey | (event.ctrlKey << 1) | (event.altKey << 2) | (event.metaKey << 3);
+      sendFields("key", clean(event.key), clean(event.code), mods, event.repeat ? 1 : 0, placeOf(event), hasSelection(event) ? 1 : 0);
+      current = null;
+    }, win);
+    listen("keyup", (event) => {
+      if (event.key === "Shift" && isHolding) send("shiftup");
+      sendFields("keyup", clean(event.key), clean(event.code));
+    }, win);
+    // What the pointer and the focus do while picking is not meant for the page.
+    for (const type of LOOKS) listen(type, (event) => letGo && event.target !== win && !isUi(event) && event.stopImmediatePropagation(), win);
+    if (isDemo) return;
+    const { signal } = listening;
+    win.addEventListener("blur", (event) => event.target === win && send("blur"), { capture: true, signal });
+    win.document.addEventListener("copy", () => send("pagecopy"), { signal });
+    // Not on the window: a load never gets there.
+    win.document.addEventListener("load", (event) => event.target.localName === "iframe" && enterFrames(), { capture: true, signal });
+  };
+  const entered = new WeakSet([document]);
+  /** Listens in frames that are new, and minds their loops. */
+  const enterFrames = () => {
+    if (isDemo) return;
+    for (const doc of loops.keys()) if (doc !== document && doc.defaultView?.document !== doc) loops.delete(doc);
+    for (const doc of treesOf(document, "iframe")) {
+      const win = doc.defaultView;
+      if (!win) continue;
+      if (!entered.has(doc)) listenToKeys(win);
+      entered.add(doc);
+      if (isWatchingLoops && !loops.has(doc)) loops.set(doc, watchLoops(win));
+    }
   };
 
   const listenToPage = () => {
@@ -798,28 +838,15 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       hasMoved = true;
       schedule();
     });
-    // What the pointer and the focus do while picking is not meant for the page.
-    for (const type of LOOKS) listen(type, (event) => letGo && event.target !== window && !isUi(event) && event.stopImmediatePropagation());
     listen("pointercancel", (event) => {
       dropBar(event);
       if (isHolding) send("cancel");
     });
-    listen("keydown", (event) => {
-      if (event.isComposing || (isDemo && !isHolding)) return;
-      current = event;
-      const mods = event.shiftKey | (event.ctrlKey << 1) | (event.altKey << 2) | (event.metaKey << 3);
-      sendFields("key", clean(event.key), clean(event.code), mods, event.repeat ? 1 : 0, placeOf(event), hasSelection(event) ? 1 : 0);
-      current = null;
-    });
-    listen("keyup", (event) => {
-      if (event.key === "Shift" && isHolding) send("shiftup");
-      sendFields("keyup", clean(event.key), clean(event.code));
-    });
+    listenToKeys(window);
+    enterFrames();
     const watch = (target, type, handler) => target.addEventListener(type, handler, { capture: true, passive: true, signal: listening.signal });
     if (!isDemo) {
-      watch(window, "blur", (event) => event.target === window && send("blur"));
       watch(window, "focus", (event) => event.target === window && send("focus"));
-      document.addEventListener("copy", () => send("pagecopy"), { signal: listening.signal });
       watch(document, "visibilitychange", () => document.hidden && send("hidden"));
     }
     watch(window, "scroll", () => {
@@ -851,7 +878,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     cancelAnimationFrame(frame);
     requests.hold("0");
     requests.freeze("0");
-    loops?.close();
+    for (const loop of loops.values()) loop.close();
+    loops.clear();
     isPressHeld = false;
     const closing = app;
     app = null;
@@ -972,5 +1000,25 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   }
 };
 
+/** In a frame of a page that has the picker, that one also picks here. */
+const outerPicker = () => {
+  try {
+    for (let win = window; win !== win.parent; ) {
+      win = win.parent;
+      if (win.__VEINTAP__) return win.__VEINTAP__;
+      const isComing = !win.__VEINTAP_DISABLED__ && [...win.document.scripts].some((script) => script.src === base);
+      if (isComing) return new Promise((done) => win.addEventListener("veintap:init", ({ detail }) => done(detail), { once: true }));
+    }
+  } catch {
+    // A page of another origin is around this one.
+  }
+  return null;
+};
+const begin = async () => {
+  const outer = await outerPicker();
+  if (outer) window.__VEINTAP__ = outer;
+  return outer ?? start({ ...options });
+};
+
 // Loaded for a demo, the module waits for `start`.
-export const ready = new URL(base).searchParams.has("demo") || window.__VEINTAP_DISABLED__ ? null : start({ ...options });
+export const ready = new URL(base).searchParams.has("demo") || window.__VEINTAP_DISABLED__ ? null : begin();

@@ -146,7 +146,7 @@ PLAYWRIGHT=/path/to/node_modules/playwright-core node packages/web/test/browser.
 
 ## Limits
 
-- Frames of another origin and closed shadow roots are opaque. In a frame of the same origin, keys don't reach the picker, `requestAnimationFrame` loops go on, and a rotated frame gets a wrong outline.
+- Frames of another origin and closed shadow roots are opaque. In a frame of the same origin everything works, but a rotated frame gets a wrong outline, and in a frame inside a shadow root keys don't reach the picker. If the frame's page has the picker's script too, the picker of the page around it is used, and its events are told there.
 - Page listeners on `window` in the capture phase that were added before the picker's still see presses.
 - Chromium reports a copy for Ctrl+C even with nothing selected. Like React Grab, the picker then starts at the next key repeat or when keys held for 200 ms go up, not in the middle of the hold.
 - A loop is held only if it asks for each frame with `window.requestAnimationFrame`, not with a copy of it from before the picker started.

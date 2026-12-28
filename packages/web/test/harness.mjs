@@ -43,6 +43,7 @@ before(async () => {
       return setTimeout(() => response.setHeader("content-type", "font/woff2").end(font), 150);
     }
     if (path === "/inner.html") return response.setHeader("content-type", "text/html").end('<style>body{margin:9px}</style><h1 id="one" data-veintap="src/b.blood:1:1|b.page">Framed</h1>');
+    if (path === "/own.html") return response.setHeader("content-type", "text/html").end('<script type="module" src="/veintap/veintap.js"></script><button id="own" data-veintap="src/c.blood:1:1|c.page">Own</button>');
     if (path === "/frame.html") return response.setHeader("content-type", "text/html").end("<button>Framed</button>");
     const [file, type] = FILES[path] || [];
     if (!file) return response.writeHead(404).end();
