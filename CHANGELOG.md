@@ -6,6 +6,10 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ## [Unreleased]
 
+Nothing yet.
+
+## 2026-12-28
+
 ### Added
 
 - A website, written in Blood, with a demo of the picker that you can use. It is built and published by GitHub Actions.
@@ -14,9 +18,12 @@ There is no numbered release yet, so entries are grouped by the day they reached
 - Plain `.html` pages are marked too, with the new package `veintap.html`.
 - A guide to using Veintap in a Blood website.
 - This changelog, a contributing guide, a security policy, and checks on every push and pull request.
+- A list of every UI library for Blood that we know of, with its status.
+- Forms for reporting a bug and for asking for a library.
 
 ### Changed
 
+- **The project is now called Veintap.** It was Hemostat. The command, the packages, the `data-veintap` attribute and the browser's storage keys have the new name, and the old ones no longer work.
 - The picker has a new look, and its label, menus and toolbar move from one state to the next.
 - The picker's words are the same everywhere: you pick an element, it is copied, and you paste it.
 - Every visible part of a blood-web page can be picked, text and numbers inside a component included.
@@ -25,17 +32,6 @@ There is no numbered release yet, so entries are grouped by the day they reached
 ### Removed
 
 - The web picker's old theme file, which nothing used.
-
-## 2026-12-28
-
-### Added
-
-- A list of every UI library for Blood that we know of, with its status.
-- Forms for reporting a bug and for asking for a library.
-
-### Changed
-
-- **The project is now called Veintap.** It was Hemostat. The command, the packages, the `data-veintap` attribute and the browser's storage keys have the new name, and the old ones no longer work.
 
 ### Fixed
 
@@ -53,4 +49,4 @@ The first public version, as Hemostat.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/6eccbe1...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/a89cec5...main
