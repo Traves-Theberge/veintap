@@ -16,6 +16,7 @@ There is no numbered release yet, so entries are grouped by the day they reached
 - The picker for `ui` apps opens an element's source in your editor, from the menu, with Ctrl+O or by a click on its name. Set `editor_url` for it.
 - In `ui` apps, the app holds still while you pick, and goes on where it was. `freezes: false` turns that off.
 - The picker for `ui` apps can be controlled from your own code: turn it on and off, change its options and what is copied, add rows to its menu, and hear what happens. `hue` changes its colours.
+- A picker for terminal apps made with batatui, with a sample to try.
 
 ### Changed
 

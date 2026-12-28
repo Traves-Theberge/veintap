@@ -1,0 +1,139 @@
+/// Notes, in the buffer itself, which call drew where.
+///
+/// They lie in one cell more than the buffer's area has. batatui finds cells by their place in the area, and
+/// skips a cell marked `skip` when it looks for what has changed, so that cell is never drawn.
+namespace veintap.batatui
+
+const MAX_LOG: u64 = 4_000_000
+
+/// What batatui draws on.
+pub trait Surface {
+    fn notes(mut s: Self, text: str)
+    fn bounds(s: Self) -> batatui.Rect
+}
+
+impl Surface for batatui.Buffer {
+    fn notes(mut s: Self, text: str) {
+        let at = s.area.area()
+        if s.cells.len() == at { s.cells.push(batatui.Cell { symbol: "", skip: true, hidden: true }) }
+        if s.cells.len() == at + 1 && s.cells[at].link.len() < MAX_LOG { s.cells[at].link.push(text) }
+    }
+    fn bounds(s: Self) -> batatui.Rect { s.area }
+}
+
+impl Surface for batatui.Frame {
+    fn notes(mut s: Self, text: str) { s.buffer.notes(text) }
+    fn bounds(s: Self) -> batatui.Rect { s.buffer.area }
+}
+
+/// `veintap instrument` puts these around every call that draws.
+pub fn enter<S: Surface>(mut s: S, site: str) { s.notes("\u{1}|$site\u{2}") }
+
+pub fn enter_in<S: Surface>(mut s: S, site: str, area: batatui.Rect) {
+    let seen = area.intersection(s.bounds())
+    s.notes("\u{1}${seen.x},${seen.y},${seen.w},${seen.h},${area.area()}|$site\u{2}")
+}
+
+pub fn leave<S: Surface>(mut s: S) { s.notes("\u{3}\u{2}") }
+
+fn numbers(text: str) -> Vec<i32> {
+    let out: Vec<i32> = []
+    for part in text.split(",") { out.push(std.num.min(std.num.parse_u64(part) ?? 0, 0x7fff_ffff).to_i32()) }
+    out
+}
+
+fn around(a: veintap.term.Rect, b: veintap.term.Rect) -> veintap.term.Rect {
+    if a.is_empty() { return b }
+    if b.is_empty() { return a }
+    let x = std.num.min(a.x, b.x)
+    let y = std.num.min(a.y, b.y)
+    veintap.term.Rect { x, y, w: std.num.max(a.right(), b.right()) - x, h: std.num.max(a.bottom(), b.bottom()) - y }
+}
+
+const MAX_TEXT: u64 = 400
+
+/// Text that is one thing, however many lines it takes.
+const TEXTS: [str; 9] = ["|batatui.Paragraph|", "|batatui.Paragraph.render|", "|batatui.line|", "|batatui.line.render|", "|batatui.span|", "|batatui.plain|", "|batatui.text|", ".write|", ".label|"]
+
+fn is_text(site: str) -> bool {
+    for name in TEXTS { if site.contains(name) { return true } }
+    false
+}
+
+fn code_of(c: batatui.Color) -> u64 {
+    match c {
+        .Rgb(r, g, b) => (1u64 << 24) | (r.to_u64() << 16) | (g.to_u64() << 8) | b.to_u64()
+        .Indexed(i) => (2u64 << 24) | i.to_u64()
+        _ => c.name().hash() & 0xffffff
+    }
+}
+
+fn look_of(s: batatui.Style) -> u64 { code_of(s.fg) | (code_of(s.bg) << 26) | (s.add << 52) }
+
+/// The frame in `b`, with one element for each call that drew. Cells are counted from the buffer's own corner.
+pub fn read_frame(b: batatui.Buffer) -> veintap.term.Frame {
+    let f = veintap.term.Frame.new(b.area.w.to_i32(), b.area.h.to_i32())
+    let count = b.area.area()
+    for i in 0..count { f.ink.push(b.cells[i].hidden || !b.cells[i].symbol.trim().is_empty()) }
+    for i in 0..count {
+        let cell = b.cells[i]
+        f.cells.push(veintap.term.Glyph { text: cell.symbol.clone(), look: look_of(cell.style), width: if cell.hidden { 0 } else { 1 } })
+    }
+    if b.cells.len() != count + 1 { f.seal(); return f }
+    let log = b.cells[count].link.clone()
+    let calls = ""
+    let open: Vec<u32> = []
+    let is_told: Vec<bool> = []
+    let i: u64 = 0
+    while i < log.len() {
+        let is_open = log.byte(i) == 1u8
+        let from = i + 1
+        while i < log.len() && log.byte(i) != 2u8 { i += 1 }
+        if i >= log.len() { break }
+        let body = log[from..i].clone()
+        i += 1
+        if !is_open {
+            let _ = open.pop() catch { NotFound { .. } => continue }
+            calls.push(veintap.term.close_note(f.nodes.len()))
+            continue
+        }
+        let bar = body.find("|") ?? 0
+        let told = numbers(body[0..bar].clone())
+        let parent = if open.is_empty() { veintap.term.NONE } else { open[open.len() - 1] }
+        let node = veintap.term.Node { kind: "cells", area: veintap.term.Rect {}, whole: 0, parent, is_painted: false }
+        if told.len() == 5 {
+            node.area = veintap.term.Rect { x: told[0] - b.area.x.to_i32(), y: told[1] - b.area.y.to_i32(), w: told[2], h: told[3] }
+            node.whole = told[4].to_i64()
+            node.is_painted = true
+        }
+        is_told.push(told.len() == 5)
+        node.has_parts = !is_text(body)
+        calls.push(veintap.term.open_note(f.nodes.len(), body[bar + 1..body.len()].clone()))
+        open.push(f.nodes.len().to_u32())
+        f.nodes.push(move node)
+    }
+    // A function that isn't told where to draw takes up what the calls in it do.
+    let n = f.nodes.len()
+    while n > 0 {
+        n -= 1
+        if is_told[n] { f.nodes[n].text = text_in(b, f.nodes[n].area) } else { f.nodes[n].whole = f.nodes[n].area.cells() }
+        let parent = f.nodes[n].parent
+        if parent != veintap.term.NONE && !is_told[parent.to_u64()] { f.nodes[parent.to_u64()].area = around(f.nodes[parent.to_u64()].area, f.nodes[n].area) }
+    }
+    f.read_trace(calls, [])
+    f.seal()
+    f
+}
+
+fn text_in(b: batatui.Buffer, area: veintap.term.Rect) -> str {
+    let out = ""
+    for y in area.y..area.bottom() {
+        if out.len() > MAX_TEXT { break }
+        if !out.is_empty() { out.push(" ") }
+        for x in area.x..area.right() {
+            let cell = b.cells[y.to_u64() * b.area.w + x.to_u64()]
+            if !cell.hidden { out.push(cell.symbol) }
+        }
+    }
+    out.trim()
+}

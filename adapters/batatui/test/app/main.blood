@@ -1,0 +1,77 @@
+namespace kitchen
+
+struct Kitchen {
+    orders: Vec<str> = ["Soup", "日本そば", "Cafe\u{301} 👩‍💻", "Rice", "Tea", "Cake"]
+    chosen: batatui.Selection = batatui.Selection { selected: .Some(0) }
+    done: u64 = 3
+    has_notice: bool = false
+    is_asking: bool = false
+    has_beat: bool = false
+    beats: u64 = 0
+    keys: u64 = 0
+    news: Vec<str> = []
+}
+
+fn title(k: Kitchen, mut f: batatui.Frame, area: batatui.Rect) {
+    f.render_widget("Keys ${k.keys}", batatui.rect(area.x, area.y, 12, 1))
+    let _ = f.buffer.write(batatui.rect(area.x + 14, area.y, 10, 1), "台所 e\u{301}!", batatui.fg(.Green))
+}
+
+fn dialog(mut b: batatui.Buffer, area: batatui.Rect) {
+    b.clear(area)
+    let frame = batatui.Block { title: "Really?" }
+    frame.render(area, mut b)
+    batatui.line("Press y").render(frame.inner(area), mut b)
+}
+
+impl batatui.Application for Kitchen {
+    fn view(mut k: Self, mut f: batatui.Frame, now: std.time.Timestamp) {
+        let screen = f.buffer.area
+        let y = screen.y
+        if k.has_notice { f.render_widget("Oven is hot", batatui.rect(screen.x, y, 20, 1)); y += 1 }
+        title(k, mut f, batatui.rect(screen.x, y, screen.w, 1))
+        let box = batatui.rect(screen.x + 1, y + 1, 20, 5)
+        let block = batatui.Block { title: "Orders" }
+        f.render_widget(block, box)
+        let items: Vec<batatui.Text> = [batatui.text(name) for name in k.orders]
+        f.render_stateful_widget(batatui.List { items }, block.inner(box), mut k.chosen)
+        f.render_widget(batatui.Gauge { ratio: k.done.to_f64() / 6.0 }, batatui.rect(screen.x + 24, y + 1, 20, 1))
+        f.render_widget(batatui.Paragraph { content: batatui.text("Wash 手 first,\nthen cook.") }, batatui.rect(screen.x + 24, y + 3, 16, 2))
+        if k.is_asking { dialog(mut f.buffer, batatui.rect(screen.x + 6, y + 2, 16, 3)) }
+    }
+
+    fn tick_interval(k: Self, fallback: i32) -> i32 { fallback }
+    fn take_history(mut k: Self) -> Vec<str> { std.mem.replace(mut k.news, []) }
+
+    fn on_event(mut k: Self, event: batatui.Event, area: batatui.Rect) -> batatui.Action {
+        match event {
+            .Tick => { if !k.has_beat { return .Continue }; k.beats += 1; return .Redraw }
+            .Resize(_) => return .Redraw
+            .Mouse { button, .. } => {
+                if button == 64 { k.chosen.previous() } else if button == 65 { k.chosen.next() } else { return .Continue }
+                return .Redraw
+            }
+            .Key(key) => {
+                k.keys += 1
+                match key {
+                    "q" => return .Quit
+                    "j" => k.chosen.next()
+                    "k" => k.chosen.previous()
+                    "n" => k.has_notice = !k.has_notice
+                    "f" => k.is_asking = !k.is_asking
+                    "h" => k.news.push("Oven on")
+                    "!" => k.keys = k.orders[99].len()
+                    _ => ()
+                }
+                return .Redraw
+            }
+            _ => .Continue
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock, std.sys.Env } fails { std.sys.IoError } {
+    let k = Kitchen {}
+    let viewport: batatui.Viewport = if std.os.args().contains("--inline") { .Inline(9) } else { .Fullscreen }
+    veintap.batatui.run_app_with(veintap.term.Options {}, true, mut k, batatui.Options { viewport, focus: true })?
+}

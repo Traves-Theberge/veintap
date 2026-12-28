@@ -1,0 +1,86 @@
+namespace veintap.batatui
+
+/// A key as batatui names it: the bytes that the terminal sent.
+fn key_of(sent: str) -> Option<veintap.term.Input> {
+    if sent == "\u{1b}\r" || sent == "\u{1b}\n" { return .Some(.Key { code: ui.tokens.KEY_ENTER, alt: true }) }
+    if sent == "\u{1b}" { return .Some(.Key { code: ui.tokens.KEY_ESCAPE }) }
+    if sent.starts_with("\u{1b}[") && sent.len() > 2 {
+        let last = sent.byte(sent.len() - 1)
+        let inner = sent[2..sent.len() - 1].clone()
+        let parts = inner.split(";")
+        // One more than the bits of Shift, Alt and Ctrl.
+        let bits = (if parts.len() > 1 { std.num.parse_u64(parts[1]) ?? 1 } else { 1 }).saturating_sub(1)
+        let number = std.num.parse_u64(parts[0]) ?? 0
+        let code: u32 = match last {
+            'A' => ui.tokens.KEY_UP
+            'B' => ui.tokens.KEY_DOWN
+            'C' => ui.tokens.KEY_RIGHT
+            'D' => ui.tokens.KEY_LEFT
+            'H' => ui.tokens.KEY_HOME
+            'F' => ui.tokens.KEY_END
+            'Z' => return .Some(.Key { code: ui.tokens.KEY_TAB, shift: true })
+            'u' => std.num.min(number, 0x10ffff).to_u32()
+            '~' => match number {
+                1 | 7 => ui.tokens.KEY_HOME
+                4 | 8 => ui.tokens.KEY_END
+                3 => ui.tokens.KEY_DELETE
+                21 => ui.tokens.KEY_F1 + 9
+                29 => ui.tokens.KEY_MENU
+                _ => return .None
+            }
+            _ => return .None
+        }
+        return .Some(.Key { code, shift: bits & 1 != 0, alt: bits & 2 != 0, ctrl: bits & 4 != 0 })
+    }
+    if sent == "\r" || sent == "\n" { return .Some(.Key { code: ui.tokens.KEY_ENTER }) }
+    if sent == "\t" { return .Some(.Key { code: ui.tokens.KEY_TAB }) }
+    if sent == "\u{7f}" { return .Some(.Key { code: ui.tokens.KEY_BACKSPACE }) }
+    // The picker has no command outside ASCII, so all else is only ever text for a comment.
+    if sent.len() != 1 { return .Some(.Paste { text: sent.clone() }) }
+    .Some(.Key { code: sent.byte(0).to_u32() })
+}
+
+/// Veintap's form of an event, or `.None` for one that the picker has no use for. `corner` is where the
+/// buffer begins on the screen; without it a pointer can't be placed.
+pub fn input_of(event: batatui.Event, corner: Option<(i64, i64)>) -> Option<veintap.term.Input> {
+    match event {
+        .Key(sent) => key_of(sent)
+        .Paste(text) => .Some(.Paste { text: text.clone() })
+        .Focus(gained) => .Some(.Focus { gained })
+        .Mouse { button, x, y, released } => {
+            let .Some(at) = corner else { return .None }
+            let col = (std.num.min(x, 65535).to_i64() - at.0).to_i32()
+            let row = (std.num.min(y, 65535).to_i64() - at.1).to_i32()
+            if button & 64 != 0 { return .None }
+            if button & 32 != 0 { return .Some(.Move { x: col, y: row }) }
+            if released { return .Some(.Release { x: col, y: row }) }
+            let which: veintap.term.Button = match button & 3 { 0 => .Left, 1 => .Middle, 2 => .Right, _ => return .None }
+            .Some(.Press { button: which, x: col, y: row, shift: button & 4 != 0 })
+        }
+        _ => .None
+    }
+}
+
+fn is_wheel(event: batatui.Event) -> bool { if event is .Mouse { button, .. } { button & 64 != 0 } else { false } }
+
+/// Splits what was read into events. batatui has no name for Alt+Enter, and takes the terminal's answer
+/// about its cursor for a key.
+pub fn events_in(sent: str) -> Vec<batatui.Event> {
+    let out: Vec<batatui.Event> = []
+    let parts = sent.split("\u{1b}\r")
+    for i in 0..parts.len() {
+        if i > 0 { out.push(.Key("\u{1b}\r")) }
+        if !parts[i].is_empty() { out.append_move(batatui.decode_events(parts[i])) }
+    }
+    out
+}
+
+/// The row and column, from 1, in the answer to `CSI 6 n`.
+fn cursor_answer(event: batatui.Event) -> Option<(u64, u64)> {
+    let .Key(sent) = event else { return .None }
+    if !sent.starts_with("\u{1b}[") || !sent.ends_with("R") { return .None }
+    let inner = sent[2..sent.len() - 1].clone()
+    let parts = inner.split(";")
+    if parts.len() != 2 { return .None }
+    .Some((std.num.parse_u64(parts[0]) ?? return .None, std.num.parse_u64(parts[1]) ?? return .None))
+}

@@ -1,0 +1,314 @@
+/// The kitchen, drawn and driven without a terminal. `test.sh` puts this beside the instrumented copy.
+namespace kitchen
+
+struct Stage {
+    s: veintap.batatui.Session
+    k: Kitchen = Kitchen {}
+    out: str = ""
+}
+
+fn stage_with(options: batatui.Options, cols: u64, rows: u64) -> Stage {
+    let st = Stage { s: veintap.batatui.session(options, veintap.term.Options {}, false) }
+    let _ = st.s.resize(mut st.k, batatui.rect(0, 0, cols, rows))
+    st.turn()
+    st
+}
+
+fn stage() -> Stage { stage_with(batatui.Options {}, 50, 14) }
+
+fn Stage.turn(mut st: Stage) { st.out = "${st.s.draw(mut st.k, std.time.Timestamp { ns: 0 })}${st.s.clipboard()}" }
+
+fn Stage.bytes(mut st: Stage, text: str) {
+    for event in veintap.batatui.events_in(text) { assert !st.s.event(mut st.k, event, 1_000_000_000_000) }
+    st.turn()
+}
+
+fn Stage.mouse(mut st: Stage, code: u64, x: u64, y: u64, is_up: bool = false) { st.bytes("\u{1b}[<$code;${x + 1};${y + 1}${if is_up { "m" } else { "M" }}") }
+fn Stage.click(mut st: Stage, x: u64, y: u64) { st.mouse(0, x, y); st.mouse(0, x, y, true) }
+fn Stage.start(mut st: Stage) { st.bytes("\u{7}") }
+
+/// What the app drew, without the marks. The buffer that was last sent is `Terminal.previous`.
+fn Stage.find(mut st: Stage, text: str) -> (u64, u64) needs { std.test.Asserts } {
+    let f = batatui.Terminal {}.frame(st.s.terminal.previous.area)
+    st.k.view(mut f, std.time.Timestamp { ns: 0 })
+    let b = f.buffer
+    for y in 0..b.area.h {
+        for x in 0..b.area.w {
+            let line = ""
+            for i in x..b.area.w { if !b.cells[y * b.area.w + i].hidden { line.push(b.cells[y * b.area.w + i].symbol) } }
+            if !b.cells[y * b.area.w + x].hidden && line.starts_with(text) { return (x, y) }
+        }
+    }
+    std.test.assert_eq("on the screen", b.plain(), text)
+    (0, 0)
+}
+
+fn Stage.copied(st: Stage) -> str {
+    let parts = st.out.split("\u{1b}]52;c;")
+    assert parts.len() == 2 && parts[1].ends_with("\u{7}")
+    std.text.from_utf8_lossy((std.enc.base64_decode_vec(parts[1][0..parts[1].len() - 1], .Standard) catch { std.Malformed { .. } => [] }).view_of())
+}
+
+/// The place of the call that begins with `call`, found by searching the source as it was before
+/// `veintap instrument`. `test.sh` puts that in `SOURCE`.
+fn place(call: str) -> str {
+    let line: u64 = 0
+    let found = ""
+    for text in SOURCE.split("\n") {
+        line += 1
+        let at = text.find(call) catch { NotFound { .. } => continue }
+        assert found.is_empty()
+        found = "main.blood:$line:${std.text.char_count(text[0..at]) + 1}"
+    }
+    assert !found.is_empty()
+    found
+}
+
+fn has(text: str, part: str) needs { std.test.Asserts } { if !text.contains(part) { std.test.assert_eq("contains\n$text\n", "", part) } }
+
+fn click_on(keys: str, text: str, call: str) -> str needs { std.test.Asserts } {
+    let st = stage()
+    if !keys.is_empty() { st.bytes(keys) }
+    let (x, y) = st.find(text)
+    let before = st.k.keys
+    st.start()
+    st.click(x, y)
+    let copied = st.copied()
+    has(copied.lines()[0], "(at ${place(call)})]")
+    assert st.k.keys == before
+    copied
+}
+
+/// Points at each of `texts` in turn and copies. Every one has to come alone, with the line of the call that
+/// draws it. Lists all that don't at once.
+fn picked(mut st: Stage, wanted: [(str, str)]) needs { std.test.Asserts } {
+    let misses = ""
+    for i in 0..wanted.len() {
+        let (text, call) = wanted[i]
+        let (x, y) = st.find(text)
+        st.start()
+        st.click(x, y)
+        let first = st.copied().lines()[0].clone()
+        if !first.starts_with("[<") || !first.contains(" \"$text\"") || !first.contains("(at ${place(call)})]") { misses.push("$text: $first\n") }
+        // The copied sign goes by itself; here it goes at once.
+        st.s.picker.tick(0xffff_ffff_ffff_ffff)
+        st.turn()
+    }
+    std.test.assert_eq("${wanted.len()} parts\n$misses", misses, "")
+}
+
+/// Asserts that what was sent shows the outline on exactly the edge of `area`, or on all of it when it is too
+/// small to have an inside, and that no glyph of the element changed. In the picture, `#` is a cell of the
+/// outline and `!` one whose glyph changed. `over` is what was drawn over the element later.
+fn Stage.lines_up(mut st: Stage, name: str, area: batatui.Rect, over: batatui.Rect = batatui.Rect {}) needs { std.test.Asserts } {
+    let f = batatui.Terminal {}.frame(st.s.terminal.previous.area)
+    st.k.view(mut f, std.time.Timestamp { ns: 0 })
+    let sent = st.s.terminal.previous
+    let got = ""
+    let want = ""
+    let has_inside = area.w >= 3 && area.h >= 3
+    for y in sent.area.y..sent.area.bottom() {
+        for x in sent.area.x..sent.area.right() {
+            let at = sent.index(x, y)
+            let is_in = area.contains(x, y)
+            let is_inner = x > area.x && x + 1 < area.right() && y > area.y && y + 1 < area.bottom()
+            let is_half = is_inner && ((sent.cells[at].hidden && x == area.x + 1) || (x + 2 == area.right() && sent.cells[at + 1].hidden))
+            // Only the first cell of a wide character is sent, and it colours both.
+            let seen = if sent.cells[at].hidden { at - 1 } else { at }
+            got.push(if is_in && sent.cells[at].symbol != f.buffer.cells[at].symbol { "!" } else if sent.cells[seen].style.bg == .Rgb(211, 19, 44) { "#" } else { "." })
+            want.push(if is_in && !over.contains(x, y) && (!has_inside || !is_inner || is_half) { "#" } else { "." })
+        }
+        got.push("\n")
+        want.push("\n")
+    }
+    if got != want { std.test.assert_eq("$name\n$got\n${sent.plain()}", "", want) }
+}
+
+/// Up, from the part under the pointer to the widget that drew it.
+fn Stage.widget(mut st: Stage) {
+    for _ in 0..3 {
+        let node = st.s.picker.frame.find(st.s.picker.target) ?? 0
+        if st.s.picker.frame.nodes[node.to_u64()].kind == "cells" { return }
+        st.bytes("\u{1b}[A")
+    }
+}
+
+test "a click copies the line that drew the widget" {
+    has(click_on("", "Soup", "f.render_stateful_widget("), "in kitchen.")
+    let _ = click_on("", "┌Orders", "f.render_widget(block")
+    let _ = click_on("", "█", "f.render_widget(batatui.Gauge")
+    let _ = click_on("", "Wash", "f.render_widget(batatui.Paragraph")
+    let _ = click_on("n", "Oven", "f.render_widget(\"Oven")
+}
+
+test "every visible part by itself" {
+    let st = stage()
+    picked(mut st, [
+        ("Keys 0", "f.render_widget(\"Keys"), ("台所 e\u{301}!", "f.buffer.write("), ("Orders", "f.render_widget(block")
+        ("Soup", "f.render_stateful_widget("), ("日本そば", "f.render_stateful_widget("), ("Cafe\u{301} 👩‍💻", "f.render_stateful_widget("), ("50%", "f.render_widget(batatui.Gauge")
+    ])
+    st.bytes("n")
+    picked(mut st, [("Oven is hot", "f.render_widget(\"Oven")])
+    st.bytes("f")
+    picked(mut st, [("Really?", "frame.render(area"), ("Press y", "batatui.line(\"Press y\")")])
+}
+
+test "a function of the app leads to its line and to its caller" {
+    let copied = click_on("", "台所", "f.buffer.write(")
+    has(copied, "\"台所 e\u{301}!\"")
+    has(copied, "title (at ${place("title(k, mut f")})")
+}
+
+test "a dialog is picked before what lies under it" {
+    let copied = click_on("f", "Press y", "batatui.line(\"Press y\")")
+    has(copied, "dialog (at ${place("dialog(mut f.buffer")})")
+    let _ = click_on("f", "┌Really?", "frame.render(area")
+}
+
+test "zero cells of error: a widget, text, wide and joined characters" {
+    let st = stage()
+    st.start()
+    st.mouse(35, 1, 1)
+    st.lines_up("block", batatui.rect(1, 1, 20, 5))
+    st.mouse(35, 3, 3)
+    st.lines_up("name in a list", batatui.rect(2, 3, 8, 1))
+    st.widget()
+    st.lines_up("list", batatui.rect(2, 2, 18, 3))
+    st.mouse(35, 15, 0)
+    st.lines_up("wide", batatui.rect(14, 0, 10, 1))
+    st.mouse(35, 1, 0)
+    st.lines_up("text", batatui.rect(0, 0, 12, 1))
+    st.mouse(35, 30, 4)
+    st.lines_up("paragraph", batatui.rect(24, 3, 16, 2))
+}
+
+test "zero cells of error: layout shift, in the frame that it happens" {
+    let st = stage()
+    st.start()
+    st.mouse(35, 30, 4)
+    st.lines_up("before", batatui.rect(24, 3, 16, 2))
+    st.k.has_notice = true
+    st.k.done = 6
+    let _ = st.s.resize(mut st.k, batatui.rect(0, 0, 49, 14))
+    st.turn()
+    // The pointer stayed, and it is still over the paragraph, which is a row lower.
+    st.lines_up("after", batatui.rect(24, 4, 16, 2))
+}
+
+test "zero cells of error: scrolling with the wheel while picking" {
+    let st = stage()
+    st.start()
+    st.mouse(35, 3, 3)
+    st.widget()
+    for _ in 0..5 { st.mouse(65, 3, 3); st.widget(); st.lines_up("scrolled", batatui.rect(2, 2, 18, 3)) }
+    assert st.k.chosen.offset > 0
+    let _ = st.find("Cake")
+    assert st.k.keys == 0
+}
+
+test "zero cells of error: clipped by the window, at many sizes" {
+    for size in [(50u64, 14u64), (30, 6), (12, 4), (5, 3), (3, 3), (100, 40)] {
+        let st = stage_with(batatui.Options {}, size.0, size.1)
+        st.start()
+        st.mouse(35, 1, 1)
+        st.lines_up("${size.0}x${size.1}", batatui.rect(1, 1, 20, 5).intersection(batatui.rect(0, 0, size.0, size.1)), batatui.rect(2, 2, 18, 3))
+    }
+}
+
+test "zero cells of error: a new window size while picking" {
+    let st = stage()
+    st.start()
+    st.mouse(35, 1, 1)
+    for size in [(15u64, 5u64), (60, 20), (18, 9)] {
+        let _ = st.s.resize(mut st.k, batatui.rect(0, 0, size.0, size.1))
+        st.turn()
+        st.lines_up("${size.0}x${size.1}", batatui.rect(1, 1, 20, 5).intersection(batatui.rect(0, 0, size.0, size.1)), batatui.rect(2, 2, 18, 3))
+    }
+}
+
+test "zero cells of error: inline, where the terminal says where the app is" {
+    let st = stage_with(batatui.Options { viewport: .Inline(9) }, 50, 30)
+    st.start()
+    assert st.out.contains("\u{1b}[6n")
+    st.mouse(35, 1, 13)
+    assert st.s.corner is .None
+    st.bytes("\u{1b}[13;1R")
+    st.mouse(35, 1, 13)
+    st.lines_up("inline", batatui.rect(1, 1, 20, 5))
+    assert st.k.keys == 0
+    st.click(3, 14)
+    has(st.copied(), "[<text \"Soup\"> in row 1 inside <batatui.List> in kitchen.view (at ${place("f.render_stateful_widget(")})")
+}
+
+test "zero cells of error: a fixed area of the screen" {
+    let st = stage_with(batatui.Options { viewport: .Fixed(batatui.rect(5, 3, 45, 9)) }, 60, 20)
+    st.start()
+    st.mouse(35, 6, 4)
+    st.lines_up("fixed", batatui.rect(6, 4, 20, 5))
+}
+
+test "an element that goes takes its outline with it" {
+    let st = stage()
+    st.bytes("f")
+    st.start()
+    let (x, y) = st.find("Press y")
+    st.mouse(35, x, y)
+    st.bytes(" ")
+    st.bytes("m")
+    st.bytes("\u{1b}")
+    assert !st.s.picker.chosen.is_empty()
+    st.k.is_asking = false
+    let _ = st.s.resize(mut st.k, batatui.rect(0, 0, 51, 14))
+    st.turn()
+    for cell in st.s.terminal.previous.cells { assert cell.style.bg != .Rgb(138, 31, 110) }
+}
+
+test "the app's frame is the same with and without the picker, and whole again after it" {
+    let st = stage()
+    let plain = st.s.terminal.previous.clone()
+    st.start()
+    st.mouse(35, 1, 1)
+    assert !st.s.terminal.previous.diff(plain).is_empty()
+    st.bytes("\u{1b}")
+    assert !st.s.picker.is_active()
+    assert st.s.terminal.previous.diff(plain).is_empty()
+    let marked = batatui.Terminal {}
+    marked.previous = st.s.terminal.previous.clone()
+    let screen = batatui.TestBackend.new(50, 14)
+    marked.draw(mut screen, batatui.rect(0, 0, 50, 14)) { mut f => st.k.view(mut f, std.time.Timestamp { ns: 0 }) }
+    std.test.assert_eq("text", screen.screen.plain(), plain.plain())
+}
+
+test "the app stands still while someone is picking" {
+    let st = stage()
+    st.k.has_beat = true
+    let _ = st.s.event(mut st.k, .Tick, 1_000_000_000_000)
+    assert st.k.beats == 1
+    st.start()
+    for _ in 0..5 { let _ = st.s.event(mut st.k, .Tick, 1_000_000_000_000) }
+    st.bytes("n")
+    assert st.k.beats == 1 && st.k.keys == 0 && !st.k.has_notice
+    st.bytes("\u{1b}")
+    let _ = st.s.event(mut st.k, .Tick, 1_000_000_000_000)
+    assert st.k.beats == 2
+}
+
+test "the mouse and paste are turned on for the picker and off after it" {
+    let st = stage()
+    st.start()
+    assert st.out.contains("\u{1b}[?1003h") && st.out.contains("\u{1b}[?2004h")
+    st.bytes("\u{1b}")
+    assert st.out.contains("\u{1b}[?1003l") && st.out.contains("\u{1b}[?2004l")
+}
+
+test "a comment of two lines, with a wide character pasted" {
+    let st = stage()
+    st.start()
+    st.mouse(35, 1, 1)
+    st.bytes("\r")
+    st.bytes("Make it red")
+    st.bytes("\u{1b}\r")
+    st.bytes("\u{1b}[200~日本\u{1b}[201~")
+    st.bytes("\r")
+    has(st.copied(), "Make it red\n日本")
+}

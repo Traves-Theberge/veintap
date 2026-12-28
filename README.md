@@ -87,7 +87,7 @@ bash examples/terminal/run.sh tui
 
 Press **Ctrl+G**, click something with the mouse, and paste. The copied text goes through your terminal to your clipboard, so your terminal must allow that.
 
-To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then make and run a development copy: [with `tui`](packages/tui/README.md), or [with eddacraft-tui](packages/eddatui/README.md).
+To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then make and run a development copy: [with `tui`](packages/tui/README.md), [with batatui](adapters/batatui/README.md), or [with eddacraft-tui](packages/eddatui/README.md).
 
 ## Supported UI libraries
 
@@ -148,7 +148,7 @@ Blood keeps no data about components while an app runs, so Veintap has two ways 
 | [`veintap.html`](packages/html) | Marks the elements of plain `.html` pages |
 | [`veintap.web`](packages/web) | The picker for blood-web pages |
 | [`veintap.overlay`](packages/overlay) | The picker for `ui` apps |
-| [`veintap.tui`](packages/tui), [`veintap.eddatui`](packages/eddatui) | The pickers for terminal apps |
+| [`veintap.tui`](packages/tui), [`veintap.eddatui`](packages/eddatui), [`veintap.batatui`](adapters/batatui) | The pickers for terminal apps |
 | [`veintap.cli`](packages/cli) | The `veintap` command |
 
 ## Contributing

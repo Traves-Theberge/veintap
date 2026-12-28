@@ -1,0 +1,50 @@
+# veintap.batatui
+
+The picker for terminal apps made with [batatui](https://github.com/orhun/batatui): point at a part of the app, click, and paste its source into your coding agent. Use it in development builds only.
+
+## Try it
+
+```bash
+bash examples/terminal/run.sh batatui
+```
+
+Press Ctrl+G, click something, and paste. `q` quits.
+
+## Add it to an app
+
+1. Add the package beside batatui in your app's `package.blood`:
+
+   ```blood
+   Dep {
+       name: "veintap.batatui"
+       source: .Git {
+           url: "https://github.com/Traves-Theberge/veintap.git"
+           rev: "<a commit of Veintap>"
+           path: "adapters/batatui"
+       }
+       caps: []
+       allow_ffi: true
+   }
+   ```
+
+   `allow_ffi` is for Blood's own terminal calls. batatui's own loop needs it too.
+
+2. Call `veintap.batatui.run_app` where you called `batatui.run_app`. It takes the same arguments.
+3. Mark a copy of the app, and build and run the copy:
+
+   ```bash
+   veintap instrument my-app -o my-app-dev
+   ```
+
+The controls are those of [`veintap.tui`](../../packages/tui/README.md). To copy from inside tmux, call `veintap.batatui.run_app_with(veintap.term.Options {}, true, mut app, options)` instead.
+
+While you pick, the app gets no ticks and no keys.
+
+## Tested
+
+On 28 December 2026, with batatui `148b86c` as published and Blood 0.0.25 on Linux: 16 of 16 tests, and 4 of 4 in tmux, with full-screen and inline apps.
+
+```bash
+./scripts/blood.sh exec bash adapters/batatui/test.sh
+./scripts/blood.sh exec bash adapters/batatui/test.sh terminal
+```

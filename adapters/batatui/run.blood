@@ -1,0 +1,195 @@
+/// The app's loop, with the picker in it.
+///
+/// While someone is picking, the app stands still, as in React Grab: it gets no ticks and no keys, and its
+/// last frame is what is marked. The wheel, a new window size and Ctrl+C still reach it.
+namespace veintap.batatui
+
+const MOUSE_ON: str = "\u{1b}[?1003h\u{1b}[?1006h"
+const MOUSE_OFF: str = "\u{1b}[?1003l\u{1b}[?1006l"
+const WHERE: str = "\u{1b}[6n"
+const MAX_INPUT: u64 = 1_048_576
+
+/// The bytes that put `text` on the clipboard. tmux takes the plain form or the wrapped one, depending on
+/// its settings, and doesn't say which, so it gets both.
+pub fn clip_bytes(text: str, is_tmux: bool) -> str {
+    let bytes: [u8] = text
+    let coded = Vec.filled<u8>(std.enc.base64_encoded_len(bytes.len(), .Standard), 0)
+    let _ = std.enc.base64_encode_into(bytes, .Standard, mut coded)
+    let plain = "\u{1b}]52;c;${std.text.from_utf8_lossy(coded)}\u{7}"
+    if is_tmux { "$plain\u{1b}Ptmux;${plain.replace("\u{1b}", "\u{1b}\u{1b}")}\u{1b}\\" } else { plain }
+}
+
+/// What `run_app` keeps between two turns. It writes nothing itself, so that a test can turn it too.
+pub struct Session {
+    pub picker: veintap.term.Picker
+    pub terminal: batatui.Terminal
+    pub options: batatui.Options
+    pub screen: batatui.Rect = batatui.Rect {}
+    /// Where the buffer begins on the screen. An inline app has to ask the terminal.
+    pub corner: Option<(i64, i64)> = .None
+    /// The last frame as the app drew it.
+    clean: batatui.Buffer
+    cursor: Option<(u64, u64)> = .None
+    is_due: bool = true
+    is_asking: bool = false
+    has_mouse: bool = false
+    has_paste: bool = false
+    is_tmux: bool = false
+}
+
+pub fn session(options: batatui.Options, own: veintap.term.Options, is_tmux: bool) -> Session {
+    Session {
+        picker: veintap.term.Picker.new(own), terminal: batatui.Terminal { viewport: options.viewport }, options
+        clean: batatui.Buffer.new(batatui.Rect {}), has_mouse: options.mouse, has_paste: options.paste, is_tmux
+    }
+}
+
+/// Tells the app of a new window size. `true` when it wants to quit.
+pub fn Session.resize<A: batatui.Application + ?Discard>(mut s: Session, mut app: A, next: batatui.Rect) -> bool {
+    if s.screen == next { return false }
+    if s.terminal.count > 0 && app.on_event(.Resize(next), next) == batatui.Action.Quit { return true }
+    s.screen = next
+    s.is_due = true
+    s.corner = .None
+    s.is_asking = false
+    false
+}
+
+/// The bytes that bring the terminal up to date, or "".
+pub fn Session.draw<A: batatui.Application + ?Discard>(mut s: Session, mut app: A, wall: std.time.Timestamp) -> str {
+    let out = ""
+    let wants_mouse = s.options.mouse || app.wants_mouse() || s.picker.is_active()
+    if wants_mouse != s.has_mouse { s.has_mouse = wants_mouse; out.push(if wants_mouse { MOUSE_ON } else { MOUSE_OFF }) }
+    let wants_paste = s.options.paste || s.picker.is_active()
+    if wants_paste != s.has_paste { s.has_paste = wants_paste; out.push("\u{1b}[?2004${if wants_paste { "h" } else { "l" }}") }
+    let is_marked = s.picker.take_dirty()
+    if s.is_due {
+        if s.options.viewport is .Inline(height) { out.push(s.history(mut app, height)) }
+        let area = s.options.viewport.area(s.screen)
+        if s.options.bounds is .Some(bounds) { area = area.intersection(bounds) }
+        let f = s.terminal.frame(area)
+        app.view(mut f, wall)
+        s.clean = f.buffer.clone()
+        s.cursor = f.cursor
+        s.is_due = false
+        if !(s.options.viewport is .Inline(_)) { s.corner = .Some((area.x.to_i64(), area.y.to_i64())) }
+        mark(mut s.picker, mut f)
+        out.push(s.terminal.flush(move f))
+    } else if is_marked {
+        let f = batatui.Frame { buffer: s.clean.clone(), count: s.terminal.count, cursor: s.cursor }
+        mark(mut s.picker, mut f)
+        out.push(s.terminal.flush(move f))
+    }
+    if s.corner is .None && s.picker.is_active() && !s.is_asking {
+        s.is_asking = true
+        out.push("\u{1b}[u$WHERE")
+    }
+    out
+}
+
+/// The lines that an inline app sends up above itself, as `batatui.run_app` writes them.
+fn Session.history<A: batatui.Application + ?Discard>(mut s: Session, mut app: A, height: u64) -> str {
+    let out = ""
+    for message in app.take_history() {
+        let up = batatui.sub(batatui.min(height, s.screen.h), 1)
+        let line_area = batatui.rect(0, 0, s.screen.w, 1)
+        let row = batatui.Buffer.new(line_area)
+        batatui.text(message).draw(line_area, mut row)
+        let back = if up == 0 { "" } else { "\u{1b}[${up}A" }
+        let line = row.plain()
+        out.push("\u{1b}[u\r${line[0..batatui.sub(line.len(), 1)].clone()}${batatui.repeat("\r\n", up + 1)}$back\r\u{1b}[s")
+        s.terminal.previous = batatui.Buffer.new(batatui.Rect {})
+        s.corner = .None
+        s.is_asking = false
+    }
+    out
+}
+
+/// Hands one event to the picker or the app. `true` when the app wants to quit.
+pub fn Session.event<A: batatui.Application + ?Discard>(mut s: Session, mut app: A, event: batatui.Event, now_ns: u64) -> bool {
+    if s.is_asking && cursor_answer(event) is .Some(at) {
+        s.is_asking = false
+        s.corner = .Some((at.1.to_i64() - 1, at.0.to_i64() - 1))
+        return false
+    }
+    if event is .Key("\u{3}") || event is .Key("\u{4}") { return true }
+    if event is .Tick {
+        s.picker.tick(now_ns)
+        if s.picker.is_active() { return false }
+    }
+    if input_of(event, s.corner) is .Some(input) {
+        if !s.picker.is_shown() && input is .Key { .. } { s.picker.show(read_frame(s.clean)) }
+        if s.picker.input(input, now_ns) { return false }
+    } else if s.picker.is_active() && !is_wheel(event) { return false }
+    match app.on_event(event, s.screen) {
+        .Quit => return true
+        .Redraw => s.is_due = true
+        .Continue => ()
+    }
+    false
+}
+
+/// What the last copy sends to the terminal, once, or "".
+pub fn Session.clipboard(mut s: Session) -> str { if s.picker.take_copy() is .Some(text) { clip_bytes(text, s.is_tmux) } else { "" } }
+
+fn read_events(wait: i32) -> Vec<batatui.Event> needs { std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
+    let status = std.os.term_poll(0, std.os.POLLIN, wait)
+    if status == 0 || status == -std.os.EINTR { return [.Tick] }
+    if status < 0 { return [.Key("\u{4}")] }
+    let bytes = std.bytes.Bytes.new()
+    loop {
+        if std.sys.Stdio.read_in(mut bytes)? == 0 { return [.Key("\u{4}")] }
+        let sent = bytes.to_str() ?? ""
+        let is_cut = sent.is_empty() || sent.ends_with("\u{1b}") || sent.ends_with("\u{1b}[") || sent.ends_with("\u{1b}O") || (sent.contains("\u{1b}[200~") && !sent.contains("\u{1b}[201~"))
+        if !is_cut || bytes.len() > MAX_INPUT || std.os.term_poll(0, std.os.POLLIN, 25) <= 0 { return events_in(sent) }
+    }
+}
+
+/// `batatui.run_app` with the picker: the same arguments, the same result.
+pub fn run_app<A: batatui.Application + ?Discard>(mut app: A, opts: batatui.Options) needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    run_app_with(veintap.term.Options {}, false, mut app, opts)?
+}
+
+/// `run_app` with other options, such as another chord. `is_tmux` is for a copy from inside tmux.
+pub fn run_app_with<A: batatui.Application + ?Discard>(own: veintap.term.Options, is_tmux: bool, mut app: A, opts: batatui.Options)
+    needs { std.sys.Tty, std.sys.Stdio, std.os.Libc, std.sys.Clock } fails { std.sys.IoError } {
+    let fd = std.os.from_raw(0)
+    defer { let _ = std.os.into_raw(move fd) }
+    let size = std.sys.Tty.winsize(fd)?
+    let enter = "\u{1b}[?25l"
+    let leave = "$MOUSE_OFF\u{1b}[?1002l\u{1b}[?2004l\u{1b}[?1004l\u{1b}[0m\u{1b}[?25h"
+    match opts.viewport {
+        .Fullscreen => { enter.push("\u{1b}[?1049h"); leave.push("\u{1b}[?1049l") }
+        .Inline(height) => {
+            let up = batatui.sub(batatui.min(size.rows.to_u64(), height), 1)
+            enter.push(batatui.repeat("\r\n", up))
+            if up > 0 { enter.push("\u{1b}[${up}A") }
+            enter.push("\r\u{1b}[s")
+            leave.push("\u{1b}[u")
+            if up > 0 { leave.push("\u{1b}[${up}B") }
+            leave.push("\r\n")
+        }
+        .Fixed(_) => ()
+    }
+    if opts.mouse { enter.push(MOUSE_ON) }
+    if opts.paste { enter.push("\u{1b}[?2004h") }
+    if opts.focus { enter.push("\u{1b}[?1004h") }
+    // A signal or a trap ends the program without its `defer`s, and the shell would be left without a cursor.
+    let is_guarded = provide { std.os.ExitCleanup } { (try std.os.ExitCleanup.register(1, leave, 0, 0)).is_ok() }
+    let saved = std.sys.Tty.raw_mode(fd)?
+    defer { std.sys.Tty.restore(fd, saved) ?? () }
+    defer {
+        if is_guarded { provide { std.os.ExitCleanup } { let _ = std.os.ExitCleanup.finish() } } else { std.sys.Stdio.write_out(leave) ?? () }
+    }
+    std.sys.Stdio.write_out(enter)?
+    let s = session(opts, own, is_tmux)
+    loop {
+        let current = std.sys.Tty.winsize(fd)?
+        if s.resize(mut app, batatui.rect(0, 0, current.cols.to_u64(), current.rows.to_u64())) { return }
+        let out = s.draw(mut app, std.sys.Clock.wall())
+        out.push(s.clipboard())
+        if !out.is_empty() { std.sys.Stdio.write_out(out)? }
+        for event in read_events(app.tick_interval(opts.tick_ms))? { if s.event(mut app, event, std.perf.now_ns()) { return } }
+        s.picker.tick(std.perf.now_ns())
+    }
+}

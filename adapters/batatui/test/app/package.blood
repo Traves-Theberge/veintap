@@ -1,0 +1,12 @@
+/// A small kitchen board of batatui widgets, to try the picker on.
+Package {
+    name: "kitchen"
+    version: "0.1.0"
+    entry: "kitchen.main"
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "batatui", caps: [] }
+        Dep { name: "veintap.batatui", caps: [], allow_ffi: true }
+        Dep { name: "veintap.term", caps: [] }
+    ]
+}
