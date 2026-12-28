@@ -1,0 +1,90 @@
+namespace hemostat.index
+
+fn sample() -> Index {
+    Index { sites: [
+        Site { file: "src/a.blood", line: 1, col: 2, call: "v.col", key: "root", kind: .Named, owner: "app.draw", parent: .None }
+        Site { file: "src/a.blood", line: 9, col: 80, call: "v.row_at", key: "tab\there\nline\r \\n $$x \"é\"", kind: .NamedIndexed, owner: "app.draw", parent: .Some(0) }
+        Site { file: "src/a.blood", line: 10, col: 1, call: "v.scope", key: "", kind: .Scope, owner: "", parent: .Some(1) }
+        Site { file: "a\\b\tc.blood", line: 4_294_967_295, col: 7, call: "v.label", key: "", kind: .Auto, owner: "", parent: .None }
+        Site { file: "", line: 1, col: 1, call: "", key: "", kind: .Indexed, owner: "x", parent: .Some(3) }
+    ] }
+}
+
+test "decode returns what encode was given" {
+    let empty = decode(encode(Index {}))?
+    assert empty.sites.is_empty()
+    let index = sample()
+    let back = decode(encode(index))?
+    assert back.sites == index.sites
+}
+
+test "a scanned file survives the round trip" {
+    let index = Index {}
+    scan("src/é.blood", r#"namespace app
+fn draw(mut v: ui.View<M>) { v.col("a\tb", b) { mut v => v.text("t\\", "", st)
+v.row_ix(1, b) { mut v => hero.button(mut v, "x$y", "") } } }"#, mut index)
+    assert index.sites.len() == 4
+    assert decode(encode(index))?.sites == index.sites
+}
+
+test "the format is stable" {
+    let index = Index {}
+    scan("m.blood", "namespace app\nfn draw(mut v: ui.View<M>) {\nv.col(\"a\", b) { mut v => v.space() } }", mut index)
+    std.test.assert_eq("text", encode(index), "hemostat-index 1 2\nfm.blood\noapp.draw\nN3:1\t-\tv.col\ta\nA3:26\t0\tv.space\n")
+}
+
+test "windows line ends are accepted" {
+    assert decode(encode(sample()).replace("\n", "\r\n"))?.sites == sample().sites
+}
+
+/// The line and reason `decode` gives for refusing `text`.
+fn refusal(text: str) -> str {
+    try {
+        let _ = decode(text)?
+        "accepted"
+    } catch { Malformed { line, reason } => "$line: $reason" }
+}
+
+test "bad input is refused with its line" {
+    let head = "hemostat-index 1 1\nfa\nob\n"
+    std.test.assert_eq("control", refusal("${head}N1:1\t-\tc\tk\n"), "accepted")
+    std.test.assert_eq("empty", refusal(""), "1: empty")
+    std.test.assert_eq("other file", refusal("hello\n"), "1: not a hemostat index, or another version of one")
+    std.test.assert_eq("version", refusal("hemostat-index 2 0\n"), "1: not a hemostat index, or another version of one")
+    std.test.assert_eq("count", refusal("hemostat-index 1 x\n"), "1: bad site count")
+    std.test.assert_eq("cut off", refusal("${head}N1:1\t-\tc"), "4: the last line is cut off")
+    std.test.assert_eq("too few", refusal(head), "3: expected 1 sites, found 0")
+    std.test.assert_eq("too many", refusal("${head}N1:1\t-\tc\nN1:1\t-\tc\n"), "5: expected 1 sites, found 2")
+    std.test.assert_eq("no file", refusal("hemostat-index 1 1\nN1:1\t-\tc\n"), "2: a site before its file and owner")
+    std.test.assert_eq("blank", refusal("${head}\n"), "4: empty line")
+    for bad in ["Z1:1\t-\tc", "éx", "\t"] { std.test.assert_eq(bad, refusal("$head$bad\n"), "4: unknown kind of line") }
+    for bad in ["N", "N1:1", "N1:1\t-", "N1:1\t-\tc\tk\tx"] { std.test.assert_eq(bad, refusal("$head$bad\n"), "4: a site needs a place, a parent, a call and at most a key") }
+    for bad in ["1", "1:2:3", "0:1", "1:0", "1:", "-1:1", "1:4294967296", "1:99999999999999999999999"] { std.test.assert_eq(bad, refusal("${head}N$bad\t-\tc\n"), "4: bad place") }
+    for bad in ["", "x", "-1", "4294967296"] { std.test.assert_eq(bad, refusal("${head}N1:1\t$bad\tc\n"), "4: bad parent") }
+    for bad in ["0", "1", "4294967295"] { std.test.assert_eq(bad, refusal("${head}N1:1\t$bad\tc\n"), "4: a parent that doesn't come before its site") }
+    for bad in ["\\", "\\x", "k\\"] { std.test.assert_eq(bad, refusal("${head}N1:1\t-\tc\t$bad\n"), "4: bad escape") }
+}
+
+/// Whether `text` is refused, or gives an index whose parents all come first.
+fn is_safe(text: str) -> bool {
+    let index = decode(text) catch { Malformed { .. } => return true }
+    for i in 0..index.sites.len() {
+        if index.sites[i].parent is .Some(parent) { if parent.to_u64() >= i { return false } }
+    }
+    true
+}
+
+test "no damaged index traps" {
+    let text = encode(sample())
+    let bytes: [u8] = text
+    for i in 0..bytes.len() {
+        assert is_safe(std.text.from_utf8_lossy(bytes[0..i]))
+        assert is_safe(std.text.from_utf8_lossy(bytes[i..bytes.len()]))
+        for damage in ["\n", "\t", "\\", ":", "9", "-", "é", "\0"] {
+            let hurt = std.text.from_utf8_lossy(bytes[0..i])
+            hurt.push(damage)
+            hurt.push(std.text.from_utf8_lossy(bytes[i..bytes.len()]))
+            assert is_safe(hurt)
+        }
+    }
+}

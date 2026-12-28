@@ -1,0 +1,70 @@
+namespace hemostat.index
+
+/// The attribute that names where an element was written: `file:line:col|owner`.
+pub const ATTRIBUTE: str = "data-hemostat"
+
+/// Returns `text` with a statement at the start of each `web.View` element's block that sets
+/// `data-hemostat` to the element's place in `text`.
+///
+/// The statement goes on the line of the block's `=>`, so no line moves. A block that sets the
+/// attribute itself is left alone, so instrumenting twice changes nothing.
+///
+/// These get no attribute, because no statement can be put inside them: `v.br()`, `v.hr()`,
+/// `v.wbr()`, `v.svg_path(..)` and `v.island..(..)`; elements opened with `v.open(..)`; elements
+/// whose block is a named function (`v.div(body)`) or calls its view `_`.
+pub fn instrument(file: str, text: str) -> str {
+    let w = walk(text)
+    let out: str = ""
+    let from: u64 = 0
+    let place = Place {}
+    // Blocks open in the order their calls start, except that a call's place comes before its
+    // block, so places are taken first and edits follow in the same order.
+    let edits: Vec<Edit> = []
+    for i in 0..w.found.len() {
+        let found = w.found[i]
+        if found.block == NONE || found.is_marked { continue }
+        advance(mut place, text, found.lo)
+        let value: str = ""
+        push_literal(mut value, file)
+        value.push(":${place.line}:${place.col}|")
+        push_literal(mut value, w.owners[found.owner])
+        let stop = if ends_statement(text, found.block) { "" } else { ";" }
+        edits.push(Edit { at: found.block, text: " ${found.block_view}.attr(\"$ATTRIBUTE\", \"$value\")$stop" })
+    }
+    edits.sort_by { a, b => a.at.cmp(b.at) }
+    for i in 0..edits.len() {
+        out.push(text[from..edits[i].at])
+        out.push(edits[i].text)
+        from = edits[i].at
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+priv struct Edit {
+    pub at: u64
+    pub text: str
+}
+
+/// Whether a line break, a comment or the end of the block follows `at`.
+priv fn ends_statement(text: str, at: u64) -> bool {
+    let bytes: [u8] = text
+    let i = at
+    while byte_at(bytes, i) == ' ' || byte_at(bytes, i) == '\t' { i += 1 }
+    let b = byte_at(bytes, i)
+    i >= bytes.len() || b == '\n' || b == '\r' || b == '}' || (b == '/' && byte_at(bytes, i + 1) == '/')
+}
+
+/// Appends `value` as the inside of a Blood string literal.
+priv fn push_literal(mut out: str, value: str) {
+    let bytes: [u8] = value
+    let from: u64 = 0
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b != '\\' && b != '"' && b != '$' && b != '\n' && b != '\r' { continue }
+        out.push(value[from..i])
+        out.push(if b == '\\' { "\\\\" } else if b == '"' { "\\\"" } else if b == '$' { "$$$$" } else if b == '\n' { "\\n" } else { "\\r" })
+        from = i + 1
+    }
+    out.push(value[from..value.len()])
+}

@@ -1,0 +1,10 @@
+/// The `hemostat` program: writes a source index, or a copy of a blood-web app whose elements say where they were written.
+Package {
+    name: "hemostat.cli"
+    version: "0.1.0"
+    entry: "hemostat.cli.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "hemostat.index", caps: [] }
+    ]
+}

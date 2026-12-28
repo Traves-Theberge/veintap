@@ -1,0 +1,91 @@
+/// Which calls of `ui.View` and `web.View` declare a node, and how each one is keyed.
+/// Read from Blood 0.0.25 `pkg/ui/{view,editor}.blood` and blood-web `pkg/web/{view,html}.blood`.
+namespace hemostat.index
+
+/// What a call that declares something does with the blocks passed to it.
+@derive(Copy, Eq, Show)
+priv enum Body {
+    /// Takes a block whose first parameter is the view.
+    Views
+    /// Any block it takes is an event handler, a canvas painter or the like.
+    Closed
+    /// Leaves its node open until the matching `v.end(..)` or `v.close()`.
+    Opens
+}
+
+@derive(Copy, Eq, Show)
+priv struct Shape {
+    pub kind: KeyKind
+    pub body: Body
+}
+
+/// The `ui.View` methods that declare a node or a scope.
+priv fn ui_shape(method: view str) -> Option<Shape> {
+    let kind: KeyKind = .Named
+    let body: Body = .Views
+    if one_of(method, ["row", "row_bytes", "col", "col_bytes", "stack", "stack_bytes", "scroll", "grid", "list", "row_ctx", "col_ctx", "stack_ctx", "scroll_ctx", "grid_ctx", "row_rev", "col_rev",
+        // serumui also gives buttons a block to draw in.
+        "button", "button_styled", "button_box"]) {
+    } else if one_of(method, ["row_ix", "col_ix", "stack_ix", "row_ix_ctx", "col_ix_ctx", "stack_ix_ctx"]) {
+        kind = .Indexed
+    } else if one_of(method, ["row_at", "col_at", "stack_at"]) {
+        kind = .NamedIndexed
+    } else if one_of(method, ["vstack", "hstack", "zstack", "vstack_box", "hstack_box", "zstack_box"]) {
+        kind = .Auto
+    } else if method == "scope" {
+        kind = .Scope
+    } else if one_of(method, ["open_row", "open_row_bytes", "open_col", "open_col_bytes", "open_stack", "open_stack_bytes", "open_scroll", "open_grid", "open_list"]) {
+        body = .Opens
+    } else if one_of(method, ["open_row_ix", "open_col_ix", "open_stack_ix"]) {
+        kind = .Indexed
+        body = .Opens
+    } else if one_of(method, ["open_row_at", "open_col_at", "open_stack_at"]) {
+        kind = .NamedIndexed
+        body = .Opens
+    } else if one_of(method, ["item", "item_styled"]) {
+        kind = .Indexed
+        body = .Closed
+    } else if one_of(method, ["label", "label_styled", "action", "action_styled", "space"]) {
+        kind = .Auto
+        body = .Closed
+    } else if one_of(method, [
+        "text", "text_box", "toggle", "toggle_styled", "toggle_on", "toggle_on_styled",
+        "field", "text_field", "platform_field", "platform_field_with_hint", "editor", "editor_styled", "editor_in", "editor_in_styled",
+        "spacer", "spacer_styled", "rect", "canvas", "canvas_styled", "canvas_static", "canvas_static_styled", "image", "image_styled",
+        "surface", "surface_styled", "icon", "icon_styled", "system_symbol", "system_symbol_styled",
+    ]) {
+        body = .Closed
+    } else { return .None }
+    .Some(Shape { kind, body })
+}
+
+@derive(Copy, Eq, Show)
+priv enum Element {
+    /// The block runs while the element is open, so it may set attributes.
+    Block
+    /// An element that takes no block, or whose block draws into another view.
+    Sealed
+    /// `v.open("div")`, closed by `v.close()`.
+    Opens
+}
+
+/// The `web.View` methods that create an element.
+priv fn web_element(method: view str) -> Option<Element> {
+    if one_of(method, [
+        "el", "svg_el", "custom", "div", "span", "header", "footer", "nav", "main_el", "section", "article", "aside",
+        "h1", "h2", "h3", "h4", "h5", "h6", "p", "a", "a_safe", "button", "strong", "em", "mark", "sup", "sub", "abbr", "small",
+        "code", "pre", "kbd", "blockquote", "time_el", "ul", "ol", "li", "dl", "dt", "dd", "figure", "figcaption", "picture",
+        "canvas", "video", "audio", "table", "thead", "tbody", "tr", "th", "td", "form", "label", "textarea", "select", "option",
+        "fieldset", "legend", "details", "summary", "dialog", "input", "img", "source", "hole", "svg", "svg_path_with", "svg_circle",
+        "svg_rect", "svg_line", "svg_g", "svg_polyline", "svg_polygon", "svg_ellipse", "svg_defs", "svg_text", "svg_use",
+        "svg_clip_path", "svg_linear_gradient", "svg_stop",
+    ]) { return .Some(.Block) }
+    if one_of(method, ["br", "hr", "wbr", "svg_path", "island", "island_of", "island_client_only"]) { return .Some(.Sealed) }
+    if one_of(method, ["open", "open_svg"]) { return .Some(.Opens) }
+    .None
+}
+
+priv fn one_of(word: view str, words: [str]) -> bool {
+    for i in 0..words.len() { if word == words[i] { return true } }
+    false
+}

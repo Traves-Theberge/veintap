@@ -1,0 +1,268 @@
+namespace hemostat.index
+
+/// One line per site: `line:col call kind 'key' <parent owner`.
+fn seen(text: str) -> str {
+    let index = Index {}
+    scan("a.blood", text, mut index)
+    let out: str = ""
+    for i in 0..index.sites.len() {
+        let s = index.sites[i]
+        if i > 0 { out.push("\n") }
+        let parent = if s.parent is .Some(p) { "$p" } else { "-" }
+        out.push("${s.line}:${s.col} ${s.call} ${kind_letter(s.kind)} '${s.key}' <$parent ${s.owner}")
+    }
+    out
+}
+
+/// The sites of `body` in a function that draws in `v`, one per line, without the owner. `body` starts on line 1.
+fn seen_in(library: str, body: str) -> str {
+    seen("namespace app fn draw(mut v: $library.View<Msg>) {\n$body\n}").replace(" app.draw", "")
+}
+
+test "every way to key a node" {
+    let got = seen_in("ui", r#"v.col("root", b) { mut v =>
+    v.text("t", "Hi", st)
+    v.row_ix(3, b) { mut v => }
+    v.row_at("item", i, b) { mut v => }
+    v.item(i, "x", font)
+    v.label("Hi")
+    v.vstack(8.0) { mut v => v.space() }
+    v.zstack { mut v => }
+}"#)
+    std.test.assert_eq("kinds", got, r#"2:1 v.col N 'root' <-
+3:5 v.text N 't' <0
+4:5 v.row_ix I '' <0
+5:5 v.row_at M 'item' <0
+6:5 v.item I '' <0
+7:5 v.label A '' <0
+8:5 v.vstack A '' <0
+8:30 v.space A '' <6
+9:5 v.zstack A '' <0"#)
+}
+
+test "a view variable may have any name, and hides or ends with its scope" {
+    let got = seen(r#"namespace app.page
+fn side(s: State, mut panel: ui.View<Msg>, n: u64) {
+    panel.col("a", b) { mut inner => inner.text("b", "B", st) }
+    inner.text("outside", "", st)
+    other.text("not a view", "", st)
+    xs.each { panel => panel.text("hidden", "", st) }
+    panel.text("c", "C", st)
+}
+fn Row.draw(r: Row) { panel.text("other function", "", st) }"#)
+    std.test.assert_eq("names", got, "3:5 panel.col N 'a' <- app.page.side\n3:38 inner.text N 'b' <0 app.page.side\n7:5 panel.text N 'c' <- app.page.side")
+}
+
+test "owner names the function and its namespace, across namespaces and methods" {
+    let got = seen(r#"namespace one
+fn Card.draw<M: std.Clone>(c: Card, mut v: ui.View<M>) -> () needs { S } fails { E } { v.space() }
+extern fn stub(mut v: ui.View<M>) -> i32
+namespace two.three
+@inline
+fn last(mut v: ui.View<M>) requires n < 3 { v.space() }
+test "in a test" { let v = ui.View.new<M>(1, 2.0, 3.0)
+v.space() }"#)
+    std.test.assert_eq("owners", got, "2:88 v.space A '' <- one.Card.draw\n6:45 v.space A '' <- two.three.last\n8:1 v.space A '' <- two.three.test")
+}
+
+test "functions that take a view first and then a key" {
+    let got = seen_in("ui", r#"hero.card(mut v, "card", t) { mut v =>
+    ui.kit.switch(mut v, "dark", on, .Flip)
+    row<Msg>(mut v, "r")
+    hero.card_header(mut v) { mut v => v.text("t", "", st) }
+}
+hero.button(mut v, key, "Save")
+hero.button(mut v, s.row_key, "Save")
+measure(mut v, label)
+draw_body(mut v, s)
+paint(mut ctx, "not a view")
+after(s, mut v) { mut v => v.text("u", "", st) }"#)
+    std.test.assert_eq("free", got, r#"2:1 hero.card N 'card' <-
+3:5 ui.kit.switch N 'dark' <0
+4:5 row N 'r' <0
+5:5 hero.card_header N '' <0
+5:40 v.text N 't' <3
+7:1 hero.button N '' <-
+8:1 hero.button N '' <-
+12:28 v.text N 'u' <-"#)
+}
+
+test "a method may be called through its type" {
+    std.test.assert_eq("qualified", seen_in("ui", "ui.View.col(mut v, \"root\", b) { mut v => v.space() }\nui.View.style(mut v, s)"), "2:1 ui.View.col N 'root' <-\n2:42 v.space A '' <0")
+}
+
+test "a key that is no plain literal is recorded as empty, never guessed" {
+    let got = seen_in("ui", r#"v.text("row-${i}", "", st)
+v.text("row-$i", "", st)
+v.text(key, "", st)
+v.col_at(names[i], i, b) { mut v => }
+v.scope(k, wrap) { mut v => }
+ui.kit.badge(mut v, "n${count("}")}", "x")
+v.text("bad \q escape", "", st)"#)
+    std.test.assert_eq("computed", got, r#"2:1 v.text N '' <-
+3:1 v.text N '' <-
+4:1 v.text N '' <-
+5:1 v.col_at M '' <-
+6:1 v.scope S '' <-
+7:1 ui.kit.badge N '' <-
+8:1 v.text N '' <-"#)
+}
+
+test "string keys are read as the compiler reads them" {
+    let got = seen_in("ui", r##"v.text("a\"b\\c\u{e9}\x41", "", st)
+v.text("$$5 and 5$", "", st)
+v.text(r"C:\${raw}", "", st)
+v.text(r#"say "hi""#, "", st)
+v.text("""
+    block $$
+    """, "", st)
+v.col_bytes(b"$raw", b) { mut v => }"##)
+    std.test.assert_eq("strings", got, r##"2:1 v.text N 'a"b\céA' <-
+3:1 v.text N '$5 and 5$' <-
+4:1 v.text N 'C:\${raw}' <-
+5:1 v.text N 'say "hi"' <-
+6:1 v.text N 'block $' <-
+9:1 v.col_bytes N '$raw' <-"##)
+}
+
+test "comments, strings and characters hide code and brackets" {
+    let got = seen_in("ui", r#"// v.text("no", "", st) {
+/// v.text("no", "", st) }
+let a = '{'
+let b = '"'
+let c = "v.text(\"no\") } ${f("{ \" }")} {"
+let d = """
+v.text("no", "", st) }
+"""
+v.col( // the key: "no"
+    "yes" /// also no
+    , b) { mut v => // }
+    v.space()
+}"#)
+    std.test.assert_eq("hidden", got, "10:1 v.col N 'yes' <-\n13:5 v.space A '' <0")
+}
+
+test "columns count characters" {
+    std.test.assert_eq("unicode", seen_in("ui", "f(\"héé×\"); v.space()"), "2:12 v.space A '' <-")
+}
+
+test "control flow and struct braces don't change the parent" {
+    let got = seen_in("ui", r#"v.col("a", ui.Box { gap: 1.0, style: v.style(ui.Style { pad: p }) }) { mut v =>
+    if s.on { for i in 0..n { v.text_box("b", "", w, h, st) } }
+    match s.kind { .A => v.space(), .B(x) => { v.rect("c", b) } }
+}
+if v.is_hovered(id) { v.space() }"#)
+    std.test.assert_eq("flow", got, "2:1 v.col N 'a' <-\n3:31 v.text_box N 'b' <0\n4:26 v.space A '' <0\n4:48 v.rect N 'c' <0\n6:23 v.space A '' <-")
+}
+
+test "event handlers and canvas painters draw no nodes" {
+    let got = seen_in("ui", r#"v.canvas("c", size) { mut ctx, _ => ctx.rect("x", 1.0) }
+v.canvas_static("d", size) { mut v => v.text("painted", 1.0, 2.0) }
+v.field("f", "Name", s.name, spec) { move v => .Named(v.text("no")) }
+v.on_input { move e => .Key(e.text("no")) }"#)
+    std.test.assert_eq("closed", got, "2:1 v.canvas N 'c' <-\n3:1 v.canvas_static N 'd' <-\n4:1 v.field N 'f' <-")
+}
+
+test "a node left open holds what follows until its end" {
+    let got = seen_in("ui", r#"let g = v.open_row("r", b)
+v.space()
+if s.on { v.space() }
+v.end(move g)
+v.space()
+if s.on { let h = v.open_col_ix(2, b)
+v.space() }
+v.space()"#)
+    std.test.assert_eq("open", got, r#"2:9 v.open_row N 'r' <-
+3:1 v.space A '' <0
+4:11 v.space A '' <0
+6:1 v.space A '' <-
+7:19 v.open_col_ix I '' <-
+8:1 v.space A '' <4
+9:1 v.space A '' <-"#)
+}
+
+test "blocks passed inside the brackets count too" {
+    std.test.assert_eq("inner", seen_in("ui", "v.col(\"a\", b, { mut v => v.space() })"), "2:1 v.col N 'a' <-\n2:26 v.space A '' <0")
+}
+
+test "web elements are found by type, not by name" {
+    let got = seen_in("web", r#"v.div { v =>
+    v.class("x")
+    v.button { v => v.text("-") }
+    v.el("my-tag") { v => v.br() }
+    v.img("a.png", "A") { v => v.id("i") }
+    v.scope<Msg, Child>({ move m => .Child(m) }) { fv => fv.span { fv => } }
+}
+nav(mut v, "Title")"#)
+    std.test.assert_eq("web", got, r#"2:1 v.div A '' <-
+4:5 v.button A '' <0
+5:5 v.el A '' <0
+5:27 v.br A '' <2
+6:5 v.img A '' <0
+7:58 fv.span A '' <0"#)
+}
+
+test "a bare View takes its library from the namespace, or else from its use" {
+    std.test.assert_eq("web", seen("namespace web\nfn f(mut v: View<M>) { v.label { v => } }"), "2:24 v.label A '' <- web.f")
+    std.test.assert_eq("ui", seen("namespace ui.kit\nfn f(mut v: View<M>) { v.label(\"x\") }"), "2:24 v.label A '' <- ui.kit.f")
+    std.test.assert_eq("unknown", seen("namespace app\nfn f(mut v: View<M>) { v.button(\"k\", \"l\", .M)\nv.button { v => } }"), "2:24 v.button N 'k' <- app.f\n3:1 v.button A '' <- app.f")
+}
+
+test "a second file's parents point at its own sites" {
+    let index = Index {}
+    let text = "namespace a\nfn f(mut v: ui.View<M>) { v.vstack(1.0) { mut v => v.space() } }"
+    scan("one.blood", text, mut index)
+    scan("two.blood", text, mut index)
+    assert index.sites.len() == 4
+    assert index.sites[3].file == "two.blood"
+    assert index.sites[3].parent == .Some(2)
+}
+
+test "malformed source yields what can be read" {
+    assert seen("") == ""
+    std.test.assert_eq("cut off", seen_in("ui", "v.col(\"a\", b) { mut v =>\n v.text(\"b\", \"\", st)\n v.text(\"c"), "2:1 v.col N 'a' <-\n3:2 v.text N 'b' <0")
+    std.test.assert_eq("stray closers", seen_in("ui", ")]\nv.space()"), "3:1 v.space A '' <-")
+    std.test.assert_eq("unclosed bracket", seen_in("ui", "foo((\nv.space()"), "3:1 v.space A '' <-")
+}
+
+/// Whether damaged source still gives an index that can be stored, and marks that are stable.
+fn survives(text: str) -> bool {
+    let index = Index {}
+    scan("a.blood", text, mut index)
+    let back = decode(encode(index)) catch { Malformed { .. } => return false }
+    let once = instrument("a.blood", text)
+    back.sites == index.sites && instrument("a.blood", once) == once
+}
+
+test "no prefix, suffix or damaged copy of a real source traps" {
+    let source = r##"namespace app fn draw<T>(s: S, mut v: ui.View<Msg>) needs { X } {
+v.col("a\u{e9}${f("}", r#"x"#, '\'')}", ui.Box { gap: 1.0 }) { mut v, c => v.text("""
+    é $x
+    """, "", st) }
+let g = v.open_row(b"x", b); v.end(move g) } test "é" (seed: u64) { let v: web.View<M> = x; v.div { v => v.attr("data-hemostat", "x") } }"##
+    let bytes: [u8] = source
+    for i in 0..bytes.len() {
+        let cut = std.text.from_utf8_lossy(bytes[0..i])
+        let rest = std.text.from_utf8_lossy(bytes[i..bytes.len()])
+        assert survives(cut)
+        assert survives(rest)
+        for damage in ["\"", "{", "}", "(", "\\", "$", "$${", "'", "r#", "\"\"\"", "=>", "<", "."] {
+            let hurt = cut.clone()
+            hurt.push(damage)
+            hurt.push(rest)
+            assert survives(hurt)
+        }
+    }
+}
+
+test "deeply nested and repetitive source finishes" {
+    for unit in ["{", "(", "\"$${", "v.col(\"a\") { mut v => ", "a<", "fn f(", "a.", "let v = ui.View.new() ", "v.open_row(\"a\", b) ", "}", "'", "r#\""] {
+        let source: str = "fn f(mut v: ui.View<M>) { "
+        for _ in 0..3000 { source.push(unit) }
+        assert survives(source)
+    }
+}
+
+test "a button may take a block" {
+    std.test.assert_eq("button", seen_in("ui", "v.button(key, box, move msg) { mut v => v.col(\"face\", b) { mut v => } }"), "2:1 v.button N '' <-\n2:41 v.col N 'face' <0")
+}

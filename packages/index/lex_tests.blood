@@ -1,0 +1,28 @@
+namespace hemostat.index
+
+/// The tokens of `text`, each in brackets.
+fn split(text: str) -> str {
+    let out: str = ""
+    for token in lex(text) { out.push("[${text[token.lo..token.hi]}]") }
+    out
+}
+
+test "tokens" {
+    std.test.assert_eq("marks", split("a.b=>c->d 0..n 1.5e3 x.0.1 r#fn é"), "[a][.][b][=>][c][->][d][0][..][n][1.5e3][x][.][0][.][1][r#fn][é]")
+    std.test.assert_eq("characters", split(r#"'a' '\'' '\u{1f600}' '\x41' '"' 'é' 'ab"#), r#"['a']['\'']['\u{1f600}']['\x41']['"']['é']['][ab]"#)
+    std.test.assert_eq("nesting", split(r#""a${f("}${"{"}")}b"c"#), r#"["a${f("}${"{"}")}b"][c]"#)
+    std.test.assert_eq("dollars", split(r#""$${"x"#), r#"["$${"][x]"#)
+    std.test.assert_eq("raw", split(r##"r#"a"b"# r"\" b"\"" c"x""##), r##"[r#"a"b"#][r"\"][b"\""][c"x"]"##)
+    std.test.assert_eq("start of file", split("#!/usr/bin/env blood\nx // y\r\nz"), "[x][z]")
+}
+
+test "an unclosed string runs to the end" {
+    for text in ["\"abc", "\"a$${b", "r#\"abc\"", "\"\"\"\nabc\"", "b\"abc\\"] { assert lex(text).len() == 1 }
+}
+
+test "brackets pair up, and strays have no partner" {
+    let tokens = lex("({[)})]{")
+    let pairs = pair_brackets(tokens)
+    let expected: Vec<u64> = [3, NONE, NONE, 0, NONE, NONE, NONE, 8]
+    assert pairs == expected
+}

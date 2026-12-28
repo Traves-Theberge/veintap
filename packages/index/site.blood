@@ -26,6 +26,8 @@ pub struct Site {
     pub col: u32
     /// The callee as written, such as `v.button` or `hero.button`.
     pub call: str
+    /// Empty on a `Named`, `NamedIndexed` or `Scope` site when the source doesn't spell the key out,
+    /// as with a variable or `${}`. Such a site is context only: never match it by name.
     pub key: str
     pub kind: KeyKind
     /// The enclosing function with its namespace, such as `counter.draw`.

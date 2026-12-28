@@ -1,0 +1,60 @@
+namespace hemostat.index
+
+/// Adds a `Site` for every call in `text` that declares a node, in source order. It never fails:
+/// from malformed source it takes what it can read.
+///
+/// - Methods count when called on a variable whose type is a view: a parameter, a block
+///   parameter or a `let`. A `web.View` element is `Auto`, because it has no key.
+/// - A function counts when `mut v` is its first argument and either a string or a name like
+///   `key` or `row_key` is its second, or it takes a block to draw in. It is assumed to be
+///   `Named`; if its second argument isn't really a key, that key simply matches no node.
+/// - `Named`, `NamedIndexed` or `Scope` with an empty `key` means the key can't be read from the
+///   source: it is a variable, has `${..}` in it, or is fixed inside the called function. Such a
+///   site gives context, but must not be matched by name.
+/// - `line` and `col` count from 1; `col` counts characters, not bytes.
+pub fn scan(file: str, text: str, mut index: Index) {
+    let w = walk(text)
+    let base = index.sites.len()
+    let place = Place {}
+    for i in 0..w.found.len() {
+        let found = w.found[i]
+        advance(mut place, text, found.lo)
+        index.sites.push(Site {
+            file: file.clone()
+            line: place.line
+            col: place.col
+            call: callee(w, found)
+            key: found.key.clone()
+            kind: found.kind
+            owner: w.owners[found.owner].clone()
+            parent: if found.parent == NONE { .None } else { .Some((base + found.parent).to_u32()) }
+        })
+    }
+}
+
+/// The callee without type arguments, white space or comments.
+priv fn callee(w: Walk, found: Found) -> str {
+    let out: str = ""
+    for token in lex(w.text[found.lo..found.hi]) { out.push(w.text[found.lo + token.lo..found.lo + token.hi]) }
+    out
+}
+
+/// A line and column that only moves forward, so placing every call reads the source once.
+@derive(Copy)
+priv struct Place {
+    pub at: u64 = 0
+    pub line: u32 = 1
+    pub col: u32 = 1
+}
+
+priv fn advance(mut p: Place, text: str, to: u64) {
+    let bytes: [u8] = text
+    while p.at < to {
+        let b = bytes[p.at]
+        p.at += 1
+        if b == '\n' {
+            p.line += 1
+            p.col = 1
+        } else if b < 128 || b >= 192 { p.col += 1 }
+    }
+}

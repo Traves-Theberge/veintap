@@ -1,0 +1,555 @@
+/// Finds node-declaring calls in one pass over the tokens. `scan` and `instrument` both read its result.
+namespace hemostat.index
+
+/// Which library a view variable belongs to.
+@derive(Copy, Eq, Show)
+priv enum Flavor {
+    Ui
+    Web
+    /// Its type isn't visible in this file, so a method counts only if its arguments fit.
+    Unknown
+    /// Not a view: a parameter that hides one.
+    Other
+}
+
+@derive(Copy)
+priv struct Name {
+    pub lo: u64
+    pub hi: u64
+    pub flavor: Flavor
+    pub is_mut: bool = false
+    pub is_move: bool = false
+}
+
+/// How the parameters of a block passed to a call are read.
+@derive(Copy, Eq)
+priv enum Params {
+    /// The first is the view.
+    First
+    /// The last is, unless it is `move`: `v.cell(..) { item, v => .. }`.
+    Last
+    /// Those written `mut`, or named like a view already in scope.
+    Marked
+    None
+}
+
+/// What the main loop should do on reaching the `{` of a block passed to a call.
+@derive(Copy)
+priv struct Role {
+    pub is_set: bool = false
+    pub params: Params = .None
+    pub flavor: Flavor = .Other
+    /// Position in `Walk.found` of the call, or `NONE` if it declares nothing.
+    pub site: u64 = NONE
+    pub is_element: bool = false
+}
+
+@derive(Copy)
+priv struct Frame {
+    /// The token that ends this frame, or `NONE` for the file itself.
+    pub close: u64
+    pub site: u64
+    pub element: u64
+    pub owner: u64
+    pub names: u64
+    /// Made by `v.open_row(..)`; ends early at `v.end(..)`.
+    pub is_opened: bool = false
+}
+
+/// A call that declares a node.
+priv struct Found {
+    /// Byte range of the callee: `v.col`.
+    pub lo: u64
+    pub hi: u64
+    pub key: str
+    pub kind: KeyKind
+    /// Position in `Walk.owners`.
+    pub owner: u64
+    pub parent: u64
+    /// For an element that can take an attribute: the byte after `=>` in its block, else `NONE`.
+    pub block: u64 = NONE
+    pub block_view: str = ""
+    /// The block already sets `data-hemostat`.
+    pub is_marked: bool = false
+}
+
+@derive(Copy)
+priv struct Arg {
+    pub from: u64
+    pub to: u64
+}
+
+priv struct Walk {
+    pub text: str
+    pub tokens: Vec<Token>
+    pub pairs: Vec<u64>
+    pub roles: Vec<Role>
+    pub frames: Vec<Frame>
+    pub names: Vec<Name>
+    pub owners: Vec<str>
+    pub found: Vec<Found>
+    /// The flavor of a bare `View` in the current namespace.
+    pub bare: Flavor
+    pub space: str
+    /// A `fn` or `test` whose body hasn't opened yet: its owner, or `NONE`.
+    pub next_owner: u64
+    pub next_depth: u64
+    pub next_params: Vec<Name>
+}
+
+/// Every declaring call in `text`, in source order, so a parent always comes before its children.
+priv fn walk(text: str) -> Walk {
+    let tokens = lex(text)
+    let pairs = pair_brackets(tokens)
+    let roles: Vec<Role> = Vec.filled<Role>(tokens.len(), Role {})
+    let w = Walk {
+        text: text.clone(), tokens: move tokens, pairs: move pairs, roles: move roles
+        frames: [Frame { close: NONE, site: NONE, element: NONE, owner: 0, names: 0 }]
+        names: [], owners: [""], found: [], bare: .Unknown, space: ""
+        next_owner: NONE, next_depth: 0, next_params: []
+    }
+    let i: u64 = 0
+    while i < w.tokens.len() {
+        w.close_frames(i)
+        let token = w.tokens[i]
+        if token.kind is .Word { i = w.word(i) }
+        else {
+            if is_opener(token.mark) && w.pairs[i] != NONE { w.open_frame(i) }
+            i += 1
+        }
+    }
+    w
+}
+
+priv fn Walk.close_frames(mut w: Walk, at: u64) {
+    while w.frames.len() > 1 && w.top().close == at {
+        w.names.truncate(w.top().names)
+        w.frames.truncate(w.frames.len() - 1)
+    }
+    if w.next_owner != NONE && w.next_depth > w.frames.len() { w.next_owner = NONE }
+}
+
+priv fn Walk.top(w: Walk) -> Frame { w.frames[w.frames.len() - 1] }
+
+priv fn Walk.open_frame(mut w: Walk, at: u64) {
+    let frame = w.top()
+    frame.close = w.pairs[at]
+    frame.names = w.names.len()
+    frame.is_opened = false
+    if w.tokens[at].mark != '{' {
+        w.frames.push(frame)
+        return
+    }
+    let is_clause = at > 0 && one_of(w.word_at(at - 1), ["needs", "fails", "ensures", "from", "provide"])
+    if w.next_owner != NONE && w.next_depth == w.frames.len() && !is_clause {
+        frame.owner = w.next_owner
+        frame.site = NONE
+        frame.element = NONE
+        w.next_owner = NONE
+        w.frames.push(frame)
+        for i in 0..w.next_params.len() {
+            let param = w.next_params[i]
+            w.bind(param, param.flavor)
+        }
+        return
+    }
+    let role = w.roles[at]
+    if role.is_set {
+        if role.site != NONE { frame.site = role.site }
+        frame.element = if role.is_element { role.site } else { NONE }
+    }
+    w.frames.push(frame)
+    let .Some((params, arrow)) = w.block_params(at) else { return }
+    for i in 0..params.len() {
+        let param = params[i]
+        let known = w.flavor_of(param.lo, param.hi)
+        let is_view = match role.params {
+            .First => i == 0,
+            .Last => i + 1 == params.len() && !param.is_move,
+            .Marked => param.is_mut || (!param.is_move && known is .Ui | .Web | .Unknown),
+            // The call is unknown, so only a parameter named like a view may be one.
+            .None => !role.is_set && param.is_mut && (known is .Ui | .Web | .Unknown || w.text[param.lo..param.hi] == "v"),
+        }
+        let flavor: Flavor = if !(param.flavor is .Other) { param.flavor }
+            else if !is_view { .Other }
+            else if role.is_set { role.flavor }
+            else if known is .Ui | .Web { known }
+            else { w.bare }
+        w.bind(param, flavor)
+    }
+    if role.is_element && params.len() > 0 {
+        let name = w.text[params[0].lo..params[0].hi].clone()
+        if name != "_" {
+            w.found[role.site].block = w.tokens[arrow].hi
+            w.found[role.site].block_view = move name
+        }
+    }
+}
+
+/// Reads the token at `i` and what belongs to it; returns the next token to visit.
+priv fn Walk.word(mut w: Walk, i: u64) -> u64 {
+    let word = w.word_at(i).to_owned()
+    if word == "namespace" && w.frames.len() == 1 && w.is_word(i + 1) {
+        let last = w.path_end(i + 1)
+        w.space = w.spelled(i + 1, last)
+        let first = w.word_at(i + 1)
+        w.bare = if first == "ui" { .Ui } else if first == "web" { .Web } else { .Unknown }
+        let owner = w.space.clone()
+        w.owners.push(move owner)
+        w.frames[0].owner = w.owners.len() - 1
+        return last + 1
+    }
+    if word == "fn" && w.is_word(i + 1) { return w.function(i) }
+    if word == "test" && w.frames.len() == 1 && i + 1 < w.tokens.len() && w.tokens[i + 1].kind is .Text {
+        let from = if w.mark_at(i + 2) == '(' && w.pairs[i + 2] != NONE { w.pairs[i + 2] + 1 } else { i + 2 }
+        w.expect_body("test", [])
+        return from
+    }
+    if word == "let" && w.is_word(i + 1) { w.local(i + 1) }
+    if i > 0 && w.mark_at(i - 1) == '.' { return i + 1 }
+    w.call(i)
+}
+
+priv fn Walk.expect_body(mut w: Walk, name: str, move params: Vec<Name>) {
+    w.owners.push(if w.space.is_empty() { name.clone() } else { "${w.space}.$name" })
+    w.next_owner = w.owners.len() - 1
+    w.next_depth = w.frames.len()
+    w.next_params = move params
+}
+
+priv fn Walk.function(mut w: Walk, i: u64) -> u64 {
+    let last = w.path_end(i + 1)
+    let open = w.after_generics(last + 1)
+    if w.mark_at(open) != '(' || w.pairs[open] == NONE { return last + 1 }
+    let name = w.spelled(i + 1, last)
+    let params = w.typed_params(open)
+    w.expect_body(name, move params)
+    w.pairs[open] + 1
+}
+
+/// `let v = ui.View.new<Msg>(..)`, or a local that hides a view.
+priv fn Walk.local(mut w: Walk, at: u64) {
+    let name = w.tokens[at]
+    let flavor: Flavor = .Other
+    if w.mark_at(at + 1) == ':' {
+        flavor = w.view_type(at + 2)
+    } else if w.mark_at(at + 1) == '=' && w.is_word(at + 2) {
+        let last = w.path_end(at + 2)
+        if last >= at + 4 && w.word_at(last - 2) == "View" { flavor = w.view_type(at + 2) }
+    }
+    w.bind(Name { lo: name.lo, hi: name.hi, flavor }, flavor)
+}
+
+/// Adds a name to the current frame. One that is no view matters only when it hides a view.
+priv fn Walk.bind(mut w: Walk, name: Name, flavor: Flavor) {
+    if flavor is .Other && w.flavor_of(name.lo, name.hi) is .Other { return }
+    w.names.push(Name { lo: name.lo, hi: name.hi, flavor })
+}
+
+priv fn Walk.flavor_of(w: Walk, lo: u64, hi: u64) -> Flavor {
+    let i = w.names.len()
+    while i > 0 {
+        i -= 1
+        let name = w.names[i]
+        if w.text[name.lo..name.hi] == w.text[lo..hi] { return name.flavor }
+    }
+    .Other
+}
+
+priv fn Walk.call(mut w: Walk, i: u64) -> u64 {
+    let last = w.path_end(i)
+    let at = w.after_generics(last + 1)
+    let has_args = w.mark_at(at) == '(' && w.pairs[at] != NONE
+    if !has_args && w.mark_at(at) != '{' { return last + 1 }
+    let args: Vec<Arg> = if has_args { w.arguments(at) } else { [] }
+    let blocks: Vec<u64> = []
+    for k in 0..args.len() {
+        let from = args[k].from
+        if w.mark_at(from) == '{' && w.is_block(from) { blocks.push(from) }
+    }
+    let after = if has_args { w.pairs[at] + 1 } else { at }
+    if w.mark_at(after) == '{' && w.is_block(after) { blocks.push(after) }
+
+    if last == i + 2 {
+        let flavor = w.flavor_of(w.tokens[i].lo, w.tokens[i].hi)
+        if !(flavor is .Other) {
+            w.method(i, last, flavor, has_args, args, 0, blocks)
+            return last + 1
+        }
+    }
+    if args.len() == 0 { return last + 1 }
+    let flavor = w.passed_view(args[0])
+    if last >= i + 2 && w.word_at(last - 2) == "View" && !(flavor is .Other) {
+        w.method(i, last, flavor, has_args, args, 1, blocks)
+        return last + 1
+    }
+    if flavor is .Other {
+        for k in 1..args.len() { if flavor is .Other { flavor = w.passed_view(args[k]) } }
+        if !(flavor is .Other) { w.give_role(blocks, Role { is_set: true, params: .Marked, flavor }) }
+        return last + 1
+    }
+    let site = NONE
+    if !(flavor is .Web) {
+        // A helper's key can be named only if the call spells it out. The rest are recorded when
+        // the call clearly declares something: it takes a block to draw in, or it is given a key.
+        let key: Option<str> = if args.len() > 1 { w.literal(args[1]) } else { .None }
+        let is_keyed = args.len() > 1 && (w.is_text(args[1]) || w.is_key_name(args[1]))
+        if is_keyed || w.draws(blocks) { site = w.declare(i, last, key ?? "", .Named) }
+    }
+    w.give_role(blocks, Role { is_set: true, params: .Marked, flavor, site })
+    last + 1
+}
+
+/// A call on a view, with `skip` leading arguments that are the view itself.
+priv fn Walk.method(mut w: Walk, i: u64, last: u64, flavor: Flavor, has_args: bool, args: [Arg], skip: u64, blocks: [u64]) {
+    let method = w.word_at(last).to_owned()
+    let count = args.len() - skip
+    let is_web = flavor is .Web
+    let shape: Option<Shape> = if is_web { .None } else { ui_shape(method) }
+    let element: Option<Element> = if flavor is .Ui { .None } else { web_element(method) }
+    if flavor is .Unknown {
+        let is_text = count > 0 && w.is_text(args[skip])
+        is_web = if shape is .Some(s) { element is .Some(_) && !is_text && blocks.len() > 0 && !(s.kind is .Indexed) } else { element is .Some(_) }
+    }
+    if is_web {
+        if one_of(method, ["attr", "data"]) && count > 0 && w.top().element != NONE {
+            let name = w.literal(args[skip]) ?? ""
+            if name == ATTRIBUTE || (method == "data" && name == "hemostat") {
+                let at = w.top().element
+                w.found[at].is_marked = true
+            }
+        }
+        if method == "close" && w.top().is_opened { w.frames.truncate(w.frames.len() - 1) }
+        let .Some(e) = element else {
+            w.give_role(blocks, Role { is_set: true, params: .Last, flavor: .Web })
+            return
+        }
+        if e is .Block && blocks.len() == 0 && !has_args { return }
+        let site = w.declare(i, last, "", .Auto)
+        if e is .Opens { w.open_until_end(site) }
+        else { w.give_role(blocks, Role { is_set: true, params: .First, flavor: .Web, site, is_element: e is .Block }) }
+        return
+    }
+    if one_of(method, ["end", "try_end"]) && w.top().is_opened { w.frames.truncate(w.frames.len() - 1) }
+    let .Some(s) = shape else {
+        w.give_role(blocks, Role { is_set: true, params: .Marked, flavor })
+        return
+    }
+    if !has_args && blocks.len() == 0 { return }
+    let is_named = s.kind is .Named | .NamedIndexed | .Scope
+    if is_named && count == 0 { return }
+    let key: Option<str> = if is_named { w.literal(args[skip]) } else { .None }
+    let site = w.declare(i, last, key ?? "", s.kind)
+    match s.body {
+        .Views => w.give_role(blocks, Role { is_set: true, params: .First, flavor, site }),
+        .Closed => w.give_role(blocks, Role { is_set: true, params: .None, site }),
+        .Opens => w.open_until_end(site),
+    }
+}
+
+priv fn Walk.declare(mut w: Walk, i: u64, last: u64, key: str, kind: KeyKind) -> u64 {
+    let top = w.top()
+    w.found.push(Found {
+        lo: w.tokens[i].lo, hi: w.tokens[last].hi, key: key.clone(), kind, owner: top.owner, parent: top.site
+    })
+    w.found.len() - 1
+}
+
+priv fn Walk.give_role(mut w: Walk, blocks: [u64], role: Role) {
+    for i in 0..blocks.len() { w.roles[blocks[i]] = role }
+}
+
+/// The rest of the block that `v.open_row(..)` stands in belongs to its node, until `v.end(..)`.
+priv fn Walk.open_until_end(mut w: Walk, site: u64) {
+    let frame = w.top()
+    frame.site = site
+    frame.element = NONE
+    frame.names = w.names.len()
+    frame.is_opened = true
+    w.frames.push(frame)
+}
+
+/// Splits the arguments between the bracket at `open` and its partner.
+priv fn Walk.arguments(w: Walk, open: u64) -> Vec<Arg> {
+    let out: Vec<Arg> = []
+    let close = w.pairs[open]
+    let from = open + 1
+    let at = from
+    while at <= close {
+        if at == close || w.tokens[at].mark == ',' {
+            if at > from { out.push(Arg { from, to: at }) }
+            from = at + 1
+        }
+        at = w.after(at)
+    }
+    out
+}
+
+/// The flavor of the view that `mut v` passes on, or `Other`.
+priv fn Walk.passed_view(w: Walk, arg: Arg) -> Flavor {
+    if arg.to != arg.from + 2 || w.word_at(arg.from) != "mut" || !w.is_word(arg.from + 1) { return .Other }
+    let name = w.tokens[arg.from + 1]
+    w.flavor_of(name.lo, name.hi)
+}
+
+priv fn Walk.is_text(w: Walk, arg: Arg) -> bool { arg.to == arg.from + 1 && w.tokens[arg.from].kind is .Text }
+
+/// `key`, `row_key`, `s.key`: a key handed on by a component.
+priv fn Walk.is_key_name(w: Walk, arg: Arg) -> bool {
+    if !w.is_word(arg.from) || w.path_end(arg.from) + 1 != arg.to { return false }
+    let name = w.word_at(arg.to - 1)
+    name == "key" || name.ends_with("_key")
+}
+
+priv fn Walk.literal(w: Walk, arg: Arg) -> Option<str> {
+    if !w.is_text(arg) { return .None }
+    let token = w.tokens[arg.from]
+    plain_text(w.text[token.lo..token.hi])
+}
+
+/// Whether one of `blocks` takes something to draw in: `{ mut v => .. }`.
+priv fn Walk.draws(w: Walk, blocks: [u64]) -> bool {
+    for i in 0..blocks.len() {
+        let .Some((params, _)) = w.block_params(blocks[i]) else { continue }
+        for k in 0..params.len() { if params[k].is_mut { return true } }
+    }
+    false
+}
+
+priv fn Walk.is_block(w: Walk, open: u64) -> bool { w.block_params(open) is .Some(_) }
+
+/// The parameters of the block at `open` and the token of its `=>`. `None` for braces of another sort.
+priv fn Walk.block_params(w: Walk, open: u64) -> Option<(Vec<Name>, u64)> {
+    let close = w.pairs[open]
+    if close == NONE { return .None }
+    let out: Vec<Name> = []
+    let is_mut = false
+    let is_move = false
+    let at = open + 1
+    while at < close {
+        let token = w.tokens[at]
+        if token.mark == FAT_ARROW { return .Some((move out, at)) }
+        if token.mark == '(' && at == open + 1 && w.pairs[at] != NONE {
+            out = w.typed_params(at)
+            at = w.pairs[at] + 1
+            // `{ (mut v: web.View<M>) -> () => .. }`: only a type can stand before the `=>`.
+            if w.mark_at(at) == ARROW {
+                while at < close && !(w.tokens[at].mark == FAT_ARROW || w.tokens[at].mark == '{') { at = w.after(at) }
+            }
+            continue
+        }
+        if token.kind is .Word {
+            let word = w.word_at(at)
+            if word == "mut" { is_mut = true }
+            else if word == "move" { is_move = true }
+            else {
+                out.push(Name { lo: token.lo, hi: token.hi, flavor: .Other, is_mut, is_move })
+                is_mut = false
+                is_move = false
+                let next = w.mark_at(at + 1)
+                if next != ',' && next != FAT_ARROW { return .None }
+            }
+            at += 1
+        } else if token.mark == ',' { at += 1 }
+        else if token.mark == '(' && w.pairs[at] != NONE { at = w.pairs[at] + 1 }
+        else { return .None }
+    }
+    .None
+}
+
+/// The parameters between the bracket at `open` and its partner, each with its view flavor.
+priv fn Walk.typed_params(w: Walk, open: u64) -> Vec<Name> {
+    let out: Vec<Name> = []
+    let close = w.pairs[open]
+    let depth: u64 = 0
+    let is_start = true
+    let is_mut = false
+    let at = open + 1
+    while at < close {
+        let token = w.tokens[at]
+        if token.mark == '<' { depth += 1 }
+        else if token.mark == '>' && depth > 0 { depth -= 1 }
+        else if token.mark == ',' && depth == 0 {
+            is_start = true
+            is_mut = false
+        } else if is_start && token.kind is .Word {
+            let word = w.word_at(at)
+            if word == "mut" { is_mut = true }
+            else if !one_of(word, ["move", "view"]) || w.mark_at(at + 1) == ':' {
+                is_start = false
+                if w.mark_at(at + 1) == ':' {
+                    out.push(Name { lo: token.lo, hi: token.hi, flavor: w.view_type(at + 2), is_mut })
+                }
+            }
+        }
+        at = w.after(at)
+    }
+    out
+}
+
+/// The flavor of the type at `at`: `ui.View<Msg>`, `web.View<Msg>` or a bare `View<Msg>`.
+priv fn Walk.view_type(w: Walk, at: u64) -> Flavor {
+    let from = at
+    while one_of(w.word_at(from), ["mut", "move", "view"]) { from += 1 }
+    if !w.is_word(from) { return .Other }
+    let last = w.path_end(from)
+    // `View.new` in `let v = ui.View.new<Msg>()` names the type one word earlier.
+    let has_type = w.word_at(last) == "View" || (last >= from + 2 && w.word_at(last - 2) == "View")
+    if !has_type { return .Other }
+    let first = w.word_at(from)
+    if first == "ui" { .Ui } else if first == "web" { .Web } else if first == "View" { w.bare } else { .Unknown }
+}
+
+/// The last word of the dotted path that starts at `at`.
+priv fn Walk.path_end(w: Walk, at: u64) -> u64 {
+    let last = at
+    while w.mark_at(last + 1) == '.' && w.is_word(last + 2) { last += 2 }
+    last
+}
+
+/// The token after `<A, B>` at `at`, or `at` when no type arguments stand there.
+priv fn Walk.after_generics(w: Walk, at: u64) -> u64 {
+    if w.mark_at(at) != '<' { return at }
+    let depth: u64 = 0
+    let i = at
+    // `a < b` looks the same at first. A cap keeps a file full of `<` from costing quadratic time.
+    while i < w.tokens.len() && i < at + 256 {
+        let token = w.tokens[i]
+        if token.mark == '<' { depth += 1 }
+        else if token.mark == '>' {
+            depth -= 1
+            if depth == 0 { return i + 1 }
+        } else if !(token.kind is .Word | .Number) && !(token.mark == '.' || token.mark == ',' || token.mark == ':' || token.mark == ARROW || token.mark == '+' || token.mark == '|' || is_opener(token.mark)) {
+            return at
+        }
+        i = w.after(i)
+    }
+    at
+}
+
+/// The next token, past the partner if this one opens a bracket.
+priv fn Walk.after(w: Walk, at: u64) -> u64 {
+    if is_opener(w.mark_at(at)) && w.pairs[at] != NONE { w.pairs[at] + 1 } else { at + 1 }
+}
+
+priv fn Walk.mark_at(w: Walk, at: u64) -> u8 { if at < w.tokens.len() { w.tokens[at].mark } else { 0 } }
+priv fn Walk.is_word(w: Walk, at: u64) -> bool { at < w.tokens.len() && w.tokens[at].kind is .Word }
+
+/// The word at `at`, or "" when another sort of token stands there.
+priv fn Walk.word_at(w: Walk, at: u64) -> view str {
+    if !w.is_word(at) { return w.text[0..0] }
+    let token = w.tokens[at]
+    w.text[token.lo..token.hi]
+}
+
+/// A path without the white space or comments a line break may put in it.
+priv fn Walk.spelled(w: Walk, from: u64, last: u64) -> str {
+    let out: str = ""
+    for i in from..last + 1 {
+        let token = w.tokens[i]
+        out.push(w.text[token.lo..token.hi])
+    }
+    out
+}
+
+priv fn is_opener(mark: u8) -> bool { mark == '(' || mark == '[' || mark == '{' }

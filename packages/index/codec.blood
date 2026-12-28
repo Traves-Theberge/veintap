@@ -1,0 +1,173 @@
+/// The index as text, for an app to embed or load.
+///
+///     hemostat-index 1 3
+///     fsrc/main.blood
+///     ocounter.draw
+///     N15:5	-	v.col	root
+///     N16:9	0	v.row	buttons
+///     A17:13	1	v.label
+///
+/// The first line gives the version and the number of sites. `f` and `o` lines set the file and
+/// owner of the sites after them. A site is its kind, line, column, parent, call and key, split by
+/// tabs. `\\`, `\n`, `\r` and `\t` stand for those characters in a value.
+namespace hemostat.index
+
+/// The text isn't an index this version can read.
+@derive(Eq, Show)
+pub struct Malformed {
+    /// 1-based line of the text.
+    pub line: u32
+    pub reason: str
+}
+
+priv const HEADER: str = "hemostat-index 1 "
+
+pub fn encode(index: Index) -> str {
+    let out: str = HEADER.clone()
+    out.push("${index.sites.len()}\n")
+    let last: u64 = NONE
+    for i in 0..index.sites.len() {
+        let site = index.sites[i]
+        if last == NONE || index.sites[last].file != site.file { push_line(mut out, "f", site.file) }
+        if last == NONE || index.sites[last].owner != site.owner { push_line(mut out, "o", site.owner) }
+        last = i
+        out.push(kind_letter(site.kind))
+        out.push("${site.line}:${site.col}\t")
+        if site.parent is .Some(parent) { out.push("$parent") } else { out.push("-") }
+        out.push("\t")
+        push_escaped(mut out, site.call)
+        if !site.key.is_empty() {
+            out.push("\t")
+            push_escaped(mut out, site.key)
+        }
+        out.push("\n")
+    }
+    out
+}
+
+/// Reads untrusted text. A site's parent must come before it, as `scan` writes them, so following
+/// parents always ends.
+pub fn decode(text: str) -> Index fails { Malformed } {
+    let index = Index {}
+    let file: str = ""
+    let owner: str = ""
+    let has_file = false
+    let has_owner = false
+    let expected: u64 = 0
+    let line: u32 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        line += 1
+        let end = text.find_from("\n", at) catch { NotFound { .. } => fail Malformed { line, reason: "the last line is cut off" } }
+        let row = text[at..end]
+        // Git may check an index out with Windows line ends.
+        if row.ends_with("\r") { row = text[at..end - 1] }
+        at = end + 1
+        if line == 1 {
+            if !row.starts_with(HEADER) { fail Malformed { line, reason: "not a hemostat index, or another version of one" } }
+            let .Some(count) = number(row[HEADER.len()..row.len()]) else { fail Malformed { line, reason: "bad site count" } }
+            expected = count.to_u64()
+            continue
+        }
+        if row.is_empty() { fail Malformed { line, reason: "empty line" } }
+        if row.byte(0) >= 128 { fail Malformed { line, reason: "unknown kind of line" } }
+        let rest = row[1..row.len()].clone()
+        if row.byte(0) == 'f' {
+            file = unescaped(rest, line)?
+            has_file = true
+            continue
+        }
+        if row.byte(0) == 'o' {
+            owner = unescaped(rest, line)?
+            has_owner = true
+            continue
+        }
+        let .Some(kind) = letter_kind(row.byte(0)) else { fail Malformed { line, reason: "unknown kind of line" } }
+        if !has_file || !has_owner { fail Malformed { line, reason: "a site before its file and owner" } }
+        let fields = rest.split("\t")
+        if fields.len() < 3 || fields.len() > 4 { fail Malformed { line, reason: "a site needs a place, a parent, a call and at most a key" } }
+        let place = fields[0].split(":")
+        if place.len() != 2 { fail Malformed { line, reason: "bad place" } }
+        let row_at = number(place[0]) ?? 0
+        let col_at = number(place[1]) ?? 0
+        if row_at == 0 || col_at == 0 { fail Malformed { line, reason: "bad place" } }
+        let parent: Option<u32> = .None
+        if fields[1] != "-" {
+            let .Some(value) = number(fields[1]) else { fail Malformed { line, reason: "bad parent" } }
+            if value.to_u64() >= index.sites.len() { fail Malformed { line, reason: "a parent that doesn't come before its site" } }
+            parent = .Some(value)
+        }
+        let call = unescaped(fields[2], line)?
+        let key = if fields.len() == 4 { unescaped(fields[3], line)? } else { "" }
+        index.sites.push(Site { file: file.clone(), line: row_at, col: col_at, call: move call, key: move key, kind, owner: owner.clone(), parent })
+    }
+    if line == 0 { fail Malformed { line: 1, reason: "empty" } }
+    if index.sites.len() != expected { fail Malformed { line, reason: "expected $expected sites, found ${index.sites.len()}" } }
+    index
+}
+
+priv fn kind_letter(kind: KeyKind) -> str {
+    match kind { .Named => "N", .Indexed => "I", .NamedIndexed => "M", .Auto => "A", .Scope => "S" }
+}
+
+priv fn letter_kind(letter: u8) -> Option<KeyKind> {
+    match letter {
+        'N' => .Some(.Named), 'I' => .Some(.Indexed), 'M' => .Some(.NamedIndexed), 'A' => .Some(.Auto), 'S' => .Some(.Scope)
+        _ => .None,
+    }
+}
+
+/// A `u32` written in plain digits.
+priv fn number(text: view str) -> Option<u32> {
+    let bytes: [u8] = text
+    if bytes.len() == 0 || bytes.len() > 10 { return .None }
+    let value: u64 = 0
+    for i in 0..bytes.len() {
+        if !is_digit(bytes[i]) { return .None }
+        value = value * 10 + (bytes[i] - '0').to_u64()
+    }
+    if value > 0xffff_ffff { .None } else { .Some(value.to_u32()) }
+}
+
+priv fn push_line(mut out: str, letter: str, value: str) {
+    out.push(letter)
+    push_escaped(mut out, value)
+    out.push("\n")
+}
+
+priv fn push_escaped(mut out: str, value: str) {
+    let bytes: [u8] = value
+    let from: u64 = 0
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b != '\\' && b != '\n' && b != '\r' && b != '\t' { continue }
+        out.push(value[from..i])
+        out.push(if b == '\\' { "\\\\" } else if b == '\n' { "\\n" } else if b == '\r' { "\\r" } else { "\\t" })
+        from = i + 1
+    }
+    out.push(value[from..value.len()])
+}
+
+priv fn unescaped(text: view str, line: u32) -> str fails { Malformed } {
+    let bytes: [u8] = text
+    let out: str = ""
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < bytes.len() {
+        if bytes[at] != '\\' {
+            at += 1
+            continue
+        }
+        out.push(text[from..at])
+        let code = byte_at(bytes, at + 1)
+        if code == '\\' { out.push("\\") }
+        else if code == 'n' { out.push("\n") }
+        else if code == 'r' { out.push("\r") }
+        else if code == 't' { out.push("\t") }
+        else { fail Malformed { line, reason: "bad escape" } }
+        at += 2
+        from = at
+    }
+    out.push(text[from..text.len()])
+    out
+}

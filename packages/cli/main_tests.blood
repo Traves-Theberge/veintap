@@ -1,0 +1,122 @@
+namespace hemostat.cli
+
+fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.parent(path) catch { NotFound { .. } => "/" })?
+    std.sys.write_text(path, text)?
+}
+
+priv const PAGE: str = "namespace app\npub fn draw(mut v: web.View<M>) {\n    v.div { v =>\n        v.br()\n    }\n}\n"
+
+fn make_app() needs { std.sys.Fs } fails { std.sys.IoError } {
+    put("/app/src/page.blood", PAGE)?
+    put("/app/package.blood", "Package { name: \"app\" }\n")?
+    put("/app/style.css", "v.div { v => }")?
+    put("/app/src/page_tests.blood", PAGE)?
+    for folder in [".blood", ".git", "dist", "target", "src/target"] { put("/app/$folder/x.blood", PAGE)? }
+}
+
+/// Every file under `root`, one per line, in order.
+fn files(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found: Vec<str> = []
+    let folders: Vec<str> = [root.clone()]
+    while folders.len() > 0 {
+        let folder = folders.pop() catch { NotFound { .. } => break }
+        for entry in std.sys.Fs.list(folder)? {
+            let path = "$folder/${entry.name}"
+            if entry.kind is .Dir { folders.push(move path) } else { found.push(move path) }
+        }
+    }
+    found.sort()
+    std.text.join(found, "\n")
+}
+
+test "index writes to stdout, or to a file" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        make_app()?
+        assert run(["index", "/app"]) == 0
+        let text = std.sys.Stdio.Capture.stdout_text()?
+        std.test.assert_eq("text", text, "hemostat-index 1 2\nfsrc/page.blood\noapp.draw\nA3:5\t-\tv.div\nA4:9\t0\tv.br\n")
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("2 calls in 2 files")
+        std.sys.Stdio.Capture.clear_stdout()
+        assert run(["index", "/app", "-o", "/out.txt"]) == 0
+        assert std.sys.Fs.read_text("/out.txt")? == text
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+    }
+}
+
+test "instrument copies the tree and leaves the source alone" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        make_app()?
+        let before = files("/app")?
+        assert run(["instrument", "/app", "-o", "/copy"]) == 0
+        std.test.assert_eq("files", files("/copy")?, "/copy/.hemostat-copy\n/copy/package.blood\n/copy/src/page.blood\n/copy/style.css")
+        assert std.sys.Fs.read_text("/copy/src/page.blood")?.contains("v.attr(\"data-hemostat\", \"src/page.blood:3:5|app.draw\")")
+        assert std.sys.Fs.read_text("/copy/style.css")? == "v.div { v => }"
+        assert files("/app")? == before
+        assert std.sys.Fs.read_text("/app/src/page.blood")? == PAGE
+        assert run(["instrument", "/app", "-o", "/copy"]) == 0
+    }
+}
+
+test "instrument refuses to write where it could do harm" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        make_app()?
+        put("/mine/notes.txt", "keep")?
+        for out in ["/app", "/app/out", "/app/../app/src", "/", "/mine", "/app/style.css", "/mine/notes.txt"] {
+            assert run(["instrument", "/app", "-o", out.clone()]) == 1
+        }
+        assert std.sys.Fs.read_text("/mine/notes.txt")? == "keep"
+        assert !std.sys.Fs.exists("/app/out")?
+        assert std.sys.Fs.read_text("/app/src/page.blood")? == PAGE
+        std.sys.Fs.symlink("/app/src", "/link")?
+        assert run(["instrument", "/app", "-o", "/link"]) == 1
+        put("/old/.hemostat-copy", "")?
+        std.sys.Fs.symlink("/app/src", "/old/src")?
+        assert run(["instrument", "/app", "-o", "/old"]) == 1
+        assert std.sys.Fs.read_text("/app/src/page.blood")? == PAGE
+    }
+}
+
+fn refused(args: [str], message: str) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } fails { std.Malformed } {
+    std.sys.Stdio.Capture.clear_stderr()
+    run(args) == 1 && std.sys.Stdio.Capture.stderr_text()?.contains(message)
+}
+
+test "failures say what is wrong and set the exit status" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        put("/a/file", "x")?
+        put("/bad/x.blood", "ok")?
+        std.sys.Fs.write("/bad/x.blood", [0xff])?
+        assert refused(["index", "/none"], "/none doesn't exist")?
+        assert refused(["index", "/a/file"], "not a directory")?
+        assert refused(["index", "/bad"], "/bad/x.blood is not UTF-8")?
+        assert refused(["index", "/a", "-o", "/no/dir/x"], "/no/dir")?
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+    }
+}
+
+fn wrong(args: [str]) -> str { try { "${parse(args)?}" } catch { Usage { message } => message } }
+
+test "arguments" {
+    assert parse(["help"])? == .Help
+    assert parse(["index", "--help"])? == .Help
+    assert parse(["instrument", "-o", "b", "a"])? == .Instrument { dir: "a", out: "b" }
+    assert parse(["index", "a"])? == .Index { dir: "a", out: .None }
+    std.test.assert_eq("none", wrong([]), "no command given")
+    std.test.assert_eq("command", wrong(["grab"]), "unknown command: grab")
+    std.test.assert_eq("dir", wrong(["index"]), "index needs a directory")
+    std.test.assert_eq("two", wrong(["index", "a", "b"]), "index takes one directory")
+    std.test.assert_eq("option", wrong(["index", "a", "-x"]), "unknown option: -x")
+    std.test.assert_eq("no value", wrong(["index", "a", "-o"]), "-o needs a path after it")
+    std.test.assert_eq("twice", wrong(["index", "a", "-o", "b", "-o", "c"]), "-o is given twice")
+    std.test.assert_eq("no out", wrong(["instrument", "a"]), "instrument needs -o <outdir>")
+}
+
+test "usage errors exit with 2 and help with 0" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        assert run([]) == 2
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("hemostat help")
+        assert run(["help"]) == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage:")
+    }
+}

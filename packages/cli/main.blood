@@ -1,0 +1,192 @@
+namespace hemostat.cli
+
+pub const HELP: str = """
+hemostat: find the source of anything a Blood app draws
+
+Usage:
+  hemostat index <dir> [-o <file>]
+      Write an index of every call that draws a node, to stdout or <file>.
+  hemostat instrument <dir> -o <outdir>
+      Copy <dir> to <outdir>, where each blood-web element also sets data-hemostat
+      to its file, line and column. Build and run the copy; <dir> is never changed.
+      Files you delete from <dir> later stay in <outdir>: delete it to start afresh.
+  hemostat help
+      Show this text.
+
+Both commands skip .blood, .git, dist, target, *_tests.blood and symbolic links.
+"""
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { run(std.os.args()) }
+}
+
+/// Runs one command and returns the exit status: 0 done, 1 failed, 2 called wrongly.
+pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        match parse(args)? {
+            .Help => std.sys.Stdio.write_out("$HELP\n")?,
+            .Index { dir, out } => write_index(dir, out)?,
+            .Instrument { dir, out } => instrument_tree(dir, out)?,
+        }
+        0
+    } catch {
+        Usage { message } => {
+            std.sys.Stdio.eprintln("hemostat: $message\nRun hemostat help to see how to use it.")
+            2
+        },
+        Failed { message } => {
+            std.sys.Stdio.eprintln("hemostat: $message")
+            1
+        },
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln(if path.is_empty() { "hemostat: ${kind.message()}" } else { "hemostat: $path: ${kind.message()}" })
+            1
+        },
+    }
+}
+
+@derive(Eq, Show)
+pub enum Command {
+    Help
+    Index { dir: str, out: Option<str> }
+    Instrument { dir: str, out: str }
+}
+
+@derive(Eq, Show)
+pub struct Usage { pub message: str }
+
+@derive(Eq, Show)
+pub struct Failed { pub message: str }
+
+pub fn parse(args: [str]) -> Command fails { Usage } {
+    if args.len() == 0 { fail Usage { message: "no command given" } }
+    let name = args[0]
+    if name == "help" || name == "--help" || name == "-h" { return .Help }
+    if name != "index" && name != "instrument" { fail Usage { message: "unknown command: $name" } }
+    let dir: Option<str> = .None
+    let out: Option<str> = .None
+    let i: u64 = 1
+    while i < args.len() {
+        let arg = args[i]
+        if arg == "--help" || arg == "-h" { return .Help }
+        if arg == "-o" {
+            if out is .Some(_) { fail Usage { message: "-o is given twice" } }
+            if i + 1 == args.len() || args[i + 1].is_empty() { fail Usage { message: "-o needs a path after it" } }
+            out = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        if arg.starts_with("-") { fail Usage { message: "unknown option: $arg" } }
+        if arg.is_empty() || dir is .Some(_) { fail Usage { message: "$name takes one directory" } }
+        dir = .Some(arg.clone())
+        i += 1
+    }
+    let .Some(from) = dir else { fail Usage { message: "$name needs a directory" } }
+    if name == "index" { return .Index { dir: move from, out: move out } }
+    let .Some(to) = out else { fail Usage { message: "instrument needs -o <outdir>" } }
+    .Instrument { dir: move from, out: move to }
+}
+
+priv fn write_index(dir: str, out: Option<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let root = source_dir(dir)?
+    let index = hemostat.index.Index {}
+    let files: u64 = 0
+    for file in list_files(root)? {
+        if !file.ends_with(".blood") { continue }
+        hemostat.index.scan(file, read_source(std.path.join(root, file))?, mut index)
+        files += 1
+    }
+    let text = hemostat.index.encode(index)
+    let unnamed: u64 = 0
+    for i in 0..index.sites.len() {
+        let site = index.sites[i]
+        if site.key.is_empty() && site.kind is .Named | .NamedIndexed | .Scope { unnamed += 1 }
+    }
+    let to: str = "stdout"
+    if out is .Some(path) {
+        std.sys.Fs.write_atomic(path, text)?
+        to = path.clone()
+    } else { std.sys.Stdio.write_out(text)? }
+    std.sys.Stdio.eprintln("Indexed ${index.sites.len()} calls in $files files to $to. $unnamed have a key that can't be read from the source.")
+}
+
+/// Marks a directory as ours, so that a later run may write over it.
+priv const MARKER: str = ".hemostat-copy"
+
+priv fn instrument_tree(dir: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let root = source_dir(dir)?
+    let target = std.sys.Fs.resolve(out)?
+    if overlap(root, target) { fail Failed { message: "$out and $dir overlap: choose an output directory outside the source" } }
+    // Listed before anything is written, so an unreadable source leaves no half-made copy.
+    let files = list_files(root)?
+    if std.sys.Fs.exists(target)? {
+        if !(std.sys.Fs.stat(target)?.kind is .Dir) { fail Failed { message: "$out is not a directory" } }
+        if std.sys.Fs.list(target)?.len() > 0 && !std.sys.Fs.exists(std.path.join(target, MARKER))? {
+            fail Failed { message: "$out already has files in it that hemostat didn't write: choose an empty directory" }
+        }
+    }
+    std.sys.Fs.make_dir_all(target)?
+    std.sys.Fs.write_atomic(std.path.join(target, MARKER), "Written by hemostat instrument. Safe to delete.\n")?
+    let marked: u64 = 0
+    for file in files {
+        let from = std.path.join(root, file)
+        let to = std.path.join(target, file)
+        let folder = std.path.parent(to) ?? ""
+        // A link inside an old copy could lead back into the source.
+        if overlap(root, std.sys.Fs.resolve(folder)?) { fail Failed { message: "$folder leads back into $dir" } }
+        std.sys.Fs.make_dir_all(folder)?
+        if file.ends_with(".blood") {
+            let text = read_source(from)?
+            let copy = hemostat.index.instrument(file, text)
+            if copy != text { marked += 1 }
+            std.sys.Fs.write_atomic(to, copy)?
+        } else { let _ = std.sys.Fs.copy_file(from, to)? }
+    }
+    std.sys.Stdio.eprintln("Copied ${files.len()} files to $out and marked the elements in $marked of them.")
+}
+
+priv fn overlap(a: str, b: str) -> bool {
+    let flavor = std.path.host_flavor()
+    a == b || std.path.is_under_in(flavor, a, b) || std.path.is_under_in(flavor, b, a)
+}
+
+priv fn source_dir(dir: str) -> str needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let root = std.sys.Fs.resolve(dir)?
+    if !std.sys.Fs.exists(root)? { fail Failed { message: "$dir doesn't exist" } }
+    if !(std.sys.Fs.stat(root)?.kind is .Dir) { fail Failed { message: "$dir is not a directory" } }
+    root
+}
+
+priv fn read_source(path: str) -> str needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    std.sys.Fs.read_text(path) catch {
+        std.Malformed { at } => fail Failed { message: "$path is not UTF-8 text (byte $at)" },
+        _ => ?,
+    }
+}
+
+/// Every file under `root` that isn't skipped, relative to it with forward slashes, in a stable order.
+priv fn list_files(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    let folders: Vec<str> = [""]
+    while folders.len() > 0 {
+        let folder = folders.pop() catch { NotFound { .. } => break }
+        let listing = std.sys.Fs.list_lossless(std.path.join(root, folder))?
+        if listing.invalid.len() > 0 { std.sys.Stdio.eprintln("hemostat: skipped ${listing.invalid.len()} names in $root/$folder that aren't UTF-8") }
+        for i in 0..listing.entries.len() {
+            let entry = listing.entries[i]
+            if is_skipped(entry.name) { continue }
+            let path = if folder.is_empty() { entry.name.clone() } else { "$folder/${entry.name}" }
+            match entry.kind {
+                .Dir => folders.push(move path),
+                .File => out.push(move path),
+                .Symlink | .Other => std.sys.Stdio.eprintln("hemostat: skipped $path: not a plain file or directory"),
+            }
+        }
+    }
+    out.sort()
+    out
+}
+
+priv fn is_skipped(name: str) -> bool {
+    name == ".blood" || name == ".git" || name == "dist" || name == "target" || name == MARKER || name.ends_with("_tests.blood")
+}
