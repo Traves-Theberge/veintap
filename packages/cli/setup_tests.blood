@@ -24,7 +24,7 @@ fn said() -> str needs { std.sys.Stdio.CaptureControl } fails { std.Malformed } 
 }
 
 test "a blood-web site: its build adds the picker to every page" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
         install()?
         put("/shop/main.blood", SITE)?
         assert run(["instrument", "/shop", "-o", "/copy", "--option", "toolbar=off"]) == 0
@@ -40,7 +40,7 @@ test "a blood-web site: its build adds the picker to every page" {
 }
 
 test "a site whose build can't be found is reported" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
         install()?
         put("/shop/main.blood", "fn f() { finish(web_build.Site.new(\"dist\")) }")?
         assert run(["instrument", "/shop", "-o", "/copy"]) == 0
@@ -49,7 +49,7 @@ test "a site whose build can't be found is reported" {
 }
 
 test "a page that a server writes gets the picker through its head" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
         install()?
         put("/shop/page.blood", "fn page() -> web.Head {\n    web.Head.new(\"Shop\")\n}\n")?
         assert run(["instrument", "/shop", "-o", "/copy"]) == 0
@@ -61,7 +61,7 @@ test "a page that a server writes gets the picker through its head" {
 }
 
 test ".html pages get the picker beside them, and other .html files don't" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
         install()?
         put("/web/index.html", "<!doctype html>\n<body>\n<p>x</p>\n</body>\n")?
         put("/web/docs/a.html", "<!DOCTYPE html><p>x</p><!-- </body> -->")?
@@ -83,7 +83,7 @@ test ".html pages get the picker beside them, and other .html files don't" {
 }
 
 test "the picker stays out when asked, when it is there already, and when there is no page" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
         install()?
         put("/shop/main.blood", SITE)?
         assert run(["instrument", "/shop", "-o", "/plain", "--no-picker"]) == 0
@@ -104,7 +104,7 @@ test "the picker stays out when asked, when it is there already, and when there 
 }
 
 test "without the picker's files, a site says what to do" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
         put("/shop/main.blood", SITE)?
         assert refused(["instrument", "/shop", "-o", "/copy"], "scripts/install.sh")?
         assert run(["instrument", "/shop", "-o", "/copy", "--no-picker"]) == 0
@@ -113,9 +113,15 @@ test "without the picker's files, a site says what to do" {
 
 test "picker options" {
     assert parse(["instrument", "a", "-o", "b", "--no-picker"])? == .Dev { dir: "a", out: .Some("b"), picker: .None }
-    assert parse(["instrument", "a", "-o", "b", "--option", "toolbar=off", "--option", "wasm=a\"&"])? == .Dev { dir: "a", out: .Some("b"), picker: .Some(" data-toolbar=\"off\" data-wasm=\"a&quot;&amp;\"") }
+    assert parse(["instrument", "a", "-o", "b", "--option", "toolbar=off", "--option", "wasm=a\"&"])? == .Dev { dir: "a", out: .Some("b"), picker: .Some([Setting { name: "toolbar", value: "off" }, Setting { name: "wasm", value: "a\"&" }]) }
+    std.test.assert_eq("attributes", page_attributes([Setting { name: "toolbar", value: "off" }, Setting { name: "hue", value: "9" }, Setting { name: "wasm", value: "a\"&" }]), " data-toolbar=\"off\" data-wasm=\"a&quot;&amp;\"")
     assert wrong(["instrument", "a", "-o", "b", "--option", "colour=red"]).starts_with("unknown picker option: colour. There are: activation-mode")
     assert wrong(["instrument", "a", "-o", "b", "--option", "toolbar"]).starts_with("--option needs NAME=VALUE")
+    std.test.assert_eq("twice", wrong(["dev", "a", "--option", "hue=1", "--option", "hue=2"]), "--option hue is given twice")
+    for bad in ["toolbar=no", "context-lines=21", "context-lines=-1", "key-hold-duration=", "hue=1.5", "hue=1-1", "shortcut=Alt+Hello", "shortcut=a+b", "freezes=1", "activation-mode=Hold", "wasm="] {
+        assert wrong(["dev", "a", "--option", bad.clone()]).contains(" needs ")
+    }
+    for good in ["toolbar=on", "context-lines=0", "key-hold-duration=300", "hue=-120", "shortcut=Alt+K", "shortcut=ctrl", "freezes=false"] { std.test.assert_eq(good, wrong(["dev", "a", "--option", good.clone()]).contains("needs"), false) }
     std.test.assert_eq("both", wrong(["instrument", "a", "-o", "b", "--no-picker", "--option", "toolbar=off"]), "--option has no use with --no-picker")
     std.test.assert_eq("index", wrong(["index", "a", "--no-picker"]), "unknown option: --no-picker")
 }

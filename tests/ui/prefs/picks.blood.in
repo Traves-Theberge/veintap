@@ -1,0 +1,40 @@
+/// Goes into the development copy as a test: picks in it on a window without a screen.
+namespace prefs
+
+fn event(kind: u32, a: i32, b: i32) -> ui.engine.HostEvent { ui.engine.HostEvent { kind, mods: 0, a, b, t_ns: 1000000000 } }
+
+/// A click at `part` of the width of `at`.
+fn click(at: ui.Rect, part: f32) -> [ui.engine.HostEvent; 3] {
+    let x = (16.0 * (at.x + at.w * part)).to_i32()
+    let y = (16.0 * (at.y + at.h / 2.0)).to_i32()
+    [event(ui.engine.EV_MOVE, x, y), event(ui.engine.EV_DOWN, x, y), event(ui.engine.EV_UP, x, y)]
+}
+
+fn pick(mut grab: veintap.overlay.Grab, mut w: ui.Scene<Msg>, at: ui.Rect, part: f32) -> str {
+    grab.activate(w)
+    for ev in click(at, part) { let _ = grab.input(mut w, ev) }
+    grab.take_copy() ?? "nothing"
+}
+
+fn answer(mut s: Prefs, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let sink = move cmds
+    on(mut s, move msg, mut sink)
+    move sink
+}
+
+test "it works as before, and its parts are copied with their source" {
+    provide { ui.WindowHost } {
+        let grab = veintap.setup.grab()
+        let sh = ui.Window.headless(.Dark)
+        let w = ui.Scene.open<Msg>(64, 320.0, 200.0)
+        let s = Prefs {}
+        let none: Vec<ui.engine.HostEvent> = []
+        assert veintap.overlay.turn_with(mut grab, mut s, mut sh, mut w, none, draw, answer)
+        let at = w.rect_of(ui.key("s").child("s")) ?? ui.Rect.zero()
+        assert veintap.overlay.turn_with(mut grab, mut s, mut sh, mut w, click(at, 0.5), draw, answer)
+        assert s.checked
+        assert pick(mut grab, mut w, at, 0.5).starts_with("[<ui.kit.switch \"On\" key=\"s\" role=\"switch\" on> in prefs.draw (at main.blood:7:48)]\n")
+        assert pick(mut grab, mut w, at, 0.84).contains("drawn at ui.kit/")
+        assert s.checked
+    }
+}

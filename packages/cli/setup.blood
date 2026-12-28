@@ -5,23 +5,123 @@ namespace veintap.cli
 /// that don't load blood-web's own copy of it.
 priv const PICKER_FILES: [str; 3] = ["veintap.js", "veintap.wasm", "blood-dom.min.js"]
 
-priv const OPTIONS: [str; 7] = ["activation-mode", "allow-activation-inside-input", "context-lines", "key-hold-duration", "runtime", "toolbar", "wasm"]
+/// Set with `--option`. A page takes the first seven as attributes of the picker's script tag, and an app
+/// made with `ui` all but `runtime` and `wasm`.
+priv const OPTIONS: [str; 11] = ["activation-mode", "allow-activation-inside-input", "context-lines", "key-hold-duration", "runtime", "toolbar", "wasm", "editor-url", "freezes", "hue", "shortcut"]
+priv const PAGE_OPTIONS: u64 = 7
 
-/// `NAME=VALUE` as an attribute of the picker's script tag, with a space before it.
-fn option_attribute(option: str) -> str fails { Usage } {
+/// An option and its value, which `setting` has checked.
+@derive(Eq, Show)
+pub struct Setting { pub name: str, pub value: str }
+
+/// Reads `NAME=VALUE`.
+fn setting(option: str) -> Setting fails { Usage } {
     let at = option.find("=") catch { NotFound { .. } => fail Usage { message: "--option needs NAME=VALUE, not $option" } }
     let name = option[0..at].clone()
     let value = option[at + 1..option.len()].clone()
-    for known in OPTIONS {
-        if known == name { return " data-$name=\"${value.replace("&", "&amp;").replace("\"", "&quot;")}\"" }
+    let wants: Option<str> = match name {
+        "activation-mode" => one_of(value, ["toggle", "hold"])
+        "allow-activation-inside-input" | "freezes" => one_of(value, ["true", "false"])
+        "toolbar" => one_of(value, ["on", "off"])
+        "context-lines" => if whole(value, 20) { .None } else { .Some("a whole number from 0 to 20") }
+        "key-hold-duration" => if whole(value, 60000) { .None } else { .Some("a whole number of milliseconds") }
+        "hue" => if whole(if value.starts_with("-") { value[1..value.len()].clone() } else { value.clone() }, 360) { .None } else { .Some("a whole number of degrees, from -360 to 360") }
+        "shortcut" => if is_shortcut(value) { .None } else { .Some("keys such as Alt+K") }
+        "editor-url" | "runtime" | "wasm" => if value.is_empty() { .Some("an address") } else { .None }
+        _ => {
+            let names: str = ""
+            for known in OPTIONS { names.push(" "); names.push(known) }
+            fail Usage { message: "unknown picker option: $name. There are:$names" }
+        }
     }
-    let names: str = ""
-    for known in OPTIONS { names.push(" "); names.push(known) }
-    fail Usage { message: "unknown picker option: $name. There are:$names" }
+    if wants is .Some(kind) { fail Usage { message: "--option $name needs $kind, not $value" } }
+    Setting { name, value }
 }
 
-/// Adds the picker to the pages of `target`, the copy of `files`. `attributes` go on its script tag.
-fn add_picker(target: str, files: Vec<str>, attributes: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+/// What the value should have been, when it is none of `names`.
+priv fn one_of(value: str, names: Vec<str>) -> Option<str> {
+    for name in names { if name == value { return .None } }
+    .Some(std.text.join(names, " or "))
+}
+
+priv fn whole(value: str, most: u64) -> bool {
+    let bytes: [u8] = value
+    if bytes.len() == 0 || bytes.len() > 6 { return false }
+    let number: u64 = 0
+    for i in 0..bytes.len() {
+        if bytes[i] < '0' || bytes[i] > '9' { return false }
+        number = number * 10 + (bytes[i] - '0').to_u64()
+    }
+    number <= most
+}
+
+/// Whether `veintap.overlay.Shortcut.parse` can read it.
+priv fn is_shortcut(value: str) -> bool {
+    let keys: u64 = 0
+    for part in value.split("+") {
+        match part.trim().lower() {
+            "meta" | "cmd" | "command" | "super" | "win" | "windows" | "ctrl" | "control" | "shift" | "alt" | "option" | "opt" => ()
+            "enter" | "escape" | "esc" | "space" | "tab" => keys += 1
+            name => { if std.text.char_count(name) != 1 { return false }; keys += 1 }
+        }
+    }
+    keys < 2
+}
+
+/// The settings as attributes of a script tag, each with a space before it.
+priv fn page_attributes(settings: Vec<Setting>) -> str {
+    let out: str = ""
+    for entry in settings {
+        if !is_page_option(entry.name) { continue }
+        out.push(" data-${entry.name}=\"${entry.value.replace("&", "&amp;").replace("\"", "&quot;")}\"")
+    }
+    out
+}
+
+priv fn is_page_option(name: str) -> bool {
+    for i in 0..PAGE_OPTIONS { if OPTIONS[i] == name { return true } }
+    false
+}
+
+/// The settings as fields of `veintap.overlay.Options`.
+fn ui_options(settings: Vec<Setting>) -> str {
+    let out: Vec<str> = []
+    for entry in settings {
+        let value = entry.value
+        match entry.name {
+            "activation-mode" => out.push("activation: ${if value == "hold" { ".Hold" } else { ".Toggle" }}")
+            "allow-activation-inside-input" => out.push("allow_in_field: $value")
+            "context-lines" => out.push("context_lines: $value")
+            "editor-url" => out.push("editor_url: \"${literal(value)}\"")
+            "freezes" => out.push("freezes: $value")
+            "hue" => out.push("hue: $value.0")
+            "key-hold-duration" => out.push("hold_ms: $value")
+            "shortcut" => out.push("shortcut: veintap.overlay.Shortcut.parse(\"${literal(value)}\")")
+            "toolbar" => out.push("toolbar: ${if value == "off" { ".Never" } else { ".Always" }}")
+            _ => ()
+        }
+    }
+    std.text.join(out, ", ")
+}
+
+/// What a copy has that takes the settings.
+@derive(Copy)
+struct Targets { has_ui: bool, has_pages: bool }
+
+/// Says which settings the copy has no use for.
+fn note_unused(settings: Vec<Setting>, targets: Targets) needs { std.sys.Stdio } {
+    for entry in settings {
+        if !is_page_option(entry.name) && !targets.has_ui { std.sys.Stdio.eprintln("veintap: --option ${entry.name} has an effect only in apps made with ui") }
+        if (entry.name == "runtime" || entry.name == "wasm") && targets.has_ui && !targets.has_pages { std.sys.Stdio.eprintln("veintap: --option ${entry.name} has no effect in an app made with ui") }
+    }
+}
+
+/// The folder of the running program, where `scripts/install.sh` puts what a copy needs.
+fn program_folder() -> str needs { std.sys.Fs } { std.path.parent(std.sys.Fs.resolve("/proc/self/exe") ?? "") ?? "" }
+
+/// Adds the picker to the pages of `target`, the copy of `files`, but not to those of `others`. Returns whether there were any.
+fn add_picker(target: str, files: Vec<str>, settings: Vec<Setting>, others: Vec<str>) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let attributes = page_attributes(settings)
     let blood: Vec<str> = []
     let pages: Vec<str> = []
     let has_views = false
@@ -36,12 +136,12 @@ fn add_picker(target: str, files: Vec<str>, attributes: str) needs { std.sys.Fs,
         }
         if text.contains("veintap.js") {
             std.sys.Stdio.eprintln("$file already names veintap.js, so the picker was not added to any page.")
-            return
+            return true
         }
         if file.ends_with(".blood") {
             if text.contains("web.View") || text.contains("web.Document") { has_views = true }
             blood.push(file.clone())
-        } else if is_page(text) && !is_component(file, files) { pages.push(file.clone()) }
+        } else if is_page(text) && !is_component(file, files) && !others.contains(file) { pages.push(file.clone()) }
     }
 
     let changed: Vec<Change> = []
@@ -85,14 +185,14 @@ fn add_picker(target: str, files: Vec<str>, attributes: str) needs { std.sys.Fs,
     }
     let is_lost = changed.len() == 0 && has_views
     if is_lost { folders.push("veintap") }
-    if folders.len() == 0 { return }
+    if folders.len() == 0 { return false }
 
-    let from = std.path.parent(std.sys.Fs.resolve("/proc/self/exe") ?? "") ?? ""
+    let from = program_folder()
     for name in PICKER_FILES {
         if std.sys.Fs.exists(std.path.join(from, name))? { continue }
         if is_lost {
             std.sys.Stdio.eprintln("No page was found to add the picker to.")
-            return
+            return false
         }
         fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run scripts/install.sh in Veintap's folder, or use --no-picker" }
     }
@@ -110,6 +210,7 @@ fn add_picker(target: str, files: Vec<str>, attributes: str) needs { std.sys.Fs,
         if !attributes.is_empty() { std.sys.Stdio.eprintln("veintap: --option has no effect on pages that your own server writes") }
     }
     if is_lost { std.sys.Stdio.eprintln("No page was found to add the picker to. Serve $target/veintap as /veintap/, and add this to your page:\n  ${script_tag("/veintap/veintap.js", attributes)}") }
+    true
 }
 
 priv struct Change {

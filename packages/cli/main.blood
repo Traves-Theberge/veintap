@@ -14,7 +14,8 @@ Usage:
       its file, line and column.
       In a package that depends on veintap.tui, veintap.batatui or veintap.eddatui,
       each call that draws also says where it is.
-      The pages of the copy also get the picker, unless you give --no-picker;
+      The pages of the copy also get the picker, and so does the window or the browser
+      surface of an app made with ui, unless you give --no-picker.
       --option sets one of its options, such as toolbar=off.
       Build and run the copy; <dir> is never changed.
       Files you delete from <dir> later stay in <outdir>: delete it to start afresh.
@@ -37,7 +38,7 @@ pub fn main() -> u8 {
 }
 
 /// Runs one command and returns the exit status: 0 done, 1 failed, 2 called wrongly.
-pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+pub fn run(args: [str]) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     try {
         match parse(args)? {
             .Help => std.sys.Stdio.write_out("$HELP\n")?,
@@ -65,9 +66,9 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
 pub enum Command {
     Help
     Index { dir: str, out: Option<str>, libraries: Vec<Library> }
-    /// Without `out`, the copy is made beside `dir`. `picker` holds the attributes of its script
-    /// tag, or `.None` to leave it out.
-    Dev { dir: str, out: Option<str>, picker: Option<str> }
+    /// Without `out`, the copy is made beside `dir`. `picker` holds its options, or is
+    /// `.None` to leave it out.
+    Dev { dir: str, out: Option<str>, picker: Option<Vec<Setting>> }
 }
 
 /// The source of a library, and the name that its files get in the index.
@@ -88,7 +89,7 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
     let dir: Option<str> = .None
     let out: Option<str> = .None
     let has_picker = true
-    let attributes: str = ""
+    let settings: Vec<Setting> = []
     let libraries: Vec<Library> = []
     let i: u64 = 1
     while i < args.len() {
@@ -114,7 +115,9 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
         }
         if name != "index" && arg == "--option" {
             if i + 1 == args.len() { fail Usage { message: "--option needs NAME=VALUE after it" } }
-            attributes.push(option_attribute(args[i + 1])?)
+            let chosen = setting(args[i + 1])?
+            for known in settings { if known.name == chosen.name { fail Usage { message: "--option ${chosen.name} is given twice" } } }
+            settings.push(move chosen)
             i += 2
             continue
         }
@@ -126,8 +129,8 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
     let .Some(from) = dir else { fail Usage { message: "$name needs a directory" } }
     if name == "index" { return .Index { dir: move from, out: move out, libraries: move libraries } }
     if name == "instrument" && out is .None { fail Usage { message: "instrument needs -o <outdir>" } }
-    if !has_picker && !attributes.is_empty() { fail Usage { message: "--option has no use with --no-picker" } }
-    .Dev { dir: move from, out: move out, picker: if has_picker { .Some(move attributes) } else { .None } }
+    if !has_picker && settings.len() > 0 { fail Usage { message: "--option has no use with --no-picker" } }
+    .Dev { dir: move from, out: move out, picker: if has_picker { .Some(move settings) } else { .None } }
 }
 
 priv fn library(option: str) -> Library fails { Usage } {
@@ -180,7 +183,7 @@ priv fn beside(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     "$path-dev"
 }
 
-priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Setting>>) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let root = source_dir(dir)?
     let out = if chosen is .Some(path) { path.clone() } else { beside(dir)? }
     let target = std.sys.Fs.resolve(out)?
@@ -215,8 +218,12 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<str>) need
             std.sys.Fs.write_atomic(to, copy)?
         } else { let _ = std.sys.Fs.copy_file(from, to)? }
     }
-    std.sys.Stdio.eprintln("Copied ${files.len()} files to $out and marked the elements in $marked of them.")
-    if picker is .Some(attributes) { add_picker(target, files, attributes)? }
+    std.sys.Stdio.eprintln(if marked == 0 { "Copied ${files.len()} files to $out." } else { "Copied ${files.len()} files to $out and marked the elements in $marked of them." })
+    if picker is .Some(settings) {
+        let drawn = add_ui_picker(root, target, files, settings)?
+        let has_pages = add_picker(target, files, settings, drawn.pages)?
+        note_unused(settings, Targets { has_ui: drawn.is_found, has_pages })
+    }
 }
 
 /// The terminal libraries that the package of `file` has an adapter for.
