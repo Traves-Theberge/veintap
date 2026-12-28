@@ -56,7 +56,7 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 | [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | Needs [an update](https://github.com/sureshkrishnan-ai/bloodcell/pull/1) for Blood 0.0.25 and [a way in for tools](https://github.com/Traves-Theberge/veintap/issues/3) |
 | [bone-native](https://github.com/tuancookiez-hub/bone-native) | Planned | |
 | [ichor](https://github.com/flazouh/ichor), by flazouh | Planned | |
-| [Oxy](https://github.com/mysbryce/oxy), native windows | Planned | |
+| [Oxy](https://github.com/mysbryce/oxy), native windows | Planned | Needs [an update](https://github.com/mysbryce/oxy/issues/19) for Blood 0.0.25 |
 | [clots](https://github.com/devagrawal09/clots) | Planned | Needs [an update](https://github.com/devagrawal09/clots/pull/1) for Blood 0.0.25 and [line numbers](https://github.com/Traves-Theberge/veintap/issues/1) |
 | [SaltyUI](https://github.com/KVoltNeon/SaltyUI) | Planned | |
 | [blood-gtk](https://github.com/nskier/blood-gtk) | Planned | |
