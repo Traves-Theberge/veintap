@@ -4,7 +4,7 @@ Bugs, ideas and missing libraries go in [the issues](https://github.com/Traves-T
 
 ## Set up
 
-You need Linux or WSL, [Blood](https://github.com/anomalyco/blood) 0.0.25, Clang, `wasm-ld` and rsync. The browser tests also need Node.js, Chrome and [Playwright](https://playwright.dev).
+Veintap supports Blood 0.0.25 and has no workarounds for older versions. You need Linux or WSL, [Blood](https://github.com/anomalyco/blood) 0.0.25, Clang, `wasm-ld` and rsync. The browser tests also need Node.js, Chrome and [Playwright](https://playwright.dev).
 
 ## Check a change
 

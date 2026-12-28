@@ -2,20 +2,45 @@
 
 Points at elements of a running Blood app and copies where they come from. Development only: don't ship it.
 
-## In a window
+## Set it up
 
-```blood
-let index = veintap.index.Index {}
-veintap.index.scan("src/app.blood", SOURCE, mut index)
-let grab = veintap.overlay.Grab.new(move index, veintap.overlay.Options {})
+```sh
+veintap dev my-app
 ```
 
-Pass `grab` to `veintap.overlay.run`, which opens the window, or call `veintap.overlay.turn` from your own loop.
+This writes a development copy, `my-app-dev`, in which the picker is already set up when your app
 
-## In a browser
+- opens its window with `ui.app.run(..)` or `ui.run(..)`, or
+- keeps a `ui.web.Surface` in a struct in a `std.hot` box, as Blood's own `tools/ui-preview/frame.blood` does, and has a page that loads Blood's `host.js`.
 
-1. Keep a `Grab` beside the surface and call `veintap.overlay.step(mut grab, mut surface, ..)` where you called `surface.step_with(..)`.
-2. Export `overlay_call`. It hands the page's requests to `Grab.host_call`:
+The [guide](../../docs/guide.md#apps-made-with-ui) has the steps and the options. For any other app, the command prints what is left to do, and you add it to the copy as below. The copy has a package `veintap.setup`, which holds the index of your source and of your libraries:
+
+- `veintap.setup.grab()` is the picker of a window, and `veintap.setup.browser_grab()` that of a browser surface.
+- Your app's package already depends on `veintap.setup` and `veintap.overlay`.
+
+The next `veintap dev` writes your files again, so keep the lines that you add.
+
+## By hand, in a window
+
+`veintap.overlay.run_app(grab, ..)` takes what `ui.app.run(..)` takes, `run_ui` what `ui.run(..)` takes, and `run` a `ui.App`.
+
+In a loop of your own, `turn_with` handles the events and draws one frame, in place of your calls that route events and step the scene. `draw` and `on` are those of `ui.run`:
+
+```blood
+let grab = veintap.setup.grab()
+let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 } for _ in 0..32]
+let count: u64 = 0
+while veintap.overlay.turn_with(mut grab, mut state, mut window, mut scene, events[0..count], draw, on) {
+    count = window.poll_window(16, mut events[0..32], mut scene, ui.OutlineText {})
+}
+```
+
+`turn` does the same for a `ui.App`. A window that `ui.app.Runner` opens can't have the picker, because the runner shows neither its events nor its scene.
+
+## By hand, in a browser
+
+1. Keep a field `grab: veintap.overlay.Grab` beside the surface, made with `veintap.setup.browser_grab()`, and call `veintap.overlay.step(mut s.grab, mut s.surface, ..)` where you called `s.surface.step_with(..)`. For `s.surface.step(..)`, it is `veintap.overlay.step_app`.
+2. Export `overlay_call`; its name is already in the `ffi` symbols of the copy's `package.blood`. It hands the page's requests to `Grab.host_call`:
 
    ```blood
    @export("overlay_call")
@@ -27,14 +52,14 @@ Pass `grab` to `veintap.overlay.run`, which opens the window, or call `veintap.o
    }
    ```
 
-3. Load `js/overlay.js` with a script tag of its own before Blood's `host.js`:
+3. Put `overlay.js`, which `veintap dev` writes, beside Blood's `host.js`, and load it first:
 
    ```html
    <script type="module" src="overlay.js"></script>
    <script type="module" src="host.js"></script>
    ```
 
-`overlay.js` forwards what `host.js` leaves out (shortcuts, key releases, the right button), writes the clipboard and stores the toolbar's place. Set `confirms_copy: true` in a browser, so that "Copied" waits for the clipboard. A page that steps the surface itself imports `connect` from the file instead.
+`overlay.js` forwards what `host.js` leaves out (shortcuts, key releases, the right button), writes the clipboard and stores the toolbar's place. `browser_grab()` sets `confirms_copy: true`, so that "Copied" waits for the clipboard. A page that steps the surface itself imports `connect` from the file instead.
 
 ## Controls
 
@@ -49,6 +74,8 @@ Pass `grab` to `veintap.overlay.run`, which opens the window, or call `veintap.o
 | Stop | Escape |
 
 ## Options
+
+`veintap dev` sets most of them with [`--option`](../../docs/guide.md#options). In code they are fields of `veintap.overlay.Options`:
 
 | Field | Default | Meaning |
 |---|---|---|

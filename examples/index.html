@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Veintap samples</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme:dark; font:15px/1.5 system-ui,sans-serif; color:#fbeeea; background:#0d0304 }
+  * { box-sizing:border-box }
+  body { margin:0; border-top:6px solid #b3001b }
+  main { max-width:760px; margin:0 auto; padding:48px 20px 64px }
+  h1 { font-size:28px; line-height:1.2; margin:0 0 8px; letter-spacing:-.02em }
+  h2 { font-size:15px; margin:40px 0 8px }
+  p { margin:0; max-width:60ch; color:#cfa9a3 }
+  kbd { font:inherit; font-size:13px; color:#fbeeea; border:1px solid #5c0611; border-radius:5px; padding:1px 6px }
+  ul { list-style:none; margin:28px 0 0; padding:0; border-radius:12px; overflow:hidden; background:#1c0608 }
+  li + li { border-top:1px solid #0d0304 }
+  a, .off { display:grid; grid-template-columns:1fr auto; gap:0 16px; padding:14px 18px; color:inherit; text-decoration:none }
+  a:hover { background:#2a090d }
+  a:active { background:#5c0611 }
+  a:focus-visible { outline:2px solid #ff5a5f; outline-offset:-2px; border-radius:12px }
+  strong { font-weight:600 }
+  .about { grid-column:1; color:#cfa9a3; font-size:13px }
+  .state { grid-column:2; grid-row:1 / span 2; align-self:center; text-align:right; font-size:13px; font-variant-numeric:tabular-nums; color:#e9b9b3 }
+  .state.good { color:#fbeeea }
+  .state.bad { color:#ff8a8e }
+</style>
+<main>
+  <h1>Veintap samples</h1>
+  <p>One small app per Blood UI library, each with Veintap in it. Hold <kbd>Ctrl</kbd> <kbd>C</kbd>, point at something and click: its source is copied, and the app doesn't react.</p>
+  <ul id="samples"></ul>
+  <h2>Left out</h2>
+  <div id="left"></div>
+</main>
+<script type="module">
+  const load = async (path) => { const response = await fetch(path); return response.ok ? response.json() : null; };
+  const make = (tag, name, text) => { const element = document.createElement(tag); element.className = name; element.textContent = text; return element; };
+  const { samples, left_out } = await load("samples.json");
+  const results = {};
+  const built = await Promise.all(samples.map(async ({ name }) => {
+    if (!(await fetch(`${name}/`, { method: "HEAD" })).ok) return false;
+    results[name] = await load(`${name}/checks.json`).catch(() => null);
+    return true;
+  }));
+  for (const [index, sample] of samples.entries()) {
+    const row = document.createElement(built[index] ? "a" : "div"), checks = results[sample.name];
+    if (built[index]) row.href = `${sample.name}/`; else row.className = "off";
+    const state = !built[index] ? "Not built yet" : checks?.total ? `${checks.passed} of ${checks.total} checks pass${checks.limits?.length ? `, ${checks.limits.length} known limit` : ""}` : "Runs, not checked yet";
+    const mood = checks?.total ? (checks.passed === checks.total ? "good" : "bad") : "";
+    row.append(make("strong", "", sample.title), make("span", "about", [`by ${sample.by}.`, sample.note].filter(Boolean).join(" ").replace(/^by Blood's own library\./, "Blood's own library.")), make("span", `state ${mood}`, state));
+    const item = document.createElement("li"); item.append(row); document.getElementById("samples").append(item);
+  }
+  for (const { title, why } of left_out) document.getElementById("left").append(make("p", "", `${title}. ${why}`));
+</script>
+</html>

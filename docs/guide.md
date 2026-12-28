@@ -1,4 +1,4 @@
-# Use Veintap in a Blood website
+# Use Veintap in a Blood website or app
 
 Veintap latches onto an element of your page and draws out its source: the file, the line and the function that wrote it. You click an element, paste the result into your coding agent, and the agent knows where to work.
 
@@ -9,7 +9,7 @@ You work on a development copy of your site. Your own source never changes, and 
 - Linux, or Windows with WSL. Veintap has not been tried on macOS.
 - [Blood](https://github.com/anomalyco/blood) 0.0.25 as `blood` on your `PATH`.
 - Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`.
-- A site made with [blood-web](https://github.com/anomalyco/blood-web), or plain `.html` pages. [blood-clot](https://github.com/ChandlerBaskins/blood-clot) is in progress: expect gaps.
+- An app made with Blood's `ui`, a site made with [blood-web](https://github.com/anomalyco/blood-web), or plain `.html` pages. [blood-clot](https://github.com/ChandlerBaskins/blood-clot) is in progress: expect gaps.
 - Chrome. Veintap is tested there.
 
 On WSL, keep Veintap and your site in your Linux home folder, not under `/mnt/c`. Blood does not build there.
@@ -37,7 +37,7 @@ rm ~/.local/bin/veintap
 rm -r ~/.local/share/veintap
 ```
 
-The folder holds the program `veintap`, `veintap.js`, `veintap.wasm`, `blood-dom.min.js` and `LICENSE`.
+The folder holds the program `veintap`, `veintap.js`, `veintap.wasm`, `blood-dom.min.js`, `LICENSE`, and the source of the picker for apps made with `ui` in `packages`.
 
 ## Set up a blood-web site
 
@@ -106,6 +106,45 @@ To mark the elements without adding the picker, use `--no-picker`:
 ```sh
 veintap dev my-site --no-picker
 ```
+
+## Apps made with `ui`
+
+An app that Blood's `ui` draws, in a window or in a browser, is set up with the same command:
+
+```sh
+veintap dev my-app
+```
+
+```txt
+Copied 3 files to my-app-dev.
+Added the picker to the window that main.blood opens.
+A copy can also say where hero, ui.kit draws a part.
+```
+
+**In a window.** The picker goes into each `ui.app.run(..)` and `ui.run(..)`. Build and run the copy as you do your app:
+
+```sh
+cd my-app-dev
+blood run
+```
+
+On Linux and WSL, Blood opens a window only when it finds the headers of Wayland, XCB, xkbcommon, FreeType, HarfBuzz and Fontconfig, and `wgpu-native`. If your own app opens its window, so does the copy.
+
+**In a browser.** The picker goes around the `ui.web.Surface`, and Blood's `host.js` gets a file `overlay.js` beside it. That works for an app that keeps its surface as Blood's own example, `tools/ui-preview`, does. Build the wasm file of the copy as you do your app's, and serve the folder of the page, for example with `veintap serve my-app-dev/page`. If your build copies `host.js` to another folder, copy `overlay.js` with it.
+
+The keys and the menu are those of the web picker. What you copy names your own line first, and then the line of the library that draws the part:
+
+```txt
+[<switch "Reverse rows" off> inside <ui.kit.switch "reorder"> in preview.draw (at switches.blood:34:9)]
+  drawn at ui.kit/switch.blood:135:21
+  in preview.draw v.col "general" (at switches.blood:30:5)
+```
+
+For that, Veintap reads the libraries in your `package.lock` from Blood's package cache. If it says that a source is missing, run `blood pkg lock` in your app, and then `veintap dev` again.
+
+**Windows opened with `ui.app.Runner`, and loops of your own,** are left as they are. The command prints what to call instead, and [veintap.overlay](../packages/overlay/README.md) shows how.
+
+The copy is a workspace, with the picker's packages in its `veintap` folder. Nothing is added to your own app.
 
 ## The daily loop
 
@@ -193,8 +232,12 @@ veintap dev my-site --option toolbar=off --option context-lines=0
 | `key-hold-duration=300` | How long to hold the keys, in milliseconds | `100` |
 | `allow-activation-inside-input=false` | Ignore the keys in text fields | `true` |
 | `context-lines=0` | How many enclosing elements to list, 0 to 20 | `3` |
-| `runtime=/assets/app.js` | The address of your page's blood-web script, if its name lacks `blood-dom` | found by name |
-| `wasm=/other/veintap.wasm` | The address of `veintap.wasm`, if you moved it | beside `veintap.js` |
+| `hue=120` | Turn the colours by this many degrees, -360 to 360: 120 is green, 240 blue. Only for apps made with `ui` | `0` |
+| `freezes=false` | Let the app go on while you pick. Only for apps made with `ui` | `true` |
+| `shortcut=Alt+K` | Other keys to hold. Only for apps made with `ui` | **Ctrl+C**, **⌘C** |
+| `editor-url=vscode://file/home/me/my-app/{file}:{line}:{col}` | Adds "Open" to the menu. Only for apps made with `ui`, in a browser | none |
+| `runtime=/assets/app.js` | The address of your page's blood-web script, if its name lacks `blood-dom`. Only for pages | found by name |
+| `wasm=/other/veintap.wasm` | The address of `veintap.wasm`, if you moved it. Only for pages | beside `veintap.js` |
 
 If you add the script by hand, each option is an attribute with `data-` before it, such as `data-toolbar="off"`. Pages that your own server writes can't take `--option`.
 

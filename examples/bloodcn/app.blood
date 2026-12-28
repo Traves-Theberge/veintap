@@ -1,0 +1,359 @@
+/// Every kind of part a page can have, drawn with bloodcn. The sections are the same in each example.
+namespace example
+
+enum Msg {
+    Tick, Press, Play, Skip { by: u64 }, Name { text: str }, City, PickCity { ix: u64 }, Agree, Alerts, Volume { to: f32 }, Tab { ix: u64 }
+    OpenDialog, CloseDialog, Confirm, Menu, Act { ix: u64 }, Notify, Seen { id: u64 }, Add, Up { ix: u64 }, Remove { id: u64 }
+    Month { by: i64 }, Day { date: shadcn.Date }, Slide { ix: u64 }, Fold, Palette, Query { text: str }, Move { by: i64 }, Command { ix: u64 }
+}
+
+struct Person { id: u64, name: str }
+
+struct Model {
+    ticks: u64 = 0
+    presses: u64 = 0
+    is_playing: bool = true
+    song: u64 = 0
+    name: str = ""
+    notes: Option<shadcn.TextareaState> = shadcn.TextareaState.new("notes", "")
+    city: Option<u64> = .None
+    is_city_open: bool = false
+    agrees: bool = false
+    has_alerts: bool = true
+    volume: f32 = 40.0
+    tab: u64 = 0
+    is_dialog_open: bool = false
+    is_menu_open: bool = false
+    notices: Vec<ui.kit.ToastItem> = []
+    noticed: u64 = 0
+    people: Vec<Person> = [Person { id: 1, name: "Ada Lovelace" }, Person { id: 2, name: "Charles Drew" }, Person { id: 3, name: "Mary Seacole" }]
+    next_id: u64 = 4
+    month: shadcn.Date = shadcn.Date { year: 2026, month: 1, day: 1 }
+    day: shadcn.Date = shadcn.Date { year: 2026, month: 1, day: 14 }
+    slide: u64 = 0
+    is_unfolded: bool = true
+    is_palette_open: bool = false
+    query: str = ""
+    highlighted: u64 = 0
+}
+
+struct Invoice { number: str, customer: str, status: str, amount: str }
+
+const SONGS: [str; 3] = ["Night Drive", "Red Cells", "Slow Pulse"]
+const NEWS: str = "Release 0.0.25 is out  +  Four new charts  +  Tables sort faster  +  "
+const DAYS: [str; 5] = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+
+fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// The tick is a quarter of a second.
+fn clock(ticks: u64) -> str {
+    let seconds = ticks / 4
+    "${two(seconds / 3600)}:${two(seconds / 60 % 60)}:${two(seconds % 60)}"
+}
+
+fn section(key: str, title: str, t: shadcn.Theme, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+        shadcn.h3(mut v, "heading", title, t)
+        body(mut v)
+    }
+}
+
+fn line(key: str, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { h: .Hug, gap: 8.0, align: .Center }) { mut v => body(mut v) }
+}
+
+fn buttons(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    line("looks", mut v) { mut v =>
+        shadcn.button(mut v, "default", "Default", shadcn.ButtonProps {}, t, .Press)
+        shadcn.button(mut v, "secondary", "Secondary", shadcn.ButtonProps { variant: .Secondary }, t, .Press)
+        shadcn.button(mut v, "outline", "Outline", shadcn.ButtonProps { variant: .Outline }, t, .Press)
+        shadcn.button(mut v, "ghost", "Ghost", shadcn.ButtonProps { variant: .Ghost }, t, .Press)
+        shadcn.button(mut v, "danger", "Danger", shadcn.ButtonProps { variant: .Destructive }, t, .Press)
+    }
+    line("others", mut v) { mut v =>
+        shadcn.button(mut v, "search", "Search", shadcn.ButtonProps { variant: .Outline, size: .Icon, icon: "magnifyingglass" }, t, .Press)
+        shadcn.button(mut v, "send", "Send", shadcn.ButtonProps { icon_end: "arrow.right" }, t, .Press)
+        shadcn.button(mut v, "off", "Disabled", shadcn.ButtonProps { disabled: true }, t, .Press)
+        shadcn.muted(mut v, "count", "Pressed ${m.presses} times", t)
+    }
+}
+
+fn badges(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    let dot = v.style(ui.Style { bg: .Some(t.primary), radius: 4.0, animate: true, opacity: if m.ticks / 2 % 2 == 1 { 0.3 } else { 1.0 } })
+    line("looks", mut v) { mut v =>
+        shadcn.badge(mut v, "new", "New", .Default, t)
+        shadcn.badge(mut v, "draft", "Draft", .Secondary, t)
+        shadcn.badge(mut v, "failed", "Failed", .Destructive, t)
+        shadcn.badge(mut v, "old", "Archived", .Outline, t)
+        v.rect("dot", ui.Box { w: ui.Sizing.fixed(8.0), h: ui.Sizing.fixed(8.0), style: dot })
+        shadcn.badge(mut v, "live", "Live", .Outline, t)
+    }
+}
+
+fn counter(key: str, label: str, value: str, change: str, is_good: bool, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    shadcn.card(mut v, key, t) { mut v =>
+        shadcn.card_content(mut v, "body") { mut v =>
+            shadcn.muted(mut v, "label", label, t)
+            shadcn.h3(mut v, "value", value, t)
+            shadcn.badge(mut v, "change", change, if is_good { .Secondary } else { .Destructive }, t)
+        }
+    }
+}
+
+fn live_data(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    v.row("counters", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+        counter("visitors", "Visitors", "${1204 + m.ticks / 2}", "+12 %", true, t, mut v)
+        counter("orders", "Orders", "${86 + m.ticks / 20}", "+3 %", true, t, mut v)
+        counter("errors", "Errors", "${m.ticks / 8 % 5}", "-1 %", false, t, mut v)
+    }
+    shadcn.inline_code(mut v, "clock", clock(m.ticks), t)
+}
+
+fn motion_part(key: str, label: str, t: shadcn.Theme, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+        v.row("stage", ui.Box { h: ui.Sizing.fixed(48.0) }) { mut v => body(mut v) }
+        shadcn.muted(mut v, "label", label, t)
+    }
+}
+
+fn moving(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    let is_second = m.ticks / 2 % 2 == 1
+    let ball = v.style(ui.Style { bg: .Some(t.primary), radius: 12.0, animate: true })
+    let pulse = v.style(ui.Style { bg: .Some(t.primary), radius: 12.0, animate: true, opacity: if is_second { 0.3 } else { 1.0 } })
+    let dot = ui.Sizing.fixed(24.0)
+    v.row("parts", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+        motion_part("spin", "Spins", t, mut v) { mut v => shadcn.spinner_sized(mut v, "spinner", 24.0, t.primary) }
+        motion_part("pulse", "Pulses", t, mut v) { mut v => v.rect("dot", ui.Box { w: dot, h: dot, style: pulse }) }
+        motion_part("bounce", "Bounces", t, mut v) { mut v =>
+            v.col("path", ui.Box { h: .Fill, pad: ui.Insets { top: if is_second { 0.0 } else { 24.0 } } }) { mut v => v.rect("dot", ui.Box { w: dot, h: dot, style: ball }) }
+        }
+        motion_part("slide", "Slides", t, mut v) { mut v =>
+            v.row("path", ui.Box { pad: ui.Insets { left: if is_second { 60.0 } else { 0.0 } } }) { mut v => v.rect("dot", ui.Box { w: dot, h: dot, style: ball }) }
+        }
+    }
+    let at = m.ticks % NEWS.len()
+    shadcn.inline_code(mut v, "ticker", "${NEWS[at..NEWS.len()]}${NEWS[0..at]}"[0..48], t)
+}
+
+fn media(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    let bar = v.style(ui.Style { bg: .Some(t.primary), radius: 2.0 })
+    shadcn.card(mut v, "player", t) { mut v =>
+        shadcn.card_header(mut v, "head", SONGS[m.song], "The Transfusions", t)
+        shadcn.card_content(mut v, "body") { mut v =>
+            v.row("bars", ui.Box { h: ui.Sizing.fixed(40.0), gap: 4.0, align: .End }) { mut v =>
+                for ix in 0..24 {
+                    let step = if m.is_playing { m.ticks } else { 0 }
+                    v.col_ix(ix, ui.Box { w: ui.Sizing.fixed(6.0), h: ui.Sizing.fixed(6.0 + ((ix * 7 + step * 5) % 34).to_f32()), style: bar }) { mut _v => () }
+                }
+            }
+        }
+        shadcn.card_footer(mut v, "controls") { mut v =>
+            shadcn.button(mut v, "back", "Previous song", shadcn.ButtonProps { variant: .Ghost, size: .Icon, icon: "backward.fill" }, t, .Skip { by: 2 })
+            shadcn.button(mut v, "play", if m.is_playing { "Pause" } else { "Play" }, shadcn.ButtonProps { size: .Icon, icon: if m.is_playing { "pause.fill" } else { "play.fill" } }, t, .Play)
+            shadcn.button(mut v, "next", "Next song", shadcn.ButtonProps { variant: .Ghost, size: .Icon, icon: "forward.fill" }, t, .Skip { by: 1 })
+        }
+    }
+}
+
+fn loading(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    v.row("person", ui.Box { h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+        shadcn.skeleton_round(mut v, "picture", ui.Sizing.fixed(40.0), ui.Sizing.fixed(40.0), true, t)
+        v.col("lines", ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
+            shadcn.skeleton(mut v, "name", ui.Sizing.fixed(180.0), ui.Sizing.fixed(12.0), t)
+            shadcn.skeleton(mut v, "detail", ui.Sizing.fixed(120.0), ui.Sizing.fixed(12.0), t)
+        }
+    }
+    shadcn.progress(mut v, "upload", (m.ticks % 101).to_f32(), t)
+    line("wait", mut v) { mut v =>
+        shadcn.spinner(mut v, "spinner", t)
+        shadcn.muted(mut v, "words", "Loading invoices", t)
+    }
+}
+
+fn form(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    shadcn.form_item(mut v, "name", "Name", "As on your invoice.", "", t) { mut v =>
+        shadcn.input(mut v, "input", "Name", m.name, shadcn.InputProps { placeholder: "Ada Lovelace" }, t) { move text => .Name { text } }
+    }
+    shadcn.select(mut v, "city", "Choose a city", ["Paris", "Oslo", "Quito"], m.city, m.is_city_open, shadcn.SelectProps {}, t, .City) { ix => .PickCity { ix } }
+    shadcn.form_item(mut v, "notes", "Notes", "", "", t) { mut v =>
+        if m.notes is .Some(notes) { shadcn.textarea(mut v, "area", "Notes", notes, 72.0, t) }
+    }
+    shadcn.checkbox(mut v, "agree", "I agree to the terms", m.agrees, t, .Agree)
+    shadcn.switch(mut v, "alerts", "Send alerts", m.has_alerts, t, .Alerts)
+    shadcn.slider(mut v, "volume", "Volume", m.volume, shadcn.SliderProps {}, t) { to => .Volume { to } }
+}
+
+fn tabs(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    shadcn.tabs(mut v, "tabs", ["Overview", "Activity", "Settings"], m.tab, .Default, t, { ix => .Tab { ix } }) { mut v, ix =>
+        shadcn.p(mut v, "panel", ["What happened this week.", "Ada signed in two minutes ago.", "Change who can see this page."][ix], t)
+    }
+}
+
+fn invoices(t: shadcn.Theme, mut v: ui.View<Msg>) {
+    let rows = [
+        Invoice { number: "INV-001", customer: "Ada Lovelace", status: "Paid", amount: "$$250.00" }
+        Invoice { number: "INV-002", customer: "Charles Drew", status: "Pending", amount: "$$150.00" }
+        Invoice { number: "INV-003", customer: "Mary Seacole", status: "Unpaid", amount: "$$350.00" }
+        Invoice { number: "INV-004", customer: "Karl Landsteiner", status: "Paid", amount: "$$450.00" }
+    ]
+    let columns = [ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 2.0 }, ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }]
+    shadcn.table(mut v, "invoices", ["Invoice", "Customer", "Status", "Amount"], columns, rows.len(), .None, false, "Your four newest invoices.", t) { mut v, row, column =>
+        let invoice = rows[row]
+        match column {
+            0 => shadcn.table_text(mut v, "number", invoice.number, false, true, t)
+            1 => shadcn.table_text(mut v, "customer", invoice.customer, false, false, t)
+            2 => shadcn.badge(mut v, "status", invoice.status, if invoice.status == "Unpaid" { .Destructive } else { .Secondary }, t)
+            _ => shadcn.table_text(mut v, "amount", invoice.amount, false, false, t)
+        }
+    }
+}
+
+fn overlays(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    line("openers", mut v) { mut v =>
+        shadcn.button(mut v, "dialog", "Open dialog", shadcn.ButtonProps { variant: .Outline }, t, .OpenDialog)
+        shadcn.dropdown_menu(mut v, "menu", m.is_menu_open, shadcn.Float { align: .Start, width: 200.0 }, .Menu, t, { mut v =>
+            shadcn.button(mut v, "actions", "Actions", shadcn.ButtonProps { variant: .Outline, icon_end: "chevron.down" }, t, .Menu)
+        }) { mut v =>
+            shadcn.menu_label(mut v, "title", "This invoice", false, t)
+            shadcn.menu_item(mut v, "copy", "Duplicate", shadcn.ItemProps { shortcut: "Ctrl+D" }, t, .Act { ix: 0 })
+            shadcn.menu_item(mut v, "archive", "Archive", shadcn.ItemProps {}, t, .Act { ix: 1 })
+            shadcn.menu_item(mut v, "delete", "Delete", shadcn.ItemProps { destructive: true }, t, .Act { ix: 2 })
+        }
+        shadcn.tooltip(mut v, "tip", "This is a tooltip", .Top, t) { mut v => shadcn.button(mut v, "hover", "Hover me", shadcn.ButtonProps { variant: .Outline }, t, .Press) }
+        shadcn.button(mut v, "toast", "Show toast", shadcn.ButtonProps { variant: .Outline }, t, .Notify)
+    }
+}
+
+fn people(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    for ix in 0..m.people.len() {
+        v.row_at("person", m.people[ix].id, ui.Box { h: .Hug }) { mut v =>
+            shadcn.item(mut v, "item", .Outline, .Sm, t) { mut v =>
+                shadcn.item_content(mut v, "name", m.people[ix].name, "Can see invoices", t)
+                shadcn.item_actions(mut v, "actions") { mut v =>
+                    shadcn.button(mut v, "up", "Move up", shadcn.ButtonProps { variant: .Ghost, size: .IconSm, icon: "arrow.up", disabled: ix == 0 }, t, .Up { ix })
+                    shadcn.button(mut v, "remove", "Remove", shadcn.ButtonProps { variant: .Outline, size: .Sm }, t, .Remove { id: m.people[ix].id })
+                }
+            }
+        }
+    }
+    shadcn.button(mut v, "add", "Add a person", shadcn.ButtonProps { variant: .Outline, icon: "plus" }, t, .Add)
+}
+
+fn nesting(t: shadcn.Theme, mut v: ui.View<Msg>) {
+    shadcn.card(mut v, "outer", t) { mut v =>
+        shadcn.card_header(mut v, "head", "Outer card", "It holds another card.", t)
+        shadcn.card_content(mut v, "body") { mut v =>
+            shadcn.card(mut v, "inner", t) { mut v =>
+                shadcn.card_content(mut v, "inside") { mut v => shadcn.p(mut v, "innermost", "Text in the innermost card", t) }
+            }
+        }
+    }
+    shadcn.scroll_area(mut v, "rows", ui.Sizing.fixed(320.0), 110.0, true, t) { mut v =>
+        for ix in 0..12 {
+            v.row_at("row", ix, ui.Box { h: ui.Sizing.fixed(28.0), align: .Center }) { mut v => shadcn.p(mut v, "text", "Row ${ix + 1} of 12", t) }
+        }
+    }
+}
+
+fn words(t: shadcn.Theme, mut v: ui.View<Msg>) {
+    shadcn.h2(mut v, "title", "Blood, in short", t)
+    shadcn.p(mut v, "paragraph", "Blood carries oxygen from the lungs to the rest of the body and brings carbon dioxide back.", t)
+    line("inline", mut v) { mut v =>
+        shadcn.button(mut v, "link", "Read more", shadcn.ButtonProps { variant: .Link }, t, .Press)
+        shadcn.inline_code(mut v, "code", "blood build", t)
+        shadcn.kbd(mut v, "key", "Ctrl+K", t)
+    }
+}
+
+fn commands() -> Vec<shadcn.CommandItem> {
+    [shadcn.CommandItem { group: "Go", label: "Go to the top" }, shadcn.CommandItem { group: "Make", label: "New invoice", shortcut: "N" }, shadcn.CommandItem { group: "Make", label: "New customer" }]
+}
+
+fn own(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    shadcn.bar_chart(mut v, "visits", DAYS, [t.primary], [32.0, 45.0, 38.0, 61.0, 54.0], 160.0, t)
+    shadcn.line_chart(mut v, "orders", DAYS, [t.primary], [12.0, 18.0, 15.0, 24.0, 21.0], 480.0, 160.0, true, t)
+    shadcn.chart_legend(mut v, "legend", ["Visits and orders"], [t.primary], t)
+    shadcn.calendar(mut v, "calendar", m.month, shadcn.DaySelection { from: .Some(m.day) }, shadcn.Date { year: 2026, month: 1, day: 7 }, t, { by => .Month { by } }) { date => .Day { date } }
+    shadcn.carousel(mut v, "slides", m.slide, 3, 240.0, 80.0, t, { ix => .Slide { ix } }) { mut v, ix => shadcn.h4(mut v, "slide", "Slide ${ix + 1}", t) }
+    shadcn.accordion_item(mut v, "plasma", "What is plasma?", m.is_unfolded, true, t, .Fold) { mut v => shadcn.p(mut v, "answer", "The yellow liquid that blood cells float in.", t) }
+    line("team", mut v) { mut v =>
+        shadcn.avatar_group(mut v, "avatars", ["AL", "CD", "MS"], 36.0, t)
+        shadcn.button(mut v, "palette", "Command palette", shadcn.ButtonProps { variant: .Secondary }, t, .Palette)
+    }
+}
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let t = shadcn.theme(.Blood, true)
+    let ground = v.style(ui.Style { bg: .Some(t.background) })
+    v.stack("root", ui.Box { style: ground, w: .Fill, h: .Fill }) { mut v =>
+        v.scroll("scroll", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            v.col("page", ui.Box { w: .Fill, h: .Hug, gap: 32.0, pad: ui.Insets.all(24.0) }) { mut v =>
+                section("buttons", "Buttons", t, mut v) { mut v => buttons(m, t, mut v) }
+                section("badges", "Badges", t, mut v) { mut v => badges(m, t, mut v) }
+                section("live", "Live data", t, mut v) { mut v => live_data(m, t, mut v) }
+                section("motion", "Motion", t, mut v) { mut v => moving(m, t, mut v) }
+                section("media", "Media card", t, mut v) { mut v => media(m, t, mut v) }
+                section("loading", "Loading", t, mut v) { mut v => loading(m, t, mut v) }
+                section("form", "Form", t, mut v) { mut v => form(m, t, mut v) }
+                section("tabs", "Tabs", t, mut v) { mut v => tabs(m, t, mut v) }
+                section("table", "Table", t, mut v) { mut v => invoices(t, mut v) }
+                section("overlays", "Overlays", t, mut v) { mut v => overlays(m, t, mut v) }
+                section("list", "List", t, mut v) { mut v => people(m, t, mut v) }
+                section("nesting", "Nesting", t, mut v) { mut v => nesting(t, mut v) }
+                section("text", "Text", t, mut v) { mut v => words(t, mut v) }
+                section("own", "Only in bloodcn", t, mut v) { mut v => own(m, t, mut v) }
+            }
+        }
+        shadcn.dialog(mut v, "dialog", m.is_dialog_open, 420.0, t, .CloseDialog) { mut v =>
+            shadcn.dialog_header(mut v, "head", "Send the invoice?", "Ada Lovelace gets it by mail today.", t)
+            shadcn.dialog_footer(mut v, "answers") { mut v =>
+                shadcn.button(mut v, "cancel", "Cancel", shadcn.ButtonProps { variant: .Outline }, t, .CloseDialog)
+                shadcn.button(mut v, "send", "Send", shadcn.ButtonProps {}, t, .Confirm)
+            }
+        }
+        shadcn.command_dialog(mut v, "commands", m.is_palette_open, "Type a command", m.query, commands(), m.highlighted, t, .Palette, { move text => .Query { text } }, { by => .Move { by } }) { ix => .Command { ix } }
+        shadcn.toaster(mut v, "toasts", m.notices, t) { id => .Seen { id } }
+    }
+}
+
+fn notify(mut m: Model, title: str, detail: str) {
+    m.noticed += 1
+    m.notices.push(ui.kit.ToastItem { id: m.noticed, title: title.clone(), detail: detail.clone(), ttl_ms: 5000 })
+}
+
+fn on(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let next = move cmds
+    match msg {
+        .Tick => { m.ticks += 1; next.after(std.time.millis(250), .Tick) }
+        .Press => m.presses += 1
+        .Play => m.is_playing = !m.is_playing
+        .Skip { by } => m.song = (m.song + by) % SONGS.len()
+        .Name { text } => m.name = text.clone()
+        .City => m.is_city_open = !m.is_city_open
+        .PickCity { ix } => { m.city = .Some(ix); m.is_city_open = false }
+        .Agree => m.agrees = !m.agrees
+        .Alerts => m.has_alerts = !m.has_alerts
+        .Volume { to } => m.volume = to
+        .Tab { ix } => m.tab = ix
+        .OpenDialog => m.is_dialog_open = true
+        .CloseDialog => m.is_dialog_open = false
+        .Confirm => { m.is_dialog_open = false; notify(mut m, "Invoice sent", "Ada Lovelace gets it today.") }
+        .Menu => m.is_menu_open = !m.is_menu_open
+        .Act { ix } => { m.is_menu_open = false; notify(mut m, ["Duplicated", "Archived", "Deleted"][ix], "Invoice INV-001") }
+        .Notify => notify(mut m, "Saved", "All changes are safe.")
+        .Seen { id } => m.notices = [n.clone() for n in m.notices if n.id != id]
+        .Add => { m.people.push(Person { id: m.next_id, name: "Person ${m.next_id}" }); m.next_id += 1 }
+        .Up { ix } => m.people.swap(ix, ix - 1)
+        .Remove { id } => m.people = [p.clone() for p in m.people if p.id != id]
+        .Month { by } => m.month = m.month.add_months(by)
+        .Day { date } => m.day = date
+        .Slide { ix } => m.slide = ix
+        .Fold => m.is_unfolded = !m.is_unfolded
+        .Palette => { m.is_palette_open = !m.is_palette_open; m.query = ""; m.highlighted = 0 }
+        .Query { text } => { m.query = text.clone(); m.highlighted = 0 }
+        .Move { by } => { let count = shadcn.command_count(m.query, commands()); if count > 0 { m.highlighted = if by > 0 { (m.highlighted + 1) % count } else { (m.highlighted + count - 1) % count } } }
+        .Command { ix } => { m.is_palette_open = false; notify(mut m, ["At the top", "New invoice", "New customer"][ix], "") }
+    }
+    move next
+}

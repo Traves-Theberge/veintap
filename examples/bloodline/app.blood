@@ -1,0 +1,194 @@
+/// BloodlineUI. What it has no component for is in ../shared.blood.
+namespace example
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let t = bloodlineui.theme(true)
+    let look = Look {
+        page: bloodlineui.color(t.page), panel: bloodlineui.color(t.panel), line: bloodlineui.color(t.border)
+        ink: bloodlineui.color(t.text), faint: bloodlineui.color(t.muted), accent: bloodlineui.color(t.accent)
+    }
+    page(look, mut v, { mut v =>
+        buttons(m, t, look, mut v)
+        kit_badges(look, mut v)
+        live(m, t, look, mut v)
+        kit_motion(m, look, mut v)
+        media(m, t, look, mut v)
+        loading(m, t, look, mut v)
+        form(m, t, look, mut v)
+        tabs(m, t, look, mut v)
+        table(m, t, look, mut v)
+        openers(t, look, mut v)
+        list(m, t, look, mut v)
+        nesting(t, look, mut v)
+        texts(t, look, mut v)
+        own(m, t, look, mut v)
+        own_feedback(m, t, look, mut v)
+    }, { mut v => layers(m, t, mut v) })
+}
+
+fn buttons(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Buttons", look) { mut v =>
+        line(mut v, "looks") { mut v =>
+            bloodlineui.action(mut v, "default", "Default", t, bloodlineui.Action { kind: .Primary }, .Click)
+            bloodlineui.action(mut v, "secondary", "Secondary", t, bloodlineui.Action {}, .Click)
+            outline_button(look, mut v)
+            bloodlineui.action(mut v, "ghost", "Ghost", t, bloodlineui.Action { kind: .Ghost }, .Click)
+            bloodlineui.action(mut v, "danger", "Danger", t, bloodlineui.Action { kind: .Danger }, .Click)
+        }
+        line(mut v, "more") { mut v =>
+            ui.kit.icon_button(mut v, "settings", "Settings", "gearshape", .Md, .Secondary, .Dark, .Click)
+            icon_text_button("New project", look, mut v)
+            bloodlineui.action(mut v, "off", "Disabled", t, bloodlineui.Action { disabled: true }, .Click)
+            bloodlineui.text(mut v, "count", "${m.clicks} clicks", t, bloodlineui.Text { muted: true })
+        }
+    }
+}
+
+fn live(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Live data", look) { mut v =>
+        line(mut v, "counters") { mut v =>
+            let list = stats(m)
+            for ix in 0..list.len() {
+                v.col_at("counter", ix, ui.Box { w: .Fill, h: .Hug, gap: 4.0, pad: ui.Insets.all(12.0), style: boxed(mut v, look) }) { mut v =>
+                    bloodlineui.text(mut v, "label", list[ix].label, t, bloodlineui.Text { muted: true })
+                    bloodlineui.text(mut v, "value", list[ix].value, t, bloodlineui.Text { size: 22.0, strong: true })
+                    bloodlineui.text(mut v, "change", list[ix].change, t, bloodlineui.Text { ink: .Some(if list[ix].is_good { t.success } else { t.warning }) })
+                }
+            }
+        }
+        clock(m, look, mut v)
+    }
+}
+
+fn media(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Media card", look) { mut v =>
+        bloodlineui.surface(mut v, "player", t, ui.Box { w: .Fill, h: .Hug, gap: 8.0, pad: ui.Insets.all(16.0) }) { mut v =>
+            bloodlineui.heading(mut v, "song", "Venous Return", t, 18.0)
+            bloodlineui.text(mut v, "band", "The Capillaries", t, bloodlineui.Text { muted: true })
+            bars(m, look, mut v)
+            line(mut v, "controls") { mut v =>
+                ui.kit.icon_button(mut v, "back", "Previous", "backward.fill", .Md, .Ghost, .Dark, .Click)
+                ui.kit.icon_button(mut v, "play", if m.is_playing { "Pause" } else { "Play" }, if m.is_playing { "pause.fill" } else { "play.fill" }, .Md, .Primary, .Dark, .Play)
+                ui.kit.icon_button(mut v, "next", "Next", "forward.fill", .Md, .Ghost, .Dark, .Click)
+            }
+        }
+    }
+}
+
+fn loading(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Loading", look) { mut v =>
+        ui.kit.skeleton_lines(mut v, "lines", 2, 12.0, 8.0, .Dark)
+        bloodlineui.progress(mut v, "progress", (m.ticks % 40).to_f32() / 40.0, t, 300.0)
+        bloodlineui.request_wait(mut v, "wait", "Loading results", "Cancel", t, .Click)
+    }
+}
+
+fn form(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Form", look) { mut v =>
+        bloodlineui.form_field(mut v, "email", bloodlineui.FormField { key: "email", label: "Email", value: m.email.value.clone() }, t, { move text => .EmailText(move text) })
+        ui.kit.select(mut v, "role", "Select a role", roles(), m.role, m.is_role_open, .Dark, .ToggleRoles, { ix => .PickRole { ix } })
+        notes(m, look, mut v)
+        bloodlineui.form_checklist(mut v, "accept", "Terms", [bloodlineui.FormOption { key: "accept", title: "Accept terms" }], [m.accepts], t, { _ix => .Accept })
+        bloodlineui.form_preferences(mut v, "notify", [bloodlineui.FormPreference { key: "notify", title: "Notifications", enabled: m.notifies }], t, { _ix => .Notify })
+        bloodlineui.form_slider_presets(mut v, "volume", "Volume", m.volume, 0.0, 1.0, [0.25, 0.5, 1.0], t, { value => .Volume { value } })
+    }
+}
+
+fn tabs(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Tabs", look) { mut v =>
+        bloodlineui.form_segments(mut v, "tabs", tab_names(), m.tab, t, { ix => .Go { ix } })
+        bloodlineui.text(mut v, "panel", tab_text(m.tab), t, bloodlineui.Text {})
+    }
+}
+
+/// A record has three columns, so number and status share the last one's place.
+fn table(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Table", look) { mut v =>
+        let entries: Vec<bloodlineui.Entry> = []
+        let list = invoices()
+        for ix in 0..list.len() {
+            entries.push(bloodlineui.Entry { id: ix + 1, name: list[ix].customer.clone(), location: "${list[ix].number}, ${list[ix].status}", value: list[ix].amount.clone() })
+        }
+        bloodlineui.records(mut v, "invoices", entries, m.own + 1, ["Customer", "Invoice", "Amount"], .Columns, t, { id => .Own { ix: id - 1 } })
+    }
+}
+
+fn openers(t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Overlays", look) { mut v =>
+        line(mut v, "openers") { mut v =>
+            bloodlineui.action(mut v, "dialog", "Open dialog", t, bloodlineui.Action {}, .Open { layer: .Dialog })
+            bloodlineui.action(mut v, "menu", "Open menu", t, bloodlineui.Action {}, .Open { layer: .Menu })
+            bloodlineui.action(mut v, "tip", "Show tip", t, bloodlineui.Action {}, .Open { layer: .Tip })
+            bloodlineui.action(mut v, "toast", "Show toast", t, bloodlineui.Action {}, .Open { layer: .Toast })
+        }
+    }
+}
+
+fn layers(m: Model, t: bloodlineui.Theme, mut v: ui.View<Msg>) {
+    ui.kit.dialog(mut v, "ask", m.layer == .Dialog, "Discard the sample?", .Dark, .Close) { mut v =>
+        bloodlineui.text(mut v, "text", "It can't be used after this.", t, bloodlineui.Text {})
+        line(mut v, "answers") { mut v =>
+            bloodlineui.action(mut v, "keep", "Keep it", t, bloodlineui.Action {}, .Close)
+            bloodlineui.action(mut v, "discard", "Discard", t, bloodlineui.Action { kind: .Danger }, .Close)
+        }
+    }
+    kit_floats(m, mut v)
+}
+
+fn list(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "List", look) { mut v =>
+        for ix in 0..m.tasks.len() {
+            v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                bloodlineui.text(mut v, "name", m.tasks[ix].name, t, bloodlineui.Text { fill: true })
+                bloodlineui.action(mut v, "up", "Move up", t, bloodlineui.Action {}, .Up { ix })
+                bloodlineui.action(mut v, "remove", "Remove", t, bloodlineui.Action { kind: .Ghost }, .Remove { ix })
+            }
+        }
+        line(mut v, "add_row") { mut v => bloodlineui.action(mut v, "add", "Add a task", t, bloodlineui.Action {}, .Add) }
+    }
+}
+
+fn nesting(t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Nesting", look) { mut v =>
+        let inside = ui.Box { w: .Fill, h: .Hug, gap: 8.0, pad: ui.Insets.all(14.0) }
+        bloodlineui.surface(mut v, "outer", t, inside) { mut v =>
+            bloodlineui.text(mut v, "name", "Outer card", t, bloodlineui.Text { strong: true })
+            bloodlineui.surface(mut v, "inner", t, inside) { mut v => bloodlineui.text(mut v, "core", "The innermost text", t, bloodlineui.Text {}) }
+        }
+        clipped(look, mut v)
+    }
+}
+
+fn texts(t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Text", look) { mut v =>
+        bloodlineui.heading(mut v, "heading", "A heading", t, 22.0)
+        prose(look, mut v)
+        line(mut v, "keys") { mut v =>
+            ui.kit.kbd(mut v, "key", "Ctrl+C", .Dark)
+            bloodlineui.text(mut v, "does", "copies what you point at", t, bloodlineui.Text { muted: true })
+        }
+    }
+}
+
+fn own(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Only in BloodlineUI", look) { mut v =>
+        bloodlineui.document_strip(mut v, "files", [bloodlineui.OpenFile { id: "rivers", title: "Rivers", protected: true }, bloodlineui.OpenFile { id: "bridges", title: "Bridges", close_title: "Close Bridges" }], if m.own == 1 { "bridges" } else { "rivers" }, t, { ix => .Own { ix } }, { _ix => .Own { ix: 0 } })
+        bloodlineui.history(mut v, "levels", [
+            bloodlineui.Observation { id: 1, label: "Mon", value: 1.2, readout: "1.2 m" }
+            bloodlineui.Observation { id: 2, label: "Tue", value: 1.9, readout: "1.9 m" }
+            bloodlineui.Observation { id: 3, label: "Wed", value: 2.8, readout: "2.8 m" }
+        ], m.own + 1, .Bars, t, { id => .Own { ix: id - 1 } })
+        bloodlineui.task_steps(mut v, "steps", ["Built", "Tested", "Shipped"], m.own % 3, t, .Some(.Click))
+        bloodlineui.form_stepper(mut v, "units", "Units", 2, 0, 9, "bags", t, { _x => .Click })
+    }
+}
+
+fn own_feedback(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Messages in BloodlineUI", look) { mut v =>
+        bloodlineui.connection_strip(mut v, "offline", "The lab can't be reached", false, t, .Click)
+        bloodlineui.quick_decision(mut v, "decide", "Send the sample?", "Send", t, .Click, .Click)
+        bloodlineui.local_help(mut v, "help", "How is it measured?", "From the painted mark on each bridge.", m.own == 1, t, .Own { ix: 1 })
+        bloodlineui.empty_start(mut v, "empty", bloodlineui.EmptyStartSpec { title: "No donors today", create_label: "Invite" }, t, .Click)
+    }
+}

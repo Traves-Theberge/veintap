@@ -1,0 +1,71 @@
+# UI library samples
+
+Nine small apps, one for each Blood UI library, with Veintap in them. Each has the same sections, so you can compare how Veintap picks in each library. The sections are buttons, badges, live data, motion, a media card, loading, a form, tabs, a table, overlays, a list, nesting, text, and what only that library has.
+
+| Folder | Library | Built from |
+|---|---|---|
+| `ui_kit` | `ui.kit`, Blood's own | Blood 0.0.25 |
+| `serum` | [SerumUI](https://github.com/rishabhx29/serumui) | the library |
+| `bloodline` | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | the library |
+| `bloodmagic` | [bloodmagic](https://github.com/voidfab/bloodmagic) | the library, its glass parts only |
+| `hemocharts` | [Hemocharts](https://github.com/fcaravaca/hemocharts) | the library, with `ui.kit`'s buttons |
+| `hero` | [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | the library |
+| `bloodcn` | [bloodcn](https://github.com/dazacode/bloodcn) | a changed copy |
+| `totem` | [TOTEMui](https://github.com/neiii/blood-totem) | a changed copy |
+| `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | a changed copy |
+
+Three libraries are too old for Blood 0.0.25. The build fetches them and changes some names. `packages/compat/NAME/copy.sh` shows each change.
+
+ichor, Oxy, Vein and nako-blood-ui aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
+
+## Build one
+
+You need what [CONTRIBUTING.md](../CONTRIBUTING.md) lists, and git. From the repo's folder, on Linux or WSL:
+
+```bash
+./scripts/blood.sh exec bash examples/build.sh ui_kit
+```
+
+The page goes to `dist/examples/ui_kit`. The first build fetches Blood's repository at v0.0.25 into `~/.cache/veintap-examples`. To use a checkout of your own, set `BLOOD_REPO` to its folder.
+
+## Try it
+
+```bash
+veintap serve dist/examples --port 8800
+```
+
+Open <http://localhost:8800/> and choose a sample that you built. Hold Ctrl+C or Cmd+C until picking starts, click a part to copy it, and paste the copy into your coding agent. Right-click a part to add a comment.
+
+## Don't put a page online without a check
+
+A built page contains the library's source, so that a copy can name the line that draws a part. SerumUI has no licence, so a page made with it isn't to be put online. For the others, read the library's licence first.
+
+## Test them
+
+Both tests use the built pages in real Chrome, and need that server running. `PLAYWRIGHT` is the folder of `playwright-core`.
+
+```bash
+PLAYWRIGHT=/path/to/playwright-core node examples/sweep.mjs ui_kit
+PLAYWRIGHT=/path/to/playwright-core node examples/live.mjs ui_kit
+```
+
+`sweep.mjs` points at every part on every screen and in every popup, and checks its outline and its copy. `live.mjs` picks, copies, comments and uses the menu as a person would, and checks the outline at four pixel ratios. Run the sweep first, because `live.mjs` counts its result too.
+
+## Results
+
+The last run, on Blood 0.0.25. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
+
+| Library | Parts picked | Outlines within 0.5 px | Live checks | Known limits |
+|---|---|---|---|---|
+| ui.kit | 263 of 263 | 132 of 132 | 42 of 42 | - |
+| SerumUI | 306 of 306 | 154 of 154 | 42 of 42 | - |
+| BloodlineUI | 282 of 282 | 142 of 142 | 42 of 42 | - |
+| bloodmagic | 273 of 273 | 124 of 124 | 41 of 41 | - |
+| Hemocharts | 300 of 300 | 161 of 161 | 42 of 42 | - |
+| BloodHeroUI | 278 of 278 | 100 of 100 | 42 of 42 | - |
+| bloodcn | 319 of 319 | 133 of 133 | 41 of 41 | 1 |
+| TOTEMui | 337 of 337 | 179 of 179 | 41 of 41 | 1 |
+| Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |
+
+- bloodcn: the check "a checkbox says whether it's checked" can't pass, because shadcn.checkbox gives its state to a row, and ui takes it from a button only.
+- TOTEMui: the check "a disabled button says so" can't pass, because totem.button says nothing to screen readers when it is off.

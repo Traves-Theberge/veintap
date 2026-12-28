@@ -5,32 +5,34 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 **Yours is missing, or something in it can't be picked?** [Open an issue](https://github.com/Traves-Theberge/veintap/issues/new?template=library.yml). If you make a library, we would love to hear from you.
 
 - **Works**: you can use it today.
-- **Tested**: Veintap finds its parts in our tests. The command that sets it up in your app is coming next.
+- **Tested**: it passes our tests, but something is still missing. The notes say what.
 - **In progress**: being built and tested. Expect gaps.
 - **Planned**: not started.
 
-We test the libraries that draw with `ui` one component at a time. [The results](../packages/compat/README.md) say what fails.
+**Blood 0.0.25 is the version that Veintap supports.** An app and its libraries are built by one compiler, so a library has to build with 0.0.25 too. Where one doesn't yet, its row links to the update or to what is missing.
+
+We test the libraries that draw with `ui` one component at a time, in Chrome and in windows without a screen. We haven't tried a window on a screen yet. [The results](../packages/compat/README.md) say what fails.
 
 ## Web pages
 
 | Library | Status | Notes |
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web) | **Works** | |
-| [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | Tested | HTML templates |
+| [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | **Works** | HTML templates |
 | [Oxy](https://github.com/mysbryce/oxy), web pages | Tested | HTML files. Not tried in Oxy's own window yet |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | In progress | Its `html"…"` pages have no source yet |
-| [Lyn](https://github.com/lynjsx/lyn-blood) | In progress | Has its own markup files |
+| [Lyn](https://github.com/lynjsx/lyn-blood) | In progress | Has its own markup files. [What is missing](https://github.com/Traves-Theberge/veintap/issues/17) |
 
 ## Drawn with Blood's `ui`
 
 | Library | Status | Notes |
 | --- | --- | --- |
-| [`ui`, `ui.kit`, `ui.web`](https://github.com/anomalyco/blood) | Tested | |
-| [SerumUI](https://github.com/rishabhx29/serumui) | Tested | |
-| [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | Tested | |
-| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | Tested | |
-| [bloodmagic](https://github.com/voidfab/bloodmagic) | Tested | Its glass parts |
-| [Hemocharts](https://github.com/fcaravaca/hemocharts) | Tested | Charts lead to the box around them |
+| [`ui`, `ui.kit`, `ui.web`](https://github.com/anomalyco/blood) | **Works** | |
+| [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | |
+| [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | **Works** | |
+| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | **Works** | |
+| [bloodmagic](https://github.com/voidfab/bloodmagic) | **Works** | Its glass parts |
+| [Hemocharts](https://github.com/fcaravaca/hemocharts) | **Works** | Charts lead to the box around them |
 | [bloodcn](https://github.com/dazacode/bloodcn) | Tested | With [an update](https://github.com/dazacode/bloodcn/pull/2) for Blood 0.0.25 that its author hasn't merged yet |
 | [TOTEMui](https://github.com/neiii/blood-totem) | Tested | With [an update](https://github.com/neiii/blood-totem/pull/6) for Blood 0.0.25 that its author hasn't merged yet |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | Tested | With [an update](https://github.com/windrunner21/harmo-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet |
@@ -38,8 +40,8 @@ We test the libraries that draw with `ui` one component at a time. [The results]
 | [nako-ui](https://github.com/QuillDev/nako-ui) | In progress | Has its own copy of `ui` |
 | [Vein](https://github.com/jersco/vein) | In progress | Has its own copy of `ui` |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried |
-| [Plasma](https://github.com/joenilan/plasma-ui) | Tested | Without its gallery |
-| [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | |
+| [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery |
+| [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16) |
 
 ## Terminal
 
