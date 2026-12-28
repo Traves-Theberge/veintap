@@ -76,6 +76,14 @@ fn has_surface<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
 
 /// Whether the node itself draws something, rather than only holding others.
 fn is_painted<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
+    if is_drawn(w, node) { return true }
+    let at = node.to_u32()
+    for item in w.slab.v.decl.paint_texts { if item.node == at { return true } }
+    false
+}
+
+/// The same, but for words that it paints: between those there is nothing to see.
+fn is_drawn<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
     let d = w.slab.v.decl
     if has_surface(w, node) || d.text_len[node] > 0u32 { return true }
     match d.kind[node] {
@@ -87,7 +95,6 @@ fn is_painted<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
             for item in d.images { if item.node == at { return true } }
             for item in d.tris { if item.node == at { return true } }
             for item in d.paints { if item.node == at { return true } }
-            for item in d.paint_texts { if item.node == at { return true } }
             false
         }
     }
@@ -132,7 +139,7 @@ pub fn pick<Msg>(w: ui.Scene<Msg>, x: f32, y: f32, skip: ui.Id, hidden: [ui.Id] 
         i -= 1
         let node = stack[i]
         if word_at(w, node, x, y) is .Some(word) { return .Some(word) }
-        if is_painted(w, node) { return .Some(node) }
+        if is_drawn(w, node) { return .Some(node) }
         if d.kind[node] is ui.engine.Kind.Spacer { continue }
         let is_covering = false
         for j in 0..i {

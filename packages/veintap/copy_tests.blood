@@ -229,3 +229,43 @@ test "quotes, line breaks and terminal codes don't get into the text" {
     let got = r.format([r.element(w, 0)], "", 3)
     std.test.assert_eq("$got", got, "[<text \"red [31m\\\"now\\\" or later\"> (source unknown)]")
 }
+
+const HELPER_APP: str = """
+namespace app
+fn draw(mut v: ui.View<u32>) {
+    lib.data_table(mut v, "builds", ["One"])
+    lib.frame(mut v, "outer") { mut v => bars(mut v) }
+}
+fn bars(mut v: ui.View<u32>) { v.row("bars", b) { mut v => v.text("cell", "Two", s) } }
+fn row(mut v: ui.View<u32>) { v.row_at("row", 0, b) { mut v => v.text("cell", "Two", s) } }
+"""
+
+const FRAME: str = """
+pub fn frame(mut v: ui.View<u32>, key: str, body: |mut ui.View<u32>| -> ()) { v.col(key, b) { mut v => body(mut v) } }
+"""
+
+fn copy_with(w: ui.Scene<u32>, is_read: bool, id: ui.Id) -> str {
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", HELPER_APP, mut index)
+    if is_read { veintap.index.scan_library("lib.blood", "$LIBRARY$FRAME", mut index) }
+    let r = veintap.Resolver.new(move index)
+    let .Some(node) = w.slab.v.decl.find(id) else { return "no such node" }
+    r.format([r.element(w, node.to_u64())], "", 0)
+}
+
+test "whether the app or a component drew a part is read in the library's source" {
+    let w = ui.Scene.open<u32>(256, 400.0, 900.0)
+    let sh = ui.Window.headless(.Dark)
+    w.invalidate()
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, { (_m: u32, mut v: ui.View<u32>) -> () =>
+        data_table(mut v, "builds", ["One"])
+        frame(mut v, "outer") { mut v => v.row("bars", ui.Box { h: .Hug }) { mut v => v.text("cell", "Two", ui.StyleId.none()) } }
+    })
+    let bars = ui.key("outer").child("bars")
+    assert copy_with(w, false, bars).contains("or inside <lib.frame \"outer\">")
+    let got = copy_with(w, true, bars)
+    std.test.assert_eq("\n$got\n", got, "[<row \"Two\" key=\"bars\"> in app.bars (at app.blood:6:32)]")
+    let cell = ui.key("builds").child("row").index(0).child("cell")
+    let part = copy_with(w, true, cell)
+    std.test.assert_eq("\n$part\n", part, "[<text \"One\"> in row 1 inside <lib.data_table \"builds\"> in app.draw (at app.blood:3:5)]\n  drawn at lib.blood:5:46")
+}
