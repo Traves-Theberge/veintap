@@ -7,9 +7,19 @@ fn has_app_content(r: Resolver, site: u32) -> bool {
     false
 }
 
-/// Whether the button `at` lies under the bare icon `node`, and shows no text of its own.
-fn is_button_under<Msg>(w: ui.Scene<Msg>, at: u64, node: u64) -> bool {
-    if !(w.slab.v.decl.kind[at] is .Button) || is_text_seen(w, at) { return false }
+/// The live node of the component that drew `node`; `.None` when the app wrote it itself, or its source isn't known.
+fn drawn_in(r: Resolver, d: ui.engine.Decl, node: u64) -> Option<u64> {
+    let t = trace(r, d, node)
+    if t.found.places.is_empty() { return .None }
+    for place in t.found.places { if !place.inside { return .None } }
+    .Some(t.root)
+}
+
+/// Whether the button `at` lies under the bare label or icon `node` and shows no text of its own, both drawn
+/// by the component at `drawn`. What the app puts on a button is there for itself.
+fn is_button_under<Msg>(w: ui.Scene<Msg>, at: u64, node: u64, drawn: Option<u64>) -> bool {
+    let .Some(root) = drawn else { return false }
+    if !is_within(w.slab.v.decl, at, root) || !(w.slab.v.decl.kind[at] is .Button) || is_text_seen(w, at) { return false }
     let .Some(icon) = visible_rect(w, node) else { return false }
     let .Some(rect) = visible_rect(w, at) else { return false }
     rect.contains(icon.x, icon.y) && rect.contains(icon.right() - 0.5, icon.bottom() - 0.5)
@@ -25,13 +35,13 @@ fn is_drawing(d: ui.engine.Decl, node: u64) -> bool {
 
 /// Whether `root` holds a button and shows nothing but `node`: with a bare label or icon, there is
 /// nothing to choose in a control except the control.
-fn is_control_of<Msg>(w: ui.Scene<Msg>, root: u64, node: u64) -> bool {
+fn is_control_of<Msg>(w: ui.Scene<Msg>, root: u64, node: u64, drawn: Option<u64>) -> bool {
     let d = w.slab.v.decl
     // Libraries also make controls of plain boxes.
     let has_button = d.kind[root] is .Button || (if w.a11y.node(d.id[root]) is .Some(sem) { is_control(sem) } else { false })
     for i in root + 1..d.end[root].to_u64() {
         if i >= node && i < d.end[node].to_u64() { continue }
-        if is_button_under(w, i, node) || (d.kind[i] is .Button && !has_surface(w, i) && d.text_len[i] == 0u32) { has_button = true; continue }
+        if is_button_under(w, i, node, drawn) || (d.kind[i] is .Button && !has_surface(w, i) && d.text_len[i] == 0u32) { has_button = true; continue }
         if is_painted(w, i) && visible_rect(w, i) is .Some(_) { return false }
         if d.kind[i] is .Button { has_button = true }
     }
@@ -103,22 +113,24 @@ fn letters_in<Msg>(w: ui.Scene<Msg>, node: u64) -> str {
 }
 
 /// The control that `node` is the bare label or icon of, or `node` itself.
-fn control_of<Msg>(w: ui.Scene<Msg>, node: u64) -> u64 {
+fn control_of<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> u64 {
     let d = w.slab.v.decl
     if d.end[node].to_u64() > node + 1 || !(d.kind[node] is .Text | .Icon || is_drawing(d, node)) { return node }
-    let control = control_around(w, node)
+    let drawn = drawn_in(r, d, node)
+    if drawn is .None && !(d.kind[node] is .Text | .Icon) { return node }
+    let control = control_around(w, node, drawn)
     // The box around a button and its icon is there for the library: the button is what is meant.
-    for i in control + 1..d.end[control].to_u64() { if i != node && is_button_under(w, i, node) { return i } }
+    for i in control + 1..d.end[control].to_u64() { if i != node && is_button_under(w, i, node, drawn) { return i } }
     control
 }
 
 /// The control that shows nothing but `node`, or `node` itself.
-fn control_around<Msg>(w: ui.Scene<Msg>, node: u64) -> u64 {
+fn control_around<Msg>(w: ui.Scene<Msg>, node: u64, drawn: Option<u64>) -> u64 {
     let d = w.slab.v.decl
     let at = node
     while d.parent[at] != ui.NO_NODE {
         at = d.parent[at].to_u64()
-        if is_control_of(w, at, node) { return at }
+        if is_control_of(w, at, node, drawn) { return at }
         if has_surface(w, at) { return node }
     }
     node
@@ -143,15 +155,15 @@ fn chosen<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> u64 {
         // A control may paint its label.
         let host = host_of(node)
         let is_label = words_on(w, host).len() == 1 && w.slab.v.decl.end[host].to_u64() == host + 1 && !has_surface(w, host)
-        let control = if w.slab.v.decl.kind[host] is .Button { host } else if is_label { control_around(w, host) } else { host }
+        let control = if w.slab.v.decl.kind[host] is .Button { host } else if is_label { control_around(w, host, drawn_in(r, w.slab.v.decl, host)) } else { host }
         return if control != host || w.slab.v.decl.kind[host] is .Button { wrapper_of(r, w, control) } else { node }
     }
     let word = letters_around(w, node)
     if word != node {
-        let control = control_around(w, word)
+        let control = control_around(w, word, drawn_in(r, w.slab.v.decl, word))
         return if control == word { word } else { wrapper_of(r, w, control) }
     }
-    let control = control_of(w, node)
+    let control = control_of(r, w, node)
     if w.slab.v.decl.kind[node] is .Button || control != node { wrapper_of(r, w, control) } else { node }
 }
 
