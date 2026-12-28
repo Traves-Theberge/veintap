@@ -26,10 +26,13 @@ fn is_button_under<Msg>(w: ui.Scene<Msg>, at: u64, node: u64, drawn: Option<u64>
 }
 
 /// A drawing without anything in it, which a library may use for an icon.
-fn is_drawing(d: ui.engine.Decl, node: u64) -> bool {
-    let at = node.to_u32()
-    for item in d.canvases { if item.node == at { return true } }
-    for item in d.images { if item.node == at { return true } }
+fn is_drawing(d: ui.engine.Decl, node: u64) -> bool { is_canvas(d, node) || is_image(d, node) }
+fn is_canvas(d: ui.engine.Decl, node: u64) -> bool {
+    for item in d.canvases { if item.node == node.to_u32() { return true } }
+    false
+}
+fn is_image(d: ui.engine.Decl, node: u64) -> bool {
+    for item in d.images { if item.node == node.to_u32() { return true } }
     false
 }
 
@@ -227,7 +230,7 @@ fn number_among(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> Option<
     let count: u64 = 0
     let found: u64 = 0
     for i in 0..d.len() {
-        if d.parent[i] != d.parent[node] || kind_tag(d.kind[i]) != kind_tag(d.kind[node]) { continue }
+        if d.parent[i] != d.parent[node] || tag_of(d, i) != tag_of(d, node) { continue }
         let (other, is_spelled) = hole_site(r, d, i)
         if other != own || (is_spelled && i != node) { continue }
         count += 1

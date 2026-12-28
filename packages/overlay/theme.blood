@@ -2,24 +2,44 @@
 /// light and dark apps. Fresh blood is only where something happens.
 namespace veintap.overlay
 
-fn rgb(value: u32) -> ui.Color { ui.Color.from_rgb(value, 1.0) }
+/// Turns every colour by an angle, as React Grab's `hue` does: with the matrix of CSS's `hue-rotate`.
+@derive(Copy)
+struct Dye { sin: f32 = 0.0, cos: f32 = 1.0 }
+
+fn Dye.new(hue: f32) -> Dye {
+    if hue == 0.0 || !std.f32.is_finite(hue) { return Dye {} }
+    let turn = hue * std.f32.PI / 180.0
+    Dye { sin: std.f32.sin(turn), cos: std.f32.sin(turn + std.f32.PI / 2.0) }
+}
+
+/// One channel, from 0 to 255: `turned` is what the angle's sine adds to it.
+fn Dye.part(d: Dye, grey: f32, at: f32, turned: f32) -> u8 { std.f32.round(within(grey + d.cos * (at - grey) + d.sin * turned, 0.0, 255.0)).to_u8() }
+
+fn Dye.rgb(d: Dye, value: u32) -> ui.Color {
+    if d.sin == 0.0 && d.cos == 1.0 { return ui.Color.from_rgb(value, 1.0) }
+    let r = ((value >> 16) & 255u32).to_f32()
+    let g = ((value >> 8) & 255u32).to_f32()
+    let b = (value & 255u32).to_f32()
+    let grey = r * 0.213 + g * 0.715 + b * 0.072
+    ui.Color.srgb(d.part(grey, r, b * 0.928 - r * 0.213 - g * 0.715), d.part(grey, g, r * 0.143 + g * 0.14 - b * 0.283), d.part(grey, b, g * 0.715 + b * 0.072 - r * 0.787), 1.0)
+}
 
 /// The outline.
-fn blood() -> ui.Color { rgb(0xE11D2Eu32) }
-fn bone() -> ui.Color { rgb(0xFFF1EFu32) }
+fn Dye.blood(d: Dye) -> ui.Color { d.rgb(0xE11D2Eu32) }
+fn Dye.bone(d: Dye) -> ui.Color { d.rgb(0xFFF1EFu32) }
 /// Secondary text. It is too weak on fresh blood, where text is `bone`.
-fn soft() -> ui.Color { rgb(0xEFB9B3u32) }
-fn deep() -> ui.Color { rgb(0x5C0611u32) }
-fn surface_top() -> ui.Color { rgb(0x780B19u32) }
-fn surface_low() -> ui.Color { rgb(0x5A0711u32) }
+fn Dye.soft(d: Dye) -> ui.Color { d.rgb(0xEFB9B3u32) }
+fn Dye.deep(d: Dye) -> ui.Color { d.rgb(0x5C0611u32) }
+fn Dye.surface_top(d: Dye) -> ui.Color { d.rgb(0x780B19u32) }
+fn Dye.surface_low(d: Dye) -> ui.Color { d.rgb(0x5A0711u32) }
 /// A chosen row, and what fills the label after a copy.
-fn fresh() -> ui.Color { rgb(0xCF162Au32) }
-fn fresh_low() -> ui.Color { rgb(0xB00F21u32) }
+fn Dye.fresh(d: Dye) -> ui.Color { d.rgb(0xCF162Au32) }
+fn Dye.fresh_low(d: Dye) -> ui.Color { d.rgb(0xB00F21u32) }
 /// Signs on a surface of `bone`.
-fn clot() -> ui.Color { rgb(0x8F0D1Cu32) }
-fn edge_ink() -> ui.Color { rgb(0xFF9D96u32).with_alpha(0.22) }
-fn veil() -> ui.Color { bone().with_alpha(0.11) }
-fn veil_lit() -> ui.Color { bone().with_alpha(0.2) }
+fn Dye.clot(d: Dye) -> ui.Color { d.rgb(0x8F0D1Cu32) }
+fn Dye.edge_ink(d: Dye) -> ui.Color { d.rgb(0xFF9D96u32).with_alpha(0.22) }
+fn Dye.veil(d: Dye) -> ui.Color { d.bone().with_alpha(0.11) }
+fn Dye.veil_lit(d: Dye) -> ui.Color { d.bone().with_alpha(0.2) }
 
 /// The nearest edge of a device pixel. `px` is the size of one in points, or 0 when the host
 /// hasn't said, and then nothing moves.
@@ -39,15 +59,15 @@ fn fade(from: ui.Color, to: ui.Color) -> Option<ui.Gradient> { .Some(ui.Gradient
 fn round(radius: f32) -> ui.CornerRadii { ui.CornerRadii.new(radius, radius, radius, radius) }
 
 /// The box under `skin`, which casts the shadow: a box with a gradient can't.
-fn cast(radii: ui.CornerRadii) -> ui.Style {
-    ui.Style { bg: .Some(surface_low()), radii: .Some(radii), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.42 }
+fn cast(dye: Dye, radii: ui.CornerRadii) -> ui.Style {
+    ui.Style { bg: .Some(dye.surface_low()), radii: .Some(radii), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.42 }
 }
 
 /// The surface of a panel in a box with `cast`.
-fn skin<Msg>(mut v: ui.View<Msg>, room: ui.Size, radii: ui.CornerRadii, px: f32) {
+fn skin<Msg>(mut v: ui.View<Msg>, dye: Dye, room: ui.Size, radii: ui.CornerRadii, px: f32) {
     let whole = ui.Rect { x: 0.0, y: 0.0, w: room.w, h: room.h }
-    place(mut v, "skin", 0, room, whole, ui.Style { gradient: fade(surface_top(), surface_low()), radii: .Some(radii) }) { _v => () }
-    place(mut v, "edge", 0, room, whole, ui.Style { border: .Some(edge_ink()), border_w: thin(1.0, px), radii: .Some(radii) }) { _v => () }
+    place(mut v, "skin", 0, room, whole, ui.Style { gradient: fade(dye.surface_top(), dye.surface_low()), radii: .Some(radii) }) { _v => () }
+    place(mut v, "edge", 0, room, whole, ui.Style { border: .Some(dye.edge_ink()), border_w: thin(1.0, px), radii: .Some(radii) }) { _v => () }
 }
 
 /// Fills the shape whose sides at height `y` are `sides(y)`. `ui`'s browser host draws no

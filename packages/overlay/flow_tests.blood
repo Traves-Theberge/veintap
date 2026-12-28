@@ -161,13 +161,17 @@ fn contrast(a: ui.Color, b: ui.Color) -> f32 {
     (std.num.max(x, y) + 0.05) / (std.num.min(x, y) + 0.05)
 }
 
-test "text stands out by at least 4.5 on every surface it is on" {
-    for (name, ink, ground) in [
-        ("text, top", veintap.overlay.bone(), veintap.overlay.surface_top()), ("text, low", veintap.overlay.bone(), veintap.overlay.surface_low()),
-        ("soft, top", veintap.overlay.soft(), veintap.overlay.surface_top()), ("soft, low", veintap.overlay.soft(), veintap.overlay.surface_low()),
-        ("text, row", veintap.overlay.bone(), veintap.overlay.fresh()), ("text, filled", veintap.overlay.bone(), veintap.overlay.fresh_low()), ("sign", veintap.overlay.clot(), veintap.overlay.bone()),
-    ] {
-        let got = contrast(ink, ground)
-        std.test.assert_eq("$name $got", got >= 4.5, true)
+test "text stands out by at least 4.5 on every surface it is on, whatever the hue" {
+    for step in 0..24 {
+        let hue = step.to_f32() * 15.0
+        let dye = veintap.overlay.Dye.new(hue)
+        for (name, ink, ground) in [
+            ("text, top", dye.bone(), dye.surface_top()), ("text, low", dye.bone(), dye.surface_low()),
+            ("soft, top", dye.soft(), dye.surface_top()), ("soft, low", dye.soft(), dye.surface_low()),
+            ("text, row", dye.bone(), dye.fresh()), ("text, filled", dye.bone(), dye.fresh_low()), ("sign", dye.clot(), dye.bone()),
+        ] {
+            let got = contrast(ink, ground)
+            std.test.assert_eq("$name at $hue: $got", got >= 4.5, true)
+        }
     }
 }

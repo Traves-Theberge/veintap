@@ -1,0 +1,84 @@
+/// Opening an element's source in an editor.
+namespace veintap.overlay
+
+/// A source that should be opened, and its address made from `Options.editor_url`.
+@derive(Eq)
+pub struct Opening { pub url: str, pub source: veintap.Source }
+
+/// Takes the source that was asked for. The host opens it; `js/overlay.js` does so by itself.
+pub fn Grab.take_opening(mut g: Grab) -> Option<Opening> { std.mem.replace(mut g.opening, .None) }
+
+/// The editor didn't open. A label at the element says so and offers to try again.
+pub fn Grab.open_failed(mut g: Grab) {
+    let .Some(asked) = std.mem.replace(mut g.asked, .None) else { return }
+    g.tell(.OpenFailed)
+    if g.mode is .Comment { g.failed_in_note = true } else {
+        g.feedback = Feedback { marks: [asked.mark], outcome: .Failed, anchor: asked.anchor, opening: .Some(asked.opening) }
+    }
+    g.is_dirty = true
+}
+
+/// What was asked for last, for when it fails.
+struct Asked { mark: Mark, opening: Opening, anchor: f32 }
+
+/// The first chosen element, or else the target.
+fn Grab.first_mark(g: Grab) -> Option<Mark> {
+    if !g.picked.is_empty() { return .Some(g.picked[0].clone()) }
+    g.target.clone()
+}
+
+/// What "Open" would ask for; `.None` without a certain source or an address that may be opened.
+fn Grab.opening_for(g: Grab, mark: Mark) -> Option<Opening> {
+    let .Some(source) = mark.place.clone() else { return .None }
+    let url = g.options.editor_url.replace("{file}", url_path(source.file)).replace("{line}", "${source.line}").replace("{col}", "${source.col}")
+    if !may_open(url) { return .None }
+    .Some(Opening { url, source })
+}
+
+fn Grab.can_open(g: Grab) -> bool { if g.first_mark() is .Some(mark) { g.opening_for(mark) is .Some(_) } else { false } }
+
+/// Asks the host for the source; picking goes on.
+fn Grab.open_source(mut g: Grab) {
+    let .Some(mark) = g.first_mark() else { return }
+    let .Some(opening) = g.opening_for(mark) else { return }
+    let anchor = if g.mode is .Comment | .Menu { .. } { g.anchor } else { g.pointer_share(mark.rect) }
+    g.failed_in_note = false
+    g.drop_feedback()
+    g.asked = .Some(Asked { mark, opening: opening.clone(), anchor })
+    g.opening = .Some(opening)
+}
+
+fn Grab.retry_open(mut g: Grab, opening: Opening) {
+    if g.feedback.marks.is_empty() { return }
+    g.asked = .Some(Asked { mark: g.feedback.marks[0].clone(), opening: opening.clone(), anchor: g.feedback.anchor })
+    g.opening = .Some(opening.clone())
+    g.drop_feedback()
+}
+
+/// Editors whose links open a file at a line.
+const EDITORS: [str; 16] = ["vscode", "vscode-insiders", "vscodium", "cursor", "windsurf", "zed", "idea", "jetbrains", "webstorm", "phpstorm", "pycharm", "subl", "txmt", "mvim", "emacs", "nova"]
+
+/// Only a path on the page's own server, a web address or a link to a known editor.
+fn may_open(url: str) -> bool {
+    if url.starts_with("/") { return !url.starts_with("//") && !url.starts_with("/\\") }
+    let end = url.find(":") ?? 0
+    let scheme = url[0..end]
+    if scheme == "http" || scheme == "https" { return url[end..url.len()].starts_with("://") }
+    for name in EDITORS { if scheme == name { return true } }
+    false
+}
+
+/// `path` as it is written in an address: all but letters, digits and `-._~/` as `%20`.
+fn url_path(path: str) -> str {
+    let digits = std.bytes.of_str("0123456789ABCDEF")
+    let out: Vec<u8> = []
+    for byte in std.bytes.of_str(path) {
+        let is_plain = (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+            || byte == 45 || byte == 46 || byte == 95 || byte == 126 || byte == 47
+        if is_plain { out.push(byte); continue }
+        out.push(37)
+        out.push(digits[(byte / 16).to_u64()])
+        out.push(digits[(byte % 16).to_u64()])
+    }
+    std.text.from_utf8_lossy(out).clone()
+}

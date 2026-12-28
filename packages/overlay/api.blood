@@ -1,0 +1,126 @@
+/// What a program that hosts the overlay can call and hear.
+namespace veintap.overlay
+
+const EVENTS_KEPT_MAX: u64 = 64
+
+/// The parts that are drawn. Picking works without them.
+@derive(Copy, Eq)
+pub struct Parts {
+    /// Around the element under the pointer and the chosen ones.
+    pub outline: bool = true
+    /// The rectangle of a drag, and the outlines of what it covers.
+    pub drag_box: bool = true
+    /// What shows on an element once it is copied, with its message. A failed copy always says so.
+    pub copied: bool = true
+    /// The name under the element.
+    pub label: bool = true
+}
+
+/// Something that happened. See `Grab.take_events`.
+pub enum Event {
+    Activated
+    Deactivated
+    /// The pointer or an arrow key reached another element.
+    Hovered { id: ui.Id }
+    DragStarted { x: f32, y: f32 }
+    /// `rect` is what was dragged over, in the window's points.
+    DragEnded { ids: Vec<ui.Id>, rect: ui.Rect }
+    MenuOpened { id: ui.Id, x: f32, y: f32 }
+    CommentStarted
+    CommentEnded
+    /// Elements were taken; what became of the copy follows.
+    Selected { ids: Vec<ui.Id>, comment: str }
+    /// The text is on the clipboard, or was taken by a host that doesn't confirm.
+    Copied { text: str }
+    CopyFailed
+    OpenFailed
+    /// A row of `Options.items` was chosen.
+    ItemChosen { key: str, ids: Vec<ui.Id> }
+}
+
+/// What happened since the last call, oldest first. Without calls, only the latest ones are kept.
+pub fn Grab.take_events(mut g: Grab) -> Vec<Event> { std.mem.take(mut g.events) }
+
+fn Grab.tell(mut g: Grab, move event: Event) {
+    if g.events.len() >= EVENTS_KEPT_MAX { let _ = g.events.try_remove(0) }
+    g.events.push(move event)
+}
+
+/// Changes the options, also while picking.
+pub fn Grab.set_options(mut g: Grab, options: Options) {
+    let is_same_shortcut = g.options.shortcut == options.shortcut
+    g.options = options.clone()
+    if !is_same_shortcut { g.hold.is_waiting = false }
+    if options.activation is .Toggle { g.hold.is_holding = false }
+    if !g.is_enabled() { g.stop() }
+    g.is_dirty = true
+}
+
+/// Turns the shortcut and the toolbar on or off. Off, a toolbar stays as a tab that turns them on again.
+pub fn Grab.set_enabled(mut g: Grab, is_on: bool) {
+    if g.is_enabled() == is_on { return }
+    if is_on { g.options.enabled = true }
+    if g.options.toolbar is .Never { g.options.enabled = is_on } else { g.collapse_bar(!is_on) }
+    if !is_on { g.stop() }
+    g.is_dirty = true
+}
+
+fn Grab.stop(mut g: Grab) {
+    g.end_hold()
+    g.close_menu()
+    g.deactivate()
+}
+
+/// Stops picking and drops every outline and message, also that of a copy that is still being written.
+pub fn Grab.reset(mut g: Grab) {
+    g.stop()
+    g.drop_feedback()
+    g.unconfirmed = .None
+    g.copied = .None
+    g.opening = .None
+    g.asked = .None
+}
+
+/// Starts picking an element to comment on. Called again, it stops.
+pub fn Grab.activate_comment<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
+    if g.is_active() && g.armed is .Comment { g.deactivate(); return }
+    g.activate(w)
+    if g.is_active() { g.armed = .Comment }
+}
+
+/// Copies elements without showing anything. `false` when none of them is in the scene.
+pub fn Grab.copy_elements<Msg>(mut g: Grab, w: ui.Scene<Msg>, ids: [ui.Id]) -> bool {
+    let elements = [g.resolver.element(w, node) for id in ids if node_of(w, id) is .Some(node)]
+    if elements.is_empty() { return false }
+    let text = g.resolver.format(elements, "", g.options.context_lines)
+    if text.is_empty() { return false }
+    g.hand_over(text)
+    true
+}
+
+/// Where an element is written; `.None` when that isn't certain.
+pub fn Grab.source<Msg>(g: Grab, w: ui.Scene<Msg>, id: ui.Id) -> Option<veintap.Source> {
+    let .Some(node) = node_of(w, id) else { return .None }
+    g.resolver.source(g.resolver.element(w, node))
+}
+
+/// The text that waits for the clipboard. After an event `Selected`, `replace_copy` changes it.
+pub fn Grab.pending_copy(g: Grab) -> str { if g.copied is .Some(text) { text.clone() } else { "" } }
+
+/// Copies `text` in place of the one that waits; an empty text copies nothing. Call it before the host
+/// takes the copy, so right after the step.
+pub fn Grab.replace_copy(mut g: Grab, text: str) {
+    if g.copied is .None { return }
+    g.unconfirmed = .None
+    g.copied = .None
+    g.is_dirty = true
+    if text.is_empty() { g.drop_feedback(); return }
+    if !g.feedback.marks.is_empty() { g.feedback.text = text.clone() }
+    g.hand_over(text)
+}
+
+/// Gives the host a text for the clipboard.
+fn Grab.hand_over(mut g: Grab, text: str) {
+    g.copied = .Some(text.clone())
+    if g.options.confirms_copy { g.unconfirmed = .Some(text.clone()) }
+}

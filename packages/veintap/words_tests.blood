@@ -260,7 +260,7 @@ test "what the app writes on a component's button is picked by itself, and the c
     for y in [10.0f32, 50.0, 90.0, 130.0] { said.push("${r.format([r.element(w, r.pick(w, 8.0, y, ui.Id.none()) ?? 0)], "", 0)}\n") }
     std.test.assert_eq("\n$said", said.trim(), """
 [<text "Shopping" key="words"> in app.draw (at app.blood:4:53)]
-[<spacer key="star"> in app.draw (at app.blood:5:53)]
+[<canvas key="star"> in app.draw (at app.blood:5:53)]
 [<text "Shopping"> inside <lib.caption "words"> in app.draw (at app.blood:6:54)]
 [<lib.open_button "Open" key="own" role="button"> in app.draw (at app.blood:7:9)]
 """.trim())
@@ -281,4 +281,17 @@ test "of a word that is there a second time for screen readers, the painted one 
     let rect = veintap.visible_rect(w, node) ?? ui.Rect.zero()
     std.test.assert_eq("${rect.x} ${rect.w}", rect.x == 4.0 && rect.w == 64.0, true)
     assert veintap.neighbour(w, node, .Next, ui.Id.none()) is .None && veintap.neighbour(w, node, .Previous, ui.Id.none()) is .None
+}
+
+test "what is drawn on a canvas is called a canvas, a picture an image, and only an empty room a spacer" {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, { _m: u32, mut v => v.col("root", ui.Box { h: .Fill }) { mut v =>
+        star(mut v, "star")
+        v.image("photo", ui.Size { w: 16.0, h: 16.0 }, ui.ImageId { raw: 1 })
+        v.spacer("gap", .Fill, .Fill)
+    } })
+    let r = resolver()
+    let said = [r.element(w, node).tag.clone() for node in 1..4]
+    std.test.assert_eq("tags", std.text.join(said, " "), "canvas image spacer")
 }

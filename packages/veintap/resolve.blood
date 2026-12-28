@@ -573,7 +573,7 @@ fn live_key(d: ui.engine.Decl, node: u64, site: veintap.index.Site) -> str {
 fn selector_of(r: Resolver, d: ui.engine.Decl, node: u64, steps: [Step]) -> str {
     let out = ""
     for at in lineage(d, node) {
-        let name = kind_tag(d.kind[at])
+        let name = tag_of(d, at)
         for step in steps {
             if step.node != at || step.fits.is_empty() { continue }
             let key = live_key(d, at, r.index.sites[step.fits[0].site.to_u64()])

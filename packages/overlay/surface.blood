@@ -18,16 +18,18 @@ pub fn step<A, Msg: std.Clone + std.Storable>(
 ) -> ui.web.FrameHeader {
     let is_taken = g.input(mut s.win, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns })
     g.before_step(mut s.win, now_ns)
-    let header = s.step_with(mut app, now_ns, if is_taken { 0 } else { kind }, if is_taken { 0 } else { mods }, if is_taken { 0 } else { a }, if is_taken { 0 } else { b },
+    let time = g.app_time(s.win, now_ns)
+    let header = s.step_with(mut app, time, if is_taken { 0 } else { kind }, if is_taken { 0 } else { mods }, if is_taken { 0 } else { a }, if is_taken { 0 } else { b },
         { (app: A, mut v: ui.View<Msg>) -> () => draw(app, mut v); g.paint(mut v) }, on)
+    g.rest_scrolls(mut s.win)
     // Nothing is shown before this returns, so a second draw at the same time puts the annotations
     // on this frame's elements instead of the last one's.
     for _ in 0..REDRAWS_MAX {
         if header.quit || !g.wants_redraw(mut s.win) { break }
-        header = s.step_with(mut app, now_ns, 0, 0, 0, 0,
+        header = s.step_with(mut app, time, 0, 0, 0, 0,
             { (app: A, mut v: ui.View<Msg>) -> () => draw(app, mut v); g.paint(mut v) }, on)
     }
-    if !header.quit { header.wakeup = sooner(header.wakeup, g.after_step(s.win)) }
+    if !header.quit { header.wakeup = sooner(g.app_wakeup(s.win, header.wakeup), g.after_step(s.win)) }
     header
 }
 
@@ -42,6 +44,8 @@ const CALL_TAKE_BAR: u32 = 8
 const CALL_RESTORE_BAR: u32 = 9
 /// `code` is the pixel ratio in thousandths.
 const CALL_PIXEL_RATIO: u32 = 10
+const CALL_TAKE_OPENING: u32 = 11
+const CALL_OPEN_FAILED: u32 = 12
 
 /// Answers `js/overlay.js`, so that an app needs a single export for it. Text goes in through
 /// `data` and out through `out`, whose length is the result; when `out` is too short, the result
@@ -56,6 +60,13 @@ pub fn Grab.host_call(mut g: Grab, call: u32, mods: u32, code: i32, data: [u8], 
             if size == 0 || size > out.len() { return size.to_u32() }
             give(g.take_copy() ?? "", mut out)
         }
+        CALL_TAKE_OPENING => {
+            let size = if g.opening is .Some(opening) { opening.url.len() } else { 0 }
+            if size == 0 || size > out.len() { return size.to_u32() }
+            let .Some(opening) = g.take_opening() else { return 0 }
+            give(opening.url, mut out)
+        }
+        CALL_OPEN_FAILED => { g.open_failed(); 0 }
         CALL_COPY_DONE => { g.copy_done(); 0 }
         CALL_COPY_FAILED => { g.copy_failed(); 0 }
         CALL_INSERT_TEXT => if g.insert_text(std.text.from_utf8_lossy(data)) { 1 } else { 0 }

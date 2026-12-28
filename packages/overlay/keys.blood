@@ -121,6 +121,17 @@ fn Grab.finish_hold<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
     g.hold.is_holding = g.options.activation is .Hold
 }
 
+/// Any key that the app gets makes it light up its focused control, as for keyboard use. The
+/// shortcut is not such use, so a control that was clicked goes back to how it looked.
+fn Grab.unlight_focus<Msg>(mut g: Grab, mut w: ui.Scene<Msg>) {
+    let .Some(id) = g.clicked_focus else { return }
+    if w.eph.pointer_focus { return }
+    g.clicked_focus = .None
+    if w.eph.focus != id { return }
+    w.eph.pointer_focus = true
+    g.is_dirty = true
+}
+
 /// The keys went up, or others joined them.
 fn Grab.end_hold(mut g: Grab) {
     g.hold.is_waiting = false

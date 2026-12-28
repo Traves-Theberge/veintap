@@ -1,0 +1,48 @@
+/// Holding the app still while elements are picked. The app's clock stops, and with it its timers,
+/// motion and canvases; the overlay has its own. Afterwards the app goes on where it was.
+namespace veintap.overlay
+
+/// Motion that has begun may end first, unless it takes longer than this.
+const SETTLE_MAX_NS: u64 = 500000000
+
+@derive(Copy)
+struct Freeze {
+    is_still: bool = false
+    /// When the app was asked to hold still, or 0.
+    since_ns: u64 = 0
+    /// How far the app's clock is behind the host's.
+    behind_ns: u64 = 0
+}
+
+/// While picking, and on the toolbar's button on the way to it.
+fn Grab.wants_still(g: Grab) -> bool {
+    g.options.freezes && (g.is_active() || (g.spot is .Some(.BarAction) && g.is_enabled()))
+}
+
+/// The app's time for a step at `now_ns`.
+fn Grab.app_time<Msg>(mut g: Grab, w: ui.Scene<Msg>, now_ns: u64) -> u64 {
+    // An edit of a field reaches the scene with the host's time, so its clock may be further on.
+    let next = std.num.max(std.u64.saturating_sub(now_ns, g.freeze.behind_ns), w.now_ns)
+    let wants = g.wants_still()
+    if !wants { g.freeze.since_ns = 0 } else if g.freeze.since_ns == 0 { g.freeze.since_ns = now_ns }
+    let is_settling = std.u64.saturating_sub(now_ns, g.freeze.since_ns) < SETTLE_MAX_NS && (w.motion.busy(w.now_ns) || w.slab.v.springs.moving)
+    g.freeze.is_still = wants && !is_settling && w.now_ns != 0
+    let time = if g.freeze.is_still { w.now_ns } else { next }
+    g.freeze.behind_ns = std.u64.saturating_sub(now_ns, time)
+    time
+}
+
+/// A scroll view pulled past its end would stay there while the clock stands.
+fn Grab.rest_scrolls<Msg>(mut g: Grab, mut w: ui.Scene<Msg>) {
+    if !g.freeze.is_still || !w.eph.scroll_busy(w.now_ns) { return }
+    for i in 0..w.eph.scroll.len() { w.eph.scroll[i].y = ui.engine.Sprung.rest(w.eph.scroll[i].y.seg.target) }
+    let _ = w.eph.stretch_finish_all(w.now_ns)
+    w.scroll_moved = true
+    g.is_dirty = true
+}
+
+/// When the app needs its next frame, by the host's clock.
+fn Grab.app_wakeup<Msg>(g: Grab, w: ui.Scene<Msg>, wakeup: ui.Wakeup) -> ui.Wakeup {
+    if g.freeze.is_still { return if w.pending is .Idle { .Idle } else { .Now } }
+    if wakeup is .At { deadline_ns } { .At { deadline_ns: std.u64.saturating_add(deadline_ns, g.freeze.behind_ns) } } else { wakeup }
+}

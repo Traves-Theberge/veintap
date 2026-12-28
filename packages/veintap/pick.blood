@@ -102,8 +102,7 @@ fn is_drawn<Msg>(w: ui.Scene<Msg>, node: u64) -> bool {
         .Button => d.style_of(node).bg is .None
         _ => {
             let at = node.to_u32()
-            for item in d.canvases { if item.node == at { return true } }
-            for item in d.images { if item.node == at { return true } }
+            if is_drawing(d, node) { return true }
             for item in d.tris { if item.node == at { return true } }
             for item in d.paints { if item.node == at { return true } }
             false

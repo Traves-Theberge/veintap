@@ -4,6 +4,7 @@ namespace veintap.overlay
 const OPEN_MS: u64 = 320
 const CLOSE_MS: u64 = 120
 const LIGHT_MS: u64 = 140
+const OPEN_LETTER: u32 = 79
 
 @derive(Copy, Eq)
 enum MenuKind { Element, Bar }
@@ -11,6 +12,23 @@ enum MenuKind { Element, Bar }
 /// How a row's shortcut is written. The letter works with Cmd or Ctrl.
 @derive(Copy, Eq)
 enum Hint { None, Letter { ch: u32 }, Enter }
+
+/// A row that the app adds to an element's menu.
+pub struct MenuItem {
+    /// Names it in the event.
+    pub key: str
+    pub name: str
+    /// A letter that chooses it with Cmd or Ctrl while the menu is open. C and O are taken.
+    pub letter: str = ""
+    /// Whether it needs an element whose source is certain.
+    pub needs_source: bool = false
+}
+
+fn letter_hint(letter: str) -> Hint {
+    if letter.len() != 1 { return .None }
+    let ch = std.bytes.of_str(letter)[0].to_u32()
+    .Letter { ch: if ch >= 97 && ch <= 122 { ch - 32 } else { ch } }
+}
 
 struct Item { action: Action, name: str, hint: Hint = .None, is_enabled: bool = true }
 
@@ -37,6 +55,16 @@ fn Grab.open_menu(mut g: Grab, kind: MenuKind) {
     let items: Vec<Item> = [Item { action: .Copy, name: "Copy", hint: .Letter { ch: 67u32 } }]
     items.push(Item { action: .Comment, name: "Comment", hint: .Enter })
     if kind is .Element { items.push(Item { action: .CopyPath, name: "Copy path", is_enabled: g.can_copy_path() }) }
+    if kind is .Element && !g.options.editor_url.is_empty() {
+        items.push(Item { action: .Open, name: "Open", hint: .Letter { ch: OPEN_LETTER }, is_enabled: g.can_open() })
+    }
+    if kind is .Element {
+        let has_source = if g.first_mark() is .Some(mark) { mark.place is .Some(_) } else { false }
+        for i in 0..g.options.items.len() {
+            let own = g.options.items[i]
+            items.push(Item { action: .Item { at: i }, name: own.name.clone(), hint: letter_hint(own.letter), is_enabled: has_source || !own.needs_source })
+        }
+    }
     g.menu = Menu { is_open: true, open_ns: g.now_ns, kind, items: move items }
     g.menu.grow.go(1.0, g.now_ns, g.length(200), .Drawer)
     g.menu.size.jump(0.86)
@@ -118,6 +146,12 @@ fn Grab.run_item<Msg>(mut g: Grab, w: ui.Scene<Msg>, at: u64) {
     match action {
         .Copy | .CopyPath => g.take(w, g.subject(), "", action, false)
         .Comment => g.start_comment()
+        .Item { at: own } => {
+            // The options may have changed since the menu opened.
+            if own < g.options.items.len() { g.tell(.ItemChosen { key: g.options.items[own].key.clone(), ids: g.subject() }) }
+            g.stop()
+        }
+        .Open => { g.open_source(); g.stop() }
     }
 }
 

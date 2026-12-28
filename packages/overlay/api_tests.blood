@@ -1,0 +1,259 @@
+/// Options and calls for the program that hosts the overlay.
+namespace veintap.overlay_tests
+
+fn told(move events: Vec<veintap.overlay.Event>) -> str {
+    let out: Vec<str> = []
+    for event in events {
+        out.push(match event {
+            .Activated => "on"
+            .Deactivated => "off"
+            .Hovered { id } => if id == add() { "hover add" } else if id == reset() { "hover reset" } else { "hover" }
+            .DragStarted { x, y } => "drag $x $y"
+            .DragEnded { ids, rect } => "dragged ${ids.len()} ${rect.w}"
+            .MenuOpened { id, .. } => if id == add() { "menu add" } else { "menu" }
+            .CommentStarted => "comment"
+            .CommentEnded => "commented"
+            .Selected { ids, comment } => "selected ${ids.len()} $comment".trim()
+            .Copied { text } => "copied ${text.len() > 0}"
+            .CopyFailed => "failed"
+            .OpenFailed => "not opened"
+            .ItemChosen { key, ids } => "$key ${ids.len()}"
+        })
+    }
+    std.text.join(out, ", ")
+}
+
+fn Rig.told(mut r: Rig) -> str { told(r.g.take_events()) }
+
+test "a disabled overlay draws nothing, takes nothing and can't be turned on by the shortcut" {
+    let r = keyed(veintap.overlay.Options { enabled: false })
+    let bare = r.nodes()
+    r.chord()
+    r.g.activate(r.s.win)
+    r.click_on(0, add())
+    assert !r.g.is_active() && r.m.count == 1 && r.nodes() == bare
+    assert !r.g.is_enabled() && r.told() == ""
+    r.g.set_enabled(true)
+    r.settle()
+    assert r.nodes() > bare
+    r.chord()
+    assert r.g.is_active()
+}
+
+test "turned off, the toolbar stays as a tab and picking ends" {
+    let r = keyed(veintap.overlay.Options {})
+    r.chord()
+    r.g.set_enabled(false)
+    assert !r.g.is_active() && r.g.bar_state().is_collapsed
+    r.g.set_enabled(true)
+    assert r.g.is_enabled() && !r.g.bar_state().is_collapsed
+    let quiet = rig()
+    quiet.g.set_enabled(false)
+    quiet.chord()
+    assert !quiet.g.is_active()
+}
+
+test "calls to start and stop can be repeated" {
+    let r = rig()
+    for _ in 0..3 { r.g.activate(r.s.win) }
+    assert r.g.is_active()
+    for _ in 0..3 { r.g.deactivate() }
+    assert !r.g.is_active()
+    for _ in 0..5 { r.g.toggle(r.s.win) }
+    assert r.g.is_active()
+    std.test.assert_eq("events", r.told(), "on, off, on, off, on, off, on")
+}
+
+test "options change while picking" {
+    let r = active()
+    r.hover(add())
+    assert r.says("draw.button")
+    r.g.set_options(veintap.overlay.Options { context_lines: 0, shows: veintap.overlay.Parts { label: false }, ..quiet() })
+    r.settle()
+    assert r.g.is_active() && !r.says("draw.button")
+    r.click_on(0, add())
+    std.test.assert_eq("text", r.copied(), "[<button \"Add one\" key=\"add\" role=\"button\"> in counter.draw (at src/main.blood:6:9)]")
+    r.g.set_options(veintap.overlay.Options { shortcut: veintap.overlay.Shortcut.parse("Alt+K"), ..quiet() })
+    r.chord()
+    assert !r.g.is_active()
+}
+
+test "picking works without the parts that are turned off" {
+    let hidden = veintap.overlay.Parts { outline: false, drag_box: false, copied: false, label: false }
+    let r = keyed(veintap.overlay.Options { shows: hidden, ..quiet() })
+    let bare = r.nodes()
+    r.chord()
+    r.hover(add())
+    std.test.assert_eq("only the layer", r.nodes() - bare, 1)
+    r.click_on(0, add())
+    assert r.copied() == add_text()
+    std.test.assert_eq("no message", r.nodes() - bare, 1)
+    r.g.copy_failed()
+    r.settle()
+    assert r.says("Couldn't copy")
+}
+
+test "the app can write the copied text itself" {
+    let r = rig()
+    r.chord()
+    r.hover(add())
+    r.key(13, 0)
+    r.type_text("Red")
+    r.key(13, 0)
+    assert r.told().ends_with("selected 1 Red")
+    assert r.g.pending_copy() == "Red\n\n${add_text()}"
+    r.g.replace_copy("mine")
+    assert r.g.message() == "Copied" && r.copied() == "mine" && r.told() == "copied true"
+    r.g.replace_copy("too late")
+    assert r.copied() == ""
+    r.chord()
+    r.click_on(0, add())
+    r.g.replace_copy("")
+    assert r.copied() == "" && r.g.message() == ""
+}
+
+test "a copy that failed is tried again with the app's text" {
+    let r = keyed(veintap.overlay.Options { confirms_copy: true, ..quiet() })
+    r.chord()
+    r.click_on(0, add())
+    r.g.replace_copy("mine")
+    assert r.copied() == "mine"
+    r.g.copy_failed()
+    r.key(13, 0)
+    assert r.copied() == "mine"
+}
+
+fn boxed(move grab: veintap.overlay.Grab) -> bool {
+    let handle = std.hot.box_new<veintap.overlay.Grab>(move grab)
+    std.hot.try_box_drop<veintap.overlay.Grab>(handle)
+}
+
+test "a page can keep a Grab behind a handle" {
+    assert boxed(veintap.overlay.Grab.new(sites(), quiet()))
+}
+
+test "events tell what happened, in order" {
+    let r = rig()
+    r.hover(add())
+    assert r.told() == ""
+    r.chord()
+    r.hover(reset())
+    r.click_on(0, reset())
+    let _ = r.copied()
+    std.test.assert_eq("copy", r.told(), "on, hover add, hover reset, off, selected 1, copied true")
+    r.chord()
+    let _ = r.told()
+    let from = r.rect(add())
+    let to = r.rect(reset())
+    let (x, y) = (from.x - 4.0, from.y - 4.0)
+    r.move_to(x, y)
+    let _ = r.told()
+    r.mouse(ui.engine.EV_DOWN, 0, x, y)
+    r.move_to(to.right() + 3.0, to.bottom() + 3.0)
+    r.mouse(ui.engine.EV_UP, 0, to.right() + 3.0, to.bottom() + 3.0)
+    let _ = r.copied()
+    std.test.assert_eq("drag", r.told(), "drag $x $y, dragged 2 ${to.right() + 3.0 - x}, off, selected 2, copied true")
+    r.chord()
+    r.hover(add())
+    let _ = r.told()
+    r.right_click(add())
+    r.key(27, 0)
+    r.key(13, 0)
+    r.key(27, 0)
+    std.test.assert_eq("menu and comment", r.told(), "menu add, comment, commented")
+}
+
+test "a copy counts once the host has written it" {
+    let r = keyed(veintap.overlay.Options { confirms_copy: true, ..quiet() })
+    r.g.activate(r.s.win)
+    r.click_on(0, add())
+    assert r.told().ends_with("selected 1")
+    r.g.copy_failed()
+    std.test.assert_eq("failed", r.told(), "failed")
+    r.key(13, 0)
+    r.g.copy_done()
+    std.test.assert_eq("again", r.told(), "copied true")
+}
+
+test "events that nobody takes don't pile up" {
+    let r = rig()
+    for _ in 0..100 { r.g.toggle(r.s.win) }
+    std.test.assert_eq("kept", r.g.take_events().len(), 64)
+}
+
+test "elements can be copied and looked up by id" {
+    let r = rig()
+    assert r.g.copy_elements(r.s.win, [add()])
+    assert r.copied() == add_text() && r.g.message() == "" && !r.g.is_active()
+    assert !r.g.copy_elements(r.s.win, []) && !r.g.copy_elements(r.s.win, [ui.key("nowhere")])
+    assert r.copied() == ""
+    let .Some(source) = r.g.source(r.s.win, add()) else { assert false; return }
+    std.test.assert_eq("source", "${source.file} ${source.line} ${source.col} ${source.function} ${source.call}", "src/main.blood 6 9 counter.draw v.button")
+    assert r.g.source(r.s.win, ui.key("nowhere")) is .None
+}
+
+test "comment mode is started by a call, and stopped by a second one" {
+    let r = rig()
+    r.g.activate_comment(r.s.win)
+    r.click_on(0, add())
+    assert r.g.mode is .Comment
+    r.key(27, 0)
+    r.g.activate_comment(r.s.win)
+    assert !r.g.is_active()
+}
+
+test "a reset leaves nothing behind" {
+    let r = active()
+    let bare = rig().nodes()
+    r.click_on(0, add())
+    r.chord()
+    r.g.reset()
+    r.settle()
+    assert !r.g.is_active() && r.copied() == "" && r.g.message() == ""
+    std.test.assert_eq("nodes", r.nodes(), bare)
+}
+
+test "an element that could be written in two places has no source" {
+    let index = sites()
+    index.sites.push(site(16, "v.button", "add", .Named, .Some(2)))
+    let r = rig_with(index, quiet(), false)
+    assert r.g.source(r.s.win, add()) is .None
+    assert r.g.source(r.s.win, reset()) is .Some(_)
+}
+
+fn close(a: ui.Color, r: u8, g: u8, b: u8) -> bool {
+    let want = ui.Color.srgb(r, g, b, 1.0)
+    std.f32.abs(a.r - want.r) < 0.01 && std.f32.abs(a.g - want.g) < 0.01 && std.f32.abs(a.b - want.b) < 0.01
+}
+
+test "the hue turns the colours as CSS does" {
+    let red = 0xE11D2Eu32
+    assert close(veintap.overlay.Dye.new(0.0).rgb(red), 225, 29, 46) && close(veintap.overlay.Dye.new(360.0).rgb(red), 225, 29, 46)
+    // What Chrome paints for `hue-rotate` on #e11d2e.
+    assert close(veintap.overlay.Dye.new(90.0).rgb(red), 46, 95, 0) && close(veintap.overlay.Dye.new(120.0).rgb(red), 0, 114, 0)
+    assert close(veintap.overlay.Dye.new(240.0).rgb(red), 18, 73, 217)
+    assert close(veintap.overlay.Dye.new(std.f32.NAN).rgb(red), 225, 29, 46)
+}
+
+test "rows of the app's own come back as events" {
+    let items: Vec<veintap.overlay.MenuItem> = [veintap.overlay.MenuItem { key: "ticket", name: "New ticket", letter: "t" }, veintap.overlay.MenuItem { key: "blame", name: "Blame", needs_source: true }]
+    let options = veintap.overlay.Options { items, ..quiet() }
+    let r = keyed(options)
+    r.chord()
+    r.right_click(add())
+    r.wait(400)
+    assert r.says("New ticket") && r.says("Ctrl+T")
+    r.click_row(3)
+    assert r.told().ends_with("off") && !r.g.is_active() && r.copied() == ""
+    r.chord()
+    r.right_click(add())
+    r.key(116, CMD)
+    assert r.told().ends_with("menu add, ticket 1, off")
+
+    r = rig_with(veintap.index.Index {}, options, false)
+    r.chord()
+    r.right_click(add())
+    r.wait(400)
+    r.click_row(4)
+    assert r.g.has_open_menu() && !r.told().contains("blame")
+}

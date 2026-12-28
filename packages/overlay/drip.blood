@@ -79,10 +79,10 @@ fn drop_outline(d: Drop) -> Vec<ui.canvas.Pt> {
 }
 
 /// Clotted where it leaves the toolbar, fresh at the tip.
-fn drop_ink(share: f32) -> ui.Color {
-    if share < 0.3 { return ui.Color.mix_srgb(rgb(0x5E0712u32), clot(), share / 0.3) }
-    if share < 0.75 { return ui.Color.mix_srgb(clot(), rgb(0xD4162Bu32), (share - 0.3) / 0.45) }
-    ui.Color.mix_srgb(rgb(0xD4162Bu32), rgb(0xB3001Bu32), ui.clamp01((share - 0.75) / 0.25))
+fn drop_ink(dye: Dye, share: f32) -> ui.Color {
+    if share < 0.3 { return ui.Color.mix_srgb(dye.rgb(0x5E0712u32), dye.clot(), share / 0.3) }
+    if share < 0.75 { return ui.Color.mix_srgb(dye.clot(), dye.rgb(0xD4162Bu32), (share - 0.3) / 0.45) }
+    ui.Color.mix_srgb(dye.rgb(0xD4162Bu32), dye.rgb(0xB3001Bu32), ui.clamp01((share - 0.75) / 0.25))
 }
 
 /// The drop that falls: how far down, how large and how opaque.
@@ -96,7 +96,7 @@ fn falling(share: f32) -> Option<(f32, f32, f32)> {
 fn drip_share(since_ns: u64) -> f32 { (since_ns % (DRIP_CYCLE_MS * MS)).to_f32() / (DRIP_CYCLE_MS * MS).to_f32() }
 
 /// `out` is how far the drop has come out of the toolbar.
-fn draw_drip(mut c: ui.canvas.Ctx, share: f32, size: f32, out: f32) {
+fn draw_drip(mut c: ui.canvas.Ctx, dye: Dye, share: f32, size: f32, out: f32) {
     let across = size * mix(0.6, 1.0, out)
     let down = size * out
     if falling(share) is .Some((far, grown, alpha)) {
@@ -108,13 +108,13 @@ fn draw_drip(mut c: ui.canvas.Ctx, share: f32, size: f32, out: f32) {
                 half * near * (2.0 - near)
             }
             (14.0 - wide, 14.0 + wide)
-        }, { (_y: f32) -> ui.Color => fresh().with_alpha(half_layer(alpha)) })
+        }, { (_y: f32) -> ui.Color => dye.fresh().with_alpha(half_layer(alpha)) })
     }
     let d = drop_at(share)
     let corners: Vec<ui.canvas.Pt> = [ui.canvas.Pt.new(14.0 + (p.x - 14.0) * across, p.y * down) for p in drop_outline(d)]
     let long = d.side[9].1 * down
-    flood_corners(mut c, corners, { (y: f32) -> ui.Color => drop_ink(y / long) })
-    let shine = ui.canvas.StrokeStyle { width: 1.1, ink: rgb(0xFFC9C4u32).with_alpha(0.7 * out), caps: ui.CAP_ROUND }
+    flood_corners(mut c, corners, { (y: f32) -> ui.Color => drop_ink(dye, y / long) })
+    let shine = ui.canvas.StrokeStyle { width: 1.1, ink: dye.rgb(0xFFC9C4u32).with_alpha(0.7 * out), caps: ui.CAP_ROUND }
     let y = d.glint
     c.quad_bezier(ui.canvas.Pt.new(14.0 - 2.6 * across, (8.4 + y) * down), ui.canvas.Pt.new(14.0 - 3.1 * across, (6.6 + y) * down), ui.canvas.Pt.new(14.0 - 1.8 * across, (5.0 + y) * down), shine)
 }
@@ -129,6 +129,7 @@ fn drip_span(start_ns: u64, now_ns: u64) -> Span {
 
 /// It hangs from `bar` and falls out of the window where there is no room.
 fn Grab.paint_drip<Msg>(g: Grab, mut v: ui.View<Msg>, bar: ui.Rect) {
+    let dye = g.dye()
     let out = g.bar.drip.at(g.now_ns)
     if out <= 0.0 { return }
     let size: f32 = match g.bar.state.edge { .Top => 1.3, .Bottom => 1.0, .Left | .Right => 0.8 }
@@ -138,6 +139,6 @@ fn Grab.paint_drip<Msg>(g: Grab, mut v: ui.View<Msg>, bar: ui.Rect) {
     let lap = thin(1.0, g.px)
     let at = ui.Rect { x: snap(x, g.px), y: bar.bottom() - lap, w: DRIP_W, h: (DROP_H + FALL_PT) * size }
     place(mut v, "drip", 0, vp, at, ui.Style {}) { mut v =>
-        v.canvas_static("blood", ui.Size { w: at.w, h: at.h }) { mut c => draw_drip(mut c, share, size, out) }
+        v.canvas_static("blood", ui.Size { w: at.w, h: at.h }) { mut c => draw_drip(mut c, dye, share, size, out) }
     }
 }

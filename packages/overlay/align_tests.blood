@@ -160,7 +160,7 @@ fn Rig.click(mut r: Rig, mods: u32, id: ui.Id) {
 
 fn open(case: Case, state: State) -> Rig {
     let r = Rig {
-        g: veintap.overlay.Grab.new(veintap.index.Index {}, veintap.overlay.Options { toolbar: .Never })
+        g: veintap.overlay.Grab.new(veintap.index.Index {}, veintap.overlay.Options { toolbar: .Never, freezes: false })
         s: ui.web.Surface.open<Msg>(480.0, 360.0, false), m: Model { case }
     }
     r.run(3)
@@ -295,7 +295,7 @@ fn Rig.check(r: Rig, state: State, mut score: Score) {
     for mark in r.g.covered { marks.push(mark.id) }
     for mark in r.g.feedback.marks { marks.push(mark.id) }
     if r.g.target is .Some(mark) && !marks.contains(mark.id) && !(state is .Dragged) && (marks.is_empty() || state is .Selected | .Several) { marks.push(mark.id) }
-    let outlines = r.drawn(veintap.overlay.blood())
+    let outlines = r.drawn(veintap.overlay.Dye {}.blood())
     if state is .Dragged { outlines.retain({ box => box.alpha > 0.065 }) }
     let visible: u64 = 0
     for id in marks {
