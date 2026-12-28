@@ -38,7 +38,11 @@ pub fn home_page(links: Links) -> web.Document {
             v.class("intro")
             v.div { v =>
                 v.class("title-row")
-                v.h1 { v => v.class("title title--home"); v.text("Veintap") }
+                v.h1 { v =>
+                    v.class("title title--home")
+                    v.span { v => v.class("title__mark"); v.aria_hidden() }
+                    v.text("Veintap")
+                }
                 github_link(mut v)
             }
             v.p { v => v.class("tagline"); v.text(TAGLINE) }
@@ -48,6 +52,10 @@ pub fn home_page(links: Links) -> web.Document {
             link("https://github.com/anomalyco/blood-web", "blood-web", mut v)
             v.text(" pages, like this site’s ")
             v.a("${links.home}demo/") { v => v.class("link"); v.text("demo") }
+            v.text(", in apps made with ")
+            link("https://github.com/anomalyco/blood", "ui", mut v)
+            v.text(", and in terminals. ")
+            v.a("#libraries") { v => v.class("link"); v.text("See the libraries it supports") }
             v.text(".")
         }
         v.div { v =>
@@ -231,6 +239,7 @@ priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
 
 priv fn status(source: str, mut v: web.View<web.NoMsg>) {
     section("What works today", mut v) { v =>
+        v.id("libraries")
         v.p { v => v.text("The libraries marked Works are ready to use. Those marked Tested pass our tests, but something is still missing, such as an update that their author hasn’t merged yet. Veintap supports Blood 0.0.25. Both are young, so they can change without notice.") }
         for group in library_groups(source) {
             v.h3 { v => v.class("status__group"); draw_spans(group.title, mut v) }

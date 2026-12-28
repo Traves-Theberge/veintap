@@ -19,6 +19,7 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ### Changed
 
+- Veintap has a new logo, on the site and in the README.
 - Blood 0.0.25 is the version that Veintap supports from here on.
 - A wrong value of `--option` is refused, with the values that there are.
 - `veintap dev my-app` makes the development copy, in `my-app-dev` beside the app. `veintap instrument my-app -o my-app-dev` still does the same.
