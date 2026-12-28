@@ -1,0 +1,51 @@
+# veintap.tui
+
+The picker for terminal apps made with `tui`: point at a part of the app, click, and paste its source into your coding agent. Use it in development builds only.
+
+## Try it
+
+```bash
+bash examples/terminal/run.sh tui
+```
+
+Press Ctrl+G, click something, and paste. `q` quits.
+
+## Add it to an app
+
+1. Add the packages to your app's `package.blood`:
+
+   ```blood
+   Dep {
+       name: "veintap.tui"
+       source: .Git {
+           url: "https://github.com/Traves-Theberge/veintap.git"
+           rev: "<a commit of Veintap>"
+           path: "packages/tui"
+       }
+       caps: [.Env]
+       allow_ffi: true
+   }
+   ```
+
+   `allow_ffi` is for Blood's own terminal calls, which `tui` needs too.
+
+2. Call `veintap.tui.run` where you called `tui.run`. It takes the same arguments.
+3. Mark a copy of the app, and build and run the copy:
+
+   ```bash
+   veintap instrument my-app -o my-app-dev
+   ```
+
+## Controls
+
+| Do | Result |
+| --- | --- |
+| **Ctrl+G** | Start or stop picking. Ctrl+C can't do it, because it quits terminal apps |
+| Click | Copy the part |
+| **Shift** + click | Choose several; **Enter** ends the choosing |
+| **Enter** | Add a comment for your agent |
+| Right-click | Open the menu |
+| Arrow keys | Move to the parent, child or neighbour |
+| **Esc** | Go back, then stop |
+
+While you pick, the app stands still. The copy goes through the terminal, so your terminal must allow programs to write the clipboard (OSC 52). In tmux, turn on `set-clipboard` or `allow-passthrough`.

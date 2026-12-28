@@ -1,0 +1,204 @@
+/// Notes, in the grid itself, which call drew which cells.
+///
+/// A grid has no tree, so `veintap instrument` puts `enter` and `leave` around every call that draws.
+/// While such a call runs, each cell carries a mark that whatever is drawn over it takes away: the cells
+/// without one were drawn by the innermost call, even if they look as they did before. The marks are gone
+/// again when the outermost call returns.
+///
+/// The notes lie in two entries of `Grid.links` that no cell points to: a grid has no other place that
+/// lasts from call to call and that nothing prints.
+namespace veintap.eddatui
+
+/// An attribute bit that `terminal` neither uses nor prints.
+const MARK: u64 = 0x8000_0000_0000
+/// Begins with a character that a real link can't have.
+const NAME: str = "\u{1}veintap"
+const DONE: str = "done"
+const MAX_LOG: u64 = 4_000_000
+
+const OPEN: u8 = 1
+const STOP: u8 = 2
+const CLOSE: u8 = 3
+const DREW: u8 = 4
+const WIPED: u8 = 5
+
+/// Where the notes are in `g.links`: the depth, and after it the log.
+fn notes_at(g: terminal.Grid) -> Option<u64> {
+    for i in 0..g.links.len() { if g.links[i].starts_with(NAME) && i + 1 < g.links.len() { return .Some(i) } }
+    .None
+}
+
+fn state_of(g: terminal.Grid, at: u64) -> str { g.links[at][NAME.len()..g.links[at].len()].clone() }
+fn depth_of(g: terminal.Grid, at: u64) -> u64 { std.num.parse_u64(state_of(g, at)) ?? 0 }
+fn set_state(mut g: terminal.Grid, at: u64, state: str) { g.links[at] = "$NAME$state" }
+
+fn note(mut g: terminal.Grid, at: u64, text: str) { if g.links[at + 1].len() < MAX_LOG { g.links[at + 1].push(text) } }
+
+fn is_blank(g: terminal.Grid, cell: u64) -> bool { g.next_a.get(cell) & ~MARK == terminal.BLANK_A && g.next_b.get(cell) == terminal.BLANK_B }
+
+fn set_marks(mut g: terminal.Grid, is_on: bool) {
+    for cell in 0..g.cols * g.rows {
+        let a = g.next_a.get(cell)
+        g.next_a.set(cell, if is_on { a | MARK } else { a & ~MARK })
+    }
+}
+
+/// Writes down the cells drawn since the last note, and marks them again.
+fn note_cells(mut g: terminal.Grid, at: u64) {
+    for y in 0..g.rows {
+        let x: u64 = 0
+        while x < g.cols {
+            let cell = y * g.cols + x
+            if g.next_a.get(cell) & MARK != 0 { x += 1; continue }
+            let was_blank = is_blank(g, cell)
+            let from = x
+            while x < g.cols && g.next_a.get(y * g.cols + x) & MARK == 0 && is_blank(g, y * g.cols + x) == was_blank {
+                g.next_a.set(y * g.cols + x, g.next_a.get(y * g.cols + x) | MARK)
+                x += 1
+            }
+            note(mut g, at, "${if was_blank { "\u{5}" } else { "\u{4}" }}$y,$from,${x - from}\u{2}")
+        }
+    }
+}
+
+fn open(mut g: terminal.Grid, site: str, area: str) {
+    let at = notes_at(g) ?? NONE
+    if at == NONE {
+        at = g.links.len()
+        g.links.push("${NAME}0")
+        g.links.push("")
+    }
+    let depth = depth_of(g, at)
+    if depth == 0 {
+        // An app may draw a frame twice before it shows it. An empty grid is where the second one begins.
+        let is_empty = for cell in 0..g.cols * g.rows { if !is_blank(g, cell) { break false } } else { true }
+        if is_empty || state_of(g, at) == DONE { g.links[at + 1] = "" }
+        set_marks(mut g, true)
+    } else { note_cells(mut g, at) }
+    set_state(mut g, at, "${depth + 1}")
+    note(mut g, at, "\u{1}$area|$site\u{2}")
+}
+
+const NONE: u64 = 0xffff_ffff
+
+/// `veintap instrument` puts these around every call that draws: `enter_in` where the call is told its
+/// area, and `enter` where the cells it draws have to tell.
+pub fn enter(mut g: terminal.Grid, site: str) { open(mut g, site, "") }
+
+pub fn enter_in(mut g: terminal.Grid, site: str, area: ui.tokens.Area) {
+    let seen = terminal.rect_intersect(area, terminal.clip_rect(g))
+    open(mut g, site, "${seen.x},${seen.y},${seen.w},${seen.h},${area.w.to_u64() * area.h.to_u64()}")
+}
+
+pub fn leave(mut g: terminal.Grid) {
+    let .Some(at) = notes_at(g) else { set_marks(mut g, false); return }
+    note_cells(mut g, at)
+    note(mut g, at, "\u{3}\u{2}")
+    let depth = depth_of(g, at).saturating_sub(1)
+    set_state(mut g, at, "$depth")
+    if depth == 0 { set_marks(mut g, false) }
+}
+
+/// Says that the frame was shown, so that the next call that draws begins another.
+fn end_frame(mut g: terminal.Grid) { if notes_at(g) is .Some(at) { set_state(mut g, at, DONE) } }
+
+fn numbers(text: str) -> Vec<i32> {
+    let out: Vec<i32> = []
+    for part in text.split(",") { out.push(std.num.min(std.num.parse_u64(part) ?? 0, 0x7fff_ffff).to_i32()) }
+    out
+}
+
+/// The smallest rectangle around both.
+fn around(a: veintap.term.Rect, b: veintap.term.Rect) -> veintap.term.Rect {
+    if a.is_empty() { return b }
+    if b.is_empty() { return a }
+    let x = std.num.min(a.x, b.x)
+    let y = std.num.min(a.y, b.y)
+    veintap.term.Rect { x, y, w: std.num.max(a.right(), b.right()) - x, h: std.num.max(a.bottom(), b.bottom()) - y }
+}
+
+const MAX_TEXT: u64 = 400
+
+/// The frame that was just drawn into `g`: one element for each call that drew.
+pub fn read_frame(g: terminal.Grid) -> veintap.term.Frame {
+    let f = veintap.term.Frame.new(g.cols.to_i32(), g.rows.to_i32())
+    f.ink = veintap.tui.ink_of(g)
+    f.cells = veintap.tui.cells_of(g)
+    let .Some(at) = notes_at(g) else { f.seal(); return f }
+    let log = g.links[at + 1].clone()
+    let calls = ""
+    let open: Vec<u32> = []
+    // Who drew each cell last.
+    let drawer = Vec.filled<u32>(g.cols * g.rows, veintap.term.NONE)
+    let is_told: Vec<bool> = []
+    let i: u64 = 0
+    while i < log.len() {
+        let kind = log.byte(i)
+        let from = i + 1
+        i = from
+        while i < log.len() && log.byte(i) != STOP { i += 1 }
+        if i >= log.len() { break }
+        let body = log[from..i].clone()
+        i += 1
+        let top = if open.is_empty() { veintap.term.NONE } else { open[open.len() - 1] }
+        if kind == OPEN {
+            let bar = body.find("|") ?? 0
+            let told = numbers(body[0..bar].clone())
+            let node = veintap.term.Node { kind: "cells", area: veintap.term.Rect {}, whole: 0, parent: top, is_painted: false }
+            if told.len() == 5 {
+                node.area = veintap.term.Rect { x: told[0], y: told[1], w: told[2], h: told[3] }
+                node.whole = told[4].to_i64()
+                node.is_painted = true
+            }
+            is_told.push(told.len() == 5)
+            node.has_parts = !body.contains("|terminal.put_")
+            calls.push(veintap.term.open_note(f.nodes.len(), body[bar + 1..body.len()].clone()))
+            open.push(f.nodes.len().to_u32())
+            f.nodes.push(move node)
+        } else if kind == CLOSE {
+            let _ = open.pop() catch { NotFound { .. } => continue }
+            calls.push(veintap.term.close_note(f.nodes.len()))
+        } else {
+            let run = numbers(body)
+            if run.len() != 3 || run[0] >= f.rows { continue }
+            let start = run[0].to_u64() * g.cols + run[1].to_u64()
+            let owner = if kind == DREW { top } else { veintap.term.NONE }
+            for cell in start..std.num.min(start + run[2].to_u64(), drawer.len()) { drawer[cell] = owner }
+        }
+    }
+    let drawn = Vec.filled<veintap.term.Rect>(f.nodes.len(), veintap.term.Rect {})
+    for cell in 0..drawer.len() {
+        if drawer[cell] == veintap.term.NONE { continue }
+        let by = drawer[cell].to_u64()
+        drawn[by] = around(drawn[by], veintap.term.Rect { x: (cell % g.cols).to_i32(), y: (cell / g.cols).to_i32(), w: 1, h: 1 })
+    }
+    let n = f.nodes.len()
+    while n > 0 {
+        n -= 1
+        f.nodes[n].text = text_in(g, drawer, n.to_u32(), drawn[n])
+        if !drawn[n].is_empty() { f.nodes[n].is_painted = true }
+        if !is_told[n] {
+            f.nodes[n].area = around(f.nodes[n].area, drawn[n])
+            f.nodes[n].whole = f.nodes[n].area.cells()
+        }
+        let parent = f.nodes[n].parent
+        if parent != veintap.term.NONE && !is_told[parent.to_u64()] { f.nodes[parent.to_u64()].area = around(f.nodes[parent.to_u64()].area, f.nodes[n].area) }
+    }
+    f.read_trace(calls, [])
+    f.seal()
+    f
+}
+
+/// What `node` wrote in `area`. A blank cell belongs to nobody, so those between its own count too.
+fn text_in(g: terminal.Grid, drawer: [u32], node: u32, area: veintap.term.Rect) -> str {
+    let out = ""
+    for y in area.y..area.bottom() {
+        if out.len() > MAX_TEXT { break }
+        if !out.is_empty() { out.push(" ") }
+        for x in area.x..area.right() {
+            let by = drawer[y.to_u64() * g.cols + x.to_u64()]
+            if by == node || by == veintap.term.NONE { out.push(terminal.cell_text(g, x.to_u64(), y.to_u64())) }
+        }
+    }
+    out.trim()
+}

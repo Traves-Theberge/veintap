@@ -1,0 +1,173 @@
+/// The app's loop, with the picker in it.
+///
+/// While someone is picking, the app stands still, as in React Grab: its messages are kept in order and
+/// handed over afterwards, its ticks stop, and its clock stays. Only the wheel and a new window size
+/// still reach it, and Ctrl+C, so that it can always be quit.
+namespace veintap.tui
+
+const RETRY_NS: u64 = 16_000_000
+const MAX_BATCH: u64 = 256
+
+/// Paints the app's last layout again and lays the picker's marks over it, in the same frame.
+pub fn mark<Msg>(mut p: veintap.term.Picker, mut rt: tui.Runtime<Msg>) {
+    if !p.is_shown() { return }
+    p.show(read_frame(rt))
+    apply(p.patches(), mut rt.grid, rt.caps.color)
+    if p.is_active() { terminal.hide_cursor(mut rt.grid) }
+    let _ = p.take_dirty()
+}
+
+/// Paints the app's last layout again, without asking the app, for when only the marks have changed.
+pub fn repaint<Msg>(mut p: veintap.term.Picker, mut rt: tui.Runtime<Msg>) {
+    tui.engine.paint_base(rt.view.decl, rt.laid, rt.theme, mut rt.grid)
+    tui.engine.paint_overlays(rt.view.decl, rt.laid, rt.theme, mut rt.grid)
+    mark(mut p, mut rt)
+    let _ = p.take_dirty()
+    let _ = rt.commit()
+}
+
+/// Gives the picker first refusal of an event. `true` means that the app must not get it.
+pub fn takes<Msg>(mut p: veintap.term.Picker, rt: tui.Runtime<Msg>, ev: terminal.Event, now_ns: u64) -> bool {
+    let .Some(input) = input_of(ev, rt.rx.view_of()) else { return false }
+    let was_shown = p.is_shown()
+    if !was_shown && input is .Key { .. } { p.show(read_frame(rt)) }
+    p.input(input, now_ns)
+}
+
+/// tmux takes the plain form with `set-clipboard on` and the wrapped one with `allow-passthrough on`, and
+/// doesn't say which it has, so it gets both.
+pub fn clip_bytes(text: str, mux: terminal.Mux) -> str {
+    let wrapped = terminal.clip_seq_for(text, mux)
+    if mux is .Tmux { "${terminal.clip_seq(text)}$wrapped" } else { wrapped }
+}
+
+/// The bytes that put a copied text on the terminal's clipboard, once, or "".
+pub fn clipboard<Msg>(mut p: veintap.term.Picker, rt: tui.Runtime<Msg>) -> str {
+    let .Some(text) = p.take_copy() else { return "" }
+    clip_bytes(text, rt.caps.mux)
+}
+
+/// `tui.run` with the picker: the same arguments, the same result.
+pub fn run<S: std.Storable, Msg: std.Portable + std.Clone + std.Storable>(
+    mut rt: tui.Runtime<Msg>,
+    mut state: S,
+    config: tui.RunConfig,
+    wch: terminal.WakeChannel,
+    rx_ch: std.sync.Channel<Msg>,
+    draw: |mut S, mut tui.View<Msg>| -> (),
+    on: |mut S, move Msg| -> tui.Action,
+    on_event: |mut S, terminal.Event, [u8]| -> tui.Action,
+) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup } {
+    run_with(veintap.term.Options {}, mut rt, mut state, config, wch, rx_ch, draw, on, on_event)
+}
+
+fn earliest(a: u64, b: u64) -> u64 { if a == 0 { b } else if b == 0 { a } else { std.num.min(a, b) } }
+
+/// As `tui` decides it: Ctrl+C that the app has no use for quits.
+fn is_quit(ev: terminal.Event) -> bool {
+    let .Key { code, mods, kind, key, us_key } = ev else { return false }
+    if kind == terminal.KEY_RELEASE { return false }
+    if (mods & (terminal.MOD_SHIFT | terminal.MOD_ALT | terminal.MOD_CTRL | terminal.MOD_SUPER)) != terminal.MOD_CTRL { return code == 3u32 && mods == 0u8 }
+    if code == 99u32 || code == 67u32 || code == 3u32 || key == 99u32 || key == 67u32 { return true }
+    (key > 127u32 || (key == 0u32 && code > 127u32)) && (us_key == .Some(99u32) || us_key == .Some(67u32))
+}
+
+/// `run` with other options, such as another chord.
+pub fn run_with<S: std.Storable, Msg: std.Portable + std.Clone + std.Storable>(
+    options: veintap.term.Options,
+    mut rt: tui.Runtime<Msg>,
+    mut state: S,
+    config: tui.RunConfig,
+    wch: terminal.WakeChannel,
+    rx_ch: std.sync.Channel<Msg>,
+    draw: |mut S, mut tui.View<Msg>| -> (),
+    on: |mut S, move Msg| -> tui.Action,
+    on_event: |mut S, terminal.Event, [u8]| -> tui.Action,
+) -> i32 needs { terminal.HostSys, terminal.TermWakeCtlSys, std.os.Libc, std.os.ExitCleanup } {
+    let h = tui.open_host(config)
+    if !h.is_tty() { return terminal.Host.close(move h) }
+    let size = h.size()
+    if size.ws_col > 0 && size.ws_row > 0 {
+        rt.resize(size.ws_col, size.ws_row)
+        rt.note_host_size(size)
+    }
+    let p = veintap.term.Picker.new(options)
+    let held: Vec<Msg> = []
+    let scratch: [u8; 4096] = [0; 4096]
+    let events = Vec.with_capacity<terminal.Event>(64)
+    let status = 0i32
+    let tick_ns = config.tick_ms.saturating_mul(1_000_000)
+    let next_tick: u64 = if tick_ns > 0 { h.now() + tick_ns } else { 0 }
+    let still_at: u64 = 0
+    let quit = false
+    while !quit && h.is_tty() {
+        let is_full = false
+        for i in 0..MAX_BATCH + 1 {
+            if i == MAX_BATCH { is_full = true; break }
+            let got = rx_ch.try_recv()
+            match move got { .Ok(msg) => held.push(move msg), .Err(_) => break }
+        }
+        if !p.is_active() && !held.is_empty() {
+            let waiting = std.mem.replace(mut held, [])
+            for msg in waiting {
+                match on(mut state, msg.clone()) { .Quit => { quit = true; break }, .Redraw => rt.mark_dirty(), .None => () }
+            }
+            if quit { break }
+        }
+        if rt.modes.want != 0u8 && !h.apply(mut rt.modes) { status = 1; break }
+        let retry: u64 = 0
+        let is_marked = p.take_dirty()
+        if rt.is_dirty() {
+            let now = if still_at != 0 { still_at } else { h.now() }
+            rt.paint_with_canvas(now, { mut v => draw(mut state, mut v) }, { _, _, mut _g => () })
+            mark(mut p, mut rt)
+            let _ = rt.commit()
+            if !rt.flush(mut h) { status = 1; break }
+            if rt.is_dirty() { retry = h.now() + RETRY_NS }
+        } else if is_marked {
+            repaint(mut p, mut rt)
+            if !rt.flush(mut h) { status = 1; break }
+        }
+        let wait = earliest(earliest(if p.is_active() { 0 } else { next_tick }, retry), p.deadline())
+        rt.compact_rx()
+        let ready = rt.poll_host(mut h, wch, if is_full { 1 } else { rt.keys.wait_deadline(wait) }, mut scratch)
+        if ready < 0 { status = 1; break }
+        let now = h.now()
+        events.clear()
+        rt.step_bytes(b"", now, mut events)
+        h.sync_input_deadline(rt.keys.deadline)
+        for ev in events {
+            if rt.layout_dirty {
+                // Hit testing needs the layout that the last event led to, before the next one is read.
+                rt.paint_with_canvas(if still_at != 0 { still_at } else { now }, { mut v => draw(mut state, mut v) }, { _, _, mut _g => () })
+                if p.is_shown() { p.show(read_frame(rt)) }
+                rt.dirty = true
+            }
+            if takes(mut p, rt, ev, now) { continue }
+            let routed = rt.route_event(ev)
+            let action = if routed is .Some(at) {
+                if rt.msg_at(at) is .Some(msg) { on(mut state, msg.clone()) } else { tui.Action.None }
+            } else { on_event(mut state, ev, rt.rx.view_of()) }
+            match action {
+                .Quit => { quit = true; break }
+                .Redraw => rt.mark_dirty()
+                .None => if routed is .None && is_quit(ev) { quit = true; break }
+            }
+        }
+        still_at = if !p.is_active() { 0 } else if still_at == 0 { now } else { still_at }
+        let copied = clipboard(mut p, rt)
+        if !copied.is_empty() && !h.write(std.bytes.of_str(copied).view_of()) { status = 1; break }
+        p.tick(now)
+        if next_tick != 0 && now >= next_tick && !p.is_active() {
+            next_tick = now + tick_ns
+            rt.mark_dirty()
+        }
+    }
+    if !(rt.progress is terminal.ProgressState.Hidden) && h.is_tty() {
+        let clear = std.bytes.Bytes.with_capacity(16)
+        terminal.write_progress(mut clear, .Hidden)
+        let _ = h.write(clear.view_of())
+    }
+    let closed = terminal.Host.close(move h)
+    if closed != 0 { closed } else { status }
+}

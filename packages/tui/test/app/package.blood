@@ -1,0 +1,15 @@
+/// A small task board, to try the picker on.
+Package {
+    name: "board"
+    version: "0.1.0"
+    entry: "board.main"
+    ffi: Ffi {}
+    caps: [.Env]
+    deps: [
+        Dep { name: "veintap.term", caps: [] }
+        Dep { name: "veintap.tui", caps: [.Env], allow_ffi: true }
+        Dep { name: "tui", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "terminal", source: .Blood, caps: [.Env], allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood, caps: [] }
+    ]
+}

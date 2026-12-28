@@ -1,0 +1,107 @@
+/// Reads the tree that `tui` has just laid out and painted.
+namespace veintap.tui
+
+/// `veintap instrument` puts these two around every call that draws. They write into the frame's own text
+/// buffer, which is emptied with the frame, and no node points at what they write.
+pub fn enter<Msg>(mut v: tui.View<Msg>, site: str) { v.decl.text.push(veintap.term.open_note(v.decl.len(), site)) }
+pub fn leave<Msg>(mut v: tui.View<Msg>) { v.decl.text.push(veintap.term.close_note(v.decl.len())) }
+
+fn kind_name(kind: tui.engine.NodeKind) -> str {
+    match kind {
+        .Box => "box"
+        .Row => "row"
+        .Col => "col"
+        .Text | .RichText => "text"
+        .Spacer => "spacer"
+        .Divider | .DividerV => "divider"
+        .Button => "button"
+        .Badge => "badge"
+        .Progress => "progress"
+        .Scroll => "scroll"
+        .Overlay => "overlay"
+        .Canvas => "canvas"
+        .Input => "input"
+    }
+}
+
+fn slice(text: str, from: u64, len: u64) -> str { if from + len <= text.len() { text[from..from + len].clone() } else { "" } }
+
+fn text_of(d: tui.engine.Decl, i: u64) -> str {
+    if d.kind[i] is tui.engine.NodeKind.RichText {
+        let out = ""
+        let from = d.span_off[i].to_u64()
+        for k in from..std.num.min(from + d.span_len[i].to_u64(), d.spans.len()) { out.push(slice(d.text, d.spans[k].off.to_u64(), d.spans[k].len.to_u64())) }
+        return out
+    }
+    slice(d.text, d.text_off[i].to_u64(), d.text_len[i].to_u64())
+}
+
+/// The parts of the text buffer that hold the app's own text.
+fn app_text(d: tui.engine.Decl) -> Vec<veintap.term.Span> {
+    let out: Vec<veintap.term.Span> = []
+    for i in 0..d.len() {
+        if d.kind[i] is tui.engine.NodeKind.RichText {
+            let from = d.span_off[i].to_u64()
+            for k in from..std.num.min(from + d.span_len[i].to_u64(), d.spans.len()) {
+                let lo = d.spans[k].off.to_u64()
+                out.push(veintap.term.Span { lo, hi: lo + d.spans[k].len.to_u64() })
+            }
+        } else if d.text_len[i] > 0u32 {
+            let lo = d.text_off[i].to_u64()
+            out.push(veintap.term.Span { lo, hi: lo + d.text_len[i].to_u64() })
+        }
+    }
+    out.sort_by { a, b => a.lo.cmp(b.lo) }
+    out
+}
+
+/// What is on and off, as attributes.
+fn state_of(d: tui.engine.Decl, i: u64) -> str {
+    let out = ""
+    let flags = d.focus_flags[i]
+    if (flags & tui.engine.FOCUS_DISABLED) != 0u8 { out.push(" disabled") }
+    if (flags & tui.engine.FOCUS_SELECTED) != 0u8 { out.push(" selected") }
+    if (flags & tui.engine.FOCUS_COLLAPSED) != 0u8 { out.push(" collapsed") }
+    out
+}
+
+/// The painted frame of `rt`, with its tree and the calls that made it.
+pub fn read_frame<Msg>(rt: tui.Runtime<Msg>) -> veintap.term.Frame {
+    let d = rt.view.decl
+    let l = rt.laid
+    let f = veintap.term.Frame.new(rt.grid.cols.to_i32(), rt.grid.rows.to_i32())
+    if l.rect.len() != d.len() { f.seal(); return f }
+    for i in 0..d.len() {
+        let kind = d.kind[i]
+        let parent = d.parent[i]
+        let layer: u32 = if parent == tui.engine.NO_NODE { 0 } else { f.nodes[parent.to_u64()].layer }
+        let is_laid = parent == tui.engine.NO_NODE || !f.nodes[parent.to_u64()].kind.is_empty()
+        if kind is .Overlay {
+            is_laid = false
+            for k in 0..l.overlays.len() { if l.overlays[k] == i.to_u32() { is_laid = true; layer = k.to_u32() + 1 } }
+        }
+        let seen = tui.node_visible_rect(d, l, i)
+        let text = text_of(d, i)
+        let style = d.style[i]
+        let extra = state_of(d, i)
+        if d.id[i] == rt.focus.current && !d.id[i].is_none() { extra.push(" focused") }
+        if kind is .Input && d.slot[i].to_u64() < d.inputs.len() && d.inputs[d.slot[i].to_u64()].is_placeholder {
+            extra = " placeholder=\"${veintap.term.tidy(text)}\"$extra"
+            text = ""
+        }
+        let is_painted = !text.is_empty() || style.bg != 0u32 || style.border != tui.engine.BORDER_NONE || !(kind is .Box | .Row | .Col | .Scroll | .Spacer)
+        f.nodes.push(veintap.term.Node {
+            // An overlay that found no room isn't drawn, and neither is what is in it.
+            kind: if is_laid { kind_name(kind) } else { "" }
+            area: if is_laid { veintap.term.Rect { x: seen.x.to_i32(), y: seen.y.to_i32(), w: seen.w.to_i32(), h: seen.h.to_i32() } } else { veintap.term.Rect {} }
+            whole: l.rect[i].w.to_i64() * l.rect[i].h.to_i64()
+            parent: if parent == tui.engine.NO_NODE { veintap.term.NONE } else { parent }
+            text: move text, key: d.id[i].bits, layer, is_painted, is_space: kind is .Spacer, has_parts: kind is .RichText | .Canvas, extra: move extra
+        })
+    }
+    f.ink = ink_of(rt.grid)
+    f.cells = cells_of(rt.grid)
+    f.read_trace(d.text, app_text(d))
+    f.seal()
+    f
+}

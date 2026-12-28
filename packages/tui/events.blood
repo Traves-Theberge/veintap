@@ -1,0 +1,32 @@
+namespace veintap.tui
+
+/// Veintap's form of a terminal event, or `.None` for one that the picker has no use for. `rx` holds the
+/// bytes that a paste points into.
+pub fn input_of(ev: terminal.Event, rx: [u8]) -> Option<veintap.term.Input> {
+    match ev {
+        .Key { code, mods, kind, key: _, us_key: _ } => {
+            if kind == terminal.KEY_RELEASE { return .Some(.KeyUp { code }) }
+            .Some(.Key {
+                code, ctrl: (mods & terminal.MOD_CTRL) != 0u8, shift: (mods & terminal.MOD_SHIFT) != 0u8
+                alt: (mods & (terminal.MOD_ALT | terminal.MOD_META | terminal.MOD_SUPER)) != 0u8
+            })
+        }
+        .Mouse { kind, button, col, row, mods, sub_x: _, sub_y: _ } => {
+            let x = std.num.min(col, 65535).to_i32()
+            let y = std.num.min(row, 65535).to_i32()
+            if kind == terminal.MOUSE_MOVE || kind == terminal.MOUSE_DRAG { return .Some(.Move { x, y }) }
+            if kind == terminal.MOUSE_RELEASE { return .Some(.Release { x, y }) }
+            if kind == terminal.MOUSE_LEAVE { return .Some(.Leave) }
+            if kind != terminal.MOUSE_PRESS || button > 2u8 { return .None }
+            let which: veintap.term.Button = if button == 0u8 { .Left } else if button == 1u8 { .Middle } else { .Right }
+            .Some(.Press { button: which, x, y, shift: (mods & terminal.MOD_SHIFT) != 0u8 })
+        }
+        .Paste { span } => {
+            let from = span.off.to_u64()
+            let to = std.num.min(from + span.len.to_u64(), rx.len())
+            .Some(.Paste { text: if from >= to { "" } else { std.text.from_utf8_lossy(rx[from..to]) } })
+        }
+        .Focus { gained } => .Some(.Focus { gained })
+        _ => .None
+    }
+}
