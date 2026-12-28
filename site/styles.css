@@ -82,6 +82,11 @@ kbd, .chip { padding: 2px 6px; border-radius: 4px; background: var(--soft); colo
 .card, .film { background-position: -420px 0; }
 .note { font-size: 12px; line-height: 16px; color: var(--meta); }
 
+/* A little of the picker's panel, as in packages/web/style.blood, under the blood at the top. A browser
+   compiles what it needs to draw a new look, and without this the page would stop for that when the picker
+   comes out. */
+body::before { content: ""; position: absolute; z-index: -1; top: 0; left: 40px; width: 160px; height: 40px; border-radius: 10px; background: linear-gradient(#780b19, #5a0711); box-shadow: inset 0 0 0 1px #ff9d9638, 0 0 0 .5px #2a0207b3, 0 1px 2px #1a060740, 0 8px 24px -6px #2a020773; clip-path: inset(0 0 calc(100% - 2px) calc(100% - 20px)); pointer-events: none; }
+
 /* The blood behind the page: demo/flood.blood. Without it, a still picture of it. */
 .flood__canvas { position: fixed; inset: 0; z-index: -1; width: 100vw; height: 100vh; height: 100lvh; pointer-events: none; }
 .flood:not(.is-drawn), .flood:has([data-bw-gpu="none"]) { position: absolute; inset: 0 0 auto; z-index: -1; height: 240px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1280 240'%3E%3Cdefs%3E%3ClinearGradient id='b' x2='0' y2='1'%3E%3Cstop stop-color='%237d0015'/%3E%3Cstop offset='1' stop-color='%23d5142a'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23b)' d='M0 0H1280V52C1262 54 1256 60 1252 92 1250 128 1254 148 1245 160 1236 148 1242 124 1240 92 1236 60 1220 58 1204 60 1184 66 1176 84 1174 130 1172 176 1180 196 1168 212 1156 196 1166 172 1164 124 1160 76 1144 66 1122 64 1108 66 1102 84 1100 112 1099 140 1104 150 1096 160 1088 150 1093 134 1091 108 1086 74 1070 66 1048 60 1020 48 1006 22 962 12 900 10 890 26 852 24 800 14 770 34 720 40 660 34 610 16 540 12 480 18 470 36 424 38 372 30 340 24 306 28 270 38 256 44 246 60 244 100 243 140 247 156 238 166 229 156 234 134 232 98 228 58 206 46 176 58 150 66 122 66 114 96 112 150 111 188 118 202 107 214 96 200 104 180 102 140 98 88 78 66 52 64 46 74 46 88 45 116 47 128 42 134 36 128 40 112 38 92 34 72 18 70 0 72Z'/%3E%3Cpath fill='none' stroke='%23ff9a94' stroke-opacity='.7' stroke-width='2' stroke-linecap='round' d='M20 20C90 30 140 14 210 22M420 20C470 24 500 10 560 6M700 22C750 20 780 10 830 12M1040 34C1100 46 1160 40 1230 34'/%3E%3C/svg%3E") top center / max(100%, 1280px) auto no-repeat; }
@@ -154,6 +159,12 @@ html:not([data-js]) :is(.command__copy, .theme) { visibility: hidden; }
 .commands.has-copy { position: relative; padding-right: 48px; }
 .commands .command__copy { position: absolute; top: 10px; right: 8px; margin: 0; }
 .guide { gap: 16px; }
+/* As high as its video before anything of it is there. */
+.clip { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-width: 1px; border-radius: var(--lg); background: var(--clot); scroll-margin-top: 88px; }
+.clip :is(img, video) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.clip video { opacity: 0; }
+.clip.is-loaded video { opacity: 1; }
+.clip [hidden], .clip:not(.is-paused) .clip__play, .clip.is-paused .clip__pause { display: none; }
 .guide h2 { margin-top: 24px; color: var(--title); font-size: 18px; font-weight: 600; line-height: 26px; scroll-margin-top: 88px; }
 .guide h3 { color: var(--title); font-size: 15px; font-weight: 600; scroll-margin-top: 88px; }
 .guide strong { color: var(--ink); font-weight: 600; }

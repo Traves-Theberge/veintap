@@ -28,6 +28,8 @@ pub struct Flood {
     priv is_still: bool = false
     priv is_lost: bool = false
     priv is_built: bool = false
+    /// The browser has compiled the shader.
+    priv is_shaded: bool = false
     priv has_frame: bool = false
 }
 
@@ -127,10 +129,19 @@ pub fn Flood.start(mut f: Flood, mut cmds: web.Cmds<Msg>) {
     cmds.observe_viewport(FLOOD_VIEW, "#flood", "")
     cmds.observe_resize(FLOOR, "main")
     cmds.subscribe(FLOOD_VIEW, "scroll")
+    shade("flood", TILE_VERT, "$WET$FLOOD_MAIN", mut cmds)
+}
+
+/// What page.js says: the shader is ready, or where the pointer is over the pool.
+pub fn Flood.told(mut f: Flood, text: str, mut cmds: web.Cmds<Msg>) -> bool {
+    if text != SHADED { return f.stir(number(text), mut cmds) }
+    f.is_shaded = true
+    f.wake(mut cmds)
+    false
 }
 
 /// The pointer is over the pool, at `x` from the left of the window.
-pub fn Flood.stir(mut f: Flood, x: f32, mut cmds: web.Cmds<Msg>) -> bool {
+priv fn Flood.stir(mut f: Flood, x: f32, mut cmds: web.Cmds<Msg>) -> bool {
     if f.is_still { return false }
     if f.pointer >= 0.0 {
         let by = std.f32.clamp((x - f.pointer) / UNIT, -0.5, 0.5)
@@ -143,7 +154,7 @@ pub fn Flood.stir(mut f: Flood, x: f32, mut cmds: web.Cmds<Msg>) -> bool {
 }
 
 priv fn Flood.wake(mut f: Flood, mut cmds: web.Cmds<Msg>) {
-    if f.has_frame || f.is_hidden || f.is_lost { return }
+    if f.has_frame || f.is_hidden || f.is_lost || !f.is_shaded { return }
     f.has_frame = true
     cmds.raf(FLOOD_FRAME)
 }

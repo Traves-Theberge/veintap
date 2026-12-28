@@ -39,6 +39,7 @@ priv fn build(from: str, parts: str, out: str, revision: str) needs { std.sys.Fs
         home: site.url("/"),
         origin: ORIGIN,
         revision: revision.clone(),
+        clips: site.url("/film/clips/"),
         libraries: std.text.from_utf8_lossy(std.sys.Fs.read("$parts/libraries.md")?),
     }
     // These find each other by name, so they keep their names.
@@ -57,10 +58,17 @@ priv fn build(from: str, parts: str, out: str, revision: str) needs { std.sys.Fs
         }
     }
 
+    let guide = std.text.from_utf8_lossy(std.sys.Fs.read("$parts/guide.md")?)
+    for block in blocks(guide) {
+        if block is .Clip(name, _) {
+            for kind in ["mp4", "webp"] { site.add_raw_file("film/clips/$name.$kind", "$parts/clips/$name.$kind")? }
+        }
+    }
+
     links.counts = "${count(demo_page(links).render(), " data-veintap=")},${blood_lines(from)?}"
     site.add_page("/", home_page(links))
     site.add_page("/demo/", demo_page(links))
-    site.add_page("/guide/", guide_page(links, std.text.from_utf8_lossy(std.sys.Fs.read("$parts/guide.md")?)))
+    site.add_page("/guide/", guide_page(links, guide))
     site.add_page("/404.html", not_found_page(links))
     std.sys.Stdio.write_out(site.build()?.format_table())?
 }

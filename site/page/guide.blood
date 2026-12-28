@@ -1,5 +1,5 @@
 /// The guide: docs/guide.md, drawn when the site is built. It knows as much Markdown as that file uses:
-/// headings, paragraphs, lists, tables, fenced code, and in a line code, bold and links.
+/// headings, paragraphs, lists, tables, fenced code, clips, and in a line code, bold and links.
 namespace veintap.site
 
 @derive(Eq, Show)
@@ -10,6 +10,8 @@ pub enum Block {
     /// The first row is the head.
     Table(Vec<Vec<str>>)
     Code(str, str)
+    /// The name of a video in film/clips, and what it shows.
+    Clip(str, str)
 }
 
 @derive(Eq, Show)
@@ -24,7 +26,7 @@ pub fn guide_page(links: Links, source: str) -> web.Document {
         page_header("Guide", "Set it up in a Blood website, and use it.", links, mut v)
         contents(all, mut v)
         v.hr()
-        for i in 0..all.len() { draw_block(all[i], mut v) }
+        for i in 0..all.len() { draw_block(all[i], links.clips, mut v) }
         v.span { v => v.class("sr-only"); v.id("copy-status"); v.role("status") }
         footer(links, mut v)
     }
@@ -103,6 +105,10 @@ pub fn blocks(source: str) -> Vec<Block> {
             out.push(.List(is_ordered, move items))
             continue
         }
+        if clip(line) is .Some(found) {
+            out.push(found)
+            continue
+        }
         let text = line.clone()
         while i < lines.len() && is_text(lines[i]) {
             text.push(" ")
@@ -112,6 +118,15 @@ pub fn blocks(source: str) -> Vec<Block> {
         out.push(.Paragraph(text))
     }
     out
+}
+
+/// GitHub can't play a video here, so in the file a clip is its still, with a link to the same clip on this page.
+priv fn clip(line: str) -> Option<Block> {
+    if !line.starts_with("[![") { return .None }
+    let .Some(middle) = enclosed(line, 3, "](") else { return .None }
+    let .Some(end) = enclosed(line, middle, ".webp)](") else { return .None }
+    let path = line[middle + 2..end].clone().split("/")
+    .Some(.Clip(path[path.len() - 1].clone(), line[3..middle].clone()))
 }
 
 priv fn is_text(line: str) -> bool {
@@ -253,7 +268,7 @@ priv fn draw_span(span: Span, mut v: web.View<web.NoMsg>) {
     }
 }
 
-priv fn draw_block(block: Block, mut v: web.View<web.NoMsg>) {
+priv fn draw_block(block: Block, clips: str, mut v: web.View<web.NoMsg>) {
     match block {
         .Heading(level, text) => {
             if level == 2 { v.h2 { v => v.id(anchor(text)); draw_spans(text, mut v) } }
@@ -266,6 +281,27 @@ priv fn draw_block(block: Block, mut v: web.View<web.NoMsg>) {
         }
         .Table(rows) => draw_table(rows, mut v),
         .Code(language, code) => code_block(code, language != "txt", mut v),
+        .Clip(name, about) => draw_clip(name, about, clips, mut v),
+    }
+}
+
+/// The still. page.js puts the video over it.
+priv fn draw_clip(name: str, about: str, clips: str, mut v: web.View<web.NoMsg>) {
+    v.div { v =>
+        v.class("clip")
+        v.id(name)
+        v.attr("data-clip", "$clips$name.mp4")
+        v.img("$clips$name.webp", about) { v => v.attr("width", "1280"); v.attr("height", "720"); v.attr("loading", "lazy") }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("round round--right")
+            v.hidden(true)
+            v.aria_label("Pause the clip")
+            v.attr("aria-describedby", "$name-about")
+            veintap.demo.icon_as(veintap.demo.PAUSE, "icon icon--solid clip__pause", mut v)
+            veintap.demo.icon_as(veintap.demo.PLAY, "icon icon--solid clip__play", mut v)
+        }
+        v.span { v => v.id("$name-about"); v.hidden(true); v.text(about) }
     }
 }
 

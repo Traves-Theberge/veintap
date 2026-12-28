@@ -54,6 +54,14 @@ test "the libraries are gathered by status" {
     ]
 }
 
+test "a clip in the guide is its still until page.js plays it" {
+    let source = "[![A number, picked.](../film/clips/pick-one.webp)](https://a.b/guide/#pick-one)"
+    assert veintap.site.blocks(source) == [.Clip("pick-one", "A number, picked.")]
+    let html = veintap.site.guide_page(veintap.site.Links { clips: "/film/clips/" }, source).render()
+    assert html.contains("src=\"/film/clips/pick-one.webp\"") && html.contains("id=\"pick-one\"")
+    assert html.contains("data-clip=\"/film/clips/pick-one.mp4\"") && !html.contains("<video")
+}
+
 test "the guide's Markdown becomes blocks and spans" {
     let all = veintap.site.blocks("# Title\n\n## One & two\nSome\ntext.\n\n- a\n- b\n\n1. c\n\n```sh\nls\n\nps\n```\n| A | B |\n|---|---|\n| 1 | `2` |\n")
     assert all == [
