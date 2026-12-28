@@ -1,0 +1,12 @@
+/// What the adapters for UI libraries with their own renderer share: reading call sites, matching drawn
+/// elements to them, picking, and the outline's place.
+Package {
+    name: "veintap.native"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "veintap" }
+        Dep { name: "veintap.index" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

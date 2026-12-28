@@ -1,0 +1,251 @@
+/// Reads the calls that declare elements in a library whose view isn't called `View`, or whose methods
+/// aren't those of `ui.View`. `veintap.index.scan` knows only `ui` and `web`.
+namespace veintap.native
+
+/// How a library's calls look.
+pub struct Dialect {
+    /// The view's type as apps write it: `native.View`, `cell.Ui`.
+    pub views: Vec<str>
+    /// Methods that declare an element without a key.
+    pub plain: Vec<str> = []
+    /// Methods whose first text is not a key.
+    pub ignored: Vec<str> = []
+    /// Methods whose first argument is a key, however it is written: `v.row(order.id, ..)`.
+    pub keyed: Vec<str> = []
+}
+
+/// An app's call sites, and which of them take a block to draw in.
+pub struct Source {
+    pub index: veintap.index.Index = veintap.index.Index {}
+    pub draws: Vec<bool> = []
+    /// Byte position of each call's `)`, or of its block when it has no brackets.
+    pub args_end: Vec<u64> = []
+    /// How many arguments each call has before the first that is written `name: value`, and where that is.
+    pub plain_args: Vec<u64> = []
+    pub labels_at: Vec<Option<u64>> = []
+    /// What the first argument says when it is a plain text.
+    pub texts: Vec<str> = []
+    /// What the first argument starts with when it is a text with holes: `Row ` of `"Row $n"`.
+    pub starts: Vec<str> = []
+    /// Every function that was read, with its namespace.
+    pub functions: Vec<str> = []
+}
+
+const NONE: u64 = veintap.index.NONE
+
+@derive(Copy)
+struct Frame { close: u64, site: u64, names: u64 }
+
+struct Reader {
+    text: str
+    tokens: Vec<veintap.index.Token>
+    pairs: Vec<u64>
+    /// The site that a `{` belongs to, by token.
+    blocks: Vec<u64>
+    names: Vec<str> = []
+    frames: Vec<Frame> = []
+    space: str = ""
+    owner: str = ""
+    owner_end: u64 = 0
+}
+
+fn Reader.word(r: Reader, at: u64) -> view str {
+    if at >= r.tokens.len() || !(r.tokens[at].kind is .Word) { return r.text[0..0] }
+    r.text[r.tokens[at].lo..r.tokens[at].hi]
+}
+
+fn Reader.mark(r: Reader, at: u64) -> u8 { if at < r.tokens.len() { r.tokens[at].mark } else { 0 } }
+
+fn Reader.path_end(r: Reader, at: u64) -> u64 {
+    let last = at
+    while r.mark(last + 1) == '.' && !r.word(last + 2).is_empty() { last += 2 }
+    last
+}
+
+fn Reader.spelled(r: Reader, from: u64, last: u64) -> str {
+    let out = ""
+    for i in from..last + 1 { out.push(r.text[r.tokens[i].lo..r.tokens[i].hi]) }
+    out
+}
+
+/// The token after `<..>` at `at`, or `at`.
+fn Reader.after_generics(r: Reader, at: u64) -> u64 {
+    if r.mark(at) != '<' { return at }
+    let depth: u64 = 0
+    for i in at..std.num.min(at + 64, r.tokens.len()) {
+        if r.mark(i) == '<' { depth += 1 }
+        if r.mark(i) == '>' { depth -= 1; if depth == 0 { return i + 1 } }
+        if r.mark(i) == '{' || r.mark(i) == ';' { return at }
+    }
+    at
+}
+
+fn has(words: [str], word: view str) -> bool {
+    for each in words { if each == word { return true } }
+    false
+}
+
+/// Binds the parameters between the bracket at `open` and its partner whose type is a view.
+fn Reader.bind_typed(mut r: Reader, open: u64, dialect: Dialect) {
+    for i in open + 1..r.pairs[open] {
+        if r.mark(i) != ':' || r.word(i - 1).is_empty() { continue }
+        let from = i + 1
+        while has(["mut", "move", "view"], r.word(from)) { from += 1 }
+        if r.word(from).is_empty() { continue }
+        if has(dialect.views, r.spelled(from, r.path_end(from))) { r.names.push(r.word(i - 1).to_owned()) }
+    }
+}
+
+/// The parameters of the block at `open`, or `.None` for other braces.
+fn Reader.params(r: Reader, open: u64) -> Option<Vec<str>> {
+    let out: Vec<str> = []
+    let at = open + 1
+    while at < r.pairs[open] {
+        if r.mark(at) == veintap.index.FAT_ARROW { return .Some(move out) }
+        let word = r.word(at)
+        if word.is_empty() && r.mark(at) != ',' { return .None }
+        if !word.is_empty() && word != "mut" && word != "move" { out.push(word.to_owned()) }
+        at += 1
+    }
+    .None
+}
+
+fn Reader.is_text(r: Reader, at: u64) -> bool { at < r.tokens.len() && r.tokens[at].kind is .Text }
+
+fn line_col(text: str, at: u64) -> (u32, u32) {
+    let line: u32 = 1
+    let col: u32 = 1
+    for i in 0..at {
+        let byte = text.byte(i)
+        if byte == '\n' { line += 1; col = 1 } else if byte < 128u8 || byte >= 192u8 { col += 1 }
+    }
+    (line, col)
+}
+
+fn Reader.declare(mut r: Reader, mut out: Source, file: str, from: u64, last: u64, open: u64, key: str, kind: veintap.index.KeyKind, component: bool) {
+    let (line, col) = line_col(r.text, r.tokens[from].lo)
+    let parent = r.frames[r.frames.len() - 1].site
+    let site = out.index.sites.len()
+    let has_args = r.mark(open) == '(' && r.pairs[open] != NONE
+    let end = if has_args { r.pairs[open] + 1 } else { open }
+    let draws = false
+    let last_brace = NONE
+    if has_args {
+        for i in open + 1..r.pairs[open] { if r.mark(i) == '{' && r.params(i) is .Some(_) { last_brace = i } }
+    }
+    if r.mark(end) == '{' && r.pairs[end] != NONE { last_brace = end }
+    if last_brace != NONE && last_brace < r.pairs.len() {
+        r.blocks[last_brace] = site
+        if r.params(last_brace) is .Some(params) { draws = !params.is_empty() && params[0] != "_" }
+    }
+    out.index.sites.push(veintap.index.Site {
+        file: file.clone(), line, col, call: r.spelled(from, last), key: key.clone(), kind, component
+        owner: r.owner.clone(), parent: if parent == NONE { .None } else { .Some(parent.to_u32()) }
+    })
+    out.draws.push(draws)
+    out.texts.push(if has_args { r.literal(open + 1) } else { "" })
+    out.starts.push(if has_args { r.start_of(open + 1) } else { "" })
+    out.args_end.push(if has_args { r.tokens[r.pairs[open]].lo } else { r.tokens[open].lo })
+    let count: u64 = 0
+    let labels: Option<u64> = .None
+    if has_args {
+        let at = open + 1
+        while at < r.pairs[open] && labels is .None {
+            if r.mark(at + 1) == ':' && !r.word(at).is_empty() { labels = .Some(r.tokens[at].lo) } else { count += 1 }
+            while at < r.pairs[open] && r.mark(at) != ',' {
+                at = if has(["(", "[", "{"], r.text[r.tokens[at].lo..r.tokens[at].hi]) && r.pairs[at] != NONE { r.pairs[at] + 1 } else { at + 1 }
+            }
+            at += 1
+        }
+    }
+    out.plain_args.push(count)
+    out.labels_at.push(labels)
+}
+
+/// Whether what stands at `at` names a key: a text, or a name like `key`, `row_key` or `item.key`.
+fn Reader.is_key(r: Reader, at: u64) -> bool {
+    if r.is_text(at) { return true }
+    if r.word(at).is_empty() { return false }
+    let last = r.path_end(at)
+    let name = r.word(last)
+    (name == "key" || name.ends_with("_key")) && (r.mark(last + 1) == ',' || r.mark(last + 1) == ')')
+}
+
+fn Reader.literal(r: Reader, at: u64) -> str {
+    if !r.is_text(at) { return "" }
+    veintap.index.plain_text(r.text[r.tokens[at].lo..r.tokens[at].hi]) ?? ""
+}
+
+fn Reader.start_of(r: Reader, at: u64) -> str {
+    if !r.is_text(at) || r.text.byte(r.tokens[at].lo) != '"' { return "" }
+    let from = r.tokens[at].lo + 1
+    for i in from..r.tokens[at].hi {
+        let byte = r.text.byte(i)
+        if byte == '\\' { return "" }
+        if byte == '$' { return r.text[from..i].clone() }
+    }
+    ""
+}
+
+/// Reads the call whose path starts at `at`; returns the next token to visit.
+fn Reader.call(mut r: Reader, mut out: Source, file: str, dialect: Dialect, at: u64) -> u64 {
+    let last = r.path_end(at)
+    let open = r.after_generics(last + 1)
+    let is_call = (r.mark(open) == '(' && r.pairs[open] != NONE) || (r.mark(open) == '{' && last == at + 2)
+    if !is_call { return last + 1 }
+    if last == at + 2 && has(r.names, r.word(at)) {
+        let method = r.word(last).to_owned()
+        if has(dialect.plain, method) { r.declare(mut out, file, at, last, open, "", .Auto, false) }
+        else if r.mark(open) == '(' && (r.is_key(open + 1) || has(dialect.keyed, method)) && !has(dialect.ignored, method) {
+            r.declare(mut out, file, at, last, open, r.literal(open + 1), .Named, false)
+        }
+        return last + 1
+    }
+    if r.mark(open) == '(' && r.word(open + 1) == "mut" && has(r.names, r.word(open + 2)) {
+        let next = open + 3
+        let key = if r.mark(next) == ',' && r.is_key(next + 1) { r.literal(next + 1) } else { "" }
+        r.declare(mut out, file, at, last, open, key, .Named, true)
+    }
+    last + 1
+}
+
+/// Adds every call in `text` that declares an element, in source order. Malformed source gives what
+/// can be read.
+pub fn Source.scan(mut out: Source, file: str, text: str, dialect: Dialect) {
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let blocks = Vec.filled<u64>(tokens.len() + 1, NONE)
+    let r = Reader { text: text.clone(), tokens: move tokens, pairs: move pairs, blocks: move blocks, frames: [Frame { close: NONE, site: NONE, names: 0 }] }
+    let i: u64 = 0
+    while i < r.tokens.len() {
+        while r.frames.len() > 1 && r.frames[r.frames.len() - 1].close <= i {
+            r.names.truncate(r.frames[r.frames.len() - 1].names)
+            r.frames.truncate(r.frames.len() - 1)
+        }
+        if r.mark(i) == '{' && r.pairs[i] != NONE {
+            let around = r.frames[r.frames.len() - 1].site
+            r.frames.push(Frame { close: r.pairs[i], site: if r.blocks[i] == NONE { around } else { r.blocks[i] }, names: r.names.len() })
+            if r.blocks[i] != NONE && r.params(i) is .Some(params) && !params.is_empty() { r.names.push(params[0].clone()) }
+            i += 1
+            continue
+        }
+        let word = r.word(i).to_owned()
+        if word == "namespace" && r.frames.len() == 1 {
+            let last = r.path_end(i + 1)
+            r.space = r.spelled(i + 1, last)
+            i = last + 1
+        } else if word == "fn" && !r.word(i + 1).is_empty() {
+            let last = r.path_end(i + 1)
+            let open = r.after_generics(last + 1)
+            r.owner = "${r.space}.${r.spelled(i + 1, last)}"
+            out.functions.push(r.owner.clone())
+            r.names.truncate(r.frames[r.frames.len() - 1].names)
+            i = last + 1
+            if r.mark(open) == '(' && r.pairs[open] != NONE {
+                r.bind_typed(open, dialect)
+                i = r.pairs[open] + 1
+            }
+        } else if !word.is_empty() && (i == 0 || r.mark(i - 1) != '.') { i = r.call(mut out, file, dialect, i) }
+        else { i += 1 }
+    }
+}

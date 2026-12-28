@@ -1,0 +1,39 @@
+/// A guest list, to try hemlock's list and search box.
+namespace veintap.hemlock.app
+
+pub enum Msg { Typed(hemlock.desktop.SearchEvent), Used(hemlock.desktop.ListEvent) }
+
+pub struct Party {
+    pub wanted: str = ""
+    pub banner_px: f32 = 0.0
+    pub guests: hemlock.desktop.List = hemlock.desktop.List { count: 400 }
+}
+
+pub const VIEWPORT: hemlock.desktop.Viewport = hemlock.desktop.Viewport { height: 210.0, stride: 35.0 }
+
+impl ui.App<Msg> for Party {
+    fn draw(s: Self, mut v: ui.View<Msg>) {
+        let seat = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x7a1020, 1.0)), radius: 8.0 })
+        v.col("party", ui.Box { w: .Fill, h: .Fill, gap: 8.0, pad: ui.Insets.all(16.0) }) { mut v =>
+            v.text("heading", "Who comes?", ui.StyleId.none())
+            if s.banner_px > 0.0 { v.rect("banner", ui.Box.fixed(40.0, s.banner_px)) }
+            hemlock.desktop.uniform_list(mut v, "guests", s.guests, VIEWPORT, hemlock.desktop.ListStyle {}, { event => .Used(event) }) { mut v, number, is_invited =>
+                v.rect("seat", ui.Box.fixed(16.0, 16.0).with_style(seat))
+                v.text("who", "Guest $number", ui.StyleId.none())
+                if is_invited { v.text("invited", "invited", ui.StyleId.none()) }
+            }
+            hemlock.desktop.search(mut v, "wanted", "Find a guest", s.wanted, hemlock.desktop.SearchStyle {}) { move event => .Typed(move event) }
+        }
+    }
+
+    fn on(mut s: Self, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+        match msg {
+            .Used(event) => s.guests.apply(event)
+            .Typed(event) => match event {
+                .Edit(text) => s.wanted = text.clone()
+                .Clear => s.wanted = ""
+                .Focus(_) => {}
+            }
+        }
+    }
+}

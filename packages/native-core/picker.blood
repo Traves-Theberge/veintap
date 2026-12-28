@@ -1,0 +1,113 @@
+/// The interactive part, without any drawing: it hears the pointer and says what to mark and copy.
+namespace veintap.native
+
+@derive(Copy, Eq, Show)
+pub enum Input {
+    /// The shortcut, a shake or whatever the platform starts it with.
+    Toggle
+    Move { x: f32, y: f32 }
+    Down { x: f32, y: f32 }
+    Up
+    Escape
+    Leave
+    /// The arrow keys: to what is around the element, into it, or beside it.
+    Go { way: Way }
+    /// Copies what is being pointed out, as Enter does.
+    Take
+    /// For a host without keys: copies what is around the last copied element.
+    TakeAround
+}
+
+/// What to draw over the app.
+pub struct Mark {
+    pub rect: ui.Rect
+    /// Where the label goes: below the element, or above it when there is no room.
+    pub label_x: f32
+    pub label_y: f32
+    pub label: str
+}
+
+pub const LABEL_HEIGHT_PX: f32 = 20.0
+const LABEL_GAP_PX: f32 = 4.0
+
+pub struct Picker {
+    pub source: Source
+    priv resolver: veintap.Resolver
+    pub is_active: bool = false
+    /// The element under the pointer, by `Item.id`, so that it is followed through frames.
+    pub target: Option<u64> = .None
+    /// The last copied element.
+    pub last: Option<u64> = .None
+    priv is_pressed: bool = false
+    priv copied: Option<str> = .None
+}
+
+pub fn Picker.new(move source: Source) -> Picker {
+    let index = veintap.index.Index { sites: source.index.sites.clone() }
+    Picker { source: move source, resolver: veintap.Resolver.new(move index) }
+}
+
+/// Takes in an event before the app does. `under` is the element at the event's point in the frame on the
+/// screen. Returns whether the event is kept from the app.
+pub fn Picker.hear(mut p: Picker, shot: Shot, what: Input, under: Option<u64>) -> bool {
+    match what {
+        .Toggle => {
+            p.is_active = !p.is_active
+            p.target = .None
+            p.last = .None
+            return true
+        }
+        // The release belongs to the press that copied, though the picker is off by now.
+        .Up => { let was = p.is_pressed; p.is_pressed = false; return was || p.is_active }
+        _ => {}
+    }
+    if what is .TakeAround {
+        if p.last is .Some(id) && shot.find(id) is .Some(at) && shot.neighbour(at, .Out) is .Some(outer) { p.take(shot, outer) }
+        return true
+    }
+    if !p.is_active { p.last = .None; return false }
+    let part: Option<u64> = if under is .Some(id) && shot.find(id) is .Some(at) { .Some(shot.items[shot.control_of(at)].id) } else { .None }
+    match what {
+        .Move { .. } => p.target = part
+        .Leave => p.target = .None
+        .Escape => { p.is_active = false; p.target = .None }
+        .Down { .. } => {
+            p.is_pressed = true
+            p.target = part
+            if part is .Some(id) && shot.find(id) is .Some(at) { p.take(shot, at) }
+        }
+        .Go { way } => {
+            let from: Option<u64> = if p.target is .Some(id) { shot.find(id) } else { .None }
+            if from is .Some(at) && shot.neighbour(at, way) is .Some(to) { p.target = .Some(shot.items[to].id) }
+        }
+        .Take => if p.target is .Some(id) && shot.find(id) is .Some(at) { p.take(shot, at) }
+        _ => {}
+    }
+    true
+}
+
+fn Picker.take(mut p: Picker, shot: Shot, at: u64) {
+    p.copied = .Some(p.text(shot, at))
+    p.last = .Some(shot.items[at].id)
+    p.is_active = false
+    p.target = .None
+}
+
+/// The text for one element.
+pub fn Picker.text(p: Picker, shot: Shot, at: u64) -> str {
+    p.resolver.format([shot.element(p.source, at)], "", veintap.DEFAULT_CONTEXT_LINES)
+}
+
+/// What a click copied since the last call.
+pub fn Picker.take_copy(mut p: Picker) -> Option<str> { std.mem.replace<Option<str>>(mut p.copied, .None) }
+
+/// What to draw over this very frame. Nothing when the element is gone, hidden or its place isn't known yet.
+pub fn Picker.mark(p: Picker, shot: Shot) -> Option<Mark> {
+    if !p.is_active || !shot.is_current { return .None }
+    let at = shot.find(p.target?)?
+    let rect = shot.visible(at)?
+    let element = shot.element(p.source, at)
+    let below = rect.bottom() + LABEL_GAP_PX
+    let label_y = if below + LABEL_HEIGHT_PX <= shot.window.bottom() { below } else { std.num.max(rect.y - LABEL_GAP_PX - LABEL_HEIGHT_PX, shot.window.y) }
+    .Some(Mark { rect, label_x: std.num.max(rect.x, shot.window.x), label_y, label: element.tag.clone() })
+}

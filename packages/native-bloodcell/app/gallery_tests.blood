@@ -1,0 +1,119 @@
+namespace veintap.bloodcell.gallery.tests
+
+const SIDE: u64 = 8
+
+struct Desk {
+    page: veintap.bloodcell.gallery.Page
+    screen: cell.Ui = cell.Ui {}
+    tree: cell.Tree = cell.Tree {}
+    surface: ui.web.Surface<cell.GpuMsg>
+    grab: veintap.overlay.Grab
+    resolver: veintap.Resolver
+    now: u64 = 1000000000
+}
+
+struct Screen { tree: cell.Tree }
+
+fn draw(s: Screen, mut v: ui.View<cell.GpuMsg>) {
+    let size = v.vp()
+    cell.draw_with(s.tree, s.tree.layout(size.w, size.h, s.tree.metrics), mut v)
+}
+
+fn on(mut _s: Screen, move _msg: cell.GpuMsg, move cmds: ui.Cmds<cell.GpuMsg>) -> ui.Cmds<cell.GpuMsg> { cmds }
+
+fn open(move page: veintap.bloodcell.gallery.Page) -> Desk needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let source = veintap.native.Source {}
+    veintap.bloodcell.scan(mut source, "src/gallery.blood", std.sys.Fs.read_text("packages/native-bloodcell/app/gallery.blood")?)
+    let d = Desk {
+        page: move page, surface: ui.web.Surface.open<cell.GpuMsg>(560.0, 2600.0, true)
+        grab: veintap.overlay.Grab.new(veintap.index.Index {}, veintap.overlay.Options { toolbar: .Never }), resolver: veintap.Resolver.new(veintap.index.Index {})
+    }
+    d.screen = cell.compose(d.page, 560.0, 2600.0, d.screen.open.clone(), d.screen.memo.clone())
+    let _ = d.tree.sync(d.screen.ops.ops())
+    d.resolver = veintap.Resolver.new(veintap.bloodcell.index_of(source, d.screen, d.tree))
+    d.resolver.hidden = veintap.bloodcell.frames_of(d.tree)
+    let screen = Screen { tree: d.tree.clone() }
+    for _ in 0..30 {
+        d.now += 16000000
+        let _ = veintap.overlay.step(mut d.grab, mut d.surface, mut screen, d.now, 0, 0, 0, 0, draw, on)
+    }
+    d
+}
+
+fn shows(color: Option<ui.Color>) -> bool { if color is .Some(c) { c.a > 0.02 } else { false } }
+
+fn has_drawing(w: ui.Scene<cell.GpuMsg>, node: u64) -> bool {
+    let d = w.slab.v.decl
+    let s = d.style_of(node)
+    if shows(s.bg) || (s.border_w > 0.0 && shows(s.border)) || s.shadow_alpha > 0.0 || d.text_len[node] > 0u32 { return true }
+    for item in d.canvases { if item.node == node.to_u32() { return true } }
+    for item in d.images { if item.node == node.to_u32() { return true } }
+    false
+}
+
+fn name_of(w: ui.Scene<cell.GpuMsg>, node: u64) -> str {
+    let d = w.slab.v.decl
+    let out = ""
+    for i in node..d.end[node].to_u64() {
+        let from = d.text_at[i].to_u64()
+        out.push(std.text.from_utf8_lossy(d.bytes.view_of()[from..from + d.text_len[i].to_u64()]))
+    }
+    let rect = veintap.visible_rect(w, node) ?? ui.Rect.zero()
+    "\"$out\" ${rect.w} x ${rect.h}"
+}
+
+/// Points at every node that draws something, except the window's own background, at up to 64 places in what shows of it.
+fn Desk.survey(d: Desk, case: str) needs { std.test.Asserts, std.sys.Stdio } {
+    let w = d.surface.win
+    let decl = w.slab.v.decl
+    let window = ui.Id.root().child("app")
+    let root = window.child("p${d.tree.root}").child("e${d.tree.root}")
+    let seen: u64 = 0
+    let picked: u64 = 0
+    let known: u64 = 0
+    let single: u64 = 0
+    let covered: Vec<str> = []
+    let missed: Vec<str> = []
+    let unknown: Vec<str> = []
+    for node in 0..decl.len() {
+        if decl.id[node] == ui.key("veintap.overlay") || decl.id[node] == window || decl.id[node] == root || !has_drawing(w, node) { continue }
+        let .Some(rect) = veintap.visible_rect(w, node) else { continue }
+        seen += 1
+        let is_hit = false
+        let is_under = true
+        for k in 0..SIDE * SIDE {
+            let x = rect.x + rect.w * ((k % SIDE).to_f32() + 0.5) / SIDE.to_f32()
+            let y = rect.y + rect.h * ((k / SIDE).to_f32() + 0.5) / SIDE.to_f32()
+            let .Some(raw) = veintap.pick(w, x, y, ui.key("veintap.overlay"), d.resolver.hidden) else { is_under = false; continue }
+            if raw != node { if veintap.is_within(decl, node, raw) { is_under = false }; continue }
+            is_hit = true
+            // The bare label of a control stands for the control.
+            let .Some(at) = d.resolver.pick(w, x, y, ui.key("veintap.overlay")) else { is_hit = false; break }
+            let places = d.resolver.element(w, at).found.places.len()
+            if places == 1 { single += 1 }
+            if places > 0 { known += 1 } else { unknown.push(name_of(w, at)) }
+            break
+        }
+        if is_hit { picked += 1 } else if is_under { covered.push(name_of(w, node)) } else { missed.push(name_of(w, node)) }
+    }
+    std.sys.Stdio.eprintln("parts bloodcell | $case | seen $seen | picked $picked | with a source $known, one $single | covered ${covered.len()} | missed $missed | without $unknown")
+    let head: Vec<str> = []
+    for each in covered { if head.len() < 8 { head.push(each.clone()) } }
+    std.sys.Stdio.eprintln("  covered: $head")
+    std.test.assert_eq("missed", missed, [])
+    std.test.assert_eq("without a source", unknown, [])
+}
+
+test "every visible part of the page can be picked by itself" {
+    provide { std.sys.Host } {
+        let d = open(veintap.bloodcell.gallery.Page {})?
+        d.survey("page")
+    }
+}
+
+test "every visible part of a dialog and a toast can be picked by itself" {
+    provide { std.sys.Host } {
+        let d = open(veintap.bloodcell.gallery.Page { has_dialog: true, toast: "Saved" })?
+        d.survey("dialog and toast")
+    }
+}

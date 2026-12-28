@@ -1,0 +1,164 @@
+/// Shows Veintap a frame of an `ichor.Ui`, passes it the window's events and draws its outline.
+namespace veintap.ichor
+
+const OUTLINE_PX: f32 = 1.0
+const OUTLINE: ichor.Color = ichor.Color { rgba: 0xffd3132c }
+const FILL: ichor.Color = ichor.Color { rgba: 0x14d3132c }
+
+fn id_of(node: ichor.core.NodeId) -> u64 { node.slot.to_u64() | (node.gen.to_u64() << 32) }
+
+fn rect_of(r: ichor.Rect) -> ui.Rect { ui.Rect { x: r.x, y: r.y, w: r.w, h: r.h } }
+
+fn tag_of(app: ichor.Ui, slot: u32) -> str {
+    let role = app.role_of(slot)
+    if !(role is .Group) { return role.name().lower() }
+    match app.node(slot).flow { .Row => "row", .Overlay => "stack", .Measured => "text", _ => "column" }
+}
+
+const PROBES: u64 = 5
+
+/// Whether a layer, such as a tooltip or a menu, shows. Ichor keeps a tooltip that waits for the pointer in its
+/// tree, and `Ui.under` passes over it.
+fn is_shown(app: ichor.Ui, layer: u32) -> bool {
+    let r = app.rect(app.tree.id_at(layer))
+    for k in 0..PROBES * PROBES {
+        let at = ichor.Point {
+            x: r.x + r.w * ((k % PROBES).to_f32() + 0.5) / PROBES.to_f32()
+            y: r.y + r.h * ((k / PROBES).to_f32() + 0.5) / PROBES.to_f32()
+        }
+        let slot = app.under(at).slot
+        while slot != ichor.tree.NONE {
+            if slot == layer { return true }
+            slot = app.tree.parent_of(slot)
+        }
+    }
+    false
+}
+
+fn add(mut shot: veintap.native.Shot, app: ichor.Ui, slot: u32, parent: Option<u64>) {
+    if app.is_layer(slot) && !is_shown(app, slot) { return }
+    let node = app.tree.id_at(slot)
+    let site = app.site(slot).raw
+    let style = app.look(slot)
+    let label = app.label(slot).to_owned()
+    let at = shot.items.len()
+    shot.items.push(veintap.native.Item {
+        id: id_of(node), parent, rect: rect_of(app.rect(node)), clip: .Some(rect_of(app.clip(node)))
+        // The label of a list or a group of buttons is only spoken. What has nothing in it is a text or a canvas.
+        is_painted: app.tree.first_child(slot) == ichor.tree.NONE || !style.fill.is_clear() || style.border > 0.0, is_part: site == 0, is_control: app.role_of(slot) is .Button, tag: tag_of(app, slot)
+        // The dots of a password tell its length, so its text isn't shown either.
+        label: if app.access(slot).secret { "" } else { label }
+        sites: if site == 0 { [] } else { [(site - 1).to_u32()] }
+    })
+    let child = app.tree.first_child(slot)
+    while child != ichor.tree.NONE {
+        add(mut shot, app, child, .Some(at))
+        child = app.tree.next_sibling(child)
+    }
+}
+
+/// What the last `paint` of `app` put where. The site of each node is certain, so there is nothing to match.
+pub fn shot(app: ichor.Ui, size: ichor.Size) -> veintap.native.Shot {
+    let out = veintap.native.Shot { window: ui.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h } }
+    add(mut out, app, app.tree.root().slot, .None)
+    out
+}
+
+/// What is on top at a point. `Ui.under` gives a paragraph for its plain words; here it is the words' own part.
+fn part_at(app: ichor.Ui, at: ichor.Point) -> ichor.core.NodeId {
+    let top = app.under(at)
+    let child = app.tree.first_child(top.slot)
+    while child != ichor.tree.NONE {
+        let is_phrase = app.role_of(child) is .Text | .Link && app.node(child).flow is .Overlay
+        if is_phrase && app.rect(app.tree.id_at(child)).contains(at) { return app.tree.id_at(child) }
+        child = app.tree.next_sibling(child)
+    }
+    top
+}
+
+fn is_shortcut(key: ichor.event.Key, is_mac: bool) -> bool {
+    let mods = if is_mac { ichor.event.Mods { meta: true } } else { ichor.event.Mods { ctrl: true } }
+    key.down && !key.repeat && key.name is .Char && key.base == "c" && key.mods == mods
+}
+
+/// Takes in an event before the app does. Returns whether it is kept from the app. Ichor itself says what
+/// is on top, so its popovers, modals and tooltips are picked in the order it draws them.
+pub fn hear(mut picker: veintap.native.Picker, app: ichor.Ui, size: ichor.Size, what: ichor.event.WindowEvent) -> bool {
+    match what {
+        .Key(key) => {
+            if is_shortcut(key, app.mac_keys) { return picker.hear(shot(app, size), .Toggle, .None) }
+            for (name, way) in [(ichor.event.KeyName.Up, veintap.native.Way.Out), (.Down, .In), (.Right, .Next), (.Left, .Previous)] {
+                if picker.is_active && key.is_press(name) { return picker.hear(shot(app, size), .Go { way }, .None) }
+            }
+            if picker.is_active && key.is_press(.Enter) { return picker.hear(shot(app, size), .Take, .None) }
+            if key.is_press(.Escape) { return picker.hear(shot(app, size), .Escape, .None) }
+            picker.is_active
+        }
+        .Pointer(pointer) => {
+            let under: Option<u64> = .Some(id_of(part_at(app, pointer.at)))
+            let input: veintap.native.Input = match pointer.kind {
+                .Down { .. } => .Down { x: pointer.at.x, y: pointer.at.y }
+                .Up { .. } => .Up
+                .Leave | .Cancel => .Leave
+                _ => .Move { x: pointer.at.x, y: pointer.at.y }
+            }
+            picker.hear(shot(app, size), input, under)
+        }
+        .Wheel(_) => picker.is_active
+        _ => false
+    }
+}
+
+fn is_near(a: f32, b: f32) -> bool { a - b < 0.01 && b - a < 0.01 }
+
+fn is_same(a: ichor.scene.Bounds, b: ichor.scene.Bounds) -> bool {
+    is_near(a.x0, b.x0) && is_near(a.y0, b.y0) && is_near(a.x1, b.x1) && is_near(a.y1, b.y1)
+}
+
+/// Where the picture has `box`, whole and as far as it shows. `Ui.rect` says where a box comes to rest, and
+/// `Ui.animate` draws it elsewhere until then, which only the picture tells. `.None` when it can't be told.
+fn drawn(app: ichor.Ui, scene: ichor.scene.Scene, box: ichor.Rect, clip: ichor.Rect) -> Option<(ui.Rect, ui.Rect)> {
+    let found: Option<(ichor.scene.Bounds, ichor.scene.Bounds)> = .None
+    let is_exact = false
+    let is_unclear = false
+    for quad in scene.quads {
+        if !is_near(quad.x, box.x) || !is_near(quad.y, box.y) { continue }
+        let fits = is_near(quad.w, box.w) && is_near(quad.h, box.h)
+        if !fits && (is_exact || !app.dirty) { continue }
+        let scope = scene.scopes[quad.scope.raw]
+        let at = scope.transform.bounds(quad.x, quad.y, quad.w, quad.h)
+        if fits && !is_exact { is_exact = true; found = .None; is_unclear = false }
+        if found is .Some(other) && !is_same(other.0, at) { is_unclear = true }
+        found = .Some((at, scene.clip_bounds[scope.clip.raw]))
+    }
+    if is_unclear { return .None }
+    if found is .Some(it) {
+        return .Some((
+            ui.Rect { x: it.0.x0, y: it.0.y0, w: it.0.x1 - it.0.x0, h: it.0.y1 - it.0.y0 },
+            ui.Rect { x: it.1.x0, y: it.1.y0, w: it.1.x1 - it.1.x0, h: it.1.y1 - it.1.y0 }
+        ))
+    }
+    if app.dirty { .None } else { .Some((rect_of(box), rect_of(clip))) }
+}
+
+/// What to mark in the picture that `app.paint` has just made, so that both come from one frame. While
+/// something moves, a box without a fill or border of its own can't be found in the picture and isn't marked.
+pub fn mark_in(picker: veintap.native.Picker, app: ichor.Ui, scene: ichor.scene.Scene) -> Option<veintap.native.Mark> {
+    let id = picker.target?
+    let frame = shot(app, scene.size)
+    let at = frame.find(id)?
+    let node = ichor.core.NodeId { slot: (id & 0xffff_ffff).to_u32(), gen: (id >> 32).to_u32() }
+    let (rect, clip) = drawn(app, scene, app.rect(node), app.clip(node))?
+    frame.items[at].rect = rect
+    frame.items[at].clip = .Some(clip)
+    picker.mark(frame)
+}
+
+/// Draws the outline over that picture.
+pub fn draw(picker: veintap.native.Picker, app: ichor.Ui, mut scene: ichor.scene.Scene) {
+    let .Some(mark) = mark_in(picker, app, scene) else { return }
+    let at = ichor.Rect { x: mark.rect.x, y: mark.rect.y, w: mark.rect.w, h: mark.rect.h }
+    scene.quad(.window(), ichor.scene.Quad {
+        fill: .Solid(FILL), border: ichor.scene.Edges.all(OUTLINE_PX), border_color: OUTLINE, ..ichor.scene.Quad.at(at)
+    })
+}

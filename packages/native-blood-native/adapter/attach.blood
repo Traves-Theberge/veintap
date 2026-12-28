@@ -1,0 +1,279 @@
+/// Attaches Veintap to a blood-native app.
+///
+/// The phone lays the views out and Blood never learns in time where they are. So the outline isn't placed by
+/// numbers: it becomes a part of the element, and the phone moves both in one go. The phone also says which
+/// view a finger is on, so picking needs no places either.
+namespace veintap.blood_native
+
+const OUTLINE: native.Color = native.Color { argb: 0x80d3132c }
+const FILL: native.Color = native.Color { argb: 0x14d3132c }
+const BAR: native.Color = native.Color { argb: 0xffd3132c }
+const WHITE: native.Color = native.Color { argb: 0xffffffff }
+const OUTLINE_PT: f32 = 1.0
+const BAR_GAP_PT: f32 = 12.0
+const NONE: u32 = 0xffff_ffff
+const HEADER_BYTES: u64 = 12
+
+/// Whether a child that stands at 0, 0 starts inside its parent's border, as in React Native and CSS.
+const IS_INSIDE_BORDER: bool = true
+
+pub const PANEL: str = "veintap"
+const UP: str = "up"
+const COVER: str = "veintap"
+
+/// What the app's own `draw` and `on` are called through. A runtime's state can't hold functions.
+pub trait Page<Msg> {
+    fn draw(s: Self, mut v: native.View<Msg>)
+    fn on(mut s: Self, move msg: Msg, mut cmds: native.Cmds<Msg>)
+}
+
+/// An app with the picker around it. Use it as the state, with `draw` and `on` below.
+pub struct Inspected<S> { pub app: S, pub picker: veintap.native.Picker }
+
+pub fn dialect() -> veintap.native.Dialect {
+    veintap.native.Dialect {
+        views: ["native.View"]
+        ignored: ["label", "hint", "test_id", "font", "name", "value", "action", "spring", "spring_from", "spring_held", "after", "every", "call", "listen", "load", "fetch"
+            "prop_color", "prop_image", "prop_object", "on_event", "raw", "accessibility_label", "exclude_from_recording", "hold_label", "updates", "secret", "locked_secret"]
+        keyed: ["begin", "button", "circle", "col", "draw_feed", "feed", "feed_ahead", "field", "icon", "image", "leaf", "line", "lines", "list", "native", "open_scroll"
+            "paragraph", "part", "path", "picture", "push", "push_as", "rect", "refresh", "rich", "row", "screen", "scroll", "scroll_with", "scroll_y", "space", "span", "spinner"
+            "stack", "strip", "svg", "svg_begin", "svg_group", "svg_group_begin", "tab", "tabs", "text", "wrap"]
+    }
+}
+
+pub fn inspect<S>(move app: S, move source: veintap.native.Source) -> Inspected<S> {
+    Inspected<S> { app: move app, picker: veintap.native.Picker.new(move source) }
+}
+
+pub fn on<S: Page<Msg>, Msg>(mut s: Inspected<S>, move msg: Msg, mut cmds: native.Cmds<Msg>) { Page.on(mut s.app, move msg, mut cmds) }
+
+pub fn draw<S: Page<Msg>, Msg>(s: Inspected<S>, mut v: native.View<Msg>) {
+    Page.draw(s.app, mut v)
+    if v.probe.kind != native.P_NONE { return }
+    let label = ""
+    let shown = if s.picker.is_active { s.picker.target } else { s.picker.last }
+    if shown is .Some(id) {
+        let at = v.tree.find(native.Id { bits: id })
+        if at != NONE {
+            let shot = shot(s.picker.source, v)
+            if shot.find(id) is .Some(item) { label = s.picker.text(shot, item).lines()[0].clone() }
+            outline(mut v, at.to_u64())
+        }
+    }
+    if label.is_empty() { label.push(if s.picker.is_active { "Touch an element" } else { "Veintap" }) }
+    let color = if s.picker.is_active || shown is .Some(_) { BAR } else { BAR.fade(0.7) }
+    panel(mut v, color, label, !s.picker.is_active && shown is .Some(_))
+}
+
+/// The button that starts picking, and what is under the finger. It stands at the edge of the window and not
+/// at the element, where it would need the element's place. After a copy it has a button for what is around that.
+fn panel<Msg>(mut v: native.View<Msg>, color: native.Color, text: str, has_up: bool) {
+    let _ = v.begin(PANEL, native.V_VIEW, native.Style {
+        position: .Absolute, right: BAR_GAP_PT + v.env.right, bottom: BAR_GAP_PT + v.env.bottom, max_width: v.env.width - 2.0 * BAR_GAP_PT
+        padding: 10.0, radius: 10.0, background: color
+    })
+    v.text("text", text, native.Style { color: WHITE, font_size: 12.0 })
+    if has_up {
+        let _ = v.begin(UP, native.V_VIEW, native.Style { padding_y: 8.0 })
+        v.text("text", "Up: copy what is around it", native.Style { color: WHITE, font_size: 12.0 })
+        v.close()
+    }
+    v.close()
+}
+
+fn border_of(side: f32, all: f32) -> f32 {
+    let width = if side != native.UNSET { side } else { all }
+    if IS_INSIDE_BORDER && width != native.UNSET { width } else { 0.0 }
+}
+
+/// Marks the node at `at`. A box gets a child that covers it. Texts, pictures and controls take no children, so
+/// they get a tint and a glow, which change nothing about their size.
+fn outline<Msg>(mut v: native.View<Msg>, at: u64) {
+    let node = v.tree.nodes[at]
+    let s = node.style
+    if node.view != native.V_VIEW {
+        v.tree.nodes[at].style.background = FILL
+        v.tree.nodes[at].style.shadow_color = OUTLINE
+        v.tree.nodes[at].style.shadow_blur = 2.0
+        return
+    }
+    let new = node.end
+    let cover = native.Node {
+        id: node.id.child(COVER), scope: node.id.child(COVER), view: native.V_VIEW, parent: at.to_u32(), end: new + 1
+        style: native.Style {
+            position: .Absolute, border_width: OUTLINE_PT, border_color: OUTLINE, background: FILL
+            left: 0.0 - border_of(s.border_left, s.border_width), right: 0.0 - border_of(s.border_right, s.border_width)
+            top: 0.0 - border_of(s.border_top, s.border_width), bottom: 0.0 - border_of(s.border_bottom, s.border_width)
+            radius: s.radius, radius_top_left: s.radius_top_left, radius_top_right: s.radius_top_right
+            radius_bottom_left: s.radius_bottom_left, radius_bottom_right: s.radius_bottom_right
+        }
+    }
+    v.tree.nodes.insert(new.to_u64(), move cover) catch { std.NotFound { .. } => return }
+    for i in 0..v.tree.nodes.len() {
+        if i == new.to_u64() { continue }
+        let end = v.tree.nodes[i].end
+        // The root is still open, and its end isn't known.
+        if end > new || (end == new && is_around(v, at, i)) { v.tree.nodes[i].end = end + 1 }
+        let parent = v.tree.nodes[i].parent
+        if parent != NONE && parent >= new { v.tree.nodes[i].parent = parent + 1 }
+    }
+    for i in 0..v.tasks.len() { if v.tasks[i].parent != NONE && v.tasks[i].parent >= new { v.tasks[i].parent += 1 } }
+    if v.under_bar != NONE && v.under_bar >= new { v.under_bar += 1 }
+    // Fingers go through it to what is inside the element.
+    v.set_name(new, native.K_POINTER_EVENTS, native.S_NONE)
+}
+
+/// Whether `outer` is `at` or around it.
+fn is_around<Msg>(v: native.View<Msg>, at: u64, outer: u64) -> bool {
+    let next = at.to_u32()
+    while next != NONE {
+        if next.to_u64() == outer { return true }
+        next = v.tree.nodes[next.to_u64()].parent
+    }
+    false
+}
+
+fn tag_of(view: u32, is_row: bool) -> str {
+    if view == native.V_VIEW { return if is_row { "row" } else { "col" } }
+    if view == native.V_TEXT || view == native.V_SPAN { return "text" }
+    if view == native.V_IMAGE { return "image" }
+    if view == native.V_INPUT || view == native.V_INPUT_ANDROID { return "field" }
+    if view == native.V_SCROLL { return "scroll" }
+    "view"
+}
+
+fn label_of<Msg>(v: native.View<Msg>, at: u64) -> str {
+    let out = ""
+    for i in at..std.num.max(at + 1, v.tree.nodes[at].end.to_u64()) {
+        if v.tree.nodes[i].view == native.V_RAW_TEXT { out.push(v.tree.attr_str(i.to_u32(), native.K_TEXT)) }
+    }
+    out
+}
+
+fn draws(node: native.Node) -> bool {
+    let s = node.style
+    let has_border = false
+    for width in [s.border_width, s.border_left, s.border_right, s.border_top, s.border_bottom] { if width != native.UNSET && width > 0.0 { has_border = true } }
+    let is_box = node.view == native.V_VIEW || node.view == native.V_SCROLL || node.flags & native.F_SCROLL != 0
+    !is_box || s.background.argb >> 24 != 0 || has_border
+}
+
+/// What lies under an empty view that covers all of its parent and only catches fingers, as in rubro's
+/// `item_switch`.
+fn under_cover<Msg>(v: native.View<Msg>, at: u32) -> u32 {
+    let node = v.tree.nodes[at.to_u64()]
+    let s = node.style
+    if node.end != at + 1 || draws(node) || !(s.position is .Absolute) || s.left != 0.0 || s.right != 0.0 || s.top != 0.0 || s.bottom != 0.0 { return at }
+    let found = at
+    let next = node.parent + 1
+    while next < at { found = next; next = v.tree.nodes[next.to_u64()].end }
+    found
+}
+
+/// The views of the last frame and the calls that could have made each. There are no rectangles in it.
+pub fn shot<Msg>(source: veintap.native.Source, v: native.View<Msg>) -> veintap.native.Shot {
+    let out = veintap.native.Shot { window: ui.Rect.zero() }
+    // What a call without a block draws is its own.
+    let owned: Vec<bool> = []
+    for i in 0..v.tree.nodes.len() {
+        let node = v.tree.nodes[i]
+        let is_owned = false
+        let sites: Vec<u32> = []
+        let parent: Option<u64> = if node.parent == NONE { .None } else { .Some(node.parent.to_u64()) }
+        let is_part = node.view == native.V_RAW_TEXT || node.parent == NONE
+        let is_hidden = node.view == native.V_RAW_TEXT || node.id == native.ROOT.child(PANEL)
+        if parent is .Some(p) {
+            let scope = v.tree.nodes[p].scope
+            for k in 0..source.index.sites.len() {
+                let key = source.index.sites[k].key
+                if !key.is_empty() && scope.child(key) == node.id { sites.push(k.to_u32()) }
+            }
+            if owned[p] { is_owned = true } else if !out.items[p].sites.is_empty() {
+                is_owned = true
+                for k in out.items[p].sites { if source.draws[k.to_u64()] || source.index.sites[k.to_u64()].component { is_owned = false } }
+            }
+            if out.items[p].is_hidden || node.id == v.tree.nodes[p].id.child(COVER) { is_hidden = true }
+            // The page that a scroll view puts around its content.
+            if v.tree.nodes[p].flags & native.F_SCROLL != 0 { is_part = true }
+        }
+        is_part = is_part || is_owned
+        owned.push(is_owned)
+        out.items.push(veintap.native.Item {
+            id: node.id.bits, parent, rect: ui.Rect.zero(), is_part, is_hidden
+            is_painted: !is_hidden && node.parent != NONE && draws(node), is_control: node.flags & native.F_PRESS != 0
+            tag: tag_of(node.view, node.style.dir is .Row), label: label_of(v, i)
+            sites: if is_part { [] } else { sites }
+        })
+    }
+    out.finish(source)
+    out
+}
+
+/// Takes the place of `Runtime.step`: the picker hears each touch before the app does.
+pub fn step<S: std.Storable + Page<Msg>, Msg: std.Clone + std.Storable>(mut r: native.Runtime<Inspected<S>, Msg>, input: [u8]) {
+    let bytes: Vec<u8> = []
+    for i in 0..std.num.min(HEADER_BYTES, input.len) { bytes.push(input[i]) }
+    let src = native.Reader { at: HEADER_BYTES }
+    let has_news = false
+    let had_last = r.state.picker.last is .Some(_)
+    // Only touches are read here. From the first other event on, everything goes to the app as it came.
+    while src.at + 4 <= input.len {
+        let from = src.at
+        if src.word(input) != native.EV_NATIVE { src.at = from; break }
+        let name = src.word(input)
+        let slot = src.word(input)
+        skip_values(mut src, input)
+        if hear(mut r, name, slot) { has_news = true } else { for i in from..src.at { bytes.push(input[i]) } }
+    }
+    for i in src.at..input.len { bytes.push(input[i]) }
+    if has_news || (had_last && r.state.picker.last is .None) { for byte in [native.EV_REDRAW.to_u8(), 0u8, 0, 0] { bytes.push(byte) } }
+    r.step(bytes.view_of(), draw, on)
+}
+
+const VALUE_NUMBER: u32 = 1
+const VALUE_TEXT: u32 = 2
+
+fn skip_values(mut src: native.Reader, input: [u8]) {
+    let count = src.word(input)
+    for _ in 0..count {
+        let kind = src.word(input)
+        if kind == VALUE_NUMBER { let _ = src.num(input) } else if kind == VALUE_TEXT { let _ = src.str(input) }
+    }
+}
+
+fn hear<S: std.Storable + Page<Msg>, Msg: std.Clone + std.Storable>(mut r: native.Runtime<Inspected<S>, Msg>, name: u32, slot: u32) -> bool {
+    let is_start = name == native.E_TOUCH_START
+    let is_end = name == native.E_TOUCH_END
+    if !is_start && !is_end && name != native.E_TOUCH_MOVE && name != native.E_TOUCH_CANCEL { return false }
+    let at = r.view.tree.find_slot(slot)
+    if at != NONE && r.view.tree.inside(at, native.ROOT.child(PANEL)) {
+        if is_end {
+            let is_up = r.view.tree.inside(at, native.ROOT.child(PANEL).child(UP))
+            let _ = r.state.picker.hear(shot(r.state.picker.source, r.view), if is_up { .TakeAround } else { .Toggle }, .None)
+            hand_over(mut r)
+        }
+        return true
+    }
+    if !r.state.picker.is_active { r.state.picker.last = .None; return false }
+    // The letters of a text are no element by themselves.
+    while at != NONE && r.view.tree.nodes[at.to_u64()].view == native.V_RAW_TEXT { at = r.view.tree.nodes[at.to_u64()].parent }
+    if at != NONE { at = under_cover(r.view, at) }
+    let under: Option<u64> = if at == NONE || at == 0 { .None } else { .Some(r.view.tree.nodes[at.to_u64()].id.bits) }
+    let shot = shot(r.state.picker.source, r.view)
+    if is_start { return r.state.picker.hear(shot, .Move { x: 0.0, y: 0.0 }, under) }
+    if name == native.E_TOUCH_CANCEL { return r.state.picker.hear(shot, .Leave, .None) }
+    if !is_end { return true }
+    let target = r.state.picker.target
+    let _ = r.state.picker.hear(shot, .Down { x: 0.0, y: 0.0 }, target)
+    let _ = r.state.picker.hear(shot, .Up, .None)
+    hand_over(mut r)
+    true
+}
+
+/// Gives what was copied to the phone's clipboard.
+fn hand_over<S: std.Storable + Page<Msg>, Msg: std.Clone + std.Storable>(mut r: native.Runtime<Inspected<S>, Msg>) {
+    let .Some(text) = r.state.picker.take_copy() else { return }
+    let cmds = native.Cmds<Msg> {}
+    cmds.copy_text(text)
+    for cmd in move cmds.list { r.pending.push(move cmd) }
+}

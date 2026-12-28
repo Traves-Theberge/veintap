@@ -1,0 +1,173 @@
+/// The sample page of `docs/audit/sample-components.md`, for a phone: rubro's components, and blood-native's
+/// own views where rubro has none.
+namespace veintap.blood_native.gallery
+
+@derive(Copy, Eq)
+pub enum Msg { Noted(u64), Loud(bool), Tab(u64), Level(f32), Dialog(bool), Gone, Add, Remove(u64), Second }
+
+pub struct Page {
+    pub noted: Vec<u64> = []
+    pub seconds: u64 = 0
+    pub is_loud: bool = true
+    pub tab: u64 = 0
+    pub level: f32 = 0.4
+    pub has_dialog: bool = false
+    pub toast: str = ""
+    pub rows: Vec<u64> = [1, 2, 3]
+}
+
+const TABS: [str; 3] = ["Profile", "Billing", "Team"]
+const SAYS: [str; 3] = ["Your profile", "Your bills", "Your team"]
+const INVOICES: [(str, str, str, str); 4] = [("INV-1", "Ada", "Paid", "$250"), ("INV-2", "Grace", "Open", "$150"), ("INV-3", "Alan", "Late", "$350"), ("INV-4", "Edsger", "Paid", "$450")]
+const SOFT: native.Color = native.rgb(0xdddddd)
+const RED: native.Color = native.rgb(0xb3001b)
+
+fn heading(mut v: native.View<Msg>, key: str, text: str) { v.text(key, text, native.Style { font_size: 20.0, weight: .Bold }) }
+
+fn badge(mut v: native.View<Msg>, key: str, label: str, is_live: bool) {
+    v.row(key, native.Style { background: SOFT, radius: 9.0, padding_x: 8.0, gap: 4.0, align: .Center }) { mut v =>
+        if is_live { v.space("dot", native.Style { width: 6.0, height: 6.0, radius: 3.0, background: native.rgb(0x1f7a4d) }) }
+        v.text("label", label, native.Style { font_size: 12.0 })
+    }
+}
+
+fn counter(mut v: native.View<Msg>, key: str, label: str, value: u64, change: str) {
+    v.col(key, native.Style { flex: 1.0, border_width: 1.0, padding: 8.0 }) { mut v =>
+        v.text("label", label, native.Style {})
+        v.text("value", "$value", native.Style { font_size: 22.0 })
+        v.text("change", change, native.Style {})
+    }
+}
+
+fn bars(mut v: native.View<Msg>, key: str, seconds: u64) {
+    v.row(key, native.Style { gap: 3.0, align: .End, height: 24.0 }) { mut v =>
+        for i in 0..6u64 { v.space("bar$i", native.Style { width: 6.0, height: 4.0 + ((i * 5 + seconds * 3) % 20).to_f32(), background: RED }) }
+    }
+}
+
+pub fn draw(s: Page, mut v: native.View<Msg>) {
+    v.scroll("page", native.Style { flex: 1.0, padding: 16.0, gap: 10.0 }) { mut v =>
+        heading(mut v, "h1", "Buttons")
+        app.rubro.button(mut v, "primary", "Default", .Primary, .Noted(1))
+        app.rubro.button(mut v, "secondary", "Secondary", .Soft, .Noted(2))
+        app.rubro.button(mut v, "ghost", "Ghost", .Plain, .Noted(3))
+        app.rubro.button(mut v, "danger", "Danger", .Danger, .Noted(4))
+        app.rubro.button(mut v, "outline", "Outline", .Outline, .Noted(5))
+        app.rubro.button_with(mut v, "off", "Off", .Primary, .Disabled, .Noted(13))
+        app.rubro.button_with(mut v, "wait", "Wait", .Primary, .Busy, .Noted(14))
+        v.col("download", native.Style { padding: 10.0, background: SOFT, dir: .Row, gap: 6.0 }) { mut v =>
+            v.on_press(.Noted(6))
+            v.image("icon", "download", .Contain, native.Style { width: 16.0, height: 16.0 })
+            v.text("label", "Download", native.Style {})
+        }
+        heading(mut v, "h2", "Badges")
+        v.row("badges", native.Style { gap: 6.0 }) { mut v =>
+            badge(mut v, "new", "New", false)
+            badge(mut v, "paid", "Paid", false)
+            badge(mut v, "late", "Late", false)
+            badge(mut v, "live", "Live", true)
+        }
+        heading(mut v, "h3", "Live data")
+        v.row("counters", native.Style { gap: 6.0 }) { mut v =>
+            counter(mut v, "visitors", "Visitors", 1200 + s.seconds, "+4%")
+            counter(mut v, "orders", "Orders", 87, "-1%")
+            counter(mut v, "errors", "Errors", 3, "0%")
+        }
+        v.text("clock", "12:00:${s.seconds}", native.Style {})
+        heading(mut v, "h4", "Motion")
+        v.every("tick", 1000.0, .Second)
+        bars(mut v, "bars", s.seconds)
+        v.space("spin", native.Style { width: 20.0, height: 20.0, background: RED, rotate: (s.seconds * 30).to_f32(), move_x: (s.seconds % 5).to_f32() * 8.0 })
+        v.text("ticker", "Ticker ${s.seconds % 7}", native.Style {})
+        heading(mut v, "h5", "Media card")
+        app.rubro.card(mut v, "media") { mut v =>
+            app.rubro.card_header(mut v, "head", "Night drive", "The Couriers")
+            bars(mut v, "levels", 2)
+            app.rubro.card_footer(mut v, "foot") { mut v =>
+                app.rubro.button(mut v, "back", "Back", .Soft, .Noted(7))
+                app.rubro.button(mut v, "play", "Play", .Primary, .Noted(8))
+                app.rubro.button(mut v, "next", "Next", .Soft, .Noted(9))
+            }
+        }
+        heading(mut v, "h6", "Loading")
+        app.rubro.skeletons(mut v, "loading", "Loading records") { mut v =>
+            app.rubro.skeleton(mut v, "sleeve", native.Style { width: 48.0, height: 48.0 })
+            app.rubro.skeleton_text(mut v, "lines", 2)
+        }
+        app.rubro.progress(mut v, "upload", "Upload", 0.6)
+        v.row("busy", native.Style { gap: 6.0 }) { mut v =>
+            v.spinner("spinner", RED)
+            v.text("text", "Loading…", native.Style {})
+        }
+        heading(mut v, "h7", "Form")
+        app.rubro.field(mut v, "email", "Email", "", .None, native.Field { placeholder: "you@example.com" }) { move _ => .Noted(10) }
+        app.rubro.item_switch(mut v, "loud", "Loud", "Rings at night", s.is_loud, { on => .Loud(on) })
+        v.switch("plain", s.is_loud, RED, { on => .Loud(on) })
+        heading(mut v, "h8", "Tabs")
+        app.rubro.chips(mut v, "tabs") { mut v =>
+            for i in 0..TABS.len() { app.rubro.chip(mut v, "tab$i", TABS[i], s.tab == i, .Tab(i)) }
+        }
+        v.text("says", SAYS[s.tab], native.Style {})
+        heading(mut v, "h9", "Table")
+        for invoice in INVOICES {
+            v.row(invoice.0, native.Style { gap: 8.0 }) { mut v =>
+                v.text("number", invoice.0, native.Style {})
+                v.text("customer", invoice.1, native.Style {})
+                badge(mut v, "status", invoice.2, false)
+                v.text("amount", invoice.3, native.Style {})
+            }
+        }
+        heading(mut v, "h10", "Overlays")
+        app.rubro.button(mut v, "open", "Open dialog", .Soft, .Dialog(true))
+        heading(mut v, "h11", "List")
+        for row in s.rows {
+            v.row("task$row", native.Style { gap: 8.0 }) { mut v =>
+                v.text("text", "Task $row", native.Style {})
+                v.button("done", "Done", .Remove(row), native.Style {})
+            }
+        }
+        app.rubro.button(mut v, "add", "Add a task", .Soft, .Add)
+        heading(mut v, "h12", "Nesting")
+        app.rubro.card(mut v, "outer") { mut v =>
+            app.rubro.card_title(mut v, "title", "Outer")
+            app.rubro.card(mut v, "inner") { mut v => app.rubro.card_text(mut v, "text", "Innermost") }
+        }
+        v.scroll("clipped", native.Style { height: 50.0 }) { mut v => for i in 0..6u64 { v.text("line$i", "Clipped $i", native.Style {}) } }
+        heading(mut v, "h13", "Text")
+        v.rich("words", native.Style {}) { mut v =>
+            v.span("before", "A paragraph with ", native.Style {})
+            v.span("link", "a link", native.Style { color: RED })
+        }
+        heading(mut v, "h14", "Rubro's own")
+        app.rubro.avatar(mut v, "ada", "Ada", "", 48.0)
+        app.rubro.item(mut v, "more", "More", "All settings", .Noted(11))
+        app.rubro.card_button(mut v, "record", "A record", .Noted(12)) { mut v => app.rubro.card_header(mut v, "head", "A record", "Pressed as a whole") }
+        v.svg("ring", native.Svg {}, native.Style {}) { mut v => v.circle("circle", 12.0, 12.0, 9.0, native.Shape {}) }
+    }
+    if s.has_dialog {
+        app.rubro.sheet(mut v, "sheet", "Delete the list?", .Dialog(false)) { mut v =>
+            v.text("text", "This can't be undone.", native.Style {})
+            app.rubro.button(mut v, "delete", "Delete it", .Danger, .Dialog(false))
+        }
+    }
+    app.rubro.toast(mut v, "toast", s.toast, .Gone)
+}
+
+pub fn on(mut s: Page, move msg: Msg, mut _cmds: native.Cmds<Msg>) {
+    match msg {
+        .Noted(what) => s.noted.push(what)
+        .Loud(on) => { s.is_loud = on; s.noted.push(100) }
+        .Tab(i) => { s.tab = i; s.noted.push(101) }
+        .Level(value) => s.level = value
+        .Dialog(open) => { s.has_dialog = open; s.noted.push(102) }
+        .Gone => s.toast = ""
+        .Add => { s.rows.push(s.rows.len() + 1); s.noted.push(103) }
+        .Remove(row) => { s.rows.retain { each => each != row }; s.noted.push(104) }
+        .Second => s.seconds += 1
+    }
+}
+
+impl veintap.blood_native.Page<Msg> for Page {
+    fn draw(s: Self, mut v: native.View<Msg>) { veintap.blood_native.gallery.draw(s, mut v) }
+    fn on(mut s: Self, move msg: Msg, mut cmds: native.Cmds<Msg>) { veintap.blood_native.gallery.on(mut s, move msg, mut cmds) }
+}

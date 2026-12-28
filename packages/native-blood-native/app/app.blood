@@ -1,0 +1,62 @@
+/// A shopping list for a phone.
+namespace veintap.blood_native.app
+
+@derive(Copy, Eq)
+pub enum Msg { Add, Clear, Loud(bool), Kind(u64), Open(u64) }
+
+pub struct Shop {
+    pub count: u64 = 0
+    pub is_loud: bool = false
+    pub has_notice: bool = false
+    pub kind: u64 = 0
+    pub rows: Vec<u64> = [1, 2, 3, 4]
+}
+
+fn heading(mut v: native.View<Msg>, key: str, text: str) {
+    v.text(key, text, native.Style { font_size: 24.0 })
+}
+
+pub fn draw(s: Shop, mut v: native.View<Msg>) {
+    v.col("page", native.Style { flex: 1.0, padding: 16.0, gap: 8.0, border_width: 3.0 }) { mut v =>
+        heading(mut v, "title", "Shopping")
+        if s.has_notice { v.text("notice", "Saved", native.Style {}) }
+        v.row("bar", native.Style { gap: 8.0, border_width: 2.0, border_left: 5.0 }) { mut v =>
+            v.button("add", "Add", .Add, native.Style { background: native.rgb(0x112233) })
+            v.text("count", "${s.count} in total", native.Style {})
+            v.switch("loud", s.is_loud, native.rgb(0x112233), { on => .Loud(on) })
+        }
+        app.rubro.card(mut v, "card") { mut v =>
+            app.rubro.card_header(mut v, "head", "Offers", "Only today")
+            app.rubro.button(mut v, "clear", "Clear the list", .Danger, .Clear)
+            app.rubro.chips(mut v, "kinds") { mut v =>
+                app.rubro.chip(mut v, "fruit", "Fruit", s.kind == 0, .Kind(0))
+                app.rubro.chip(mut v, "bread", "Bread", s.kind == 1, .Kind(1))
+            }
+        }
+        v.scroll("rows", native.Style { flex: 1.0 }) { mut v =>
+            v.text("before", "Before the rows", native.Style {})
+            for row in s.rows {
+                v.col("row$row", native.Style { padding: 12.0 }) { mut v =>
+                    v.on_press(.Open(row))
+                    v.text("name", "Row $row", native.Style {})
+                }
+            }
+            app.rubro.item(mut v, "more", "More", "", .Open(0))
+        }
+    }
+}
+
+pub fn on(mut s: Shop, move msg: Msg, mut _cmds: native.Cmds<Msg>) {
+    match msg {
+        .Add => { s.count += 1 }
+        .Clear => { s.rows = [] }
+        .Loud(value) => { s.is_loud = value }
+        .Kind(value) => { s.kind = value }
+        .Open(_) => { s.count += 100 }
+    }
+}
+
+impl veintap.blood_native.Page<Msg> for Shop {
+    fn draw(s: Self, mut v: native.View<Msg>) { veintap.blood_native.app.draw(s, mut v) }
+    fn on(mut s: Self, move msg: Msg, mut cmds: native.Cmds<Msg>) { veintap.blood_native.app.on(mut s, move msg, mut cmds) }
+}

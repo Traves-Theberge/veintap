@@ -53,9 +53,9 @@ We test the libraries that draw with `ui` one component at a time. [The results]
 
 | Library | Status | Notes |
 | --- | --- | --- |
-| [ichor](https://github.com/pc-style/ichor), by pc-style | In progress | Needs [changes](https://github.com/Traves-Theberge/veintap/issues/2) for Blood 0.0.25 |
-| [blood-native](https://github.com/erkamyaman/blood-native), with [rubro](https://github.com/caionunespn/rubro) | In progress | Not tried on a phone yet. Needs [a way to hear touches](https://github.com/Traves-Theberge/veintap/issues/4) |
-| [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | Runs on Blood 0.0.25; needs [a way in for tools](https://github.com/Traves-Theberge/veintap/issues/3) |
+| [ichor](https://github.com/pc-style/ichor), by pc-style | In progress | [What works in our tests](../packages/native-ichor/README.md). Needs [changes](https://github.com/Traves-Theberge/veintap/issues/2) for Blood 0.0.25 |
+| [blood-native](https://github.com/erkamyaman/blood-native), with [rubro](https://github.com/caionunespn/rubro) | In progress | [What works in our tests](../packages/native-blood-native/README.md). Not tried on a phone yet. Needs [a way to hear touches](https://github.com/Traves-Theberge/veintap/issues/4) |
+| [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | [What works in our tests](../packages/native-bloodcell/README.md). Needs [a way in for tools](https://github.com/Traves-Theberge/veintap/issues/3) |
 | [bone-native](https://github.com/tuancookiez-hub/bone-native) | Planned | |
 | [ichor](https://github.com/flazouh/ichor), by flazouh | In progress | Our tests pass on a changed copy. Needs [changes](https://github.com/Traves-Theberge/veintap/issues/7) for Blood 0.0.25 |
 | [Oxy](https://github.com/mysbryce/oxy), native windows | In progress | From Oxy 0.7.16, which runs on Blood 0.0.25 |

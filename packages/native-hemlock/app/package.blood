@@ -1,0 +1,14 @@
+/// A small app on hemlock's desktop part, picked by Veintap's ordinary overlay.
+Package {
+    name: "veintap.hemlock.app"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs, .Stdio]
+    deps: [
+        Dep { name: "hemlock.desktop", source: .Path { path: "../../../library/desktop" } }
+        Dep { name: "veintap" }
+        Dep { name: "veintap.compat" }
+        Dep { name: "veintap.overlay" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

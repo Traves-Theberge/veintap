@@ -1,0 +1,18 @@
+/// Veintap for pc-style/ichor.
+Package {
+    name: "veintap.ichor"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "veintap.native" }
+        Dep { name: "ichor" }
+        Dep { name: "ichor.access" }
+        Dep { name: "ichor.core" }
+        Dep { name: "ichor.event" }
+        Dep { name: "ichor.layout" }
+        Dep { name: "ichor.scene" }
+        Dep { name: "ichor.site" }
+        Dep { name: "ichor.tree" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

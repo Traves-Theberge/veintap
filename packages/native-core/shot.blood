@@ -1,0 +1,376 @@
+/// One frame of a running app, as a library drew it. The outline and the pick both read it, so what is
+/// marked is always what is shown.
+namespace veintap.native
+
+/// A drawn element.
+pub struct Item {
+    /// The same in every frame that has the element.
+    pub id: u64
+    /// Position in `Shot.items`. A parent comes before what is in it.
+    pub parent: Option<u64> = .None
+    /// In the window, in logical pixels, with scrolling and transforms applied.
+    pub rect: ui.Rect
+    /// The part of the window that it can show in.
+    pub clip: Option<ui.Rect> = .None
+    /// Draws something itself, rather than only holding others.
+    pub is_painted: bool = false
+    /// Drawn by the library for the element around it, such as a button's label.
+    pub is_part: bool = false
+    /// Not the app's, such as the outline itself.
+    pub is_hidden: bool = false
+    /// Something to press, such as a button.
+    pub is_control: bool = false
+    pub tag: str
+    pub label: str = ""
+    /// The calls whose key it has. `finish` leaves those that also fit the elements around it.
+    pub sites: Vec<u32> = []
+}
+
+pub struct Shot {
+    /// Back to front.
+    pub items: Vec<Item> = []
+    pub window: ui.Rect
+    /// The rectangles belong to the frame that is on the screen. A host that answers later than it draws
+    /// says `false` until its answer is in, and then nothing is marked or picked.
+    pub is_current: bool = true
+    /// Every call that declares an element has an item, also the calls without a key.
+    pub is_complete: bool = false
+}
+
+fn shared(a: ui.Rect, b: ui.Rect) -> Option<ui.Rect> {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    let w = std.num.min(a.right(), b.right()) - x
+    let h = std.num.min(a.bottom(), b.bottom()) - y
+    if w > 0.0 && h > 0.0 { .Some(ui.Rect { x, y, w, h }) } else { .None }
+}
+
+pub fn Shot.find(s: Shot, id: u64) -> Option<u64> {
+    for i in 0..s.items.len() { if s.items[i].id == id { return .Some(i) } }
+    .None
+}
+
+/// The part of an element that can be seen.
+pub fn Shot.visible(s: Shot, at: u64) -> Option<ui.Rect> {
+    let seen = shared(s.items[at].rect, s.window)?
+    if s.items[at].clip is .Some(clip) { shared(seen, clip) } else { .Some(seen) }
+}
+
+fn Shot.is_within(s: Shot, at: u64, root: u64) -> bool {
+    let next: Option<u64> = .Some(at)
+    while next is .Some(i) {
+        if i == root { return true }
+        next = s.items[i].parent
+    }
+    false
+}
+
+/// The frontmost element at a point. An empty container over something visible doesn't hide it.
+pub fn Shot.pick(s: Shot, x: f32, y: f32) -> Option<u64> {
+    if !s.is_current { return .None }
+    let stack: Vec<u64> = []
+    for i in 0..s.items.len() { if s.visible(i) is .Some(rect) && rect.contains(x, y) { stack.push(i) } }
+    let i = stack.len()
+    while i > 0 {
+        i -= 1
+        let at = stack[i]
+        if s.items[at].is_painted { return .Some(at) }
+        let is_covering = false
+        for j in 0..i {
+            let under = stack[i - 1 - j]
+            if !s.items[under].is_painted { continue }
+            is_covering = !s.is_within(at, under)
+            break
+        }
+        if !is_covering { return .Some(at) }
+    }
+    .None
+}
+
+fn Shot.sited_around(s: Shot, at: u64) -> Option<u64> {
+    let next = s.items[at].parent
+    while next is .Some(i) {
+        if !s.items[i].sites.is_empty() { return .Some(i) }
+        next = s.items[i].parent
+    }
+    .None
+}
+
+fn holds(sites: [u32], site: u32) -> bool {
+    for each in sites { if each == site { return true } }
+    false
+}
+
+/// Whether `site` is written in the block of one of `around`.
+fn is_written_in(source: Source, site: u32, around: [u32]) -> bool {
+    let next = source.index.sites[site.to_u64()].parent
+    while next is .Some(at) {
+        if holds(around, at) { return true }
+        next = source.index.sites[at.to_u64()].parent
+    }
+    false
+}
+
+/// The nearest call around `site` with a key that the source spells out.
+fn known_around(source: Source, site: u32) -> Option<u32> {
+    let next = source.index.sites[site.to_u64()].parent
+    while next is .Some(at) {
+        let outer = source.index.sites[at.to_u64()]
+        if !outer.key.is_empty() { return .Some(at) }
+        next = outer.parent
+    }
+    .None
+}
+
+fn could_hold(source: Source, sites: [u32]) -> bool {
+    for site in sites { if source.draws[site.to_u64()] || source.index.sites[site.to_u64()].component { return true } }
+    false
+}
+
+@derive(Copy, Eq)
+enum Caller { Direct, Possible, Never }
+
+/// Whether `site` can be drawn by one of `around`. A function that wasn't read, such as a library's component,
+/// draws none of the app's calls.
+fn caller(source: Source, site: u32, around: [u32]) -> Caller {
+    let best: Caller = if around.is_empty() { .Possible } else { .Never }
+    for at in around {
+        let outer = source.index.sites[at.to_u64()]
+        if !outer.component { best = .Possible; continue }
+        for function in source.functions {
+            if function != outer.call && !function.ends_with(".${outer.call}") { continue }
+            if function == source.index.sites[site.to_u64()].owner { return .Direct }
+            best = .Possible
+        }
+    }
+    best
+}
+
+/// The calls with a computed key, such as `row${i}`, right inside one of `around`, or right inside a
+/// function that is called there.
+fn computed_in(source: Source, around: [u32], is_leaf: bool) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for i in 0..source.index.sites.len() {
+        let site = source.index.sites[i]
+        if !site.key.is_empty() || site.component || !(site.kind is .Named) || source.draws[i] == is_leaf { continue }
+        if site.parent is .Some(at) && holds(around, at) { out.push(i.to_u32()) }
+    }
+    out
+}
+
+fn is_owned_by_one_of(source: Source, site: u32, around: [u32]) -> bool {
+    for outer in around { if source.index.sites[outer.to_u64()].owner == source.index.sites[site.to_u64()].owner { return true } }
+    false
+}
+
+/// Elements that fit the same calls are told apart by their order, when there are as many as there are calls.
+fn Shot.pair_in_order(mut s: Shot) {
+    for i in 0..s.items.len() {
+        if s.items[i].sites.len() < 2 { continue }
+        let alike: Vec<u64> = []
+        for k in 0..s.items.len() { if s.items[k].parent == s.items[i].parent && s.items[k].sites == s.items[i].sites { alike.push(k) } }
+        if alike.len() != s.items[i].sites.len() { continue }
+        let sites = s.items[i].sites.clone()
+        for k in 0..alike.len() { s.items[alike[k]].sites = [sites[k]] }
+    }
+}
+
+/// Keeps, for each element, the calls that also fit what is around it. Call it once the frame is read.
+pub fn Shot.finish(mut s: Shot, source: Source) {
+    for i in 0..s.items.len() {
+        let around: Vec<u32> = if s.sited_around(i) is .Some(at) { s.items[at].sites.clone() } else { [] }
+        if s.items[i].is_part { s.items[i].sites = []; continue }
+        if s.items[i].sites.is_empty() {
+            if around.is_empty() { continue }
+            let is_leaf = true
+            for k in i + 1..s.items.len() { if s.items[k].parent == .Some(i) && !s.items[k].is_part { is_leaf = false } }
+            s.items[i].sites = computed_in(source, around, is_leaf)
+            continue
+        }
+        let nested: Vec<u32> = []
+        let called: Vec<u32> = []
+        let direct: Vec<u32> = []
+        for site in s.items[i].sites {
+            let is_nested = if !s.is_complete { is_written_in(source, site, around) }
+                else if source.index.sites[site.to_u64()].parent is .Some(at) { holds(around, at) } else { false }
+            if is_nested { nested.push(site) }
+            else if s.is_complete && is_owned_by_one_of(source, site, around) { continue }
+            else if known_around(source, site) is .None && (around.is_empty() || could_hold(source, around)) {
+                match caller(source, site, around) { .Direct => direct.push(site), .Possible => called.push(site), .Never => {} }
+            }
+        }
+        if !direct.is_empty() { called = move direct }
+        // A popup is drawn away from the call that opened it, but a key that is written once is certain. Not so
+        // inside another call of the same function: a component can use the same key for a part of its own.
+        if nested.is_empty() && called.is_empty() && s.items[i].sites.len() == 1 && !is_owned_by_one_of(source, s.items[i].sites[0], around) && !source.index.sites[s.items[i].sites[0].to_u64()].key.is_empty() { continue }
+        s.items[i].sites = if nested.is_empty() { move called } else { move nested }
+    }
+    s.pair_in_order()
+    // Equal outer calls are decided by what was found inside them.
+    let i = s.items.len()
+    while i > 0 {
+        i -= 1
+        if s.items[i].sites.is_empty() { continue }
+        let .Some(at) = s.sited_around(i) else { continue }
+        if s.items[at].sites.len() < 2 { continue }
+        let fits: Vec<u32> = []
+        for outer in s.items[at].sites {
+            for site in s.items[i].sites { if is_written_in(source, site, [outer]) && !fits.contains(outer) { fits.push(outer) } }
+        }
+        if !fits.is_empty() { s.items[at].sites = move fits }
+    }
+    // And what is inside them by what was decided for them.
+    if !s.is_complete { return }
+    for i in 0..s.items.len() {
+        if s.items[i].sites.len() < 2 { continue }
+        let .Some(at) = s.sited_around(i) else { continue }
+        let nested: Vec<u32> = []
+        for site in s.items[i].sites { if source.index.sites[site.to_u64()].parent is .Some(outer) && holds(s.items[at].sites, outer) { nested.push(site) } }
+        if !nested.is_empty() { s.items[i].sites = move nested }
+    }
+    s.pair_in_order()
+}
+
+/// Whether the host says where things are. A phone doesn't, and then everything counts as visible.
+fn Shot.has_places(s: Shot) -> bool { s.window.w > 0.0 }
+
+fn Shot.is_shown(s: Shot, at: u64) -> bool { !s.items[at].is_hidden && (!s.has_places() || s.visible(at) is .Some(_)) }
+
+/// The control that `at` is the bare label or icon of, or `at` itself: where a control shows nothing else,
+/// there is nothing to choose in it except the control.
+pub fn Shot.control_of(s: Shot, at: u64) -> u64 {
+    if !s.items[at].is_painted || s.items[at].is_control { return at }
+    for i in at + 1..s.items.len() { if s.items[i].parent == .Some(at) && !s.items[i].is_hidden { return at } }
+    let next = s.items[at].parent
+    while next is .Some(outer) {
+        if s.items[outer].is_control {
+            for i in outer + 1..s.items.len() { if i != at && s.items[i].is_painted && s.is_within(i, outer) && s.is_shown(i) { return at } }
+            return outer
+        }
+        if s.items[outer].is_painted { return at }
+        next = s.items[outer].parent
+    }
+    at
+}
+
+@derive(Copy, Eq, Show)
+pub enum Way { Out, In, Next, Previous }
+
+/// The neighbour of an element in the tree. Going in prefers the child at the middle.
+pub fn Shot.neighbour(s: Shot, at: u64, way: Way) -> Option<u64> {
+    if way is .Out {
+        let next = s.items[at].parent
+        while next is .Some(i) {
+            if s.is_shown(i) { return .Some(i) }
+            next = s.items[i].parent
+        }
+        return .None
+    }
+    let is_in = way is .In
+    let parent: Option<u64> = if is_in { .Some(at) } else { s.items[at].parent }
+    let middle = s.visible(at) ?? ui.Rect.zero()
+    let first: Option<u64> = .None
+    let before: Option<u64> = .None
+    let is_past = false
+    for i in 0..s.items.len() {
+        if i == at {
+            if way is .Previous { return before }
+            is_past = true
+            continue
+        }
+        if s.items[i].parent != parent || !s.is_shown(i) { continue }
+        if !is_in && is_past { return .Some(i) }
+        before = .Some(i)
+        if is_in {
+            if first is .None { first = before }
+            if s.visible(i) is .Some(rect) && rect.contains(middle.x + middle.w / 2.0, middle.y + middle.h / 2.0) { return before }
+        }
+    }
+    first
+}
+
+fn Shot.count_in(s: Shot, at: u64) -> u64 {
+    let count: u64 = 0
+    for item in s.items { if item.parent == .Some(at) { count += 1 } }
+    count
+}
+
+/// Which of the component's repeated parts an element is in, outermost first: `item 2, item 3`.
+fn Shot.position(s: Shot, at: u64, root: u64) -> str {
+    let out: Vec<str> = []
+    let i = at
+    while i != root && s.items[i].parent is .Some(parent) {
+        let number: u64 = 0
+        let count: u64 = 0
+        let is_alike = true
+        for k in 0..s.items.len() {
+            if s.items[k].parent != .Some(parent) { continue }
+            count += 1
+            if k == i { number = count }
+            if s.items[k].tag != s.items[i].tag || s.count_in(k) != s.count_in(i) { is_alike = false }
+        }
+        if is_alike && count > 1 { out.push("item $number") }
+        i = parent
+    }
+    out.reverse()
+    std.text.join(out, ", ")
+}
+
+fn places(sites: [u32], inside: bool) -> Vec<veintap.Place> { [veintap.Place { site, inside } for site in sites] }
+
+/// Where an element comes from, and the calls around it.
+pub fn Shot.element(s: Shot, source: Source, at: u64) -> veintap.Element {
+    let found = veintap.Found {}
+    let next: Option<u64> = .Some(at)
+    let position = ""
+    if !s.items[at].sites.is_empty() { found.places = places(s.items[at].sites, false); next = s.sited_around(at) }
+    else if s.sited_around(at) is .Some(outer) { found.places = places(s.items[outer].sites, true); next = s.sited_around(outer); position = s.position(at, outer) }
+    else { next = .None }
+    while next is .Some(i) {
+        found.around.push(places(s.items[i].sites, false))
+        next = s.sited_around(i)
+    }
+    let tag = s.items[at].tag.clone()
+    if found.places.len() == 1 && !found.places[0].inside {
+        let site = source.index.sites[found.places[0].site.to_u64()]
+        if site.component { tag = site.call.clone() }
+    }
+    veintap.Element { tag: move tag, label: s.items[at].label.clone(), found: move found, position: move position }
+}
+
+/// How many of the parts that can be seen can be picked by themselves.
+pub struct Survey {
+    pub seen: u64 = 0
+    /// Picked by themselves, or for the bare label of a control, as the control.
+    pub picked: u64 = 0
+    pub known: u64 = 0
+    /// Lies wholly under something else at every point tried.
+    pub covered: Vec<str> = []
+    pub missed: Vec<str> = []
+}
+
+const SURVEY_STEPS: u64 = 12
+
+/// Points at every painted element of a frame, at up to 144 places in what shows of it.
+pub fn Shot.survey(s: Shot, source: Source, target: |f32, f32| -> Option<u64>) -> Survey {
+    let out = Survey {}
+    for i in 0..s.items.len() {
+        if !s.items[i].is_painted { continue }
+        let .Some(rect) = s.visible(i) else { continue }
+        out.seen += 1
+        let want = s.items[s.control_of(i)].id
+        let is_hit = false
+        let is_under = true
+        for k in 0..SURVEY_STEPS * SURVEY_STEPS {
+            let x = rect.x + rect.w * ((k % SURVEY_STEPS).to_f32() + 0.5) / SURVEY_STEPS.to_f32()
+            let y = rect.y + rect.h * ((k / SURVEY_STEPS).to_f32() + 0.5) / SURVEY_STEPS.to_f32()
+            let .Some(id) = target(x, y) else { is_under = false; continue }
+            if id == want { is_hit = true; break }
+            if s.find(id) is .Some(other) && s.is_within(i, other) { is_under = false }
+        }
+        let name = "${s.items[i].tag} \"${s.items[i].label}\""
+        if is_hit { out.picked += 1 } else if is_under { out.covered.push(move name) } else { out.missed.push(move name) }
+        if is_hit && !s.element(source, i).found.places.is_empty() { out.known += 1 }
+    }
+    out
+}

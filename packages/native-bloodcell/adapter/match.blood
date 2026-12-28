@@ -1,0 +1,163 @@
+/// Finds the call behind each element of a `cell.Tree`.
+///
+/// Bloodcell draws element n as `ui` node "e<n>", which says nothing about the app's source. But `cell.Ui`
+/// numbers its components in blocks of a thousand and remembers each block's key and kind.
+namespace veintap.bloodcell
+
+const BLOCK: u64 = 1000
+
+/// Components without a key, and the kind that `cell.Ui` gives their block.
+const PLAIN: [(str, str); 41] = [
+    ("scroll", "scroll")
+    ("col", "col"), ("card", "col"), ("at", "col"), ("row", "row"), ("split", "row"), ("grid", "grid")
+    ("text", "label"), ("label", "label"), ("caption", "label"), ("title", "label"), ("spacer", "spacer"), ("divider", "divider")
+    ("badge", "badge"), ("status_badge", "badge"), ("progress", "progress"), ("busy_bar", "progress"), ("picture", "picture")
+    ("icon", "icon"), ("toast", "toast"), ("bar_chart", "chart"), ("line_chart", "chart"), ("donut_chart", "chart")
+    ("area_chart", "chart"), ("scatter_chart", "chart"), ("pie_chart", "chart"), ("multi_bar_chart", "chart"), ("sparkline", "chart")
+    ("sparkline_in", "chart"), ("avatar", "avatar"), ("alert", "alert"), ("spinner", "spinner"), ("web_view", "web"), ("video", "video")
+    ("markdown", "markdown"), ("diff_view", "diff"), ("stat", "stat"), ("timeline", "timeline"), ("skeleton", "skeleton")
+    ("kbd", "kbd"), ("avatar_group", "avatars")
+]
+
+/// Components whose first argument is what they show.
+const SHOWS_TEXT: [str; 7] = ["text", "label", "caption", "title", "badge", "status_badge", "kbd"]
+
+const IGNORED: [str; 17] = [
+    "style", "class", "use_look", "shortcut", "save", "forget", "watch", "exec", "spring", "spring_from", "tween", "fade", "play"
+    "snap", "copy_text", "shadow", "gradient"
+]
+
+fn dialect() -> veintap.native.Dialect {
+    veintap.native.Dialect {
+        views: ["cell.Ui"]
+        plain: [each.0.clone() for each in PLAIN]
+        ignored: [each.clone() for each in IGNORED]
+    }
+}
+
+/// Adds the calls of one source file.
+pub fn scan(mut source: veintap.native.Source, file: str, text: str) { source.scan(file, text, dialect()) }
+
+fn method_of(call: str) -> str {
+    let parts = call.split(".")
+    parts[parts.len() - 1].clone()
+}
+
+fn kind_of(method: str) -> str {
+    for each in PLAIN { if each.0 == method { return each.1.clone() } }
+    ""
+}
+
+fn shows_text(method: str) -> bool {
+    for each in SHOWS_TEXT { if each == method { return true } }
+    false
+}
+
+fn text_in(tree: cell.Tree, slot: u64) -> str {
+    let out = tree.elems[slot].text.clone()
+    for kid in tree.elems[slot].kids { out.push(text_in(tree, kid)) }
+    out
+}
+
+fn sites_of(source: veintap.native.Source, key: str, kind: str, text: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let is_sure = false
+    for i in 0..source.index.sites.len() {
+        let site = source.index.sites[i]
+        if site.component { continue }
+        if !(site.kind is .Auto) { if !key.is_empty() && site.key == key { out.push(i.to_u32()) }; continue }
+        let method = method_of(site.call)
+        if !key.is_empty() || kind_of(method) != kind { continue }
+        if shows_text(method) {
+            if !source.texts[i].is_empty() && source.texts[i] != text { continue }
+            if !source.starts[i].is_empty() && !text.starts_with(source.starts[i]) { continue }
+            // A call that spells out the text goes before one that could show anything.
+            let spells = !source.texts[i].is_empty() || !source.starts[i].is_empty()
+            if spells && !is_sure { out = []; is_sure = true }
+            if !spells && is_sure { continue }
+        }
+        out.push(i.to_u32())
+    }
+    out
+}
+
+fn add(mut shot: veintap.native.Shot, source: veintap.native.Source, screen: cell.Ui, tree: cell.Tree, slot: u64, parent: Option<u64>) {
+    let id = tree.id_of(slot)
+    let at = shot.items.len()
+    let kind = screen.kinds.lookup(id) ?? ""
+    let is_part = id < BLOCK || id % BLOCK != 0
+    shot.items.push(veintap.native.Item {
+        id: slot, parent, rect: ui.Rect.zero(), is_part, tag: tree.elems[slot].tag.clone()
+        sites: if is_part { [] } else { sites_of(source, screen.keys.lookup(id) ?? "", kind, text_in(tree, slot)) }
+    })
+    for kid in tree.elems[slot].kids { if tree.elems[kid].alive { add(mut shot, source, screen, tree, kid, .Some(at)) } }
+}
+
+fn known_around(shot: veintap.native.Shot, at: u64) -> Option<u64> {
+    let next = shot.items[at].parent
+    while next is .Some(i) {
+        if !shot.items[i].sites.is_empty() { return .Some(i) }
+        next = shot.items[i].parent
+    }
+    .None
+}
+
+/// An index for the overlay, in which the calls have the names of the elements that they made in `tree`. It
+/// holds until the tree changes: compare `Tree.version`.
+pub fn index_of(source: veintap.native.Source, screen: cell.Ui, tree: cell.Tree) -> veintap.index.Index {
+    let out = veintap.index.Index {}
+    if tree.root == 0 || tree.root >= tree.elems.len() { return out }
+    let shot = veintap.native.Shot { window: ui.Rect.zero(), is_complete: true }
+    add(mut shot, source, screen, tree, tree.root, .None)
+    shot.finish(source)
+    let named: Vec<Option<u32>> = []
+    for i in 0..shot.items.len() {
+        let parent: Option<u32> = if known_around(shot, i) is .Some(outer) { named[outer] } else { .None }
+        // Between equal calls the overlay decides by itself, and names them all when it can't.
+        named.push(if shot.items[i].sites.len() == 1 { .Some(out.sites.len().to_u32()) } else { .None })
+        for site in shot.items[i].sites {
+            out.sites.push(veintap.index.Site { key: "e${shot.items[i].id}", kind: .Named, parent, component: !source.draws[site.to_u64()], ..source.index.sites[site.to_u64()].clone() })
+        }
+    }
+    out
+}
+
+/// Frames that bloodcell's widgets put around a dot, a knob, a track or a thumb to place it.
+const PLACERS: [str; 5] = ["k", "rd", "st", "sf", "sk"]
+
+/// The invisible frames that bloodcell places each element with, for `Grab.set_hidden`: `p<n>` is as large as
+/// the element and all that lies left of it and above it. Compare `Tree.version`, as with `index_of`.
+pub fn frames_of(tree: cell.Tree) -> Vec<ui.Id> {
+    let out: Vec<ui.Id> = []
+    if tree.root == 0 || tree.root >= tree.elems.len() { return out }
+    let app = ui.Id.root().child("app")
+    out.push(app.child("appc"))
+    for base in [app, app.child("appc")] { add_frames(mut out, tree, tree.root, base) }
+    out
+}
+
+fn add_frames(mut out: Vec<ui.Id>, tree: cell.Tree, slot: u64, base: ui.Id) {
+    let frame = base.child("p$slot")
+    let drawn = frame.child("e$slot")
+    out.push(frame)
+    for name in PLACERS { out.push(drawn.child("$name$slot")) }
+    let content = drawn.child("c$slot")
+    out.push(content)
+    let inner = if tree.elems[slot].tag == "scroll" { content } else { drawn }
+    for kid in tree.elems[slot].kids { if tree.elems[kid].alive { add_frames(mut out, tree, kid, inner) } }
+}
+
+/// The copied text without the names that `index_of` made up, such as `"e6"`.
+pub fn clean(text: str) -> str {
+    let out = ""
+    for line in text.split("\n") {
+        if !out.is_empty() { out.push("\n") }
+        let from = line.find(" \"e") ?? line.len()
+        let to = line.find("\" (at ") ?? 0
+        let is_made_up = to > from + 3
+        if is_made_up { for i in from + 3..to { if line.byte(i) < '0' || line.byte(i) > '9' { is_made_up = false } } }
+        if is_made_up { out.push(line[0..from]); out.push(line[to + 1..line.len()]) }
+        if !is_made_up { out.push(line) }
+    }
+    out
+}

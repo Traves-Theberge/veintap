@@ -1,0 +1,132 @@
+/// The sample page of `docs/audit/sample-components.md`, written with bloodcell.
+namespace veintap.bloodcell.gallery
+
+pub struct Page {
+    pub log: Vec<str> = []
+    pub seconds: i64 = 0
+    pub name: str = ""
+    pub agrees: bool = true
+    pub is_loud: bool = false
+    pub level: f32 = 0.4
+    pub tab: i64 = 0
+    pub rows: Vec<i64> = [1, 2, 3]
+    pub has_dialog: bool = false
+    pub toast: str = ""
+}
+
+const SAYS: [str; 3] = ["Your profile", "Your bills", "Your team"]
+const INVOICES: [(str, str, str, str); 4] = [("INV-1", "Ada", "Paid", "$250"), ("INV-2", "Grace", "Open", "$150"), ("INV-3", "Alan", "Late", "$350"), ("INV-4", "Edsger", "Paid", "$450")]
+
+fn heading(mut ui: cell.Ui, text: str) { ui.title(text) }
+
+fn counter(mut ui: cell.Ui, label: str, value: i64, change: str) {
+    ui.card() { mut ui =>
+        ui.caption(label)
+        ui.title("$value")
+        ui.caption(change)
+    }
+}
+
+impl cell.App for Page {
+    fn view(s: Self, mut ui: cell.Ui) {
+        ui.col(cell.Layout { gap: 8.0, pad: 12.0 }) { mut ui =>
+            heading(mut ui, "Buttons")
+            ui.row(cell.Layout { gap: 6.0 }) { mut ui =>
+                ui.button("default", "Default")
+                ui.primary("primary", "Primary")
+                ui.button("danger", "Danger")
+                ui.style("backgroundColor", "#b3001b")
+                ui.link("ghost", "Ghost")
+                ui.chip("chip", "Chip", true)
+            }
+            heading(mut ui, "Badges")
+            ui.row(cell.Layout { gap: 6.0 }) { mut ui =>
+                ui.badge("New")
+                ui.status_badge("Paid", "success", "soft")
+                ui.status_badge("Late", "danger", "soft")
+            }
+            heading(mut ui, "Live data")
+            ui.row(cell.Layout { gap: 6.0 }) { mut ui =>
+                counter(mut ui, "Visitors", 1200 + s.seconds, "+4%")
+                counter(mut ui, "Orders", 87, "-1%")
+                ui.stat("Errors", "3", "+0%")
+            }
+            ui.label("12:00:${s.seconds}")
+            heading(mut ui, "Motion")
+            ui.row(cell.Layout { gap: 6.0 }) { mut ui =>
+                ui.spinner()
+                ui.sparkline("1,4,2,5,3", 80.0, 24.0)
+                ui.label("Ticker ${s.seconds % 7}")
+            }
+            heading(mut ui, "Media card")
+            ui.card() { mut ui =>
+                ui.label("Night drive")
+                ui.caption("The Couriers")
+                ui.row(cell.Layout { gap: 6.0 }) { mut ui =>
+                    ui.button("back", "Back")
+                    ui.button("play", "Play")
+                    ui.button("next", "Next")
+                }
+            }
+            heading(mut ui, "Loading")
+            ui.skeleton(2)
+            ui.progress(0.6)
+            heading(mut ui, "Form")
+            ui.caption("Email")
+            ui.text_box("name", s.name, "you@example.com")
+            ui.select("size", "Small\nLarge", 0)
+            ui.check("agree", "I agree", s.agrees)
+            ui.switch("loud", "Loud", s.is_loud)
+            ui.radio("slow", "Slow", true)
+            ui.slider("level", s.level, 0.0, 1.0)
+            heading(mut ui, "Tabs")
+            ui.tabs("tabs", "Profile\nBilling\nTeam", s.tab)
+            ui.label(SAYS[s.tab.to_u64()])
+            heading(mut ui, "Table")
+            for invoice in INVOICES {
+                ui.row(cell.Layout { gap: 8.0 }) { mut ui =>
+                    ui.label(invoice.0)
+                    ui.label(invoice.1)
+                    ui.badge(invoice.2)
+                    ui.label(invoice.3)
+                }
+            }
+            heading(mut ui, "Overlays")
+            ui.button("open", "Open dialog")
+            heading(mut ui, "List")
+            for row in s.rows {
+                ui.row(cell.Layout { gap: 8.0 }) { mut ui =>
+                    ui.label("Task $row")
+                    ui.button("done$row", "Done $row")
+                }
+            }
+            ui.button("add", "Add a task")
+            heading(mut ui, "Nesting")
+            ui.card() { mut ui =>
+                ui.label("Outer")
+                ui.card() { mut ui => ui.label("Innermost") }
+            }
+            ui.scroll(cell.Layout { height: 50.0, gap: 4.0 }) { mut ui => for i in 0..6i64 { ui.caption("Clipped $i") } }
+            heading(mut ui, "Text")
+            ui.label("A paragraph")
+            ui.link("link", "A link")
+            ui.kbd("Ctrl")
+            ui.divider()
+            heading(mut ui, "Bloodcell's own")
+            ui.alert("info", "Heads up", "An alert")
+            ui.avatar("Ada", 40.0)
+            ui.timeline("Ordered\nPaid\nSent")
+            ui.accordion("faq", "Why|Because\nHow|Like this", 0)
+        }
+        ui.dialog("sure", s.has_dialog, "Delete the list?", "This can't be undone.", "Cancel\nDelete it")
+        ui.toast(s.toast, s.toast != "")
+    }
+
+    fn on(mut s: Self, e: cell.Event) {
+        s.log.push("${e.kind} ${e.key}")
+        if e.pressed("loud") { s.is_loud = !s.is_loud }
+        if e.pressed("agree") { s.agrees = !s.agrees }
+        if e.pressed("open") { s.has_dialog = true }
+        if e.pressed("add") { s.rows.push(s.rows.len().to_i64() + 1) }
+    }
+}
