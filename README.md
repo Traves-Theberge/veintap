@@ -19,7 +19,7 @@
   </picture>
 </a>
 
-Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, and paste it into your coding agent. The agent gets the file, the line and the function that drew it, so it doesn't have to search. It works on web pages and in terminal apps.
+Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, and paste it into your coding agent. The agent gets the file, the line and the function that drew it, so it doesn't have to search. It works on web pages, in apps made with Blood's `ui`, and in terminal apps.
 
 > [!WARNING]
 > Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25**, not older versions.
@@ -41,7 +41,7 @@ What you paste is the element, the function that draws it, and where that is wri
 
 ## Quick start
 
-You need Linux or WSL, Blood 0.0.25, Clang, `wasm-ld`, Git and curl. On WSL, work in your Linux home folder, not in `/mnt/c`.
+You need Blood 0.0.25, Clang, `wasm-ld`, Git and curl, on Linux or in WSL. On WSL, work in your Linux home folder, not in `/mnt/c`. macOS and Windows itself [come next](https://github.com/Traves-Theberge/veintap/issues/18).
 
 ```bash
 git clone https://github.com/Traves-Theberge/veintap.git
@@ -82,7 +82,7 @@ Try the picker in a sample app first:
 
 ```bash
 cd veintap
-bash examples/terminal/run.sh tui
+bash examples/terminal/run.sh tui       # or: batatui, eddatui
 ```
 
 Press **Ctrl+G**, click something with the mouse, and paste. The copied text goes through your terminal to your clipboard, so your terminal must allow that.
@@ -97,8 +97,7 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 | [Oxy](https://github.com/mysbryce/oxy)'s web pages | Web pages | Tested |
 | `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts) | Canvas and native windows | **Works** |
 | [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Harmo](https://github.com/windrunner21/harmo-blood), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/zomlit/plasma-ui) | Canvas and native windows | Tested |
-| `tui`, [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | Terminals | **Works** |
-| [batatui](https://github.com/orhun/batatui) | Terminals | In progress |
+| `tui`, [batatui](https://github.com/orhun/batatui), [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | Terminals | **Works** |
 | [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | Phones and native views | In progress |
 
 - **Works**: you can use it today.

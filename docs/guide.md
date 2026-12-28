@@ -1,16 +1,16 @@
 # Use Veintap in a Blood website or app
 
-Veintap latches onto an element of your page and draws out its source: the file, the line and the function that wrote it. You click an element, paste the result into your coding agent, and the agent knows where to work.
+Veintap latches onto an element of your page or app and draws out its source: the file, the line and the function that wrote it. You click an element, paste the result into your coding agent, and the agent knows where to work.
 
-You work on a development copy of your site. Your own source never changes, and nothing of Veintap is in it.
+You work on a development copy. For websites and most apps made with `ui`, your own source never changes and holds nothing of Veintap. A terminal app calls the picker itself.
 
 ## What you need
 
-- Linux, or Windows with WSL. Veintap has not been tried on macOS.
+- Linux, or Windows with WSL. macOS and Windows itself [come next](https://github.com/Traves-Theberge/veintap/issues/18).
 - [Blood](https://github.com/anomalyco/blood) 0.0.25 as `blood` on your `PATH`.
 - Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`.
-- An app made with Blood's `ui`, a site made with [blood-web](https://github.com/anomalyco/blood-web), or plain `.html` pages. [blood-clot](https://github.com/ChandlerBaskins/blood-clot) is in progress: expect gaps.
-- Chrome. Veintap is tested there.
+- One of these: a site made with [blood-web](https://github.com/anomalyco/blood-web) or [blood-clot](https://github.com/ChandlerBaskins/blood-clot), plain `.html` pages, an app made with Blood's `ui`, or a terminal app. [Every library](libraries.md) has its status in our list.
+- For web pages, Chrome. Veintap is tested there.
 
 On WSL, keep Veintap and your site in your Linux home folder, not under `/mnt/c`. Blood does not build there.
 
@@ -145,6 +145,28 @@ For that, Veintap reads the libraries in your `package.lock` from Blood's packag
 **Windows opened with `ui.app.Runner`, and loops of your own,** are left as they are. The command prints what to call instead, and [veintap.overlay](../packages/overlay/README.md) shows how.
 
 The copy is a workspace, with the picker's packages in its `veintap` folder. Nothing is added to your own app.
+
+## Terminal apps
+
+Try the picker in a sample first, from your clone of Veintap. The samples are `tui`, `batatui` and `eddatui`:
+
+```sh
+bash examples/terminal/run.sh tui
+```
+
+Press **Ctrl+G** to start picking, because Ctrl+C quits terminal apps. Click a part of the app, and paste. While you pick, the app stands still.
+
+In your own app, the picker takes the place of the library's `run`. How to add it depends on the library:
+
+| Your app uses | Call | How to add it |
+|---|---|---|
+| `tui` | `veintap.tui.run` | [veintap.tui](../packages/tui/README.md) |
+| batatui | `veintap.batatui.run_app` | [veintap.batatui](../adapters/batatui/README.md) |
+| eddacraft-tui | see its page | [veintap.eddatui](../packages/eddatui/README.md) |
+
+Then make a development copy with `veintap dev my-app`, and build and run the copy.
+
+What you copy goes through the terminal to your clipboard, so your terminal must let programs write it (OSC 52). In tmux, turn on `set-clipboard` or `allow-passthrough`.
 
 ## The daily loop
 
