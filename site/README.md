@@ -6,6 +6,7 @@
 |---|---|
 | `page/` | The home page, the demo page, the guide, and the program that writes them |
 | `page/guide.blood` | Draws `docs/guide.md`, which is the only copy of the guide |
+| `../film/film/`, `../film/clips/` | The home page's film, and the guide's clips with their stills. The build stops if one is missing |
 | `page/content.blood` | The text to update when Veintap changes. The list of what works is `docs/libraries.md` |
 | `demo/story.blood` | The home page's staged demo: what the hand and the terminal do |
 | `demo/uses.blood`, `cue.blood` | The use cases, and whose turn it is with the scripted hand |

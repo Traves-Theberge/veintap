@@ -14,9 +14,8 @@ pub struct Links {
     pub islands: str = ""
     /// The canvas demo's module. Empty until there is one, and then its section is left out.
     pub canvas: str = ""
-    /// The film. Empty when there is none, and then the page has no place for it.
+    /// The folder of the film, which is there dark and light.
     pub film: str = ""
-    pub film_still: str = ""
     /// The folder of the guide's clips.
     pub clips: str = ""
     /// The text of docs/libraries.md.
@@ -62,7 +61,7 @@ pub fn home_page(links: Links) -> web.Document {
         }
         v.div { v => v.class("staged"); island(links, .Story, "", .Load, "", mut v) }
         if links.has_uses { uses(links, mut v) }
-        if !links.film.is_empty() { film(links, mut v) }
+        film(links, mut v)
         quick_start(links, mut v)
         v.hr()
         status(links.libraries, mut v)
@@ -161,14 +160,32 @@ priv fn page_header(title: str, about: str, links: Links, mut v: web.View<web.No
     }
 }
 
-/// Nothing of the film loads until it is played: page.js puts the player in the link's place.
+priv const FILM_ABOUT: str = "The film is 41 seconds long, with sound and no speech. On a page with three numbers, one is picked, “make this bigger” is typed as a comment, and both are copied. Pasted into a coding agent, they come with the file and the line, src/main.blood:7:9, and the agent makes all three numbers bigger. Then three numbers are picked at once while Shift is held. At the end are the libraries that work today and those in progress, and the words “Written in blood for Blood UI”, which bleed away. It closes with Veintap's name and the address of this site."
+
+/// One player for each theme; the style sheet shows the one that matches, and only its poster loads.
 priv fn film(links: Links, mut v: web.View<web.NoMsg>) {
-    v.a(links.film) { v =>
-        v.class("film")
+    v.section { v =>
+        v.class("section")
         v.id("film")
-        if !links.film_still.is_empty() { v.img(links.film_still, "") { v => v.class("film__still"); v.attr("width", "1280"); v.attr("height", "720"); v.attr("loading", "lazy") } }
-        v.span { v => v.class("film__play"); veintap.demo.icon_as(veintap.demo.PLAY, "icon icon--solid", mut v) }
-        v.span { v => v.class("film__name"); v.text("Watch the film") }
+        v.h2 { v => v.text("Watch the film") }
+        for theme in ["dark", "light"] {
+            v.div { v =>
+                v.class("film film--$theme")
+                v.video { v =>
+                    v.attr("src", "${links.film}veintap-film-$theme.mp4")
+                    v.attr("poster", "${links.film}veintap-film-$theme.webp")
+                    v.attr("loading", "lazy")
+                    v.attr("width", "1920")
+                    v.attr("height", "1080")
+                    v.attr("preload", "none")
+                    v.attr("controls", "")
+                    v.attr("playsinline", "")
+                    v.aria_label("The Veintap film")
+                    v.attr("aria-describedby", "film-about")
+                }
+            }
+        }
+        v.p { v => v.class("sr-only"); v.id("film-about"); v.text(FILM_ABOUT) }
     }
 }
 

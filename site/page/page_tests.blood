@@ -35,10 +35,10 @@ test "only the demo page loads the picker" {
     assert !veintap.site.home_page(links).render().contains("/p.js")
 }
 
-test "the film has a place only when there is one" {
-    assert !veintap.site.home_page(veintap.site.Links {}).render().contains("id=\"film\"")
-    let html = veintap.site.home_page(veintap.site.Links { film: "/film/veintap.mp4" }).render()
-    assert html.contains("href=\"/film/veintap.mp4\"")
+test "the home page has the film for each theme, and nothing of it loads by itself" {
+    let html = veintap.site.home_page(veintap.site.Links { film: "/film/" }).render()
+    for theme in ["dark", "light"] { assert html.contains("src=\"/film/veintap-film-$theme.mp4\"") && html.contains("poster=\"/film/veintap-film-$theme.webp\"") }
+    assert html.split("preload=\"none\"").len() == 3 && !html.contains("autoplay")
 }
 
 test "the libraries are gathered by status" {

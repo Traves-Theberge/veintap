@@ -6,14 +6,14 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ## [Unreleased]
 
-### Added
-
-- Pickers for terminal apps made with `tui` and eddacraft-tui, with a sample of each to try.
+Nothing yet.
 
 ## 2026-12-28
 
 ### Added
 
+- A 41-second film on the home page.
+- Pickers for terminal apps made with `tui` and eddacraft-tui, with a sample of each to try.
 - The picker for `ui` apps has the toolbar, menus, comments, keys and look of the web picker.
 - What you copy from a `ui` app says the element's text, key, role and state, and where a library draws it.
 - `veintap index --library NAME=DIR` adds a library's source to the index.

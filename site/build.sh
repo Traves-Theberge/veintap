@@ -43,9 +43,7 @@ cp packages/web/js/veintap.js packages/web/js/demo.js "$parts/"
 
 cp docs/guide.md docs/libraries.md "$parts/"
 cp -r film/clips "$parts/"
-# Made in film/, and not there in every copy of the repository.
-if [ -f film/veintap.mp4 ]; then cp film/veintap.mp4 "$parts/film.mp4"; fi
-if [ -f film/veintap.webp ]; then cp film/veintap.webp "$parts/film.webp"; fi
+cp -r film/film "$parts/"
 
 island=(--emit cdylib --target wasm32-unknown-unknown --opt z)
 # The program and the picker, and the packages of this repository that they are built on.

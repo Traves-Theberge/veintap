@@ -39,6 +39,7 @@ priv fn build(from: str, parts: str, out: str, revision: str) needs { std.sys.Fs
         home: site.url("/"),
         origin: ORIGIN,
         revision: revision.clone(),
+        film: site.url("/film/"),
         clips: site.url("/film/clips/"),
         libraries: std.text.from_utf8_lossy(std.sys.Fs.read("$parts/libraries.md")?),
     }
@@ -49,13 +50,8 @@ priv fn build(from: str, parts: str, out: str, revision: str) needs { std.sys.Fs
         for file in std.sys.Fs.list("$parts/canvas")? { site.add_raw_file("canvas/${file.name}", "$parts/canvas/${file.name}")? }
     }
 
-    if std.sys.Fs.exists("$parts/film.mp4")? {
-        site.add_raw_file("film/veintap.mp4", "$parts/film.mp4")?
-        links.film = site.url("/film/veintap.mp4")
-        if std.sys.Fs.exists("$parts/film.webp")? {
-            site.add_raw_file("film/veintap.webp", "$parts/film.webp")?
-            links.film_still = site.url("/film/veintap.webp")
-        }
+    for theme in ["dark", "light"] {
+        for kind in ["mp4", "webp"] { site.add_raw_file("film/veintap-film-$theme.$kind", "$parts/film/veintap-film-$theme.$kind")? }
     }
 
     let guide = std.text.from_utf8_lossy(std.sys.Fs.read("$parts/guide.md")?)
