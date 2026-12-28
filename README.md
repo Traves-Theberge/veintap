@@ -102,9 +102,9 @@ The parts are separate Blood packages:
 | [`hemostat.web`](packages/web) | The picker for blood-web pages |
 | [`hemostat.cli`](packages/cli) | The `hemostat` command |
 
-## Differences from React Grab
+## Parity with React Grab
 
-There is no plugin API, opening in your editor, freezing of animations, or picking inside frames. There is also no `init` command: you add the script tag yourself.
+The goal is to do everything React Grab does, in the same way. Not here yet: plugins and the public API, opening in your editor, freezing the page while you pick, picking inside frames, a movable toolbar, and the `init` and `watch` commands.
 
 ## Contributing
 
