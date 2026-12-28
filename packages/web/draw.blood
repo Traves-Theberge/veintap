@@ -1,0 +1,227 @@
+/// The picker's UI. Page text only ever goes through `View.text` and `View.attr`, which escape it.
+namespace hemostat.web
+
+priv const LABEL_H: i64 = 24
+priv const LABEL_MAX_W: i64 = 440
+priv const GAP: i64 = 6
+priv const EDGE: i64 = 8
+priv const COMMENT_W: i64 = 300
+priv const COMMENT_H: i64 = 112
+priv const MENU_W: i64 = 184
+priv const MENU_H: i64 = 108
+priv const PATH_MAX: u64 = 44
+
+@derive(Copy, Eq, Show)
+pub struct Spot {
+    pub x: i64
+    pub y: i64
+}
+
+priv fn keep_in(at: i64, size: i64, room: i64) -> i64 {
+    std.num.max(std.num.min(at, room - size - EDGE), EDGE)
+}
+
+/// Below the element if there is room, else above it, else inside the window.
+pub fn beside(r: Rect, w: i64, h: i64, view: Rect) -> Spot {
+    let below = r.y + r.h + GAP
+    let above = r.y - h - GAP
+    let y = if below + h + EDGE <= view.h { below } else if above >= EDGE { above } else { view.h - h - EDGE }
+    Spot { x: keep_in(r.x, w, view.w), y: keep_in(y, h, view.h) }
+}
+
+/// Paths differ at the end, so a long one loses its beginning.
+pub fn short_path(path: str) -> str {
+    let n = std.text.char_count(path)
+    if n <= PATH_MAX { return path.clone() }
+    let out: str = "…"
+    let skip = n - PATH_MAX + 1
+    let i: u64 = 0
+    for c in path.chars() {
+        if i >= skip { std.text.push_scalar(mut out, c) }
+        i += 1
+    }
+    out
+}
+
+/// What the label beside an element says after its tag.
+pub fn label_text(e: Element) -> str {
+    let .Some(at) = e.source_at() else { return "no known source" }
+    let .Some(src) = Source.parse(e.chain[at].raw) else { return "no known source" }
+    let path = short_path(src.path())
+    if at == 0 { path } else { "in <${e.chain[at].tag_name()}> $path" }
+}
+
+priv struct Label {
+    priv tag: str
+    priv text: str
+    priv ok: bool
+    priv anchor: Rect
+}
+
+priv fn label_of(p: Picker) -> Option<Label> {
+    if p.notice is .Some(n) {
+        return .Some(Label { tag: n.tag.clone(), text: n.text.clone(), ok: n.ok, anchor: n.anchor })
+    }
+    if p.mode != .Picking { return .None }
+    let .Some(e) = p.anchor() else { return .None }
+    let text = label_text(e)
+    if p.selected.len() > 1 { text.push("  +${p.selected.len() - 1}") }
+    let tag = if e.chain.is_empty() { "element" } else { e.chain[0].tag_name() }
+    .Some(Label { tag, text, ok: true, anchor: e.rect })
+}
+
+/// Where the floating parts go, as `(selector, spot)`. They are set as CSS properties from script,
+/// because a strict CSP refuses `style` attributes.
+pub fn places(p: Picker) -> Vec<(str, Spot)> {
+    let out: Vec<(str, Spot)> = []
+    if label_of(p) is .Some(l) {
+        // The label's font is about 7px per character; 34 is its padding.
+        let chars = std.text.char_count(l.tag) + std.text.char_count(l.text)
+        let w = std.num.min(chars.to_i64() * 7 + 34, LABEL_MAX_W)
+        out.push(("#label", beside(l.anchor, w, LABEL_H, p.view)))
+    }
+    if p.mode == .Commenting && p.anchor() is .Some(e) {
+        out.push(("#ask", beside(e.rect, COMMENT_W, COMMENT_H, p.view)))
+    }
+    if p.mode == .Menu {
+        out.push(("#menu", Spot {
+            x: keep_in(p.menu_at.x, MENU_W, p.view.w),
+            y: keep_in(p.menu_at.y, MENU_H, p.view.h),
+        }))
+    }
+    out
+}
+
+priv fn draw_box(mut v: web.View<Msg>, class: str, r: Rect) {
+    if r.w <= 0 || r.h <= 0 { return }
+    v.svg_rect { v =>
+        v.class(class)
+        v.attr("x", "${r.x}")
+        v.attr("y", "${r.y}")
+        v.attr("width", "${r.w}")
+        v.attr("height", "${r.h}")
+        v.attr("rx", "2")
+    }
+}
+
+/// A light line under a red one keeps the outline visible on any page colour.
+priv fn draw_outline(mut v: web.View<Msg>, r: Rect) {
+    draw_box(mut v, "halo", r)
+    draw_box(mut v, "line", r)
+}
+
+priv fn draw_outlines(p: Picker, mut v: web.View<Msg>) {
+    v.svg_el("svg") { v =>
+        v.key("outlines")
+        v.class("outlines")
+        v.aria_hidden()
+        if p.mode == .Dragging { draw_box(mut v, "halo", p.drag); draw_box(mut v, "drag", p.drag); return }
+        if p.notice is .Some(n) && n.ok {
+            for r in n.rects { draw_outline(mut v, r) }
+            return
+        }
+        for e in p.selected { draw_outline(mut v, e.rect) }
+        if p.target is .Some(t) && index_of(p.selected, t.id) is .None { draw_outline(mut v, t.rect) }
+    }
+}
+
+priv fn draw_label(p: Picker, mut v: web.View<Msg>) {
+    let .Some(l) = label_of(p) else { return }
+    v.div { v =>
+        v.key("label")
+        v.id("label")
+        v.class(if l.ok { "label" } else { "label failed" })
+        v.aria_hidden()
+        if !l.tag.is_empty() { v.span { v => v.class("tag"); v.text(l.tag) } }
+        v.span { v => v.class("where"); v.text(l.text) }
+    }
+}
+
+priv fn draw_comment(p: Picker, mut v: web.View<Msg>) {
+    if p.mode != .Commenting { return }
+    let n = p.group().len()
+    let what: str = if n > 1 { "$n elements" } else { match p.anchor() { .Some(e) => e.spoken(), .None => "element" } }
+    v.div { v =>
+        v.key("ask")
+        v.id("ask")
+        v.class("ask")
+        v.role("dialog")
+        v.aria_label("Comment on $what")
+        v.el("textarea") { v =>
+            v.id("comment")
+            v.attr("rows", "2")
+            v.aria_label("Comment")
+            v.placeholder("What should change?")
+            v.on_input(.Typed)
+        }
+        v.div { v =>
+            v.class("row")
+            v.button { v => v.type_attr("button"); v.class("quiet"); v.on_click(.Cancel); v.text("Cancel"); v.kbd { v => v.text("Esc") } }
+            v.button { v => v.type_attr("button"); v.class("main"); v.on_click(.Send); v.text("Copy"); v.kbd { v => v.text("↵") } }
+        }
+    }
+}
+
+priv fn draw_item(mut v: web.View<Msg>, i: u32, text: str, msg: Msg) {
+    v.button { v =>
+        v.type_attr("button")
+        v.id("item-$i")
+        v.role("menuitem")
+        v.tabindex("-1")
+        v.on_click(msg)
+        v.text(text)
+    }
+}
+
+priv fn draw_menu(p: Picker, mut v: web.View<Msg>) {
+    if p.mode != .Menu { return }
+    let path_text: str = "Copy path"
+    if p.selected.len() <= 1 && p.anchor() is .Some(e) {
+        match e.source_at() {
+            .None => path_text = "Copy path (none known)",
+            .Some(at) => if at > 0 { path_text = "Copy path of <${e.chain[at].tag_name()}>" },
+        }
+    }
+    v.div { v =>
+        v.key("menu")
+        v.id("menu")
+        v.class("menu")
+        v.role("menu")
+        v.aria_label("Picked element")
+        draw_item(mut v, 0, "Copy", .CopyItem)
+        draw_item(mut v, 1, path_text, .PathItem)
+        draw_item(mut v, 2, "Comment…", .CommentItem)
+    }
+}
+
+pub fn draw(p: Picker, mut v: web.View<Msg>) {
+    draw_outlines(p, mut v)
+    draw_label(p, mut v)
+    draw_comment(p, mut v)
+    draw_menu(p, mut v)
+    if p.has_toolbar {
+        v.div { v =>
+            v.key("bar")
+            v.class("bar")
+            v.role("toolbar")
+            v.aria_label("Hemostat")
+            v.button { v =>
+                v.id("toggle")
+                v.type_attr("button")
+                v.aria("pressed", if p.is_active() { "true" } else { "false" })
+                v.aria("keyshortcuts", "Control+C Meta+C")
+                v.title_attr("Copy an element's source location (Ctrl or Cmd + C)")
+                v.on_click(.Toggle)
+                v.span { v => v.class("dot"); v.aria_hidden() }
+                v.text(if p.is_active() { "Picking" } else { "Pick" })
+            }
+        }
+    }
+    v.div { v =>
+        v.key("say")
+        v.class("say")
+        v.role("status")
+        v.aria("live", "polite")
+        v.text(p.say)
+    }
+}

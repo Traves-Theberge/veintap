@@ -1,0 +1,139 @@
+/// The clipboard text for picked elements.
+namespace hemostat.web
+
+pub const NAME_MAX: u64 = 100
+pub const CONTEXT_LINES: u32 = 3
+
+/// An element as the page reports it: the picked one, or an ancestor that has `data-hemostat`.
+@derive(Eq, Show)
+pub struct Frame {
+    pub tag: str
+    /// Text directly inside the element.
+    pub text: str = ""
+    /// Text of the element and everything inside it.
+    pub deep: str = ""
+    /// `aria-label`, `alt`, `placeholder` or `title`.
+    pub label: str = ""
+    /// The raw `data-hemostat` value.
+    pub raw: str = ""
+}
+
+@derive(Copy, Eq, Show)
+pub struct Rect {
+    pub x: i64 = 0
+    pub y: i64 = 0
+    pub w: i64 = 0
+    pub h: i64 = 0
+}
+
+@derive(Eq, Show)
+pub struct Element {
+    pub id: u32
+    /// False once the element has left the page.
+    pub alive: bool = true
+    pub rect: Rect
+    /// The element itself, then its ancestors that have `data-hemostat`, nearest first.
+    pub chain: Vec<Frame>
+}
+
+/// A tag name comes from the page too: a custom element may hold almost any character.
+pub fn Frame.tag_name(f: Frame) -> str {
+    let tag = shorten(tidy(f.tag), 40)
+    if tag.is_empty() { "element" } else { tag }
+}
+
+priv fn reads_as_one(tag: str) -> bool {
+    tag == "a" || tag == "button" || tag == "code" || tag == "label" || tag == "option"
+        || tag == "pre" || tag == "summary" || tag == "text"
+}
+
+/// What a person would call the element. Containers use only their own text, not that of everything inside.
+pub fn Frame.name(f: Frame) -> str {
+    let text = tidy(if reads_as_one(f.tag) { f.deep } else { f.text })
+    let name = if text.is_empty() { tidy(f.label) } else { text }
+    shorten(name, NAME_MAX)
+}
+
+priv fn quoted(s: str) -> str {
+    let out: str = "\""
+    for c in s.chars() {
+        if c == '"' || c == '\\' { out.push("\\") }
+        std.text.push_scalar(mut out, c)
+    }
+    out.push("\"")
+    out
+}
+
+/// `<button "Add one">`
+pub fn Frame.show(f: Frame) -> str {
+    let name = f.name()
+    if name.is_empty() { "<${f.tag_name()}>" } else { "<${f.tag_name()} ${quoted(name)}>" }
+}
+
+/// Position in `chain` of the nearest usable source.
+pub fn Element.source_at(e: Element) -> Option<u64> {
+    for i in 0..e.chain.len() {
+        if Source.parse(e.chain[i].raw) is .Some(_) { return .Some(i) }
+    }
+    .None
+}
+
+pub fn Element.source(e: Element) -> Option<Source> {
+    let .Some(i) = e.source_at() else { return .None }
+    Source.parse(e.chain[i].raw)
+}
+
+priv fn owned(s: Source) -> str {
+    if s.owner.is_empty() { "" } else { " in ${s.owner}" }
+}
+
+/// One element's block, without a final newline.
+pub fn Element.reference(e: Element, max_context: u32) -> str {
+    if e.chain.is_empty() { return "[<element> (source unknown)]" }
+    let own = e.chain[0].show()
+    let .Some(at) = e.source_at() else { return "[$own (source unknown)]" }
+    let .Some(src) = Source.parse(e.chain[at].raw) else { return "[$own (source unknown)]" }
+    let out: str = if at == 0 {
+        "[$own${owned(src)} (at ${src.path()})]"
+    } else {
+        "[$own inside ${e.chain[at].show()}${owned(src)} (ancestor's source, at ${src.path()})]"
+    }
+    let last = src.path()
+    let lines: u32 = 0
+    for i in (at + 1)..e.chain.len() {
+        if lines >= max_context { break }
+        let .Some(outer) = Source.parse(e.chain[i].raw) else { continue }
+        // Recursive components put one call site inside itself; repeating it says nothing.
+        if outer.path() == last { continue }
+        last = outer.path()
+        out.push("\n ${owned(outer)} <${e.chain[i].tag_name()}> (at $last)")
+        lines += 1
+    }
+    out
+}
+
+/// The whole clipboard text: the comment, a blank line, then one block per element.
+pub fn clipboard(elements: Vec<Element>, comment: str, max_context: u32) -> str {
+    let out: str = ""
+    let note = comment.trim()
+    if !note.is_empty() {
+        out.push(note)
+        out.push("\n\n")
+    }
+    for i in 0..elements.len() {
+        if i > 0 { out.push("\n") }
+        out.push(elements[i].reference(max_context))
+    }
+    out
+}
+
+/// `file:line:col` of each element that has a source, one per line, without repeats.
+pub fn paths(elements: Vec<Element>) -> str {
+    let found: Vec<str> = []
+    for e in elements {
+        let .Some(src) = e.source() else { continue }
+        let path = src.path()
+        if !found.contains(path) { found.push(path) }
+    }
+    std.text.join(found, "\n")
+}

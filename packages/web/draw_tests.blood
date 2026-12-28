@@ -1,0 +1,46 @@
+namespace hemostat.web
+
+priv fn html(p: Picker) -> str {
+    let v = web.View.new<Msg>()
+    draw(p, mut v)
+    v.render_html(.Static)
+}
+
+test "floating parts stay in the window" {
+    let view = Rect { w: 400, h: 300 }
+    assert beside(Rect { x: 20, y: 20, w: 50, h: 20 }, 100, 24, view) == Spot { x: 20, y: 46 }
+    assert beside(Rect { x: 380, y: 270, w: 50, h: 20 }, 100, 24, view) == Spot { x: 292, y: 240 }
+    assert beside(Rect { x: -50, y: -10, w: 900, h: 900 }, 100, 24, view) == Spot { x: 8, y: 268 }
+}
+
+test "the label says where the element is written" {
+    let own = Element { id: 1, rect: Rect {}, chain: [Frame { tag: "b", raw: "a.blood:1:2|p" }] }
+    assert label_text(own) == "a.blood:1:2"
+    let inner = Element { id: 1, rect: Rect {}, chain: [Frame { tag: "b" }, Frame { tag: "p", raw: "a.blood:1:2|p" }] }
+    assert label_text(inner) == "in <p> a.blood:1:2"
+    let none = Element { id: 1, rect: Rect {}, chain: [Frame { tag: "b" }] }
+    assert label_text(none) == "no known source"
+    assert short_path("packages/very/long/directory/name/that/goes/on/src/main.blood:17:13").ends_with("src/main.blood:17:13")
+}
+
+test "page text is escaped in the picker's own UI" {
+    let e = Element { id: 1, rect: Rect { w: 5, h: 5 }, chain: [Frame { tag: "x<img>", deep: "\"><script>", raw: "<i>.blood:1:1|p" }] }
+    let p = Picker { mode: .Picking, target: .Some(move e), say: "<script>" }
+    let out = html(p)
+    assert !out.contains("<script") && !out.contains("<img") && !out.contains("<i>")
+}
+
+test "the toolbar can be left out and reports its state" {
+    assert html(Picker {}).contains("aria-pressed=\"false\"")
+    assert html(Picker { mode: .Picking }).contains("aria-pressed=\"true\"")
+    assert !html(Picker { has_toolbar: false }).contains("role=\"toolbar\"")
+}
+
+priv fn plain() -> Element { Element { id: 1, rect: Rect { w: 5, h: 5 }, chain: [Frame { tag: "b" }] } }
+
+test "nothing needs a style attribute, which a strict CSP refuses" {
+    for mode in [Mode.Picking, Mode.Commenting, Mode.Menu, Mode.Dragging] {
+        let p = Picker { mode, target: .Some(plain()) }
+        assert !html(p).contains("style=")
+    }
+}

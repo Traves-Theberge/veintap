@@ -1,0 +1,10 @@
+body { margin: 0; padding: 16px; font: 16px/1.4 sans-serif; background: #fff; color: #111; }
+main { display: grid; gap: 10px; justify-items: start; }
+h1, p { margin: 0; }
+#scroller { height: 50px; overflow: auto; width: 200px; }
+#row-a, #row-b, #row-c { height: 24px; }
+#frame { width: 200px; height: 40px; border: 0; }
+html.dark body { background: #101014; color: #eee; }
+/* A careless page rule must not reach the picker. */
+div { outline: 0; }
+hemostat-picker, div[popover] { display: none; opacity: 0.1; }

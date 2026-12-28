@@ -1,0 +1,213 @@
+/// What the JS adapter reports, and what it is asked to do. Neither side holds a decision.
+namespace hemostat.web
+
+@derive(Copy, Eq, Show)
+pub struct Point {
+    pub x: i64 = 0
+    pub y: i64 = 0
+}
+
+/// An element under the pointer, beside the target or inside the drag rectangle.
+@derive(Eq, Show)
+pub struct Candidate {
+    pub id: u32
+    pub rect: Rect
+    /// Number of ancestors; candidates of a drag come in document order.
+    pub depth: u32 = 0
+    /// `u` the picker's own UI, `i` under `data-hemostat-ignore`, `h` not visible, `r` html or body.
+    pub flags: str = ""
+}
+
+pub fn Candidate.is_pickable(c: Candidate) -> bool {
+    c.flags.is_empty() && c.rect.w > 0 && c.rect.h > 0
+}
+
+@derive(Copy, Eq, Show)
+pub enum Place { Page, Field, Ui }
+
+@derive(Eq, Show)
+pub struct Key {
+    pub key: str
+    pub code: str = ""
+    pub mods: u32 = 0
+    pub repeat: bool = false
+    pub place: Place = .Page
+    pub has_selection: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub struct Moved {
+    pub id: u32
+    pub alive: bool
+    pub rect: Rect
+}
+
+@derive(Eq, Show)
+pub enum Fact {
+    View { w: i64, h: i64 }
+    Move { at: Point }
+    Down { at: Point, button: i64, ui: bool }
+    Up { at: Point, shift: bool }
+    Cancel
+    Context { at: Point, ui: bool }
+    Key(Key)
+    ShiftUp
+    Scroll
+    Candidates(Vec<Candidate>)
+    Elements(Vec<Element>)
+    Boxes(Vec<Moved>)
+    Copied(bool)
+    Timer(u32)
+    Unknown
+}
+
+@derive(Copy, Eq, Show)
+pub enum Way { Up, Down, Left, Right }
+
+@derive(Eq, Show)
+pub enum Effect {
+    /// Start or stop keeping presses from the page.
+    Hold(bool)
+    /// Keep the current key event from the page and the browser.
+    Eat
+    Hit(Point)
+    /// Element 0 is `<body>`.
+    Walk { id: u32, way: Way }
+    Scan(Rect)
+    Inspect(Vec<u32>)
+    Measure(Vec<u32>)
+    Copy(str)
+    Focus(str)
+    /// Give focus back to what had it before the first `Focus`.
+    Restore
+    Timer { id: u32, ms: u32 }
+}
+
+priv const FIELD: u32 = 0x1f
+priv const RECORD: u32 = 0x1e
+priv const FRAME: u32 = 0x1d
+priv const PART: u32 = 0x1c
+
+priv fn cut(s: str, separator: u32) -> Vec<str> { s.split(std.text.from_scalar(separator)) }
+
+priv fn text_at(parts: Vec<str>, i: u64) -> str { parts.get_cloned(i) ?? "" }
+
+priv fn int_at(parts: Vec<str>, i: u64) -> i64 {
+    let .Some(s) = parts.get_view(i) else { return 0 }
+    std.num.clamp(std.num.parse_i64(s) ?? 0, -10_000_000, 10_000_000)
+}
+
+priv fn u32_at(parts: Vec<str>, i: u64) -> u32 { std.num.max(int_at(parts, i), 0).to_u32() }
+
+priv fn point_at(parts: Vec<str>, i: u64) -> Point { Point { x: int_at(parts, i), y: int_at(parts, i + 1) } }
+
+priv fn rect_at(parts: Vec<str>, i: u64) -> Rect {
+    Rect { x: int_at(parts, i), y: int_at(parts, i + 1), w: int_at(parts, i + 2), h: int_at(parts, i + 3) }
+}
+
+priv fn frames(s: str) -> Vec<Frame> {
+    let out: Vec<Frame> = []
+    for piece in cut(s, FRAME) {
+        let p = cut(piece, PART)
+        out.push(Frame {
+            tag: text_at(p, 0),
+            text: text_at(p, 1),
+            deep: text_at(p, 2),
+            label: text_at(p, 3),
+            raw: text_at(p, 4),
+        })
+    }
+    out
+}
+
+/// Decodes `name\nfields`. Missing or malformed numbers read as 0, which never makes an element pickable.
+pub fn Fact.decode(message: str) -> Fact {
+    let nl = message.find("\n") catch { NotFound { .. } => return Fact.Unknown }
+    let name = message[0..nl].clone()
+    let data = message[(nl + 1)..message.len()].clone()
+    let f = cut(data, FIELD)
+    match name {
+        "view" => Fact.View { w: int_at(f, 0), h: int_at(f, 1) },
+        "move" => Fact.Move { at: point_at(f, 0) },
+        "down" => Fact.Down { at: point_at(f, 0), button: int_at(f, 2), ui: text_at(f, 3) == "1" },
+        "up" => Fact.Up { at: point_at(f, 0), shift: text_at(f, 2) == "1" },
+        "cancel" => Fact.Cancel,
+        "context" => Fact.Context { at: point_at(f, 0), ui: text_at(f, 2) == "1" },
+        "key" => Fact.Key(Key {
+            key: text_at(f, 0),
+            code: text_at(f, 1),
+            mods: u32_at(f, 2),
+            repeat: text_at(f, 3) == "1",
+            place: match text_at(f, 4) { "field" => .Field, "ui" => .Ui, _ => .Page },
+            has_selection: text_at(f, 5) == "1",
+        }),
+        "shiftup" => Fact.ShiftUp,
+        "scroll" => Fact.Scroll,
+        "candidates" => {
+            let out: Vec<Candidate> = []
+            if !data.is_empty() {
+                for record in cut(data, RECORD) {
+                    let p = cut(record, FIELD)
+                    out.push(Candidate { id: u32_at(p, 0), rect: rect_at(p, 1), depth: u32_at(p, 5), flags: text_at(p, 6) })
+                }
+            }
+            Fact.Candidates(move out)
+        }
+        "elements" => {
+            let out: Vec<Element> = []
+            if !data.is_empty() {
+                for record in cut(data, RECORD) {
+                    let p = cut(record, FIELD)
+                    out.push(Element {
+                        id: u32_at(p, 0),
+                        alive: text_at(p, 5) == "1",
+                        rect: rect_at(p, 1),
+                        chain: frames(text_at(p, 6)),
+                    })
+                }
+            }
+            Fact.Elements(move out)
+        }
+        "boxes" => {
+            let out: Vec<Moved> = []
+            if !data.is_empty() {
+                for record in cut(data, RECORD) {
+                    let p = cut(record, FIELD)
+                    out.push(Moved { id: u32_at(p, 0), alive: text_at(p, 5) == "1", rect: rect_at(p, 1) })
+                }
+            }
+            Fact.Boxes(move out)
+        }
+        "copied" => Fact.Copied(data == "1"),
+        _ => Fact.Unknown,
+    }
+}
+
+priv fn ids(list: Vec<u32>) -> str {
+    let out: str = ""
+    for i in 0..list.len() {
+        if i > 0 { out.push(",") }
+        out.push("${list[i]}")
+    }
+    out
+}
+
+/// The adapter's request, `name arguments`. `.None` for effects that blood-web performs itself.
+pub fn Effect.encode(e: Effect) -> Option<str> {
+    match e {
+        .Hold(on) => .Some(if on { "hold 1" } else { "hold 0" }),
+        .Eat => .Some("eat "),
+        .Hit(p) => .Some("hit ${p.x},${p.y}"),
+        .Walk { id, way } => {
+            let name = match way { .Up => "up", .Down => "down", .Left => "left", .Right => "right" }
+            .Some("walk $id,$name")
+        }
+        .Scan(r) => .Some("scan ${r.x},${r.y},${r.w},${r.h}"),
+        .Inspect(list) => .Some("inspect ${ids(list)}"),
+        .Measure(list) => .Some("measure ${ids(list)}"),
+        .Copy(text) => .Some("copy $text"),
+        .Focus(selector) => .Some("focus $selector"),
+        .Restore => .Some("restore "),
+        .Timer { .. } => .None,
+    }
+}

@@ -1,0 +1,83 @@
+/// Reads `data-hemostat` values and cleans text that comes from the page.
+namespace hemostat.web
+
+/// Where one element is written.
+@derive(Eq, Show)
+pub struct Source {
+    pub file: str
+    pub line: u32
+    pub col: u32
+    /// The enclosing function, such as `counter.draw`; empty when the attribute has none.
+    pub owner: str
+}
+
+priv fn rfind(s: str, wanted: u8) -> Option<u64> {
+    let i = s.len()
+    while i > 0 {
+        i -= 1
+        if s.byte(i) == wanted { return .Some(i) }
+    }
+    .None
+}
+
+priv fn position(s: str) -> Option<u32> {
+    let n = std.num.parse_u64(s) ?? 0
+    if n == 0 || n > 0xffff_ffff { return .None }
+    .Some(n.to_u32())
+}
+
+/// Reads `file:line:col|owner`. Anything else is `.None`: a wrong location is worse than none.
+pub fn Source.parse(raw: str) -> Option<Source> {
+    let (place, owner): (str, str) = match rfind(raw, '|') {
+        .Some(bar) => (raw[0..bar].clone(), tidy(raw[(bar + 1)..raw.len()])),
+        .None => (raw.clone(), ""),
+    }
+    let .Some(col_at) = rfind(place, ':') else { return .None }
+    let .Some(col) = position(place[(col_at + 1)..place.len()]) else { return .None }
+    let rest = place[0..col_at].clone()
+    let .Some(line_at) = rfind(rest, ':') else { return .None }
+    let .Some(line) = position(rest[(line_at + 1)..rest.len()]) else { return .None }
+    let file = tidy(rest[0..line_at])
+    if file.is_empty() { return .None }
+    .Some(Source { file, line, col, owner })
+}
+
+/// `src/main.blood:17:13`
+pub fn Source.path(s: Source) -> str { "${s.file}:${s.line}:${s.col}" }
+
+/// Page text is pasted into terminals and prompts, so control characters (escape sequences, line
+/// breaks) and invisible direction overrides must not survive.
+priv fn is_blank(c: u32) -> bool {
+    c <= 0x20 || (c >= 0x7f && c <= 0xa0) || (c >= 0x2028 && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)
+        || (c >= 0x200b && c <= 0x200f) || c == 0xfeff
+}
+
+/// One line of text, with runs of blank or unsafe characters replaced by one space.
+pub fn tidy(s: str) -> str {
+    let out: str = ""
+    let gap: bool = false
+    for c in s.chars() {
+        if is_blank(c) {
+            gap = true
+        } else {
+            if gap && !out.is_empty() { out.push(" ") }
+            gap = false
+            std.text.push_scalar(mut out, c)
+        }
+    }
+    out
+}
+
+/// At most `max` characters, ending in `…` when something was cut.
+pub fn shorten(s: str, max: u64) -> str {
+    if std.text.char_count(s) <= max { return s.clone() }
+    let out: str = ""
+    let n: u64 = 0
+    for c in s.chars() {
+        if n + 1 >= max { break }
+        std.text.push_scalar(mut out, c)
+        n += 1
+    }
+    out.push("…")
+    out
+}
