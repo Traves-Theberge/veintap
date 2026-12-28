@@ -10,7 +10,7 @@
 ///
 /// The first line gives the version and the number of sites. `f` and `o` lines set the file and
 /// owner of the sites after them; `l` is the file of a library. A site is its kind, line, column,
-/// parent, call, key and other texts, split by tabs; the kind is a small letter for a component. `\\`, `\n`, `\r` and `\t` stand for those characters in a value.
+/// parent, call, key, the texts around a hole in the key, and other texts, split by tabs; the kind is a small letter for a component. `\\`, `\n`, `\r` and `\t` stand for those characters in a value.
 namespace veintap.index
 
 /// The text isn't an index this version can read.
@@ -24,6 +24,8 @@ pub struct Malformed {
 priv const NAME: str = "veintap-index "
 /// 2 added `Site.component`.
 pub const FORMAT: u32 = 2
+/// Starts a field with `Site.around_hole`, and stands for the hole.
+priv const HOLE: str = "\u{1}"
 
 pub fn encode(index: Index) -> str {
     let out: str = "$NAME$FORMAT ${index.sites.len()}\n"
@@ -39,9 +41,15 @@ pub fn encode(index: Index) -> str {
         if site.parent is .Some(parent) { out.push("$parent") } else { out.push("-") }
         out.push("\t")
         push_escaped(mut out, site.call)
-        if !site.key.is_empty() || !site.texts.is_empty() {
+        if !site.key.is_empty() || !site.texts.is_empty() || site.around_hole is .Some(_) {
             out.push("\t")
             push_escaped(mut out, site.key)
+        }
+        if site.around_hole is .Some((before, after)) {
+            out.push("\t$HOLE")
+            push_escaped(mut out, before)
+            out.push(HOLE)
+            push_escaped(mut out, after)
         }
         for text in site.texts {
             out.push("\t")
@@ -98,7 +106,7 @@ pub fn decode(text: str) -> Index fails { Malformed } {
         let .Some(kind) = letter_kind(if is_component { row.byte(0) - 32 } else { row.byte(0) }) else { fail Malformed { line, reason: "unknown kind of line" } }
         if !has_file || !has_owner { fail Malformed { line, reason: "a site before its file and owner" } }
         let fields = rest.split("\t")
-        if fields.len() < 3 || fields.len() > 4 + TEXTS_MAX { fail Malformed { line, reason: "a site needs a place, a parent, a call and at most a key and $TEXTS_MAX texts" } }
+        if fields.len() < 3 || fields.len() > (if fields.len() > 4 && fields[4].starts_with(HOLE) { 5 } else { 4 }) + TEXTS_MAX { fail Malformed { line, reason: "a site needs a place, a parent, a call and at most a key and $TEXTS_MAX texts" } }
         let place = fields[0].split(":")
         if place.len() != 2 { fail Malformed { line, reason: "bad place" } }
         let row_at = number(place[0]) ?? 0
@@ -113,8 +121,14 @@ pub fn decode(text: str) -> Index fails { Malformed } {
         let call = unescaped(fields[2], line)?
         let key = if fields.len() >= 4 { unescaped(fields[3], line)? } else { "" }
         let texts: Vec<str> = []
-        for k in 4..fields.len() { texts.push(unescaped(fields[k], line)?) }
-        index.sites.push(Site { file: file.clone(), line: row_at, col: col_at, call: move call, key: move key, kind, component: is_component, texts: move texts, library: is_library, owner: owner.clone(), parent })
+        let around_hole = Option<(str, str)>.None
+        for k in 4..fields.len() {
+            if !fields[k].starts_with(HOLE) { texts.push(unescaped(fields[k], line)?); continue }
+            let parts = fields[k].split(HOLE)
+            if k != 4 || parts.len() != 3 { fail Malformed { line, reason: "bad key" } }
+            around_hole = .Some((unescaped(parts[1], line)?, unescaped(parts[2], line)?))
+        }
+        index.sites.push(Site { file: file.clone(), line: row_at, col: col_at, call: move call, key: move key, kind, component: is_component, texts: move texts, around_hole: move around_hole, library: is_library, owner: owner.clone(), parent })
     }
     if line == 0 { fail Malformed { line: 1, reason: "empty" } }
     if index.sites.len() != expected { fail Malformed { line, reason: "expected $expected sites, found ${index.sites.len()}" } }

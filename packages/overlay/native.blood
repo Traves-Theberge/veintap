@@ -28,7 +28,12 @@ impl<Msg, A: ui.App<Msg>> ui.App<Msg> for Inspected<A> {
 
 fn show<A: ui.App<Msg>, Msg: std.Clone>(mut s: Inspected<A>, mut sh: ui.Window, mut w: ui.Scene<Msg>) needs { ui.WindowHost } {
     s.grab.before_step(mut w, s.grab.now_ns)
-    let kind = w.step_host(s, mut sh)
+    let kind = w.step_host_deferred(s, mut sh)
+    for _ in 0..REDRAWS_MAX {
+        if !s.grab.wants_redraw(mut w) { break }
+        kind = kind.join(w.step_host_deferred(s, mut sh))
+    }
+    sh.encode(w, kind)
     let is_waiting = !(s.grab.after_step(w) is .Idle)
     let _ = sh.present(mut w, kind, w.wants_frame() || is_waiting)
 }

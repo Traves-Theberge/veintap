@@ -1,4 +1,4 @@
-/// Copying the text selected in a field is still an ordinary copy.
+/// The copy shortcut in a text field may be meant for the field.
 namespace veintap.overlay_field_tests
 
 enum Msg { Changed(str) }
@@ -15,35 +15,73 @@ fn on(mut m: Form, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     move cmds
 }
 
-test "the copy chord activates only when no text is selected" {
-    let g = veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, veintap.overlay.Options {})
-    let s = ui.web.Surface.open<Msg>(400.0, 200.0, true)
-    let m = Form {}
-    let now: u64 = 1000000000
-    let events = [
-        (0u32, 0u32, 0i32, 0i32),
-        (ui.engine.EV_KEY, 0u32, 9, 0),
-        (ui.engine.EV_KEY, 1u32, 97, 0),
-        (ui.engine.EV_KEY, 1u32, 99, 0),
-    ]
-    for (kind, mods, a, b) in events {
-        now += 16000000
-        let _ = veintap.overlay.step(mut g, mut s, mut m, now, kind, mods, a, b, draw, on)
-    }
-    assert !s.win.eph.focus.is_none()
-    assert !g.is_active()
-    let after = [
-        (ui.engine.EV_KEY, 0u32, 63235i32, 0i32),
-        (ui.engine.EV_KEY, 1u32, 99, 0),
-        (ui.engine.EV_KEY, 0u32, 120, 0),
-        (ui.engine.EV_KEY, 0u32, 27, 0),
-    ]
-    for i in 0..after.len() {
-        let (kind, mods, a, b) = after[i]
-        now += 16000000
-        let _ = veintap.overlay.step(mut g, mut s, mut m, now, kind, mods, a, b, draw, on)
-        if i == 1 { assert g.is_active() }
-    }
-    assert !g.is_active()
-    assert m.name == "Ada"
+struct Rig {
+    g: veintap.overlay.Grab
+    s: ui.web.Surface<Msg>
+    m: Form = Form {}
+    now: u64 = 1000000000
+}
+
+fn Rig.send(mut r: Rig, kind: u32, mods: u32, code: i32) {
+    r.now += 16000000
+    let _ = veintap.overlay.step(mut r.g, mut r.s, mut r.m, r.now, kind, mods, code, 0, draw, on)
+}
+fn Rig.key(mut r: Rig, mods: u32, code: i32) { r.send(ui.engine.EV_KEY, mods, code) }
+fn Rig.wait(mut r: Rig, ms: u64) {
+    let until = r.now + ms * 1000000
+    while r.now < until { r.send(0, 0, 0) }
+}
+
+/// A form whose field has the focus and all of its text selected.
+fn rig(allow_in_field: bool) -> Rig {
+    let options = veintap.overlay.Options { allow_in_field }
+    let r = Rig { g: veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, options), s: ui.web.Surface.open<Msg>(400.0, 200.0, true) }
+    r.send(0, 0, 0)
+    r.key(0, 9)
+    r.key(1, 97)
+    r
+}
+
+test "with text selected, a host without key releases never activates" {
+    let r = rig(true)
+    r.key(1, 99)
+    r.wait(2000)
+    assert !r.s.win.eph.focus.is_none()
+    assert !r.g.is_active()
+}
+
+test "a tap copies the selected text, and a long hold activates" {
+    let r = rig(true)
+    r.key(1, 99)
+    r.send(ui.engine.EV_KEY_UP, 1, 99)
+    r.wait(2000)
+    assert !r.g.is_active()
+    r.key(1, 99)
+    r.wait(600)
+    assert !r.g.is_active()
+    r.wait(120)
+    assert r.g.is_active()
+    assert r.m.name == "Ada"
+}
+
+test "without a selection the field asks for a longer hold, and picking keeps keys from it" {
+    let r = rig(true)
+    r.key(0, 63235)
+    r.key(1, 99)
+    r.wait(400)
+    assert !r.g.is_active()
+    r.wait(120)
+    assert r.g.is_active()
+    r.key(0, 120)
+    r.key(0, 27)
+    assert !r.g.is_active()
+    assert r.m.name == "Ada"
+}
+
+test "activation in a field can be turned off" {
+    let r = rig(false)
+    r.key(0, 63235)
+    r.key(1, 99)
+    r.wait(2000)
+    assert !r.g.is_active()
 }

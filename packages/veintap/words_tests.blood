@@ -1,0 +1,117 @@
+/// Picks words that are painted on a node, and texts that don't fill their box.
+namespace veintap.words_tests
+
+const SOURCE: str = """
+namespace app
+fn draw(mut v: ui.View<u32>) {
+    v.col("root", b) { mut v =>
+        lib.chart(mut v, "days")
+        v.text_box("amount", "9", w, h, s)
+        lib.painted_button(mut v, "go")
+    }
+}
+"""
+
+fn mark(x: f32, y: f32, w: f32) -> ui.PaintText { ui.PaintText { at: ui.Rect { x, y, w, h: 12.0 }, color: ui.Color.from_rgb(0xffffffu32, 1.0), font: ui.Font.sized(10.0, ui.FACE_REGULAR) } }
+
+fn chart(mut v: ui.View<u32>, key: str) {
+    v.stack(key, ui.Box { h: ui.Sizing.fixed(80.0) }) { mut v =>
+        let _ = v.paint_text("Mon", mark(10.0, 60.0, 30.0))
+        let _ = v.paint_text("Tue", mark(50.0, 60.0, 30.0))
+        v.text("title", "Days", ui.StyleId.none())
+    }
+}
+fn painted_button(mut v: ui.View<u32>, key: str) {
+    v.stack(key, ui.Box.fixed(80.0, 24.0)) { mut v =>
+        v.button_box("hit", "", .Fill, .Fill, ui.StyleId.none(), 1)
+        v.stack("face", ui.Box { h: .Fill }) { mut v => let _ = v.paint_text("Go", mark(30.0, 6.0, 20.0)) }
+    }
+}
+
+fn draw(_m: u32, mut v: ui.View<u32>) {
+    let right = v.style(ui.Style { font: ui.Font.aligned(11.0, ui.FACE_REGULAR, .Right) })
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        chart(mut v, "days")
+        v.text_box("amount", "9", ui.Sizing.fixed(88.0), ui.Sizing.fixed(16.0), right)
+        painted_button(mut v, "go")
+    }
+}
+
+fn scene() -> ui.Scene<u32> {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw)
+    w
+}
+
+fn resolver() -> veintap.Resolver {
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", SOURCE, mut index)
+    veintap.Resolver.new(move index)
+}
+
+test "each painted word is picked by itself, with the component that paints it" {
+    let w = scene()
+    let r = resolver()
+    let .Some(node) = r.pick(w, 60.0, 66.0, ui.Id.none()) else { assert false; return }
+    let element = r.element(w, node)
+    let text = r.format([element.clone()], "", 0)
+    std.test.assert_eq("$text", text, "[<text \"Tue\"> inside <lib.chart \"days\"> in app.draw (at app.blood:4:9)]")
+    std.test.assert_eq("name", r.name(element), "chart.text")
+    assert veintap.visible_rect(w, node) == .Some(ui.Rect { x: 50.0, y: 60.0, w: 30.0, h: 12.0 })
+    assert veintap.find(w, veintap.id_of(w, node)) == .Some(node)
+    let beside = r.pick(w, 200.0, 40.0, ui.Id.none()) ?? 0
+    assert veintap.host_of(node) == beside && veintap.id_of(w, beside) == ui.key("root").child("days")
+}
+
+test "the arrows go from a painted word to the others, to what is beside them and to what paints them" {
+    let w = scene()
+    let none = ui.Id.none()
+    let node = veintap.pick(w, 60.0, 66.0, none) ?? 0
+    let first = veintap.neighbour(w, node, .Previous, none) ?? 0
+    std.test.assert_eq("first", resolver().element(w, first).label, "Mon")
+    let title = veintap.neighbour(w, first, .Previous, none) ?? 0
+    std.test.assert_eq("title", resolver().element(w, title).label, "Days")
+    assert veintap.neighbour(w, title, .Next, none) == .Some(first)
+    assert veintap.neighbour(w, node, .Next, none) is .None
+    assert veintap.neighbour(w, node, .Out, none) == .Some(veintap.host_of(node))
+}
+
+test "the only word painted in a control stands for the control" {
+    let w = scene()
+    let node = resolver().pick(w, 40.0, 80.0 + 16.0 + 12.0, ui.Id.none()) ?? 0
+    assert veintap.id_of(w, node) == ui.key("root").child("go")
+}
+
+test "a text at the right of its box has all of its box" {
+    let w = scene()
+    let node = resolver().pick(w, 8.0, 88.0, ui.Id.none()) ?? 0
+    assert veintap.id_of(w, node) == ui.key("root").child("amount")
+    assert (veintap.visible_rect(w, node) ?? ui.Rect.zero()).w == 88.0
+}
+
+fn draw_frames(_m: u32, mut v: ui.View<u32>) {
+    let paint = v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x336699u32, 1.0)) })
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        v.stack("card", ui.Box { w: ui.Sizing.fixed(100.0), h: ui.Sizing.fixed(50.0), style: paint }) { _v => () }
+        v.stack("frame", ui.Box { w: ui.Sizing.fixed(200.0), h: ui.Sizing.fixed(120.0), style: paint, pad: ui.Insets { left: 0.0, top: 80.0, right: 0.0, bottom: 0.0 } }) { mut v => v.text("inner", "Inner", ui.StyleId.none()) }
+    }
+}
+
+test "a hidden node is passed over, and what is in it isn't" {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw_frames)
+    let none = ui.Id.none()
+    let root = ui.key("root")
+    let r = resolver()
+    assert veintap.id_of(w, r.pick(w, 20.0, 20.0, none) ?? 0) == root.child("frame")
+    r.hidden = [root.child("frame")]
+    let card = r.pick(w, 20.0, 20.0, none) ?? 0
+    assert veintap.id_of(w, card) == root.child("card")
+    let inner = r.pick(w, 10.0, 88.0, none) ?? 0
+    assert veintap.id_of(w, inner) == root.child("frame").child("inner")
+    assert veintap.neighbour(w, inner, .Out, none, r.hidden) == .Some(0)
+    assert veintap.neighbour(w, inner, .Previous, none, r.hidden) == .Some(card)
+    assert veintap.neighbour(w, card, .Next, none, r.hidden) == .Some(inner)
+}

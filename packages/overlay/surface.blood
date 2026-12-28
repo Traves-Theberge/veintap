@@ -20,6 +20,70 @@ pub fn step<A, Msg: std.Clone + std.Storable>(
     g.before_step(mut s.win, now_ns)
     let header = s.step_with(mut app, now_ns, if is_taken { 0 } else { kind }, if is_taken { 0 } else { mods }, if is_taken { 0 } else { a }, if is_taken { 0 } else { b },
         { (app: A, mut v: ui.View<Msg>) -> () => draw(app, mut v); g.paint(mut v) }, on)
+    // Nothing is shown before this returns, so a second draw at the same time puts the annotations
+    // on this frame's elements instead of the last one's.
+    for _ in 0..REDRAWS_MAX {
+        if header.quit || !g.wants_redraw(mut s.win) { break }
+        header = s.step_with(mut app, now_ns, 0, 0, 0, 0,
+            { (app: A, mut v: ui.View<Msg>) -> () => draw(app, mut v); g.paint(mut v) }, on)
+    }
     if !header.quit { header.wakeup = sooner(header.wakeup, g.after_step(s.win)) }
     header
+}
+
+const CALL_WANTS_KEY: u32 = 1
+const CALL_WANTS_POINTER: u32 = 2
+const CALL_IS_ACTIVE: u32 = 3
+const CALL_TAKE_COPY: u32 = 4
+const CALL_COPY_DONE: u32 = 5
+const CALL_COPY_FAILED: u32 = 6
+const CALL_INSERT_TEXT: u32 = 7
+const CALL_TAKE_BAR: u32 = 8
+const CALL_RESTORE_BAR: u32 = 9
+/// `code` is the pixel ratio in thousandths.
+const CALL_PIXEL_RATIO: u32 = 10
+
+/// Answers `js/overlay.js`, so that an app needs a single export for it. Text goes in through
+/// `data` and out through `out`, whose length is the result; when `out` is too short, the result
+/// is the length that it needs and nothing is taken.
+pub fn Grab.host_call(mut g: Grab, call: u32, mods: u32, code: i32, data: [u8], mut out: [u8]) -> u32 {
+    match call {
+        CALL_WANTS_KEY => g.wants_key(mods, code)
+        CALL_WANTS_POINTER => if g.is_active() || g.has_open_menu() || g.is_over_bar(g.room) { 1 } else { 0 }
+        CALL_IS_ACTIVE => if g.is_active() { 1 } else { 0 }
+        CALL_TAKE_COPY => {
+            let size = if g.copied is .Some(text) { text.len() } else { 0 }
+            if size == 0 || size > out.len() { return size.to_u32() }
+            give(g.take_copy() ?? "", mut out)
+        }
+        CALL_COPY_DONE => { g.copy_done(); 0 }
+        CALL_COPY_FAILED => { g.copy_failed(); 0 }
+        CALL_INSERT_TEXT => if g.insert_text(std.text.from_utf8_lossy(data)) { 1 } else { 0 }
+        CALL_TAKE_BAR => {
+            if !g.bar.is_unsaved { return 0 }
+            let text = g.bar.state.text()
+            if text.len() <= out.len() { g.bar.is_unsaved = false }
+            give(text, mut out)
+        }
+        CALL_RESTORE_BAR => { g.restore_bar(BarState.parse(std.text.from_utf8_lossy(data))); 0 }
+        CALL_PIXEL_RATIO => { g.set_pixel_ratio(code.to_f32() / 1000.0); 0 }
+        _ => 0
+    }
+}
+
+fn give(text: str, mut out: [u8]) -> u32 {
+    let bytes = std.bytes.of_str(text)
+    if bytes.len() <= out.len() { for i in 0..bytes.len() { out[i] = bytes[i] } }
+    bytes.len().to_u32()
+}
+
+/// 0 when the key isn't for the overlay, 1 when the page should get it too, and 2 when it shouldn't.
+/// `code` 0 asks about the modifiers alone.
+fn Grab.wants_key(g: Grab, mods: u32, code: i32) -> u32 {
+    if g.is_active() || g.has_open_menu() { return 2 }
+    if code == 0 { return if g.hold.is_waiting || g.shortcut().key is .None { 1 } else { 0 } }
+    let ev = ui.engine.HostEvent { kind: ui.engine.EV_KEY, mods, a: code, b: 0, t_ns: 0 }
+    let .Some(key) = key_of(ev, 0.0, 0.0) else { return 0 }
+    if g.has_failed() && key is .Enter | .Escape { return 2 }
+    if g.hold.is_waiting || g.shortcut().is(key, ui.engine.mac_mods(mods)) { 1 } else { 0 }
 }

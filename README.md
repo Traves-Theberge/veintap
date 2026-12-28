@@ -105,6 +105,8 @@ React keeps data about each component while an app runs. Blood does not, so Vein
 veintap index my-app -o veintap.index
 ```
 
+To also learn where a library draws a part, add its source: `--library serum=../serumui`.
+
 ## Build your own picker
 
 The parts are separate Blood packages:

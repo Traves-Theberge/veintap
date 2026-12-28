@@ -1,0 +1,127 @@
+/// The popups: the menu of an element, and the toolbar's menu of default actions.
+namespace veintap.overlay
+
+const OPEN_MS: u64 = 320
+const CLOSE_MS: u64 = 120
+const LIGHT_MS: u64 = 140
+
+@derive(Copy, Eq)
+enum MenuKind { Element, Bar }
+
+/// How a row's shortcut is written. The letter works with Cmd or Ctrl.
+@derive(Copy, Eq)
+enum Hint { None, Letter { ch: u32 }, Enter }
+
+struct Item { action: Action, name: str, hint: Hint = .None, is_enabled: bool = true }
+
+struct Menu {
+    is_open: bool = false
+    open_ns: u64 = 0
+    kind: MenuKind = .Element
+    items: Vec<Item> = []
+    row: Option<u64> = .None
+    /// The opacity and size of the toolbar's menu. An element's menu grows out of the label instead.
+    grow: Tween = Tween {}
+    size: Tween = Tween {}
+    /// The highlight's row and opacity.
+    glide: Tween = Tween {}
+    lit: Tween = Tween {}
+}
+
+/// A closed menu of the toolbar shows until it has faded.
+fn Menu.is_shown(m: Menu, now_ns: u64) -> bool { m.is_open || (m.kind is .Bar && m.grow.at(now_ns) > 0.0) }
+
+fn Grab.has_open_menu(g: Grab) -> bool { g.menu.is_open }
+
+fn Grab.open_menu(mut g: Grab, kind: MenuKind) {
+    let items: Vec<Item> = [Item { action: .Copy, name: "Copy", hint: .Letter { ch: 67u32 } }]
+    items.push(Item { action: .Comment, name: "Comment", hint: .Enter })
+    if kind is .Element { items.push(Item { action: .CopyPath, name: "Copy path", is_enabled: g.can_copy_path() }) }
+    g.menu = Menu { is_open: true, open_ns: g.now_ns, kind, items: move items }
+    g.menu.grow.go(1.0, g.now_ns, g.length(200), .Drawer)
+    g.menu.size.jump(0.86)
+    g.menu.size.go(1.0, g.now_ns, g.length(OPEN_MS), .Pop)
+    g.hide_tip()
+    g.is_dirty = true
+}
+
+fn Grab.close_menu(mut g: Grab) {
+    if !g.menu.is_open { return }
+    g.menu.is_open = false
+    g.menu.grow.go(0.0, g.now_ns, g.length(CLOSE_MS), .Drawer)
+    g.menu.size.go(0.94, g.now_ns, g.length(CLOSE_MS), .Drawer)
+    g.is_dirty = true
+}
+
+/// Closes the menu and goes back to what was there before it.
+fn Grab.dismiss_menu(mut g: Grab) {
+    if g.mode is .Menu { .. } { g.back_to_pick() } else { g.close_menu() }
+}
+
+/// Moves the highlight; it slides only from a row that it was on.
+fn Grab.light_row(mut g: Grab, row: Option<u64>) {
+    if g.menu.row == row { return }
+    if row is .Some(at) {
+        let to = at.to_f32()
+        if g.menu.row is .None { g.menu.glide.jump(to) } else { g.menu.glide.go(to, g.now_ns, g.length(LIGHT_MS), .Run) }
+        g.menu.lit.go(1.0, g.now_ns, g.length(LIGHT_MS), .Run)
+    } else { g.menu.lit.go(0.0, g.now_ns, g.length(LIGHT_MS), .Run) }
+    g.menu.row = row
+    g.is_dirty = true
+}
+
+/// Goes `step` rows on from `from`, over rows that can't run and around the end.
+fn Grab.move_row(mut g: Grab, from: u64, step: u64) {
+    let count = g.menu.items.len()
+    let at = from
+    for _ in 0..count {
+        at = (at + step) % count
+        if g.menu.items[at].is_enabled { g.light_row(.Some(at)); return }
+    }
+}
+
+fn Grab.menu_key<Msg>(mut g: Grab, w: ui.Scene<Msg>, key: ui.KeyIn, mods: ui.Mods, is_repeat: bool) {
+    let count = g.menu.items.len()
+    match key {
+        .Escape => g.dismiss_menu()
+        .Down => g.move_row(g.menu.row ?? count - 1, 1)
+        .Up => g.move_row(g.menu.row ?? 0, count - 1)
+        .Tab => if mods.shift { g.move_row(g.menu.row ?? 0, count - 1) } else { g.move_row(g.menu.row ?? count - 1, 1) }
+        .Home => g.move_row(count - 1, 1)
+        .End => g.move_row(0, count - 1)
+        .Enter | .Space => {
+            if is_repeat { return }
+            if g.menu.row is .Some(at) { g.run_item(w, at); return }
+            if !(key is .Enter) { return }
+            for i in 0..count { if g.menu.items[i].hint is .Enter { g.run_item(w, i); return } }
+        }
+        _ => {
+            if is_repeat || !(mods.cmd || mods.ctrl) || mods.shift || mods.opt { return }
+            for i in 0..count {
+                if g.menu.items[i].hint is .Letter { ch } && plain_key(key) == plain_key(.Char { ch }) { g.run_item(w, i); return }
+            }
+        }
+    }
+}
+
+fn Grab.run_item<Msg>(mut g: Grab, w: ui.Scene<Msg>, at: u64) {
+    if !g.menu.items[at].is_enabled { return }
+    let action = g.menu.items[at].action
+    if g.menu.kind is .Bar {
+        g.bar.state.action = action
+        g.bar.is_unsaved = true
+        // Picking that the shortcut started goes on as it was.
+        if g.is_active() && g.is_from_bar { g.armed = action }
+        g.close_menu()
+        return
+    }
+    match action {
+        .Copy | .CopyPath => g.take(w, g.subject(), "", action, false)
+        .Comment => g.start_comment()
+    }
+}
+
+fn Grab.can_copy_path(g: Grab) -> bool {
+    for mark in g.picked { if mark.is_known { return true } }
+    g.picked.is_empty() && (if g.target is .Some(mark) { mark.is_known } else { false })
+}

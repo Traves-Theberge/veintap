@@ -1,0 +1,146 @@
+/// The keys that turn picking on, and how long they are held.
+namespace veintap.overlay
+
+@derive(Copy, Eq, Show)
+pub enum Activation {
+    /// Held long enough, the keys turn picking on; it stays on without them.
+    Toggle
+    /// Picking lasts while the keys are down. The host has to send key releases.
+    Hold
+}
+
+/// A combination of keys. Cmd and Ctrl count as one, as `ui`'s browser host reports them.
+@derive(Copy, Eq, Show)
+pub struct Shortcut {
+    pub cmd: bool = false
+    pub shift: bool = false
+    pub opt: bool = false
+    /// `.None` when the modifiers alone are enough.
+    pub key: Option<ui.KeyIn> = .None
+}
+
+/// Cmd+C, or Ctrl+C.
+fn copy_keys() -> Shortcut { Shortcut { cmd: true, key: .Some(.Char { ch: 99u32 }) } }
+
+fn plain_key(key: ui.KeyIn) -> ui.KeyIn {
+    if key is .Char { ch } && ch >= 65u32 && ch <= 90u32 { .Char { ch: ch + 32u32 } } else { key }
+}
+
+fn char_key(name: str) -> ui.KeyIn {
+    for ch in name.chars() { return .Char { ch } }
+    .Space
+}
+
+/// Reads `Meta+K`, `Ctrl+Shift+X` or `Alt`, in any case. `.None` when a part is unknown, no
+/// part is given, or there are two keys.
+pub fn Shortcut.parse(text: str) -> Option<Shortcut> {
+    let s = Shortcut {}
+    for part in text.split("+") {
+        let name = part.trim().lower()
+        match name {
+            "meta" | "cmd" | "command" | "super" | "win" | "windows" | "ctrl" | "control" => { s.cmd = true; continue }
+            "shift" => { s.shift = true; continue }
+            "alt" | "option" | "opt" => { s.opt = true; continue }
+            _ => ()
+        }
+        if s.key is .Some(_) { return .None }
+        s.key = .Some(match name {
+            "enter" => .Enter
+            "escape" | "esc" => .Escape
+            "space" => .Space
+            "tab" => .Tab
+            _ => {
+                if std.text.char_count(name) != 1 { return .None }
+                char_key(name)
+            }
+        })
+    }
+    if s == (Shortcut {}) { .None } else { .Some(s) }
+}
+
+fn Shortcut.has_mods(s: Shortcut, mods: ui.Mods) -> bool {
+    s.cmd == (mods.cmd || mods.ctrl) && s.shift == mods.shift && s.opt == mods.opt
+}
+
+fn Shortcut.is(s: Shortcut, key: ui.KeyIn, mods: ui.Mods) -> bool {
+    s.key == .Some(plain_key(key)) && s.has_mods(mods)
+}
+
+/// Whether a modifier that the shortcut needs is up.
+fn Shortcut.lost_mods(s: Shortcut, mods: ui.Mods) -> bool {
+    (s.cmd && !mods.cmd && !mods.ctrl) || (s.shift && !mods.shift) || (s.opt && !mods.opt)
+}
+
+/// Extra time for keys that may be meant for the text field they are pressed in.
+const FIELD_HOLD_MS: u64 = 400
+const SELECTED_HOLD_MS: u64 = 600
+
+@derive(Copy)
+struct Hold {
+    is_waiting: bool = false
+    due_ns: u64 = 0
+    /// Picking ends when the keys go up.
+    is_holding: bool = false
+    /// Without releases from the host, a tap can't be told from a hold.
+    has_releases: bool = false
+}
+
+fn Grab.shortcut(g: Grab) -> Shortcut { g.options.shortcut ?? copy_keys() }
+
+fn focused_field<Msg>(w: ui.Scene<Msg>) -> Option<bool> {
+    for field in w.slab.v.fields {
+        if field.id != w.eph.focus { continue }
+        let selection = ui.engine.input_selection(w, field.id, field)
+        return .Some(selection.anchor != selection.caret)
+    }
+    .None
+}
+
+/// Starts waiting for the keys to be held long enough. The app still gets them, because they may
+/// be meant for it: Ctrl+C is also an ordinary copy.
+fn Grab.start_hold<Msg>(mut g: Grab, w: ui.Scene<Msg>) -> bool {
+    if !g.is_enabled() {
+        g.bar.shake_ns = g.now_ns
+        g.is_dirty = true
+        return true
+    }
+    let wait_ms = g.options.hold_ms
+    if focused_field(w) is .Some(has_selection) {
+        if !g.options.allow_in_field || (has_selection && !g.hold.has_releases) { return false }
+        wait_ms += if has_selection { SELECTED_HOLD_MS } else { FIELD_HOLD_MS }
+    }
+    g.hold.is_waiting = true
+    g.hold.due_ns = g.now_ns + wait_ms * MS
+    if wait_ms == 0 { g.finish_hold(w); return true }
+    false
+}
+
+fn Grab.finish_hold<Msg>(mut g: Grab, w: ui.Scene<Msg>) {
+    g.hold.is_waiting = false
+    g.activate(w)
+    g.hold.is_holding = g.options.activation is .Hold
+}
+
+/// The keys went up, or others joined them.
+fn Grab.end_hold(mut g: Grab) {
+    g.hold.is_waiting = false
+    if g.hold.is_holding { g.deactivate() }
+}
+
+/// Follows releases. `code` is the key that went up, if one did.
+fn Grab.release_keys<Msg>(mut g: Grab, w: ui.Scene<Msg>, key: Option<ui.KeyIn>, mods: ui.Mods) {
+    g.hold.has_releases = true
+    let s = g.shortcut()
+    let is_key_up = if key is .Some(k) { s.key == .Some(plain_key(k)) } else { false }
+    if g.hold.is_waiting || g.hold.is_holding {
+        if !is_key_up && !s.lost_mods(mods) { return }
+        // A menu, a comment or a drag that was begun is finished without the keys.
+        if g.hold.is_holding && (g.mode is .Comment | .Menu { .. } || (g.mode is .Drag { .. } && !s.lost_mods(mods))) {
+            g.hold.is_holding = false
+            return
+        }
+        g.end_hold()
+    } else if s.key is .None && key is .None && g.mode is .Off && s.has_mods(mods) {
+        let _ = g.start_hold(w)
+    }
+}

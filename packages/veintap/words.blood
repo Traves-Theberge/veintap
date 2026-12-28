@@ -1,0 +1,109 @@
+/// Words that a component paints on itself, as a chart does with its axis. They are no nodes, but
+/// each can be picked, as a label in an SVG can. In this package's functions a word stands for a
+/// node: the number of the node that paints it, with the word's own number above it.
+namespace veintap
+
+const WORD_SHIFT: u32 = 32
+const WORD_KEY: str = "veintap:word"
+
+/// The node in the frame that `node` is, or whose painted word it is.
+pub fn host_of(node: u64) -> u64 { node & 0xffff_ffff }
+
+fn is_word(node: u64) -> bool { node >> WORD_SHIFT != 0 }
+
+fn word_of(host: u64, number: u64) -> u64 { host | (number + 1) << WORD_SHIFT }
+
+fn word_id(host: ui.Id, number: u64) -> ui.Id { host.child(WORD_KEY).index(number) }
+
+/// What `find` finds `node` by in a later frame.
+pub fn id_of<Msg>(w: ui.Scene<Msg>, node: u64) -> ui.Id {
+    let id = w.slab.v.decl.id[host_of(node)]
+    if is_word(node) { word_id(id, (node >> WORD_SHIFT) - 1) } else { id }
+}
+
+pub fn find<Msg>(w: ui.Scene<Msg>, id: ui.Id) -> Option<u64> {
+    let d = w.slab.v.decl
+    if d.find(id) is .Some(node) { return .Some(node.to_u64()) }
+    let host = std.u64.MAX
+    let number: u64 = 0
+    for item in d.paint_texts {
+        let at = item.node.to_u64()
+        number = if at == host { number + 1 } else { 0 }
+        host = at
+        if word_id(d.id[host], number) == id { return .Some(word_of(host, number)) }
+    }
+    .None
+}
+
+fn painted(d: ui.engine.Decl, node: u64) -> Option<ui.engine.PaintTextAt> {
+    let left = node >> WORD_SHIFT
+    for item in d.paint_texts {
+        if item.node.to_u64() != host_of(node) { continue }
+        left -= 1
+        if left == 0 { return .Some(item) }
+    }
+    .None
+}
+
+fn word_text(d: ui.engine.Decl, node: u64) -> str {
+    let .Some(item) = painted(d, node) else { return "" }
+    tidy(d.bytes.view_of()[item.byte_off.to_u64()..item.byte_off.to_u64() + item.byte_len.to_u64()])
+}
+
+fn pinned(code: u8, room: f32) -> f32 { if code == 1u8 { room / 2.0 } else if code == 2u8 { room } else { 0.0 } }
+
+/// Where `ui` draws the word, before it is clipped.
+fn painted_rect<Msg>(w: ui.Scene<Msg>, item: ui.engine.PaintTextAt) -> ui.Rect {
+    let host = item.node.to_u64()
+    let box = w.slab.shown.presented[host]
+    let across = w.slab.shown.scale_at(host)
+    let down = w.slab.shown.scale_y_at(host)
+    let whole_w = item.w * across
+    let whole_h = item.h * down
+    let x = box.x + item.x * across + pinned(item.flags & 3u8, box.w - whole_w) + item.shift_x * across
+    let y = box.y + item.y * down + pinned((item.flags >> 2u8) & 3u8, box.h - whole_h) + item.shift_y * down
+    ui.Rect { x: x + whole_w * (1.0 - item.scale) / 2.0, y: y + whole_h * (1.0 - item.scale) / 2.0, w: whole_w * item.scale, h: whole_h * item.scale }
+}
+
+fn word_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.Rect> {
+    let host = host_of(node)
+    let item = painted(w.slab.v.decl, node)?
+    if host >= live_count(w) || !(w.slab.shown.alpha[host] * item.color_a > MIN_ALPHA) { return .None }
+    let size = w.vp()
+    let seen = overlap(painted_rect(w, item), ui.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h })?
+    let clip = w.slab.shown.clip[host]
+    if !ui.engine.is_no_clip(clip) { seen = overlap(seen, clip)? }
+    if w.slab.shown.style[host].clip_children { overlap(seen, w.slab.shown.presented[host]) } else { .Some(seen) }
+}
+
+/// The numbers of the words that can be seen on `host`, in the order they are painted.
+fn words_on<Msg>(w: ui.Scene<Msg>, host: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let number: u64 = 0
+    for item in w.slab.v.decl.paint_texts {
+        if item.node.to_u64() != host { continue }
+        let word = word_of(host, number)
+        number += 1
+        if !word_text(w.slab.v.decl, word).is_empty() && word_rect(w, word) is .Some(_) { out.push(word) }
+    }
+    out
+}
+
+/// The word on `host` at a point, the last painted first.
+fn word_at<Msg>(w: ui.Scene<Msg>, host: u64, x: f32, y: f32) -> Option<u64> {
+    let found = Option<u64>.None
+    for word in words_on(w, host) { if word_rect(w, word) is .Some(rect) && rect.contains(x, y) { found = .Some(word) } }
+    found
+}
+
+/// A word is a text inside what its host is: the painting itself isn't a call that the index has.
+fn Resolver.word_element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Element {
+    let e = r.element(w, host_of(node))
+    e.tag = "text"
+    e.label = word_text(w.slab.v.decl, node)
+    e.attributes = []
+    e.drawn = ""
+    for i in 0..e.found.places.len() { e.found.places[i].inside = true }
+    if !e.selector.is_empty() { e.selector.push(" > text") }
+    e
+}

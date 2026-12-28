@@ -1,0 +1,173 @@
+/// The motions between elements and panels: the exact outline is there from the first frame, and
+/// only a second layer moves.
+namespace veintap.overlay_tests
+
+fn still_rig() -> Rig {
+    let r = rig_with(sites(), quiet(), true)
+    r.chord()
+    r
+}
+fn Rig.jump(mut r: Rig, id: ui.Id) {
+    let (x, y) = r.center(id)
+    r.send(ui.engine.EV_MOVE, 0, (x * 16.0).to_i32(), (y * 16.0).to_i32())
+}
+fn is_same(a: ui.Rect, b: ui.Rect) -> bool { near(a.x, b.x) && near(a.y, b.y) && near(a.right(), b.right()) && near(a.bottom(), b.bottom()) }
+fn is_inside(a: ui.Rect, b: ui.Rect) -> bool { a.x >= b.x - 0.6 && a.y >= b.y - 0.6 && a.right() <= b.right() + 0.6 && a.bottom() <= b.bottom() + 0.6 }
+
+test "the first outline is exact at once, and a second one closes in on it" {
+    let r = active()
+    r.jump(add())
+    r.send(0, 0, 0, 0)
+    let want = r.rect(add())
+    assert is_same(r.box_of("target"), want)
+    let last = r.box_of("run")
+    assert last.w > want.w + 4.0 && is_inside(want, last)
+    for _ in 0..19 {
+        r.send(0, 0, 0, 0)
+        assert is_same(r.box_of("target"), want)
+        let now = r.box_of("run")
+        if now.w > 0.0 {
+            // It closes a little too far, and comes back.
+            assert now.w <= last.w + 1.5
+            last = now
+        }
+    }
+    r.wait(100)
+    assert !r.has(part(layer(), "run", 0)) && !r.has(part(layer(), "wake", 0))
+}
+
+test "from one element to the next the second layer runs, with a wake behind it" {
+    let r = active()
+    r.hover(add())
+    r.wait(500)
+    let from = r.rect(add())
+    r.jump(reset())
+    r.send(0, 0, 0, 0)
+    let to = r.rect(reset())
+    let whole = ui.Rect { x: from.x, y: from.y, w: to.right() - from.x, h: from.h }
+    let longest: f32 = 0.0
+    let middle: f32 = 0.0
+    for _ in 0..24 {
+        assert is_same(r.box_of("target"), to)
+        let run = r.box_of("run")
+        if run.w > 0.0 { assert run.x >= middle - 0.6 && is_inside(run, whole); middle = run.x }
+        longest = std.num.max(longest, r.box_of("wake").w)
+        r.send(0, 0, 0, 0)
+    }
+    assert longest > from.w + 4.0
+    r.wait(100)
+    assert !r.has(part(layer(), "wake", 0)) && !r.has(part(layer(), "run", 0))
+}
+
+test "the label glides to the next element, and what is on it stays inside" {
+    let r = active()
+    r.hover(add())
+    r.wait(500)
+    let from = r.rect(panel("label", 0))
+    r.jump(root().child("count"))
+    r.send(0, 0, 0, 0)
+    let first = r.rect(panel("label", 0))
+    r.wait(400)
+    let to = r.rect(panel("label", 0))
+    assert !is_same(from, to)
+    assert std.f32.abs(first.x - from.x) + std.f32.abs(first.y - from.y) < std.f32.abs(to.x - from.x) + std.f32.abs(to.y - from.y)
+    assert !is_same(first, to)
+}
+
+test "the comment box grows out of the label" {
+    let r = active()
+    r.hover(add())
+    r.wait(500)
+    let label = r.rect(panel("label", 0))
+    r.send(ui.engine.EV_KEY, 0, 13, 0)
+    r.send(0, 0, 0, 0)
+    let first = r.rect(panel("note", 0))
+    r.wait(400)
+    let last = r.rect(panel("note", 0))
+    assert first.w >= label.w - 0.6 && first.w < last.w && first.h < last.h
+}
+
+test "a copied element drains into its label" {
+    let r = active()
+    r.click_on(0, add())
+    let drain = part(part(layer(), "drain", 0), "blood", 0)
+    let last = r.rect(add()).h + 1.0
+    for _ in 0..34 {
+        let now = r.rect(drain).h
+        assert now <= last + 0.1
+        last = now
+        r.send(0, 0, 0, 0)
+    }
+    r.wait(150)
+    assert !r.has(drain)
+}
+
+test "with less motion everything is in its place at once and no frame is asked for" {
+    let r = still_rig()
+    for id in [add(), reset(), root().child("count")] {
+        r.jump(id)
+        r.settle()
+        assert is_same(r.box_of("target"), r.rect(id))
+        assert !r.has(part(layer(), "run", 0)) && !r.has(part(layer(), "wake", 0))
+        let label = r.rect(panel("label", 0))
+        r.wait(300)
+        assert r.rect(panel("label", 0)) == label
+        assert r.wakeup is .Idle
+    }
+    r.key(13, 0)
+    let note = r.rect(panel("note", 0))
+    r.wait(300)
+    assert r.rect(panel("note", 0)) == note
+    r.key(13, 0)
+    r.settle()
+    let message = r.rect(panel("message", 0))
+    assert !r.has(part(layer(), "drain", 0))
+    r.wait(300)
+    assert r.rect(panel("message", 0)) == message && !(r.wakeup == .Now)
+}
+
+test "when nothing moves, the overlay asks for no frame" {
+    let r = active()
+    r.hover(add())
+    r.wait(700)
+    assert r.wakeup is .Idle
+    r.right_click(add())
+    r.wait(700)
+    assert r.wakeup is .Idle
+    r.key(13, 0)
+    r.wait(700)
+    assert r.wakeup is .Idle
+}
+
+test "outlines are within half a pixel, and on whole ones, at every pixel ratio" {
+    for ratio in [1.0f32, 1.25, 1.5, 2.0] {
+        let r = active()
+        r.g.set_pixel_ratio(ratio)
+        for id in [add(), reset(), root().child("count")] {
+            r.hover(id)
+            r.wait(400)
+            let want = r.rect(id)
+            let seen = r.box_of("target")
+            for (a, b) in [(seen.x, want.x), (seen.y, want.y), (seen.right(), want.right()), (seen.bottom(), want.bottom())] {
+                std.test.assert_eq("$ratio: $a for $b", std.f32.abs(a - b) <= 0.501 / ratio && std.f32.abs(a * ratio - std.f32.round(a * ratio)) < 0.001, true)
+            }
+        }
+    }
+}
+
+fn luminance(c: ui.Color) -> f32 { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+fn contrast(a: ui.Color, b: ui.Color) -> f32 {
+    let (x, y) = (luminance(a), luminance(b))
+    (std.num.max(x, y) + 0.05) / (std.num.min(x, y) + 0.05)
+}
+
+test "text stands out by at least 4.5 on every surface it is on" {
+    for (name, ink, ground) in [
+        ("text, top", veintap.overlay.bone(), veintap.overlay.surface_top()), ("text, low", veintap.overlay.bone(), veintap.overlay.surface_low()),
+        ("soft, top", veintap.overlay.soft(), veintap.overlay.surface_top()), ("soft, low", veintap.overlay.soft(), veintap.overlay.surface_low()),
+        ("text, row", veintap.overlay.bone(), veintap.overlay.fresh()), ("text, filled", veintap.overlay.bone(), veintap.overlay.fresh_low()), ("sign", veintap.overlay.clot(), veintap.overlay.bone()),
+    ] {
+        let got = contrast(ink, ground)
+        std.test.assert_eq("$name $got", got >= 4.5, true)
+    }
+}

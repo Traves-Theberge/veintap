@@ -4,8 +4,10 @@ pub const HELP: str = """
 veintap: find the source of anything a Blood app draws
 
 Usage:
-  veintap index <dir> [-o <file>]
+  veintap index <dir> [-o <file>] [--library <name>=<dir>]
       Write an index of every call that draws a node, to stdout or <file>.
+      --library adds the source of a library that the app draws with, so that a copy
+      can also say where the library draws a part. Give it once for each library.
   veintap instrument <dir> -o <outdir> [--no-picker] [--option <name>=<value>]
       Copy <dir> to <outdir>, where each blood-web element, and each element of an
       .html page or template, also sets data-veintap to its file, line and column.
@@ -30,7 +32,7 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     try {
         match parse(args)? {
             .Help => std.sys.Stdio.write_out("$HELP\n")?,
-            .Index { dir, out } => write_index(dir, out)?,
+            .Index { dir, out, libraries } => write_index(dir, out, libraries)?,
             .Instrument { dir, out, picker } => instrument_tree(dir, out, picker)?,
         }
         0
@@ -53,10 +55,14 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
 @derive(Eq, Show)
 pub enum Command {
     Help
-    Index { dir: str, out: Option<str> }
+    Index { dir: str, out: Option<str>, libraries: Vec<Library> }
     /// `picker` holds the attributes of its script tag, or `.None` to leave it out.
     Instrument { dir: str, out: str, picker: Option<str> }
 }
+
+/// The source of a library, and the name that its files get in the index.
+@derive(Eq, Show)
+pub struct Library { pub name: str, pub dir: str }
 
 @derive(Eq, Show)
 pub struct Usage { pub message: str }
@@ -73,6 +79,7 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
     let out: Option<str> = .None
     let has_picker = true
     let attributes: str = ""
+    let libraries: Vec<Library> = []
     let i: u64 = 1
     while i < args.len() {
         let arg = args[i]
@@ -81,6 +88,12 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
             if out is .Some(_) { fail Usage { message: "-o is given twice" } }
             if i + 1 == args.len() || args[i + 1].is_empty() { fail Usage { message: "-o needs a path after it" } }
             out = .Some(args[i + 1].clone())
+            i += 2
+            continue
+        }
+        if name == "index" && arg == "--library" {
+            if i + 1 == args.len() { fail Usage { message: "--library needs NAME=DIR after it" } }
+            libraries.push(library(args[i + 1])?)
             i += 2
             continue
         }
@@ -101,13 +114,21 @@ pub fn parse(args: [str]) -> Command fails { Usage } {
         i += 1
     }
     let .Some(from) = dir else { fail Usage { message: "$name needs a directory" } }
-    if name == "index" { return .Index { dir: move from, out: move out } }
+    if name == "index" { return .Index { dir: move from, out: move out, libraries: move libraries } }
     let .Some(to) = out else { fail Usage { message: "instrument needs -o <outdir>" } }
     if !has_picker && !attributes.is_empty() { fail Usage { message: "--option has no use with --no-picker" } }
     .Instrument { dir: move from, out: move to, picker: if has_picker { .Some(move attributes) } else { .None } }
 }
 
-priv fn write_index(dir: str, out: Option<str>) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+priv fn library(option: str) -> Library fails { Usage } {
+    let at = option.find("=") catch { NotFound { .. } => fail Usage { message: "--library needs NAME=DIR, not $option" } }
+    let name = option[0..at].clone()
+    let dir = option[at + 1..option.len()].clone()
+    if name.is_empty() || dir.is_empty() { fail Usage { message: "--library needs NAME=DIR, not $option" } }
+    Library { name, dir }
+}
+
+priv fn write_index(dir: str, out: Option<str>, libraries: Vec<Library>) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let root = source_dir(dir)?
     let index = veintap.index.Index {}
     let files: u64 = 0
@@ -115,6 +136,14 @@ priv fn write_index(dir: str, out: Option<str>) needs { std.sys.Fs, std.sys.Stdi
         if !file.ends_with(".blood") { continue }
         veintap.index.scan(file, read_source(std.path.join(root, file))?, mut index)
         files += 1
+    }
+    for i in 0..libraries.len() {
+        let from = source_dir(libraries[i].dir)?
+        for file in list_files(from)? {
+            if !file.ends_with(".blood") { continue }
+            veintap.index.scan_library("${libraries[i].name}/$file", read_source(std.path.join(from, file))?, mut index)
+            files += 1
+        }
     }
     let text = veintap.index.encode(index)
     let unnamed: u64 = 0

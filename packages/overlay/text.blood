@@ -1,0 +1,94 @@
+/// How wide text is, so that panels fit it.
+namespace veintap.overlay
+
+const LINE_H: f32 = 16.0
+const TEXT_PT: f32 = 13.0
+const HINT_PT: f32 = 11.0
+const TIP_PT: f32 = 11.0
+/// The name over a menu.
+const HEAD_PT: f32 = 12.0
+
+fn text_font(size: f32) -> ui.Font { ui.Font.sized(size, ui.FACE_MEDIUM) }
+
+/// The share of the font size that a character takes in the usual system fonts.
+fn advance_of(ch: u32) -> f32 {
+    if ch >= 0x1100u32 { return 1.0 }
+    if ch >= 128u32 { return 0.6 }
+    if ch >= 65u32 && ch <= 90u32 {
+        return match ch { 73u32 => 0.28, 74u32 => 0.45, 77u32 => 0.9, 87u32 => 0.95, 69u32 | 70u32 | 76u32 => 0.56, _ => 0.68 }
+    }
+    if ch >= 48u32 && ch <= 57u32 { return 0.56 }
+    if ch >= 97u32 && ch <= 122u32 {
+        return match ch {
+            105u32 | 106u32 | 108u32 => 0.25
+            102u32 | 114u32 | 116u32 => 0.35
+            109u32 => 0.87
+            119u32 => 0.74
+            99u32 | 107u32 | 115u32 | 118u32 | 120u32 | 121u32 | 122u32 => 0.5
+            _ => 0.58
+        }
+    }
+    match ch { 32u32 | 33u32 | 39u32 | 44u32 | 46u32 | 58u32 | 59u32 | 124u32 => 0.26, 35u32 | 37u32 | 38u32 | 43u32 | 61u32 | 64u32 => 0.75, _ => 0.4 }
+}
+
+/// Browsers don't measure text for `ui`, which then gives every character the same width.
+fn is_guessing<Msg>(mut v: ui.View<Msg>) -> bool {
+    v.measure_text("i", text_font(TEXT_PT)) == v.measure_text("W", text_font(TEXT_PT))
+}
+
+fn text_width<Msg>(mut v: ui.View<Msg>, text: str, size: f32) -> f32 {
+    if !is_guessing(mut v) { return v.measure_text(text, text_font(size)) }
+    let sum: f32 = 0.0
+    for ch in text.chars() { sum += advance_of(ch) }
+    sum * size
+}
+
+/// The lines of `text`, broken at spaces to fit `room`, as byte ranges.
+fn wrap<Msg>(mut v: ui.View<Msg>, text: str, room: f32) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let start: u64 = 0
+    let used: f32 = 0.0
+    let at: u64 = 0
+    while at <= text.len() {
+        let end = at
+        while end < text.len() && text.byte(end) != ' ' && text.byte(end) != '\n' { end += 1 }
+        let width = text_width(mut v, text[at..end], TEXT_PT)
+        if used + width > room && at > start {
+            out.push((start, at))
+            start = at
+            used = 0.0
+        }
+        if width > room && end > at + 1 {
+            let share = ((end - at).to_f32() * room / width).to_u64()
+            let cut = text.floor_char_boundary(at + share)
+            if cut <= at { cut = ui.next_utf8_cluster(std.bytes.of_str(text).view_of(), at, text.len()) }
+            if cut < end {
+                out.push((start, cut))
+                start = cut
+                at = cut
+                used = 0.0
+                continue
+            }
+        }
+        used += width
+        if end >= text.len() { break }
+        if text.byte(end) == '\n' {
+            out.push((start, end))
+            start = end + 1
+            used = 0.0
+        } else { used += text_width(mut v, " ", TEXT_PT) }
+        at = end + 1
+    }
+    out.push((start, text.len()))
+    out
+}
+
+/// `text` without its middle, so that it fits `room`; both ends say more than the middle does.
+fn shorten<Msg>(mut v: ui.View<Msg>, text: str, size: f32, room: f32) -> str {
+    let width = text_width(mut v, text, size)
+    if width <= room { return text.clone() }
+    let keep = std.num.max(room - size, 0.0) / width * text.len().to_f32() / 2.0
+    let head = text.floor_char_boundary(keep.to_u64())
+    let tail = text.floor_char_boundary(text.len() - std.num.min(keep.to_u64(), text.len()))
+    "${text[0..head]}…${text[tail..text.len()]}"
+}

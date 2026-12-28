@@ -1,0 +1,128 @@
+/// What the accessibility tree and the app's fields say about an element: its key, role, name and state.
+namespace veintap
+
+const ATTRIBUTE_MAX_BYTES: u64 = 120
+const ATTRIBUTES_MAX: u64 = 8
+/// Words in a field's key, name or hint that mean its value is never copied. `ui` has no kind of field
+/// for passwords, so nothing else tells.
+const SECRETS: [str; 16] = ["password", "passwort", "passcode", "passphrase", "secret", "token", "api key", "api_key", "apikey", "private key", "cvc", "cvv", "card number", "pin code", "security code", "one-time"]
+
+fn name_bytes_of<Msg>(w: ui.Scene<Msg>, at: u32, len: u32, max: u64) -> str {
+    if len == 0u32 { return "" }
+    tidy_to(w.a11y.curr.name_bytes()[at.to_u64()..at.to_u64() + len.to_u64()], max)
+}
+
+fn is_control(sem: ui.engine.Sem) -> bool {
+    sem.role is .Button | .TextField | .Switch | .RadioButton || (sem.flags & (ui.CHECKED | ui.EXPANDED | ui.SELECTED | ui.DISABLED | ui.SELECTABLE)) != 0u8
+}
+
+fn is_toggle(sem: ui.engine.Sem, call: str) -> bool {
+    sem.role is .Switch | .RadioButton || ((sem.flags & (ui.CHECKED | ui.SELECTED | ui.SELECTABLE)) != 0u8 && !toggle_word(call).is_empty())
+}
+
+/// Libraries often build a switch from a selectable box, and then only the component's name says what it is.
+fn toggle_word(call: str) -> str {
+    let name = last_part(call)
+    for word in ["switch", "checkbox", "radio"] { if name.contains(word) { return word.clone() } }
+    ""
+}
+
+fn role_word(sem: ui.engine.Sem, call: str) -> str {
+    match sem.role {
+        .Switch => { let word = toggle_word(call); if word.is_empty() { "switch" } else { move word } }
+        .RadioButton => "radio"
+        .TextField => "field"
+        .Heading => "heading"
+        .Dialog => "dialog"
+        .Image => "image"
+        .Button => if is_toggle(sem, call) { toggle_word(call) } else { "button" }
+        _ => if is_toggle(sem, call) { toggle_word(call) } else if is_control(sem) && last_part(call).contains("button") { "button" } else { "" }
+    }
+}
+
+/// The only control in `node`, for a component that is picked whole.
+fn only_control<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.engine.Sem> {
+    let d = w.slab.v.decl
+    let found = Option<ui.engine.Sem>.None
+    for i in node..d.end[node].to_u64() {
+        let .Some(sem) = w.a11y.node(d.id[i]) else { continue }
+        if !is_control(sem) { continue }
+        if found is .Some(_) { return .None }
+        found = .Some(sem)
+    }
+    found
+}
+
+/// The switch or checkbox in `root` that `node` is a part of: the smallest that covers its middle. The
+/// control may be a clear button over the parts rather than a box around them.
+fn toggle_over<Msg>(w: ui.Scene<Msg>, node: u64, root: u64, call: str) -> Option<ui.engine.Sem> {
+    let d = w.slab.v.decl
+    let at = visible_rect(w, node)?
+    let found = Option<ui.engine.Sem>.None
+    let least: f32 = 0.0
+    for i in root..d.end[root].to_u64() {
+        let .Some(sem) = w.a11y.node(d.id[i]) else { continue }
+        if !is_toggle(sem, call) { continue }
+        let .Some(rect) = visible_rect(w, i) else { continue }
+        if !rect.contains(at.x + at.w / 2.0, at.y + at.h / 2.0) { continue }
+        if found is .None || rect.w * rect.h < least { found = .Some(sem); least = rect.w * rect.h }
+    }
+    found
+}
+
+/// What `describe_click_label` says about the node, or about the only one in a component that has it.
+/// The accessibility tree leaves it out.
+fn click_label(d: ui.engine.Decl, node: u64, is_whole: bool) -> str {
+    let found = ""
+    for mark in d.marks {
+        let at = mark.node.to_u64()
+        if mark.extra != ui.engine.MARK_CLICK_LABEL || mark.value_len == 0u32 || !(at == node || (is_whole && is_within(d, at, node))) { continue }
+        if !found.is_empty() { return "" }
+        found = tidy(d.bytes.view_of()[mark.value_at.to_u64()..mark.value_at.to_u64() + mark.value_len.to_u64()])
+    }
+    found
+}
+
+fn attribute(name: str, value: str) -> str { "$name=\"$value\"" }
+
+fn push_states(mut out: Vec<str>, sem: ui.engine.Sem, word: str) {
+    let is_on = (sem.flags & (ui.CHECKED | ui.SELECTED)) != 0u8
+    if (sem.flags & ui.DISABLED) != 0u8 { out.push("disabled") }
+    if word == "switch" { out.push(if is_on { "on" } else { "off" }) }
+    else if word == "checkbox" || word == "radio" { out.push(if is_on { "checked" } else { "unchecked" }) }
+    else {
+        if (sem.flags & ui.CHECKED) != 0u8 { out.push("checked") }
+        if (sem.flags & ui.SELECTED) != 0u8 { out.push("selected") }
+    }
+    if (sem.flags & ui.EXPANDED) != 0u8 { out.push("expanded") }
+}
+
+/// Whether any of `texts` says that a field holds a secret.
+fn is_secret(texts: [str]) -> bool {
+    for text in texts {
+        let low = text.lower()
+        if low == "pin" || low == "otp" || low == "ssn" { return true }
+        for word in SECRETS { if low.contains(word) { return true } }
+    }
+    false
+}
+
+/// Bullets, which an app shows for what it hides.
+fn is_masked(text: str) -> bool {
+    if text.is_empty() { return false }
+    for c in text.chars() { if !(c == 0x2022u32 || c == 0x25CFu32 || c == 0x2217u32 || c == 42u32 || c == 0x00B7u32) { return false } }
+    true
+}
+
+/// A field shows its hint while it is empty, so the shown text is the one or the other.
+fn field_attributes<Msg>(w: ui.Scene<Msg>, node: u64, key: str, name: str) -> Vec<str> {
+    let d = w.slab.v.decl
+    let at = d.text_at[node].to_u64()
+    let shown = tidy_to(d.bytes.view_of()[at..at + d.text_len[node].to_u64()], ATTRIBUTE_MAX_BYTES)
+    for field in w.slab.v.fields {
+        if field.node.to_u64() != node || shown.is_empty() { continue }
+        if field.value_len == 0u32 { return if shown == name { [] } else { [attribute("placeholder", shown)] } }
+        return if is_secret([key.clone(), name.clone()]) || is_masked(shown) { [] } else { [attribute("value", shown)] }
+    }
+    []
+}

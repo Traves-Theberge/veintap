@@ -29,6 +29,7 @@ pub fn scan(file: str, text: str, mut index: Index) {
             kind: found.kind
             component: found.is_component
             texts: found.texts.clone()
+            around_hole: found.around_hole.clone()
             owner: w.owners[found.owner].clone()
             parent: if found.parent == NONE { .None } else { .Some((base + found.parent).to_u32()) }
         })

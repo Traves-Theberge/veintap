@@ -1,0 +1,95 @@
+/// The colours and the material: one flat surface of deep blood with one fine edge, the same over
+/// light and dark apps. Fresh blood is only where something happens.
+namespace veintap.overlay
+
+fn rgb(value: u32) -> ui.Color { ui.Color.from_rgb(value, 1.0) }
+
+/// The outline.
+fn blood() -> ui.Color { rgb(0xE11D2Eu32) }
+fn bone() -> ui.Color { rgb(0xFFF1EFu32) }
+/// Secondary text. It is too weak on fresh blood, where text is `bone`.
+fn soft() -> ui.Color { rgb(0xEFB9B3u32) }
+fn deep() -> ui.Color { rgb(0x5C0611u32) }
+fn surface_top() -> ui.Color { rgb(0x780B19u32) }
+fn surface_low() -> ui.Color { rgb(0x5A0711u32) }
+/// A chosen row, and what fills the label after a copy.
+fn fresh() -> ui.Color { rgb(0xCF162Au32) }
+fn fresh_low() -> ui.Color { rgb(0xB00F21u32) }
+/// Signs on a surface of `bone`.
+fn clot() -> ui.Color { rgb(0x8F0D1Cu32) }
+fn edge_ink() -> ui.Color { rgb(0xFF9D96u32).with_alpha(0.22) }
+fn veil() -> ui.Color { bone().with_alpha(0.11) }
+fn veil_lit() -> ui.Color { bone().with_alpha(0.2) }
+
+/// The nearest edge of a device pixel. `px` is the size of one in points, or 0 when the host
+/// hasn't said, and then nothing moves.
+fn snap(at: f32, px: f32) -> f32 { if px > 0.0 { std.f32.round(at / px) * px } else { at } }
+
+fn snap_rect(r: ui.Rect, px: f32) -> ui.Rect {
+    let x = snap(r.x, px)
+    let y = snap(r.y, px)
+    ui.Rect { x, y, w: std.num.max(snap(r.right(), px) - x, px), h: std.num.max(snap(r.bottom(), px) - y, px) }
+}
+
+/// A line's width: the nearest number of whole device pixels, and at least one.
+fn thin(w: f32, px: f32) -> f32 { if px > 0.0 { std.num.max(std.f32.round(w / px), 1.0) * px } else { w } }
+
+fn fade(from: ui.Color, to: ui.Color) -> Option<ui.Gradient> { .Some(ui.Gradient { from, to, vertical: true }) }
+
+fn round(radius: f32) -> ui.CornerRadii { ui.CornerRadii.new(radius, radius, radius, radius) }
+
+/// The box under `skin`, which casts the shadow: a box with a gradient can't.
+fn cast(radii: ui.CornerRadii) -> ui.Style {
+    ui.Style { bg: .Some(surface_low()), radii: .Some(radii), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.42 }
+}
+
+/// The surface of a panel in a box with `cast`.
+fn skin<Msg>(mut v: ui.View<Msg>, room: ui.Size, radii: ui.CornerRadii, px: f32) {
+    let whole = ui.Rect { x: 0.0, y: 0.0, w: room.w, h: room.h }
+    place(mut v, "skin", 0, room, whole, ui.Style { gradient: fade(surface_top(), surface_low()), radii: .Some(radii) }) { _v => () }
+    place(mut v, "edge", 0, room, whole, ui.Style { border: .Some(edge_ink()), border_w: thin(1.0, px), radii: .Some(radii) }) { _v => () }
+}
+
+/// Fills the shape whose sides at height `y` are `sides(y)`. `ui`'s browser host draws no
+/// triangles, so this lays lines on each other, close enough that each pixel is covered twice.
+@inline
+fn flood(mut c: ui.canvas.Ctx, top: f32, bottom: f32, sides: |f32| -> (f32, f32), ink: |f32| -> ui.Color) {
+    let y = top + FLOOD_STEP / 2.0
+    while y < bottom {
+        let (x0, x1) = sides(y)
+        if x1 - x0 > 0.05 { c.line(ui.canvas.Pt.new(x0, y), ui.canvas.Pt.new(x1, y), ui.canvas.StrokeStyle { width: FLOOD_STEP * 2.0, ink: ink(y) }) }
+        y += FLOOD_STEP
+    }
+}
+const FLOOD_STEP: f32 = 0.5
+
+/// The opacity that makes two layers together as opaque as one of `alpha`.
+fn half_layer(alpha: f32) -> f32 { if alpha >= 1.0 { 1.0 } else { 1.0 - std.f32.sqrt(1.0 - ui.clamp01(alpha)) } }
+
+/// Fills a shape with straight sides, given corner after corner.
+@inline
+fn flood_corners(mut c: ui.canvas.Ctx, corners: [ui.canvas.Pt], ink: |f32| -> ui.Color) {
+    let top = corners[0].y
+    let bottom = corners[0].y
+    for at in corners { top = std.num.min(top, at.y); bottom = std.num.max(bottom, at.y) }
+    let y = top + FLOOD_STEP / 2.0
+    while y < bottom {
+        let cuts: Vec<f32> = []
+        for i in 0..corners.len() {
+            let a = corners[i]
+            let b = corners[(i + 1) % corners.len()]
+            if (a.y <= y) == (b.y <= y) { continue }
+            let x = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+            let at = cuts.len()
+            cuts.push(x)
+            while at > 0 && cuts[at - 1] > x { cuts[at] = cuts[at - 1]; at -= 1 }
+            cuts[at] = x
+        }
+        let i: u64 = 0
+        while i + 1 < cuts.len() {
+            c.line(ui.canvas.Pt.new(cuts[i], y), ui.canvas.Pt.new(cuts[i + 1], y), ui.canvas.StrokeStyle { width: FLOOD_STEP * 2.0, ink: ink(y) })
+            i += 2
+        }
+        y += FLOOD_STEP
+    }
+}

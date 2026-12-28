@@ -4,11 +4,14 @@ namespace veintap.overlay_native_tests
 @derive(Copy, Eq)
 enum Msg { Add }
 @derive(Copy)
-struct Model { count: u64 = 0 }
+struct Model { count: u64 = 0, push: f32 = 0.0 }
 
 impl ui.App<Msg> for Model {
     fn draw(m: Model, mut v: ui.View<Msg>) {
-        v.col("root", ui.Box { h: .Fill }) { mut v => v.button("add", "Add ${m.count}", .Add) }
+        v.col("root", ui.Box { h: .Fill }) { mut v =>
+            if m.push > 0.0 { v.stack("push", ui.Box { w: ui.Sizing.fixed(9.0), h: ui.Sizing.fixed(m.push) }) { _v => () } }
+            v.button("add", "Add ${m.count}", .Add)
+        }
     }
     fn on(mut m: Model, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Add => m.count += 1 } }
 }
@@ -19,11 +22,12 @@ fn event(kind: u32, mods: u32, a: i32, b: i32) -> ui.engine.HostEvent {
 
 test "the desktop loop lets the app work, then inspects it" {
     provide { ui.WindowHost } {
-        let grab = veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, veintap.overlay.Options {})
+        let grab = veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, veintap.overlay.Options { toolbar: .Never })
         let s = veintap.overlay.Inspected { app: Model {}, grab: move grab }
         let sh = ui.Window.headless(.Dark)
         let w = ui.Scene.open<Msg>(64, 320.0, 200.0)
         let none: Vec<ui.engine.HostEvent> = []
+        assert veintap.overlay.turn(mut s, mut sh, mut w, none)
         assert veintap.overlay.turn(mut s, mut sh, mut w, none)
         let nodes = w.slab.v.decl.len()
         let click = [event(ui.engine.EV_MOVE, 0, 160, 160), event(ui.engine.EV_DOWN, 0, 160, 160), event(ui.engine.EV_UP, 0, 160, 160)]
@@ -31,6 +35,8 @@ test "the desktop loop lets the app work, then inspects it" {
         assert s.app.count == 1
         assert w.slab.v.decl.len() == nodes
         assert veintap.overlay.turn(mut s, mut sh, mut w, [event(ui.engine.EV_KEY, 1, 99, 0)])
+        assert !s.grab.is_active()
+        assert veintap.overlay.turn(mut s, mut sh, mut w, [ui.engine.HostEvent { t_ns: 1200000000, ..event(ui.engine.EV_MOVE, 0, 160, 160) }])
         assert s.grab.is_active()
         assert w.slab.v.decl.len() > nodes
         assert veintap.overlay.turn(mut s, mut sh, mut w, click)
@@ -40,5 +46,28 @@ test "the desktop loop lets the app work, then inspects it" {
         assert s.grab.take_copy() is .None
         assert s.grab.message() == "Couldn't copy"
         assert !veintap.overlay.turn(mut s, mut sh, mut w, [event(ui.engine.EV_QUIT, 0, 0, 0)])
+    }
+}
+
+test "the desktop loop shows an outline where the element is in that frame" {
+    provide { ui.WindowHost } {
+        let grab = veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, veintap.overlay.Options { toolbar: .Never })
+        let s = veintap.overlay.Inspected { app: Model {}, grab: move grab }
+        let sh = ui.Window.headless(.Dark)
+        let w = ui.Scene.open<Msg>(64, 320.0, 200.0)
+        let none: Vec<ui.engine.HostEvent> = []
+        assert veintap.overlay.turn(mut s, mut sh, mut w, none)
+        s.grab.activate(w)
+        assert veintap.overlay.turn(mut s, mut sh, mut w, [event(ui.engine.EV_MOVE, 2, 160, 160), event(ui.engine.EV_DOWN, 2, 160, 160), event(ui.engine.EV_UP, 2, 160, 160)])
+        for i in 1..20 {
+            s.app.push = i.to_f32() * 5.3
+            w.invalidate()
+            assert veintap.overlay.turn(mut s, mut sh, mut w, none)
+            let button = w.rect_of(ui.key("root").child("add")) ?? ui.Rect.zero()
+            let outline = w.rect_of(ui.key("veintap.overlay").child("picked").index(0).child("box")) ?? ui.Rect.zero()
+            assert button.y > 5.0
+let apart = std.f32.abs(outline.x - button.x) + std.f32.abs(outline.y - button.y) + std.f32.abs(outline.w - button.w) + std.f32.abs(outline.h - button.h)
+            assert apart < 0.5
+        }
     }
 }

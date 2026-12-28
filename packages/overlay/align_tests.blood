@@ -1,0 +1,415 @@
+/// Compares, on every frame, what is drawn for an element with what is drawn around it: both are
+/// read from the buffer that the host shows, not from the overlay's own state.
+namespace veintap.overlay.align_tests
+
+const LIMIT_PT: f32 = 0.5
+const FRAMES: u64 = 40
+const FRAME_NS: u64 = 16000000
+
+@derive(Copy, Eq, Show)
+enum Case { Shift, Animated, Sprung, Scroll, Resize, Scaled, Popup, Rounded, Replaced, Removed }
+
+@derive(Copy, Eq, Show)
+enum State { Off, Hovered, Selected, Several, Dragged, Copied, Menu, Comment }
+
+const CASES: [Case; 10] = [.Shift, .Animated, .Sprung, .Scroll, .Resize, .Scaled, .Popup, .Rounded, .Replaced, .Removed]
+const STATES: [State; 7] = [.Hovered, .Selected, .Several, .Dragged, .Copied, .Menu, .Comment]
+
+@derive(Copy, Eq)
+enum Msg { None }
+
+@derive(Copy)
+struct Model { case: Case, t: u64 = 0 }
+
+fn green() -> ui.Color { ui.Color.srgb(0, 160, 0, 1.0) }
+fn blue() -> ui.Color { ui.Color.srgb(0, 0, 200, 1.0) }
+
+fn wave(t: u64, by: f32) -> f32 {
+    let turn = (t % 20).to_f32() / 10.0
+    by * std.f32.abs(turn - 1.0)
+}
+
+fn piece(mut v: ui.View<Msg>, key: str, w: f32, h: f32, style: ui.Style) {
+    let look = v.style(style)
+    v.stack(key, ui.Box { w: ui.Sizing.fixed(w), h: ui.Sizing.fixed(h), style: look }) { _v => () }
+}
+
+fn gap(mut v: ui.View<Msg>, key: str, w: f32, h: f32) { v.stack(key, ui.Box { w: ui.Sizing.fixed(w), h: ui.Sizing.fixed(h) }) { _v => () } }
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    let t = m.t
+    let a = ui.Style { bg: .Some(green()) }
+    let b = ui.Style { bg: .Some(blue()) }
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.3, pad: ui.Insets.all(20.25) }) { mut v =>
+        match m.case {
+            .Shift => {
+                if t > 0 { gap(mut v, "news", 50.0, wave(t, 90.0) + 3.7) }
+                piece(mut v, "a", 120.4, 40.7, a)
+                piece(mut v, "b", 90.0, 33.3, b)
+            }
+            .Animated => {
+                v.row("line", ui.Box { h: .Hug }) { mut v =>
+                    gap(mut v, "left", 1.0 + wave(t, 130.0), 1.0)
+                    piece(mut v, "a", 80.0 + wave(t, 61.3), 30.0 + wave(t, 40.0), a)
+                }
+                piece(mut v, "b", 90.0, 33.3, b)
+            }
+            .Sprung => {
+                v.row("line", ui.Box { h: .Hug }) { mut v =>
+                    gap(mut v, "left", if t % 20 < 5 { 1.0 } else { 211.0 }, 1.0)
+                    piece(mut v, "a", 100.0, 40.0, ui.Style { animate: true, ..a })
+                }
+                piece(mut v, "b", 90.0, 33.3, b)
+            }
+            .Scroll => v.scroll("outer", ui.Box { w: ui.Sizing.fixed(300.0), h: ui.Sizing.fixed(200.5) }) { mut v =>
+                gap(mut v, "top", 10.0, 20.6)
+                v.scroll("inner", ui.Box { w: ui.Sizing.fixed(260.0), h: ui.Sizing.fixed(120.0) }) { mut v =>
+                    gap(mut v, "first", 10.0, 30.3)
+                    piece(mut v, "a", 200.0, 24.6, a)
+                    piece(mut v, "b", 180.0, 24.6, b)
+                    gap(mut v, "last", 10.0, 160.0)
+                }
+                gap(mut v, "rest", 10.0, 400.0)
+            }
+            .Resize => {
+                let look = v.style(a)
+                v.stack("a", ui.Box { w: .Fill, h: ui.Sizing.fixed(40.0), style: look }) { _v => () }
+                v.row("line", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                    v.stack("push", ui.Box { w: .Fill, h: ui.Sizing.fixed(1.0) }) { _v => () }
+                    piece(mut v, "b", 90.0, 33.3, b)
+                }
+            }
+            .Scaled => {
+                let look = v.style(ui.Style { scale: 0.7 + wave(t, 0.6), anchor_x: 0.2, anchor_y: 0.0 })
+                v.col("card", ui.Box { w: ui.Sizing.fixed(260.0), h: ui.Sizing.fixed(150.0), gap: 7.0, style: look }) { mut v =>
+                    piece(mut v, "a", 120.0, 40.0, ui.Style { scale: 0.8, anchor_x: 1.0, ..a })
+                    piece(mut v, "b", 90.0, 33.3, ui.Style { opacity: 0.5, ..b })
+                }
+            }
+            .Popup => {
+                piece(mut v, "a", 120.0, 40.0, a)
+                let layer = v.style(ui.Style { overlay: true })
+                let y = 90.0 + wave(t, 60.0)
+                v.stack("popup", ui.Box { w: ui.Sizing.fixed(300.0), h: ui.Sizing.fixed(260.0), pad: ui.Insets { left: 30.0, top: y, right: 0.0, bottom: 0.0 }, style: layer }) { mut v =>
+                    piece(mut v, "b", 140.0, 60.0, b)
+                }
+            }
+            .Rounded => {
+                gap(mut v, "top", 5.0, 1.0 + wave(t, 50.0))
+                piece(mut v, "a", 120.0, 60.0, ui.Style { radii: .Some(ui.CornerRadii.new(4.0, 12.0, 20.0, 8.0)), ..a })
+                piece(mut v, "b", 90.0, 30.0, ui.Style { corners: .Capsule, ..b })
+            }
+            .Replaced => {
+                if t < 10 { piece(mut v, "a", 120.0, 40.0, a) } else {
+                    let look = v.style(a)
+                    v.row("a", ui.Box { w: ui.Sizing.fixed(170.0), h: ui.Sizing.fixed(55.5), style: look }) { _v => () }
+                }
+                piece(mut v, "b", 90.0, 33.3, b)
+            }
+            .Removed => {
+                if t < 10 || t > 24 { piece(mut v, "a", 120.0, 40.0, a) }
+                piece(mut v, "b", 90.0, 33.3, b)
+            }
+        }
+    }
+}
+
+fn on(mut _m: Model, move _msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> { move cmds }
+
+struct Rig {
+    g: veintap.overlay.Grab
+    s: ui.web.Surface<Msg>
+    m: Model
+    now: u64 = 1000000000
+    /// Where the pointer rests.
+    x: f32 = 60.0
+    y: f32 = 90.0
+}
+
+fn Rig.send(mut r: Rig, kind: u32, mods: u32, a: i32, b: i32) {
+    r.now += FRAME_NS
+    let _ = veintap.overlay.step(mut r.g, mut r.s, mut r.m, r.now, kind, mods, a, b, draw, on)
+}
+fn Rig.run(mut r: Rig, frames: u64) { for _ in 0..frames { r.send(0, 0, 0, 0) } }
+fn Rig.mouse(mut r: Rig, kind: u32, mods: u32, x: f32, y: f32) { r.send(kind, mods, (x * 16.0).to_i32(), (y * 16.0).to_i32()) }
+
+fn id_of(case: Case, key: str) -> ui.Id {
+    let root = ui.key("root")
+    match case {
+        .Animated | .Sprung => if key == "a" { root.child("line").child("a") } else { root.child("b") }
+        .Scroll => root.child("outer").child("inner").child(key)
+        .Resize => if key == "b" { root.child("line").child("b") } else { root.child("a") }
+        .Scaled => root.child("card").child(key)
+        .Popup => if key == "b" { root.child("popup").child("b") } else { root.child("a") }
+        _ => root.child(key)
+    }
+}
+
+fn Rig.seen(r: Rig, id: ui.Id) -> ui.Rect {
+    let .Some(node) = r.s.win.slab.v.decl.find(id) else { return ui.Rect.zero() }
+    veintap.visible_rect(r.s.win, node.to_u64()) ?? ui.Rect.zero()
+}
+fn Rig.has(r: Rig, id: ui.Id) -> bool { r.s.win.slab.v.decl.find(id) is .Some(_) }
+
+fn Rig.click(mut r: Rig, mods: u32, id: ui.Id) {
+    let at = r.seen(id)
+    let x = at.x + at.w * 0.3
+    let y = at.y + at.h / 2.0
+    for kind in [ui.engine.EV_MOVE, ui.engine.EV_DOWN, ui.engine.EV_UP] { r.mouse(kind, mods, x, y) }
+}
+
+fn open(case: Case, state: State) -> Rig {
+    let r = Rig {
+        g: veintap.overlay.Grab.new(veintap.index.Index {}, veintap.overlay.Options { toolbar: .Never })
+        s: ui.web.Surface.open<Msg>(480.0, 360.0, false), m: Model { case }
+    }
+    r.run(3)
+    if state is .Off { return move r }
+    r.g.activate(r.s.win)
+    let a = id_of(case, "a")
+    let at = r.seen(a)
+    let x = at.x + at.w * 0.3
+    let y = at.y + at.h / 2.0
+    match state {
+        .Off => ()
+        .Hovered => r.mouse(ui.engine.EV_MOVE, 0, x, y)
+        .Selected => r.click(2, a)
+        .Several => { r.click(2, a); r.click(2, id_of(case, "b")) }
+        .Dragged => {
+            r.mouse(ui.engine.EV_MOVE, 0, at.x - 3.0, at.y - 3.0)
+            r.mouse(ui.engine.EV_DOWN, 0, at.x - 3.0, at.y - 3.0)
+            r.mouse(ui.engine.EV_MOVE, 0, at.x + at.w + 5.0, at.y + at.h + 6.0)
+        }
+        .Copied => r.click(0, a)
+        .Menu => {
+            r.mouse(ui.engine.EV_MOVE, 65536, x, y)
+            r.mouse(ui.engine.EV_DOWN, 65536, x, y)
+            r.mouse(ui.engine.EV_UP, 65536, x, y)
+            r.run(20)
+        }
+        .Comment => { r.mouse(ui.engine.EV_MOVE, 0, x, y); r.send(ui.engine.EV_KEY, 0, 13, 0) }
+    }
+    move r
+}
+
+/// Moves the app on by one frame. Nothing tells the overlay.
+fn Rig.play(mut r: Rig) {
+    r.m.t += 1
+    match r.m.case {
+        .Scroll => {
+            if r.g.mode is .Comment | .Menu { .. } {
+                // They keep the wheel from the app, so here the app scrolls by itself.
+                let _ = r.s.win.eph.scroll_by(ui.key("root").child("outer").child("inner"), if r.m.t < 26 { 7.3 } else { 0.0 - 9.1 }, 140.0, r.now)
+                r.run(1)
+                return
+            }
+            r.s.win.eph.pointer_x = r.x
+            r.s.win.eph.pointer_y = r.y
+            r.send(ui.engine.EV_SCROLL, 0, 0, if r.m.t < 26 { 0 - 11 * 16 } else { 17 * 16 })
+        }
+        .Resize => {
+            let w = 480.0 + wave(r.m.t, 141.0) - 141.0
+            r.send(ui.engine.EV_RESIZE, 0, (w * 16.0).to_i32(), 360 * 16)
+        }
+        _ => { r.s.win.invalidate(); r.run(1) }
+    }
+}
+
+@derive(Copy)
+struct Drawn { rect: ui.Rect, alpha: f32, radii: [f32; 4] }
+
+fn is_ink(fill: [f32; 4], c: ui.Color) -> bool {
+    if !(fill[3] > 0.0) { return false }
+    std.f32.abs(fill[0] / fill[3] - c.r) < 0.02 && std.f32.abs(fill[1] / fill[3] - c.g) < 0.02 && std.f32.abs(fill[2] / fill[3] - c.b) < 0.02
+}
+
+/// The visible part of every box drawn in one colour.
+fn Rig.drawn(r: Rig, c: ui.Color) -> Vec<Drawn> {
+    let out: Vec<Drawn> = []
+    for q in r.s.shell.core.fb.quads {
+        let half = std.simd.f16x4.to_array(q.fill)
+        let fill: [f32; 4] = [half[0].to_f32(), half[1].to_f32(), half[2].to_f32(), half[3].to_f32()]
+        if !is_ink(fill, c) { continue }
+        let at = std.simd.f32x4.to_array(q.rect)
+        let clip = std.simd.f32x4.to_array(q.clip)
+        let whole = ui.Rect { x: at[0], y: at[1], w: at[2], h: at[3] }
+        let radii = std.simd.f16x4.to_array(q.radii)
+        let room = ui.Rect { x: 0.0, y: 0.0, w: r.s.win.vp().w, h: r.s.win.vp().h }
+        let rect = cut(whole, room)
+        if clip[2] != 0.0 || clip[3] != 0.0 || clip[0] != 0.0 || clip[1] != 0.0 { rect = cut(rect, ui.Rect { x: clip[0], y: clip[1], w: clip[2], h: clip[3] }) }
+        if rect.w > 0.0 && rect.h > 0.0 {
+            out.push(Drawn { rect, alpha: fill[3], radii: [radii[0].to_f32(), radii[1].to_f32(), radii[2].to_f32(), radii[3].to_f32()] })
+        }
+    }
+    out
+}
+
+fn cut(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    ui.Rect { x, y, w: std.num.max(std.num.min(a.right(), b.right()) - x, 0.0), h: std.num.max(std.num.min(a.bottom(), b.bottom()) - y, 0.0) }
+}
+
+fn worst(a: f32, b: f32) -> f32 { std.num.max(a, b) }
+
+fn edges_apart(a: ui.Rect, b: ui.Rect) -> f32 {
+    worst(worst(std.f32.abs(a.x - b.x), std.f32.abs(a.y - b.y)), worst(std.f32.abs(a.right() - b.right()), std.f32.abs(a.bottom() - b.bottom())))
+}
+
+/// What the app drew for a mark; the scene's own rectangle for a box without a colour.
+fn Rig.element(r: Rig, id: ui.Id) -> Option<Drawn> {
+    for key in ["a", "b"] {
+        if id != id_of(r.m.case, key) { continue }
+        let found = r.drawn(if key == "a" { green() } else { blue() })
+        return if found.is_empty() { .None } else { .Some(found[0]) }
+    }
+    let rect = r.seen(id)
+    if rect.w > 0.0 { .Some(Drawn { rect, alpha: 1.0, radii: [0.0, 0.0, 0.0, 0.0] }) } else { .None }
+}
+
+@derive(Copy)
+struct Score { outline: f32 = 0.0, label: f32 = 0.0, corner: f32 = 0.0, checked: u64 = 0, labels: u64 = 0, strays: u64 = 0 }
+
+fn box_in(base: ui.Id, key: str, ix: u64) -> ui.Id { base.child(key).index(ix).child("box") }
+
+/// How far the arrow of a label is from where it should touch `rect`.
+fn Rig.label_off(r: Rig, key: str, ix: u64, rect: ui.Rect) -> f32 {
+    let outer = box_in(ui.key("veintap.overlay"), key, ix)
+    let panel = r.seen(box_in(outer, "panel", 0))
+    let tip = r.seen(box_in(outer, "arrow", 0))
+    if !(panel.w > 0.0) { return 1000.0 }
+    let room = r.s.win.vp()
+    let middle = tip.x + tip.w / 2.0
+    let across = worst(worst(rect.x - middle, middle - rect.right()), 0.0)
+    if panel.x < 8.5 || panel.right() > room.w - 8.5 || rect.w < 32.0 { across = 0.0 }
+    let is_above = tip.y > panel.y
+    let down = if is_above { std.f32.abs(tip.bottom() - (rect.y - 4.0)) } else { std.f32.abs(tip.y - (rect.bottom() + 4.0)) }
+    // With no room on either side, the label stays in the window.
+    if panel.y < 8.5 || panel.bottom() > room.h - 8.5 { down = 0.0 }
+    worst(across, down)
+}
+
+fn Rig.check(r: Rig, state: State, mut score: Score) {
+    let marks: Vec<ui.Id> = []
+    for mark in r.g.picked { marks.push(mark.id) }
+    for mark in r.g.covered { marks.push(mark.id) }
+    for mark in r.g.feedback.marks { marks.push(mark.id) }
+    if r.g.target is .Some(mark) && !marks.contains(mark.id) && !(state is .Dragged) && (marks.is_empty() || state is .Selected | .Several) { marks.push(mark.id) }
+    let outlines = r.drawn(veintap.overlay.blood())
+    if state is .Dragged { outlines.retain({ box => box.alpha > 0.065 }) }
+    let visible: u64 = 0
+    for id in marks {
+        let .Some(want) = r.element(id) else { continue }
+        visible += 1
+        let best: f32 = 1000.0
+        let corner: f32 = 0.0
+        for box in outlines {
+            let off = edges_apart(box.rect, want.rect)
+            if off >= best { continue }
+            best = off
+            corner = 0.0
+            for i in 0..4 { corner = worst(corner, std.f32.abs(box.radii[i] - want.radii[i])) }
+        }
+        score.outline = worst(score.outline, best)
+        if r.m.case is .Rounded { score.corner = worst(score.corner, corner) }
+        score.checked += 1
+        // When its element goes, a menu or a comment closes and picking goes on.
+        let key: Option<str> = if r.g.mode is .Menu { .. } { .Some("menu") } else if r.g.mode is .Comment { .Some("note") }
+            else if state is .Copied { .Some("message") } else if state is .Selected | .Several | .Dragged { .None } else { .Some("label") }
+        // While a label comes from another element, only the outline has to be right.
+        let is_settled = !(r.g.flow.run_ns + 340 * 1000000 > r.now || r.g.flow.glide_ns + 260 * 1000000 > r.now)
+        if key is .Some(name) && is_settled { score.labels += 1; score.label = worst(score.label, r.label_off(name, 0, want.rect)) }
+    }
+    for i in 0..r.g.picked.len() {
+        if r.element(r.g.picked[i].id) is .Some(want) { score.label = worst(score.label, r.label_off("picked-tag", i, want.rect)) }
+    }
+    if outlines.len() != visible { score.strays += 1 }
+    if visible == 0 && state is .Copied | .Menu | .Comment {
+        for key in ["message", "menu", "note"] { if r.has(box_in(ui.key("veintap.overlay"), key, 0)) { score.strays += 1 } }
+    }
+}
+
+fn play_all(case: Case) -> Score {
+    let score = Score {}
+    for state in STATES {
+        let r = open(case, state)
+        r.check(state, mut score)
+        for _ in 0..FRAMES { r.play(); r.check(state, mut score) }
+    }
+    score
+}
+
+fn table() -> Vec<str> {
+    let out: Vec<str> = []
+    for case in CASES {
+        let s = play_all(case)
+        let is_good = s.outline <= LIMIT_PT && s.label <= LIMIT_PT && s.corner <= LIMIT_PT && s.strays == 0 && s.checked > FRAMES * 3 && s.labels >= 10
+        out.push("${if is_good { "ok" } else { "OFF" }} $case outline ${s.outline} label ${s.label} corner ${s.corner} strays ${s.strays} of ${s.checked}, labels ${s.labels}")
+    }
+    out
+}
+
+test "annotations stay on their elements on every frame" {
+    let lines = table()
+    let bad: u64 = 0
+    for line in lines { if !line.starts_with("ok") { bad += 1 } }
+    std.test.assert_eq(std.text.join(lines, "\n"), bad, 0)
+}
+
+test "the app draws the same with and without the overlay" {
+    for case in CASES {
+        for state in STATES {
+            let r = open(case, state)
+            // An open menu or comment keeps the wheel from the app.
+            if case is .Scroll && state is .Menu | .Comment { continue }
+            let bare = open(case, .Off)
+            bare.now = r.now
+            bare.x = r.g.x
+            bare.y = r.g.y
+            for _ in 0..FRAMES {
+                r.play()
+                bare.play()
+                bare.now = r.now
+                for node in 0..bare.s.win.slab.v.decl.len() {
+                    let id = bare.s.win.slab.v.decl.id[node]
+                    std.test.assert_eq("$case $state at ${r.m.t}: node $node", r.seen(id), bare.seen(id))
+                }
+            }
+        }
+    }
+}
+
+test "an overlay that is off adds no nodes and no frames" {
+    for case in CASES {
+        let r = open(case, .Off)
+        let s = ui.web.Surface.open<Msg>(480.0, 360.0, false)
+        let m = Model { case }
+        let now: u64 = 1000000000
+        for _ in 0..3 { now += FRAME_NS; let _ = s.step_with(mut m, now, 0, 0, 0, 0, draw, on) }
+        for _ in 0..FRAMES {
+            r.s.win.invalidate()
+            s.win.invalidate()
+            r.run(1)
+            now += FRAME_NS
+            let _ = s.step_with(mut m, now, 0, 0, 0, 0, draw, on)
+        }
+        std.test.assert_eq("$case: nodes", r.s.win.node_count(), s.win.node_count())
+        std.test.assert_eq("$case: frames", r.s.win.frames, s.win.frames)
+    }
+}
+
+fn draw_text(_m: Model, mut v: ui.View<Msg>) {
+    let card = v.style(ui.Style { scale: 1.5, anchor_x: 0.0, anchor_y: 0.0 })
+    v.col("root", ui.Box { pad: ui.Insets.all(20.0), style: card }) { mut v =>
+        let look = v.style(ui.Style { pad: ui.Insets.xy(16.0, 4.0) })
+        v.text_box("a", "Moving", ui.Sizing.fixed(200.0), ui.Sizing.fixed(30.0), look)
+    }
+}
+
+test "the outline of a scaled text starts where its letters do" {
+    let r = open(.Shift, .Off)
+    for _ in 0..3 { r.s.win.invalidate(); r.now += FRAME_NS; let _ = r.s.step_with(mut r.m, r.now, 0, 0, 0, 0, draw_text, on) }
+    let run = std.simd.f32x4.to_array(r.s.shell.core.fb.runs[0].rect)
+    let seen = r.seen(ui.key("root").child("a"))
+    assert std.f32.abs(run[0] - seen.x) < LIMIT_PT
+}

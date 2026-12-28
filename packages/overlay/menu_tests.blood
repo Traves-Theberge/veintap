@@ -1,0 +1,133 @@
+/// The menu of an element.
+namespace veintap.overlay_tests
+
+fn with_menu() -> Rig {
+    let r = active()
+    r.right_click(add())
+    r.wait(400)
+    r
+}
+fn Rig.row(r: Rig, i: u64) -> ui.Rect { r.rect(on_panel("menu", "row", i)) }
+fn Rig.click_row(mut r: Rig, i: u64) {
+    let row = r.row(i)
+    r.click(0, row.x + 20.0, row.y + 12.0)
+}
+fn Rig.has_light(r: Rig) -> bool { r.has(on_panel("menu", "light", 0)) }
+fn Rig.light(r: Rig) -> f32 { r.rect(on_panel("menu", "light", 0)).y }
+
+test "the menu points at its element and lists shortcuts" {
+    let r = with_menu()
+    assert r.g.mode is .Menu { .. }
+    let menu = r.rect(panel("menu", 0))
+    let target = r.rect(add())
+    assert near(menu.y, target.bottom() + 12.0)
+    assert near(menu.h, 30.0 + 4.0 + 28.0 * 3.0 + 4.0) && menu.w >= 168.0
+    assert menu.x >= 4.0 && menu.right() <= 476.0
+    for text in ["draw.button", "Copy", "Copy path", "Comment", "Ctrl+C"] { assert r.says(text) }
+    assert !r.has_light()
+}
+
+test "each row does its work" {
+    let r = with_menu()
+    r.click_row(0)
+    assert r.copied() == add_text()
+    assert r.g.message() == "Copied"
+    r = with_menu()
+    r.click_row(2)
+    assert r.copied() == "src/main.blood:6:9"
+    r = with_menu()
+    r.click_row(1)
+    assert r.g.mode == .Comment
+    r.type_text("a")
+    r.key(13, 0)
+    assert r.copied().starts_with("a\n\n")
+    assert r.m.count == 0
+}
+
+test "the highlight appears on a row and slides to the next" {
+    let r = with_menu()
+    let first = r.row(0)
+    let second = r.row(1)
+    r.send(ui.engine.EV_MOVE, 0, ((first.x + 9.0) * 16.0).to_i32(), ((first.y + 9.0) * 16.0).to_i32())
+    r.send(0, 0, 0, 0)
+    assert near(r.light(), first.y)
+    r.wait(80)
+    r.send(ui.engine.EV_MOVE, 0, ((second.x + 9.0) * 16.0).to_i32(), ((second.y + 9.0) * 16.0).to_i32())
+    r.send(0, 0, 0, 0)
+    r.send(0, 0, 0, 0)
+    assert r.light() > first.y + 1.0 && r.light() < second.y - 1.0
+    r.wait(200)
+    assert near(r.light(), second.y)
+}
+
+test "arrows, Tab, Home and End move the highlight around the menu" {
+    let r = with_menu()
+    let keys = [(63233i32, 0u32, 0u64), (63233, 0, 1), (9, 0, 2), (63233, 0, 0), (63232, 0, 2), (9, SHIFT, 1), (63273, 0, 0), (63275, 0, 2)]
+    for (code, mods, row) in keys {
+        r.key(code, mods)
+        r.wait(200)
+        assert near(r.light(), r.row(row).y)
+    }
+    r.key(13, 0)
+    assert r.copied() == "src/main.blood:6:9"
+}
+
+test "Enter alone comments, and the copy shortcut copies" {
+    let r = with_menu()
+    r.key(13, 0)
+    assert r.g.mode == .Comment
+    r = with_menu()
+    r.key(99, CMD)
+    assert r.copied() == add_text()
+}
+
+test "Escape and a click outside close the menu, and nothing is copied" {
+    let r = with_menu()
+    r.key(27, 0)
+    assert r.g.mode == .Pick
+    r.wait(140)
+    assert !r.has(panel("menu", 0))
+    r.right_click(add())
+    r.click(0, 470.0, 10.0)
+    assert r.g.mode == .Pick
+    assert r.copied() == ""
+    assert r.g.is_active()
+}
+
+test "the menu grows out of the label, and goes when it closes" {
+    let r = active()
+    let (x, y) = r.center(add())
+    r.move_to(x, y)
+    r.send(ui.engine.EV_DOWN, RIGHT, (x * 16.0).to_i32(), (y * 16.0).to_i32())
+    r.send(0, 0, 0, 0)
+    let small = r.rect(panel("menu", 0))
+    r.wait(400)
+    let full = r.rect(panel("menu", 0))
+    assert small.w < full.w && small.h < full.h && small.h >= 30.0
+    r.send(ui.engine.EV_KEY, 0, 27, 0)
+    r.wait(140)
+    assert !r.has(panel("menu", 0))
+}
+
+test "Copy path can't be chosen when the source is unknown" {
+    let r = rig_with(veintap.index.Index { sites: [site(3, "v.col", "other", .Named, .None)] }, veintap.overlay.Options {}, false)
+    r.chord()
+    r.right_click(add())
+    r.wait(400)
+    r.click_row(2)
+    assert r.g.mode is .Menu { .. }
+    assert r.copied() == ""
+    for _ in 0..3 { r.key(63233, 0) }
+    r.wait(200)
+    assert near(r.light(), r.row(0).y)
+}
+
+test "a popup goes below its element, or above it, or else where it fits" {
+    let vp = ui.Size { w: 300.0, h: 200.0 }
+    let below = veintap.overlay.callout(ui.Rect { x: 100.0, y: 20.0, w: 40.0, h: 20.0 }, .None, 100.0, 90.0, 8.0, 4.0, vp)
+    assert !below.is_above && below.panel.y == 52.0 && below.panel.x == 70.0 && below.arrow_x == 50.0
+    let above = veintap.overlay.callout(ui.Rect { x: 260.0, y: 150.0, w: 40.0, h: 20.0 }, .Some(290.0), 100.0, 90.0, 8.0, 4.0, vp)
+    assert above.is_above && above.panel.bottom() == 138.0 && above.panel.right() == 296.0 && above.arrow_x == 84.0
+    let nowhere = veintap.overlay.callout(ui.Rect { x: 0.0, y: 0.0, w: 300.0, h: 200.0 }, .None, 100.0, 90.0, 8.0, 4.0, vp)
+    assert nowhere.panel.y == 106.0
+}

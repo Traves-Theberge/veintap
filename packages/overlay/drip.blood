@@ -1,0 +1,143 @@
+/// The drop under the toolbar while picking is on. It gathers, stretches and lets another one fall.
+namespace veintap.overlay
+
+const DRIP_W: f32 = 28.0
+const DROP_H: f32 = 20.0
+const FALL_PT: f32 = 34.0
+const DRIP_CYCLE_MS: u64 = 4700
+/// The share of a cycle after which the drop rests until the next one.
+const DRIP_REST: f32 = 0.92
+
+/// The left side of a drop from the toolbar to its tip: three curves, on a grid 28 wide whose
+/// middle is the drop's.
+struct Drop { at: f32, side: [(f32, f32); 10], glint: f32, ease: (f32, f32, f32, f32) }
+
+fn drops() -> [Drop; 6] {
+    let still: [(f32, f32); 10] = [(4.5, 0.0), (8.3, 0.2), (9.1, 1.35), (9.8, 3.0), (9.8, 3.64), (9.7, 1.16), (9.7, 4.6), (9.7, 7.18), (11.59, 8.99), (14.0, 8.99)]
+    [
+        Drop { at: 0.0, side: still, glint: -2.8, ease: (0.4, 0.0, 0.5, 1.0) },
+        Drop {
+            at: 0.44, side: [(2.0, 0.0), (6.8, 0.2), (9.3, 1.8), (10.0, 4.0), (10.0, 5.36), (9.0, 3.4), (9.0, 7.4), (9.0, 10.4), (11.2, 12.5), (14.0, 12.5)]
+            glint: 0.0, ease: (0.4, 0.0, 0.7, 0.6)
+        },
+        Drop {
+            at: 0.66, side: [(2.5, 0.0), (7.1, 0.2), (10.6, 2.25), (11.3, 5.0), (11.3, 6.48), (8.8, 4.54), (8.8, 8.7), (8.8, 11.82), (11.09, 14.0), (14.0, 14.0)]
+            glint: 1.3, ease: (0.6, 0.1, 0.9, 0.6)
+        },
+        Drop {
+            at: 0.76, side: [(5.0, 0.0), (8.6, 0.2), (11.8, 2.61), (12.5, 5.8), (12.5, 7.6), (9.3, 6.54), (9.3, 10.3), (9.3, 13.12), (11.37, 15.09), (14.0, 15.09)]
+            glint: 2.9, ease: (0.1, 0.7, 0.3, 1.0)
+        },
+        Drop {
+            at: 0.84, side: [(3.0, 0.0), (7.4, 0.2), (9.5, 1.62), (10.2, 3.6), (10.2, 4.64), (9.1, 2.28), (9.1, 6.2), (9.1, 9.14), (11.26, 11.2), (14.0, 11.2)]
+            glint: -1.2, ease: (0.42, 0.0, 0.58, 1.0)
+        },
+        Drop { at: DRIP_REST, side: still, glint: -2.8, ease: (0.0, 0.0, 1.0, 1.0) },
+    ]
+}
+
+/// The drop's shape at a share of its cycle.
+fn drop_at(share: f32) -> Drop {
+    let all = drops()
+    let i: u64 = 0
+    while i + 1 < all.len() && share >= all[i + 1].at { i += 1 }
+    if i + 1 == all.len() { return all[i].clone() }
+    let (x1, y1, x2, y2) = all[i].ease
+    let way = eased(x1, y1, x2, y2, (share - all[i].at) / (all[i + 1].at - all[i].at))
+    let out = all[i].clone()
+    for k in 0..10 {
+        let (ax, ay) = all[i].side[k]
+        let (bx, by) = all[i + 1].side[k]
+        out.side[k] = (mix(ax, bx, way), mix(ay, by, way))
+    }
+    out.glint = mix(all[i].glint, all[i + 1].glint, way)
+    out
+}
+
+const CURVE_STEPS: u64 = 6
+
+fn drop_outline(d: Drop) -> Vec<ui.canvas.Pt> {
+    let left: Vec<ui.canvas.Pt> = [ui.canvas.Pt.new(d.side[0].0, 0.0)]
+    for part in 0..3 {
+        let (x0, y0) = d.side[part * 3]
+        let (x1, y1) = d.side[part * 3 + 1]
+        let (x2, y2) = d.side[part * 3 + 2]
+        let (x3, y3) = d.side[part * 3 + 3]
+        for i in 1..CURVE_STEPS + 1 {
+            let t = i.to_f32() / CURVE_STEPS.to_f32()
+            let u = 1.0 - t
+            let (a, b, c, e) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t)
+            left.push(ui.canvas.Pt.new(a * x0 + b * x1 + c * x2 + e * x3, a * y0 + b * y1 + c * y2 + e * y3))
+        }
+    }
+    let out = left.clone()
+    for i in 1..left.len() {
+        let at = left[left.len() - 1 - i]
+        out.push(ui.canvas.Pt.new(DRIP_W - at.x, at.y))
+    }
+    out
+}
+
+/// Clotted where it leaves the toolbar, fresh at the tip.
+fn drop_ink(share: f32) -> ui.Color {
+    if share < 0.3 { return ui.Color.mix_srgb(rgb(0x5E0712u32), clot(), share / 0.3) }
+    if share < 0.75 { return ui.Color.mix_srgb(clot(), rgb(0xD4162Bu32), (share - 0.3) / 0.45) }
+    ui.Color.mix_srgb(rgb(0xD4162Bu32), rgb(0xB3001Bu32), ui.clamp01((share - 0.75) / 0.25))
+}
+
+/// The drop that falls: how far down, how large and how opaque.
+fn falling(share: f32) -> Option<(f32, f32, f32)> {
+    if share <= 0.72 || share >= 0.93 { return .None }
+    if share < 0.76 { let grown = (share - 0.72) / 0.04; return .Some((mix(-3.0, 0.0, grown), mix(0.4, 1.0, grown), grown)) }
+    if share < 0.92 { return .Some((FALL_PT * eased(0.5, 0.0, 0.9, 0.6, (share - 0.76) / 0.16), 1.0, 1.0)) }
+    .Some((FALL_PT, 1.0, 1.0 - (share - 0.92) / 0.01))
+}
+
+fn drip_share(since_ns: u64) -> f32 { (since_ns % (DRIP_CYCLE_MS * MS)).to_f32() / (DRIP_CYCLE_MS * MS).to_f32() }
+
+/// `out` is how far the drop has come out of the toolbar.
+fn draw_drip(mut c: ui.canvas.Ctx, share: f32, size: f32, out: f32) {
+    let across = size * mix(0.6, 1.0, out)
+    let down = size * out
+    if falling(share) is .Some((far, grown, alpha)) {
+        let heart = (16.2 + far) * down
+        let half = 2.5 * grown * size
+        flood(mut c, heart - half * 1.9, heart + half, { (y: f32) -> (f32, f32) =>
+            let wide = if y > heart { std.f32.sqrt(std.num.max(half * half - (y - heart) * (y - heart), 0.0)) } else {
+                let near = ui.clamp01(1.0 - (heart - y) / (half * 1.9))
+                half * near * (2.0 - near)
+            }
+            (14.0 - wide, 14.0 + wide)
+        }, { (_y: f32) -> ui.Color => fresh().with_alpha(half_layer(alpha)) })
+    }
+    let d = drop_at(share)
+    let corners: Vec<ui.canvas.Pt> = [ui.canvas.Pt.new(14.0 + (p.x - 14.0) * across, p.y * down) for p in drop_outline(d)]
+    let long = d.side[9].1 * down
+    flood_corners(mut c, corners, { (y: f32) -> ui.Color => drop_ink(y / long) })
+    let shine = ui.canvas.StrokeStyle { width: 1.1, ink: rgb(0xFFC9C4u32).with_alpha(0.7 * out), caps: ui.CAP_ROUND }
+    let y = d.glint
+    c.quad_bezier(ui.canvas.Pt.new(14.0 - 2.6 * across, (8.4 + y) * down), ui.canvas.Pt.new(14.0 - 3.1 * across, (6.6 + y) * down), ui.canvas.Pt.new(14.0 - 1.8 * across, (5.0 + y) * down), shine)
+}
+
+/// When the drop moves: all the time but for its rest at the end of a cycle.
+fn drip_span(start_ns: u64, now_ns: u64) -> Span {
+    let cycle = DRIP_CYCLE_MS * MS
+    let from = start_ns + (std.u64.saturating_sub(now_ns, start_ns) / cycle) * cycle
+    let rest = from + (cycle.to_f64() * DRIP_REST.to_f64()).to_u64()
+    if now_ns >= rest { Span { from_ns: from + cycle, to_ns: from + cycle * 2 } } else { Span { from_ns: from, to_ns: rest } }
+}
+
+/// It hangs from `bar` and falls out of the window where there is no room.
+fn Grab.paint_drip<Msg>(g: Grab, mut v: ui.View<Msg>, bar: ui.Rect) {
+    let out = g.bar.drip.at(g.now_ns)
+    if out <= 0.0 { return }
+    let size: f32 = match g.bar.state.edge { .Top => 1.3, .Bottom => 1.0, .Left | .Right => 0.8 }
+    let share = if g.is_reduced { 0.44 } else { drip_share(std.u64.saturating_sub(g.now_ns, g.bar.drip.start_ns)) }
+    let x = if g.bar.state.edge.is_across() { bar.x + 10.0 } else { bar.x - 1.0 }
+    let vp = v.vp()
+    let lap = thin(1.0, g.px)
+    let at = ui.Rect { x: snap(x, g.px), y: bar.bottom() - lap, w: DRIP_W, h: (DROP_H + FALL_PT) * size }
+    place(mut v, "drip", 0, vp, at, ui.Style {}) { mut v =>
+        v.canvas_static("blood", ui.Size { w: at.w, h: at.h }) { mut c => draw_drip(mut c, share, size, out) }
+    }
+}

@@ -1,0 +1,283 @@
+/// Calls whose key says little or nothing about where a node comes from: helpers that take a body,
+/// components that draw more than their own node, and components without a key.
+namespace veintap.calls_tests
+
+@derive(Copy, Eq)
+enum Msg { Go }
+@derive(Copy)
+struct State { is_ready: bool = false }
+
+/// The library, which the index doesn't have.
+fn card_titled(mut v: ui.View<Msg>, key: str, title: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, ui.Box { h: .Hug }) { mut v =>
+        v.col("head", ui.Box { h: .Hug }) { mut v => v.text("title", title, ui.StyleId.none()) }
+        body(mut v)
+    }
+}
+fn dialog(mut v: ui.View<Msg>, key: str, title: str) {
+    v.stack_at(key, 0, ui.Box { h: ui.Sizing.fixed(90.0) }) { mut v => v.button("dismiss", "Dismiss dialog", .Go) }
+    v.stack(key, ui.Box { h: .Hug }) { mut v =>
+        v.col("panel", ui.Box { h: .Hug }) { mut v =>
+            v.text("title", title, ui.StyleId.none())
+            v.text("body", "It is gone then", ui.StyleId.none())
+        }
+    }
+}
+fn chart(mut v: ui.View<Msg>) { v.stack("bars", ui.Box.fixed(40.0, 20.0)) { mut v => v.text("peak", "42", ui.StyleId.none()) } }
+fn heading(mut v: ui.View<Msg>, label: str) { v.text("heading", label, ui.StyleId.none()) }
+fn toned(mut v: ui.View<Msg>, _tone: str, key: str, label: str) { v.button(key, label, .Go) }
+
+/// The app, line by line as in `draw`.
+const SOURCE: str = """
+namespace app
+fn draw(s: State, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        kit_buttons(mut v)
+        cards(mut v)
+        if s.is_ready { v.text("state", "Ready", ui.StyleId.none()) } else { v.text("state", "Waiting", ui.StyleId.none()) }
+        lib.dialog(mut v, "ask", "Discard the sample?")
+        tabs(mut v)
+    }
+}
+fn section(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(title, ui.Box { h: .Hug }) { mut v =>
+        v.text("title", title, ui.StyleId.none())
+        body(mut v)
+    }
+}
+fn line(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { h: .Hug }) { mut v => body(mut v) }
+}
+fn kit_buttons(mut v: ui.View<Msg>) {
+    section(mut v, "Buttons") { mut v =>
+        line(mut v, "looks") { mut v =>
+            outline_button(mut v)
+            lib.toned(mut v, "danger", "ghost", "Ghost")
+        }
+    }
+}
+fn outline_button(mut v: ui.View<Msg>) { v.button("outline", "Outline", .Go) }
+fn cards(mut v: ui.View<Msg>) {
+    section(mut v, "Cards") { mut v =>
+        lib.card_titled(mut v, "player", "Venous Return") { mut v =>
+            lib.chart(mut v)
+            lib.heading(mut v, "Tonight")
+            v.text("length", "3:10", ui.StyleId.none())
+        }
+    }
+}
+fn tabs(mut v: ui.View<Msg>) {
+    v.row("tabs", ui.Box { h: .Hug }) { mut v => v.text("panel", "Overview", ui.StyleId.none()) }
+}
+fn never_called(mut v: ui.View<Msg>) {
+    section(mut v, "Idle") { mut v => v.text("peak", "Peak", ui.StyleId.none()) }
+}
+fn never_called_cards(mut v: ui.View<Msg>) {
+    section(mut v, "Cards") { mut v =>
+        lib.card_titled(mut v, "player", "Another") { mut v => v.text("length", "Long", ui.StyleId.none()) }
+    }
+}
+fn never_called_either(mut v: ui.View<Msg>) {
+    v.text("peak", "Peak", ui.StyleId.none())
+    v.text("beside", "Beside", ui.StyleId.none())
+}
+"""
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        kit_buttons(mut v)
+        cards(mut v)
+        if s.is_ready { v.text("state", "Ready", ui.StyleId.none()) } else { v.text("state", "Waiting", ui.StyleId.none()) }
+        dialog(mut v, "ask", "Discard the sample?")
+        tabs(mut v)
+    }
+}
+fn section(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(title, ui.Box { h: .Hug }) { mut v =>
+        v.text("title", title, ui.StyleId.none())
+        body(mut v)
+    }
+}
+fn line(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { h: .Hug }) { mut v => body(mut v) }
+}
+fn kit_buttons(mut v: ui.View<Msg>) {
+    section(mut v, "Buttons") { mut v =>
+        line(mut v, "looks") { mut v =>
+            outline_button(mut v)
+            toned(mut v, "danger", "ghost", "Ghost")
+        }
+    }
+}
+fn outline_button(mut v: ui.View<Msg>) { v.button("outline", "Outline", .Go) }
+fn cards(mut v: ui.View<Msg>) {
+    section(mut v, "Cards") { mut v =>
+        card_titled(mut v, "player", "Venous Return") { mut v =>
+            chart(mut v)
+            heading(mut v, "Tonight")
+            v.text("length", "3:10", ui.StyleId.none())
+        }
+    }
+}
+fn tabs(mut v: ui.View<Msg>) {
+    v.row("tabs", ui.Box { h: .Hug }) { mut v => v.text("panel", "Overview", ui.StyleId.none()) }
+}
+
+/// What the first lines about the node with this text say, up to the calls around it.
+fn about(s: State, text: str) -> str {
+    let w = ui.Scene.open<Msg>(64, 320.0, 640.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(s, mut sh, ui.OutlineText {}, draw)
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", SOURCE, mut index)
+    let r = veintap.Resolver.new(move index)
+    let d = w.slab.v.decl
+    for node in 0..d.len() {
+        if d.text_len[node] == 0u32 || veintap.text_at(d, node) != text { continue }
+        return r.format([r.element(w, node)], "", 1)
+    }
+    "nothing shows $text"
+}
+
+fn expect(text: str, first: str) needs { std.test.Asserts } {
+    let said = about(State {}, text)
+    std.test.assert_eq("$text\n$said", said.starts_with(first) && !said.contains("\n  or "), true)
+}
+
+test "what a helper draws beside the body that it is given is the helper's" {
+    expect("Buttons", "[<text \"Buttons\" key=\"title\"> in app.section (at app.blood:13:9)]")
+    expect("Cards", "[<text \"Cards\" key=\"title\"> in app.section (at app.blood:13:9)]")
+}
+
+test "a call in a function called from the body of a helper stands alone" {
+    expect("Outline", "[<button \"Outline\" key=\"outline\" role=\"button\"> in app.outline_button (at app.blood:28:42)]")
+    expect("Ghost", "[<lib.toned \"Ghost\" key=\"ghost\" role=\"button\"> in app.kit_buttons (at app.blood:24:13)]")
+}
+
+test "a text of a component is not taken for one with the same key in a function that isn't called there" {
+    expect("Venous Return", "[<text \"Venous Return\"> inside <lib.card_titled \"player\"> in app.cards (at app.blood:31:9)]")
+}
+
+test "a text of a component is not taken for something in a text of the app" {
+    expect("Discard the sample?", "[<text \"Discard the sample?\"> inside <lib.dialog \"ask\"> in app.draw (at app.blood:7:9)]")
+}
+
+test "a backdrop beside a panel, and its button, belong to the component's call" {
+    expect("Dismiss dialog", "[<button \"Dismiss dialog\" role=\"button\"> inside <lib.dialog \"ask\"> in app.draw (at app.blood:7:9)]")
+}
+
+test "a function that the app never calls is not where a component's part comes from" {
+    let said = about(State {}, "42")
+    std.test.assert_eq("$said", said.contains("never_called"), false)
+    // Not even where a function that is called has the same title and keys.
+    expect("3:10", "[<text \"3:10\" key=\"length\"> in app.cards (at app.blood:34:13)]")
+    expect("Venous Return", "[<text \"Venous Return\"> inside <lib.card_titled \"player\"> in app.cards (at app.blood:31:9)]")
+}
+
+test "components without a key, or with a label for one, are found by their place and their text" {
+    expect("42", "[<text \"42\"> inside <lib.chart> in app.cards (at app.blood:32:13)]")
+    expect("Tonight", "[<lib.heading \"Tonight\"> in app.cards (at app.blood:33:13)]")
+}
+
+test "one key in both branches of a condition leads to the branch that is shown" {
+    expect("Waiting", "[<text \"Waiting\" key=\"state\"> in app.draw (at app.blood:6:78)]")
+    let ready = about(State { is_ready: true }, "Ready")
+    assert ready.starts_with("[<text \"Ready\" key=\"state\"> in app.draw (at app.blood:6:25)]") && !ready.contains("\n  or ")
+}
+
+/// Two versions of the same page, of which the app draws one, through functions that take blocks.
+const PAGES: str = """
+namespace app
+fn draw_page(mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> (), layers: |mut ui.View<Msg>| -> ()) {
+    v.stack("root", b) { mut v =>
+        v.col("page", b) { mut v => body(mut v) }
+        layers(mut v)
+    }
+}
+fn draw(mut v: ui.View<Msg>) { draw_page(mut v, { mut v => live(mut v) }, { mut v => floats(mut v) }) }
+fn live(mut v: ui.View<Msg>) {
+    section(mut v, "Live") { mut v => lib.stat(mut v, "stat", "+6%") }
+}
+fn floats(mut v: ui.View<Msg>) { v.text("float", "Floating", s) }
+fn old_live(mut v: ui.View<Msg>) {
+    section(mut v, "Live") { mut v => v.text("change", "+6%", s) }
+}
+fn section(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(title, b) { mut v => v.text("title", title, s); body(mut v) }
+}
+"""
+
+fn stat(mut v: ui.View<Msg>, key: str, change: str) { v.row(key, ui.Box { h: .Hug }) { mut v => v.text("change", change, ui.StyleId.none()) } }
+
+fn draw_pages(_s: State, mut v: ui.View<Msg>) {
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
+        v.col("page", ui.Box { h: .Fill }) { mut v => section(mut v, "Live") { mut v => stat(mut v, "stat", "+6%") } }
+        v.text("float", "Floating", ui.StyleId.none())
+    }
+}
+
+test "what is drawn through a function that takes a block leads to where the block is written" {
+    let w = ui.Scene.open<Msg>(64, 320.0, 640.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, draw_pages)
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", PAGES, mut index)
+    let r = veintap.Resolver.new(move index)
+    let d = w.slab.v.decl
+    let said = ""
+    for node in 0..d.len() { if d.text_len[node] > 0u32 { said.push("${r.format([r.element(w, node)], "", 0)}\n") } }
+    std.test.assert_eq("\n$said", said.trim(), """
+[<text "Live" key="title"> in app.section (at app.blood:17:32)]
+[<text "+6%"> inside <lib.stat "stat"> in app.live (at app.blood:10:39)]
+[<text "Floating" key="float"> in app.floats (at app.blood:12:34)]
+""".trim())
+}
+
+const GIVEN: str = """
+namespace app
+fn draw(mut v: ui.View<Msg>) {
+    v.col("root", b) { mut v =>
+        section(mut v, "Charts") { mut v => graph(mut v, "days") }
+        section(mut v, "Table") { mut v =>
+            for ix in 0..list.len() { v.row(list[ix].number, b) { mut v => v.text("name", list[ix].name, s) } }
+        }
+        moved(mut v, "slide") { mut v => v.col("path", b) { mut v => v.text("dot", "Dot", s) } }
+    }
+}
+fn graph(mut v: ui.View<Msg>, key: str) { v.stack(key, b) { mut v => lib.paint(mut v, 1.0) } }
+fn moved(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(key, b) { mut v => v.row("stage", b) { mut v => body(mut v) } }
+}
+fn section(mut v: ui.View<Msg>, title: str, body: |mut ui.View<Msg>| -> ()) {
+    v.col(title, b) { mut v => v.text("title", title, s); body(mut v) }
+}
+"""
+
+fn draw_given(_s: State, mut v: ui.View<Msg>) {
+    let hug = ui.Box { h: .Hug }
+    v.col("root", ui.Box { h: .Fill }) { mut v =>
+        section(mut v, "Charts") { mut v => v.stack("days", hug) { mut v => v.stack("frame", hug) { mut v => v.text("peak", "42", ui.StyleId.none()) } } }
+        section(mut v, "Table") { mut v => for id in ["INV-1", "INV-2"] { v.row(id, hug) { mut v => v.text("name", "of $id", ui.StyleId.none()) } } }
+        v.col("slide", hug) { mut v => v.row("stage", hug) { mut v => v.col("path", hug) { mut v => v.text("dot", "Dot", ui.StyleId.none()) } } }
+    }
+}
+
+test "what a function draws in a box with the key that it was given is found" {
+    let w = ui.Scene.open<Msg>(64, 320.0, 640.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, draw_given)
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", GIVEN, mut index)
+    let r = veintap.Resolver.new(move index)
+    let root = ui.key("root")
+    let said = ""
+    for id in [root.child("Charts").child("days").child("frame"), root.child("Table").child("INV-2"), root.child("Table").child("INV-2").child("name"), root.child("slide").child("stage").child("path")] {
+        said.push("${r.format([r.element(w, (w.slab.v.decl.find(id) ?? 0).to_u64())], "", 0)}\n")
+    }
+    std.test.assert_eq("\n$said", said.trim(), """
+[<lib.paint "42"> in app.graph (at app.blood:11:70)]
+[<row "of INV-2"> in row 2 in app.draw (at app.blood:6:39)]
+[<text "of INV-2" key="name"> in row 2 in app.draw (at app.blood:6:76)]
+[<col "Dot" key="path"> in app.draw (at app.blood:8:42)]
+""".trim())
+}

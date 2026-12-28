@@ -1,0 +1,130 @@
+/// Picks real `ui.kit` components, part by part. Their own nodes are not in the index.
+namespace veintap.parts_tests
+
+const SOURCE: str = """
+namespace app
+
+fn draw(mut v: ui.View<Msg>) {
+    v.col("root", b) { mut v =>
+        ui.kit.badge(mut v, "urgent", "Urgent need", .Danger, .Dark)
+        ui.kit.switch_compact(mut v, "wake", "Wake me", true, 1, .Dark)
+        ui.kit.checkbox(mut v, "remind", "Send reminders", .Checked, 2, .Dark)
+        ui.kit.progress_bar(mut v, "progress", 0.5, 0.0, .Dark)
+        ui.kit.card(mut v, "card", 16.0, 4.0, 8.0, .Dark) { mut v =>
+            v.text("name", "Ada", s)
+            v.button("go", "Go", 3)
+        }
+        ui.kit.select(mut v, "type", "Any type", types, .None, true, .Dark, 4, { ix => 5 })
+    }
+}
+"""
+
+fn draw(_m: u32, mut v: ui.View<u32>) {
+    v.col("root", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(10.0) }) { mut v =>
+        ui.kit.badge(mut v, "urgent", "Urgent need", .Danger, .Dark)
+        ui.kit.switch_compact(mut v, "wake", "Wake me", true, 1, .Dark)
+        ui.kit.checkbox(mut v, "remind", "Send reminders", .Checked, 2, .Dark)
+        ui.kit.progress_bar(mut v, "progress", 0.5, 0.0, .Dark)
+        ui.kit.card(mut v, "card", 16.0, 4.0, 8.0, .Dark) { mut v =>
+            v.text("name", "Ada", ui.StyleId.none())
+            v.button("go", "Go", 3)
+        }
+        ui.kit.select(mut v, "type", "Any type", ["A positive", "B positive"], .None, true, .Dark, 4, { _ix => 5 })
+    }
+}
+
+fn scene() -> ui.Scene<u32> {
+    let w = ui.Scene.open<u32>(128, 400.0, 500.0)
+    w.prefer(.Reduced)
+    let sh = ui.Window.headless(.Dark)
+    for _ in 0..4 {
+        w.invalidate()
+        let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw)
+    }
+    move w
+}
+
+fn resolver() -> veintap.Resolver {
+    let index = veintap.index.Index {}
+    veintap.index.scan("src/app.blood", SOURCE, mut index)
+    veintap.Resolver.new(move index)
+}
+
+fn at(key: str) -> ui.Id { ui.key("root").child(key) }
+
+fn node_of(w: ui.Scene<u32>, id: ui.Id) -> u64 { (w.slab.v.decl.find(id) ?? 0).to_u64() }
+
+/// The first line of the text and the label, for a pick at the middle of a node.
+fn picked(w: ui.Scene<u32>, id: ui.Id) -> (str, str, ui.Id) {
+    let r = resolver()
+    let rect = veintap.visible_rect(w, node_of(w, id)) ?? ui.Rect.zero()
+    let .Some(node) = r.pick(w, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0, ui.Id.none()) else { return ("nothing", "", ui.Id.none()) }
+    let element = r.element(w, node)
+    let text = r.format([element.clone()], "", 0)
+    (move text, r.name(element), w.slab.v.decl.id[node])
+}
+
+test "each visible part of a component is picked by itself, and says what it is inside" {
+    let w = scene()
+    let cases: Vec<(ui.Id, str, str)> = [
+        (at("urgent").child("label"), "[<text \"Urgent need\"> inside <ui.kit.badge \"urgent\"> in app.draw (at src/app.blood:5:9)]", "badge.text"),
+        (at("wake").child("overlay").child("track").child("rail").child("thumb"), "[<switch \"Wake me\" on> inside <ui.kit.switch_compact \"wake\"> in app.draw (at src/app.blood:6:9)]", "switch_compact.switch"),
+        (at("remind").child("overlay").child("box").child("mark"), "[<checkbox \"Send reminders\" checked> inside <ui.kit.checkbox \"remind\"> in app.draw (at src/app.blood:7:9)]", "checkbox.checkbox"),
+    ]
+    for case in cases {
+        let (id, text, name) = case
+        let (got_text, got_name, got_id) = picked(w, id)
+        std.test.assert_eq("text $got_text", got_text, text)
+        std.test.assert_eq("name $got_name", got_name, name)
+        assert got_id == id
+    }
+}
+
+test "the whole component is named with the function that calls it" {
+    let w = scene()
+    let r = resolver()
+    let element = r.element(w, node_of(w, at("urgent")))
+    std.test.assert_eq("text", r.format([element.clone()], "", 0), "[<ui.kit.badge \"Urgent need\" key=\"urgent\"> in app.draw (at src/app.blood:5:9)]")
+    std.test.assert_eq("name", r.name(element), "draw.badge")
+}
+
+test "the app's own elements in a component stay their own" {
+    let w = scene()
+    let (text, name, id) = picked(w, at("card").child("name"))
+    std.test.assert_eq("text", text, "[<text \"Ada\" key=\"name\"> in app.draw (at src/app.blood:10:13)]")
+    std.test.assert_eq("name", name, "draw.text")
+    assert id == at("card").child("name")
+}
+
+test "an option of an open select is picked with its number, and its bare label picks the option" {
+    let w = scene()
+    let item = at("type").child("menu").index(1)
+    let (text, name, id) = picked(w, item)
+    std.test.assert_eq("text $text", text, "[<button \"B positive\" role=\"button\"> in row 2 inside <ui.kit.select \"type\"> in app.draw (at src/app.blood:13:9)]")
+    std.test.assert_eq("name", name, "select.button")
+    assert veintap.is_within(w.slab.v.decl, node_of(w, id), node_of(w, item))
+}
+
+test "a rectangle takes what it covers whole, and otherwise the parts" {
+    let w = scene()
+    let r = resolver()
+    let whole = veintap.visible_rect(w, node_of(w, at("urgent"))) ?? ui.Rect.zero()
+    let nodes = r.pick_rect(w, ui.Rect { x: whole.x - 2.0, y: whole.y - 1.0, w: whole.w + 4.0, h: whole.h + 2.0 }, whole.right(), whole.bottom(), ui.Id.none())
+    assert nodes.len() == 1
+    assert w.slab.v.decl.id[nodes[0]] == at("urgent")
+    let part = r.pick_rect(w, ui.Rect { x: whole.x - 2.0, y: whole.y + 1.0, w: 12.0, h: 4.0 }, whole.x + 9.0, whole.y + 5.0, ui.Id.none())
+    assert part.len() == 1
+}
+
+test "the arrows climb from a part to its component and on to the app" {
+    let w = scene()
+    let r = resolver()
+    let node = node_of(w, at("wake").child("overlay").child("track").child("rail").child("thumb"))
+    let names: Vec<str> = [r.name(r.element(w, node))]
+    loop {
+        let .Some(up) = veintap.neighbour(w, node, .Out, ui.Id.none()) else { break }
+        node = up
+        names.push(r.name(r.element(w, node)))
+    }
+    std.test.assert_eq("${std.text.join(names, " ")}", std.text.join(names, " "), "switch_compact.switch switch_compact.switch switch_compact.switch switch_compact.switch draw.switch_compact draw.col")
+}

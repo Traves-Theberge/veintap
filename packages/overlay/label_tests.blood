@@ -1,0 +1,172 @@
+/// What the labels say, where they go, and their colours.
+namespace veintap.overlay_tests
+
+fn confirming() -> Rig {
+    let r = rig_with(sites(), veintap.overlay.Options { confirms_copy: true, ..quiet() }, false)
+    r.chord()
+    r.click_on(0, add())
+    r
+}
+
+test "a label fits its text and points at the pointer" {
+    let r = active()
+    r.hover(add())
+    r.wait(400)
+    let target = r.rect(add())
+    let label = r.rect(panel("label", 0))
+    assert near(label.h, 30.0)
+    assert near(label.y - target.bottom(), 4.0 + 8.0)
+    assert near(label.x + label.w / 2.0, target.x + target.w / 2.0) || near(label.x, 8.0)
+    // Thirteen points of text: eleven characters and the padding.
+    assert label.w > 80.0 && label.w < 110.0
+}
+
+test "a component is named by the function that calls it and its own name" {
+    let index = sites()
+    index.sites[3].component = true
+    index.sites[3].call = "hero.button"
+    let r = rig_with(move index, veintap.overlay.Options {}, false)
+    r.chord()
+    r.hover(add())
+    assert r.g.target is .Some(mark) && mark.component == "draw" && mark.tag == "button"
+    r.click_on(0, add())
+    assert r.copied().starts_with("[<hero.button \"Add one\" key=\"add\" role=\"button\"> in counter.draw")
+}
+
+test "a host that confirms copies shows them in progress" {
+    let r = confirming()
+    assert r.says("Copying…")
+    assert r.wakeup == .Now
+    r.wait(3000)
+    assert r.g.message() == "Copying…"
+    r.g.copy_done()
+    r.settle()
+    assert r.says("Copied")
+    r.wait(1600)
+    assert !r.has(layer())
+}
+
+test "a failed copy stays until it is retried or dismissed" {
+    let r = confirming()
+    assert r.copied() == add_text()
+    r.g.copy_failed()
+    r.wait(3000)
+    assert r.says("Couldn't copy")
+    r.key(13, 0)
+    assert r.copied() == add_text()
+    assert r.g.message() == "Copying…"
+    r.g.copy_failed()
+    r.wait(400)
+    let retry = r.rect(on_panel("message", "retry", 0))
+    r.click(0, retry.x + 5.0, retry.y + 5.0)
+    assert r.copied() == add_text()
+    r.g.copy_failed()
+    r.wait(400)
+    let ok = r.rect(on_panel("message", "ok", 0))
+    r.click(0, ok.x + 5.0, ok.y + 5.0)
+    assert r.g.message() == ""
+    assert r.copied() == ""
+    assert r.m.count == 0
+}
+
+test "Escape dismisses a failed copy, and other keys reach the app" {
+    let r = confirming()
+    r.g.copy_failed()
+    r.key(27, 0)
+    assert r.g.message() == ""
+    r.g.copy_failed()
+    assert r.g.message() == ""
+}
+
+test "elements chosen with Shift get a label each, and a drag one label for all" {
+    let r = active()
+    r.click_on(SHIFT, add())
+    r.click_on(SHIFT, reset())
+    r.send(ui.engine.EV_MODS, 0, 0, 0)
+    r.settle()
+    assert r.has(panel("message", 0)) && r.has(panel("message", 1))
+    r.wait(1700)
+    r.chord()
+    let from = r.rect(add())
+    let to = r.rect(reset())
+    r.mouse(ui.engine.EV_DOWN, 0, from.x - 4.0, from.y - 4.0)
+    r.mouse(ui.engine.EV_MOVE, 0, to.right() + 3.0, to.bottom() + 3.0)
+    r.mouse(ui.engine.EV_UP, 0, to.right() + 3.0, to.bottom() + 3.0)
+    assert r.has(panel("message", 0)) && !r.has(panel("message", 1))
+    r.wait(400)
+    let label = r.rect(panel("message", 0))
+    assert near(label.x + label.w / 2.0, (from.x + to.right()) / 2.0)
+    assert r.has(part(layer(), "copied", 0)) && r.has(part(layer(), "copied", 1))
+}
+
+test "a long comment wraps, grows and then scrolls to the caret" {
+    let r = active()
+    r.hover(add())
+    r.key(13, 0)
+    r.wait(400)
+    let one = r.rect(panel("note", 0))
+    assert near(one.w, 200.0) && near(one.h, 60.0)
+    let _ = r.g.insert_text("a comment with many words that go on for more than a single line of the panel")
+    r.settle()
+    let two = r.rect(panel("note", 0))
+    assert two.w <= 300.5 && two.h > one.h
+    let _ = r.g.insert_text("\n1\n2\n3\n4\n5\n6\n7\nlast")
+    r.settle()
+    r.wait(300)
+    let five = r.rect(panel("note", 0)).h
+    std.test.assert_eq("height $five", near(five, 26.0 + 5.0 + 16.0 * 5.0 + 3.0 + 7.0), true)
+    assert r.says("last|") && !r.says("a comment")
+    let _ = r.g.insert_text("Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft")
+    r.settle()
+    assert r.rect(panel("note", 0)).w <= 300.5
+}
+
+test "the button on a comment sends it" {
+    let r = active()
+    r.hover(add())
+    r.key(13, 0)
+    r.type_text("x")
+    r.wait(400)
+    let submit = r.rect(on_panel("note", "submit", 0))
+    r.click(0, submit.x + 8.0, submit.y + 8.0)
+    assert r.copied() == "x\n\n${add_text()}"
+}
+
+test "after a copy, blood rises in the label once" {
+    let r = active()
+    r.click_on(0, add())
+    let pool = on_panel("message", "pool", 0)
+    let last: f32 = 0.0
+    for _ in 0..70 {
+        r.send(0, 0, 0, 0)
+        let now = r.rect(part(pool, "fill", 0)).h
+        assert now >= last
+        last = now
+    }
+    assert near(last, r.rect(pool).h)
+}
+
+test "a name too long for its label loses its middle, and keeps what the element is" {
+    let index = sites()
+    index.sites[3].component = true
+    index.sites[3].call = "hero.button"
+    index.sites[3].owner = "counter.a_function_whose_name_goes_on_for_much_longer_than_any_label_has_room"
+    let r = rig_with(move index, quiet(), false)
+    r.chord()
+    r.hover(add())
+    assert r.says(".button") && r.says("a_function") && r.says("…") && r.says("room")
+    assert r.rect(panel("label", 0)).w <= 400.0 + 22.5
+}
+
+test "edges sit on device pixels once the host says how large they are" {
+    let r = active()
+    r.g.set_pixel_ratio(1.5)
+    r.hover(reset())
+    r.wait(400)
+    let want = r.rect(reset())
+    let seen = r.box_of("target")
+    for at in [seen.x, seen.y, seen.right(), seen.bottom()] { assert std.f32.abs(at * 1.5 - std.f32.round(at * 1.5)) < 0.001 }
+    assert std.f32.abs(seen.x - want.x) <= 0.334 && std.f32.abs(seen.bottom() - want.bottom()) <= 0.334
+    let label = r.rect(panel("label", 0))
+    assert std.f32.abs(label.x * 1.5 - std.f32.round(label.x * 1.5)) < 0.001
+}

@@ -1,0 +1,365 @@
+/// The toolbar: where it sits, how it is dragged, and what it remembers.
+namespace veintap.overlay
+
+const BAR_MARGIN: f32 = 16.0
+const BAR_LONG: f32 = 50.0
+const BAR_SHORT: f32 = 26.0
+const BAR_RADIUS: f32 = 13.0
+const FOLDED_LONG: f32 = 30.0
+const FOLDED_SHORT: f32 = 16.0
+const FOLDED_RADIUS: f32 = 10.0
+/// Where along the toolbar the action button ends and the chevron begins.
+const BAR_SPLIT: f32 = 25.0
+const BAR_ICON_MIDDLE: f32 = 15.0
+const BAR_CHEVRON_MIDDLE: f32 = 35.0
+const BAR_DRAG_START_PT: f32 = 5.0
+/// A fling carries the toolbar as far as it would travel in this time.
+const FLING_MS: f32 = 150.0
+
+const SHOW_DELAY_MS: u64 = 500
+const SHOW_MS: u64 = 400
+/// How long it fades in while it grows.
+const FRESH_MS: u64 = 250
+const SNAP_MS: u64 = 300
+const FOLD_MS: u64 = 140
+const UNFOLD_MS: u64 = 220
+const DIM_MS: u64 = 400
+const TURN_MS: u64 = 180
+const CHEVRON_MS: u64 = 150
+const SHAKE_MS: u64 = 300
+const TIP_DELAY_MS: u64 = 400
+const TIP_GRACE_MS: u64 = 800
+const TIP_FADE_MS: u64 = 180
+
+const ON_MS: u64 = 350
+const DRIP_OUT_MS: u64 = 700
+const DRIP_IN_MS: u64 = 280
+
+const DIM_SCALE: f32 = 0.97
+/// The pointer icon at rest points to the upper right.
+const ICON_ANGLE: f32 = -45.0
+const ICON_MIN_DISTANCE_PT: f32 = 4.0
+
+@derive(Copy, Eq, Show)
+pub enum Edge { Top, Bottom, Left, Right }
+
+/// What a click on an element does.
+@derive(Copy, Eq, Show)
+pub enum Action { Copy, CopyPath, Comment }
+
+/// What the toolbar remembers. A collapsed toolbar turns the shortcut off too.
+@derive(Copy, Eq, Show)
+pub struct BarState {
+    pub edge: Edge = .Bottom
+    /// How far along the edge, from 0 to 1.
+    pub ratio: f32 = 0.5
+    pub is_collapsed: bool = false
+    /// What a click does when picking was started from the toolbar.
+    pub action: Action = .Copy
+}
+
+/// `bottom 0.5 open copy`, for a host to store.
+pub fn BarState.text(b: BarState) -> str {
+    let edge = match b.edge { .Top => "top", .Bottom => "bottom", .Left => "left", .Right => "right" }
+    let ratio = std.f32.round(b.ratio * 10000.0).to_u64()
+    "$edge $ratio ${if b.is_collapsed { "folded" } else { "open" }} ${if b.action is .Comment { "comment" } else { "copy" }}"
+}
+
+/// Reads what `text` wrote. A part that can't be read keeps its default.
+pub fn BarState.parse(text: str) -> BarState {
+    let parts = text.split(" ")
+    if parts.len() != 4 { return BarState {} }
+    let ratio = std.num.parse_u64(parts[1]) ?? 5000
+    BarState {
+        edge: match parts[0] { "top" => .Top, "left" => .Left, "right" => .Right, _ => .Bottom }
+        ratio: std.num.min(ratio, 10000).to_f32() / 10000.0
+        is_collapsed: parts[2] == "folded"
+        action: if parts[3] == "comment" { .Comment } else { .Copy }
+    }
+}
+
+@derive(Copy, Eq)
+enum BarPhase { Still, Pressed, Dragging }
+
+struct Bar {
+    state: BarState = BarState {}
+    is_unsaved: bool = false
+    phase: BarPhase = .Still
+    is_hovered: bool = false
+    /// The dragged corner, or where a snap started from.
+    x: f32 = 0.0
+    y: f32 = 0.0
+    grip_x: f32 = 0.0
+    grip_y: f32 = 0.0
+    last_x: f32 = 0.0
+    last_y: f32 = 0.0
+    last_ns: u64 = 0
+    /// Points a millisecond.
+    speed_x: f32 = 0.0
+    speed_y: f32 = 0.0
+    show_ns: u64 = 0
+    shake_ns: u64 = 0
+    tip_ns: u64 = 0
+    is_tip_quick: bool = false
+    tip_gone_ns: u64 = 0
+    /// 1 while it flies to its place, then 0.
+    snap: Tween = Tween {}
+    /// 1 when collapsed.
+    fold: Tween = Tween {}
+    /// Opacity of the action.
+    inside: Tween = Tween { from: 1.0, to: 1.0 }
+    dim: Tween = Tween {}
+    turn: Tween = Tween {}
+    chevron: Tween = Tween {}
+    /// 1 while a drop hangs from it.
+    drip: Tween = Tween {}
+    /// 1 while picking is on.
+    on: Tween = Tween {}
+}
+
+fn Edge.is_across(e: Edge) -> bool { e is .Top | .Bottom }
+
+fn long_box(e: Edge, long: f32, short: f32) -> ui.Size {
+    if e.is_across() { ui.Size { w: long, h: short } } else { ui.Size { w: short, h: long } }
+}
+fn bar_size(e: Edge) -> ui.Size { long_box(e, BAR_LONG, BAR_SHORT) }
+
+fn along(ratio: f32, room: f32, size: f32) -> f32 { BAR_MARGIN + std.num.max(room - size - BAR_MARGIN * 2.0, 0.0) * ratio }
+
+/// The open toolbar's place.
+fn bar_home(e: Edge, ratio: f32, vp: ui.Size) -> ui.Rect {
+    let s = bar_size(e)
+    let far_x = std.num.max(vp.w - s.w - BAR_MARGIN, BAR_MARGIN)
+    let far_y = std.num.max(vp.h - s.h - BAR_MARGIN, BAR_MARGIN)
+    let (x, y): (f32, f32) = match e {
+        .Top => (along(ratio, vp.w, s.w), BAR_MARGIN)
+        .Bottom => (along(ratio, vp.w, s.w), far_y)
+        .Left => (BAR_MARGIN, along(ratio, vp.h, s.h))
+        .Right => (far_x, along(ratio, vp.h, s.h))
+    }
+    ui.Rect { x, y, w: s.w, h: s.h }
+}
+
+/// The collapsed toolbar's place: flat on the edge, centred on the open one.
+fn bar_tab(e: Edge, ratio: f32, vp: ui.Size) -> ui.Rect {
+    let home = bar_home(e, ratio, vp)
+    let s = long_box(e, FOLDED_LONG, FOLDED_SHORT)
+    let x = within(home.x + (home.w - s.w) / 2.0, 0.0, vp.w - s.w)
+    let y = within(home.y + (home.h - s.h) / 2.0, 0.0, vp.h - s.h)
+    let (at_x, at_y): (f32, f32) = match e {
+        .Top => (x, 0.0)
+        .Bottom => (x, vp.h - s.h)
+        .Left => (0.0, y)
+        .Right => (vp.w - s.w, y)
+    }
+    ui.Rect { x: at_x, y: at_y, w: s.w, h: s.h }
+}
+
+/// The edge and ratio where a toolbar let go at `x`, `y` with this speed ends up.
+fn landing(x: f32, y: f32, s: ui.Size, speed_x: f32, speed_y: f32, vp: ui.Size) -> (Edge, f32) {
+    let end_x = x + speed_x * FLING_MS
+    let end_y = y + speed_y * FLING_MS
+    let top = end_y + s.h / 2.0
+    let bottom = vp.h - top
+    let left = end_x + s.w / 2.0
+    let right = vp.w - left
+    let least = std.num.min(std.num.min(top, bottom), std.num.min(left, right))
+    let e: Edge = if least == top { .Top } else if least == left { .Left } else if least == right { .Right } else { .Bottom }
+    let own = bar_size(e)
+    let room = (if e.is_across() { vp.w - own.w } else { vp.h - own.h }) - BAR_MARGIN * 2.0
+    let offset = (if e.is_across() { left - own.w / 2.0 } else { top - own.h / 2.0 }) - BAR_MARGIN
+    (e, if room <= 0.0 { 0.5 } else { within(offset / room, 0.0, 1.0) })
+}
+
+/// Where the toolbar is now.
+fn Bar.rect(b: Bar, vp: ui.Size, now_ns: u64) -> ui.Rect {
+    let home = bar_home(b.state.edge, b.state.ratio, vp)
+    if b.phase is .Dragging { return ui.Rect { x: b.x, y: b.y, w: home.w, h: home.h } }
+    let fold = b.fold.at(now_ns)
+    if fold > 0.0 { return mix_rect(home, bar_tab(b.state.edge, b.state.ratio, vp), fold) }
+    let away = b.snap.at(now_ns)
+    ui.Rect { x: mix(home.x, b.x, away), y: mix(home.y, b.y, away), w: home.w, h: home.h }
+}
+
+/// How far a shake pushes the toolbar along its edge.
+fn Bar.shake(b: Bar, now_ns: u64) -> f32 {
+    if b.shake_ns == 0 || now_ns >= b.shake_ns + SHAKE_MS * MS { return 0.0 }
+    let share = (now_ns - b.shake_ns).to_f32() / (SHAKE_MS * MS).to_f32()
+    let stops = [(0.0f32, 0.0f32), (0.15, -3.0), (0.3, 3.0), (0.45, -3.0), (0.6, 3.0), (0.75, -2.0), (0.9, 2.0), (1.0, 0.0)]
+    for i in 1..stops.len() {
+        let (to, x) = stops[i]
+        let (from, last_x) = stops[i - 1]
+        if share <= to { return mix(last_x, x, (share - from) / (to - from)) }
+    }
+    0.0
+}
+
+fn chevron_angle(e: Edge, is_collapsed: bool) -> f32 {
+    let open: f32 = match e { .Top => -90.0, .Bottom => 90.0, .Left => 180.0, .Right => 0.0 }
+    if is_collapsed { open + 180.0 } else { open }
+}
+
+/// The angle nearest to `from` that looks the same as `to`, so that an icon turns the short way.
+fn nearest_turn(from: f32, to: f32) -> f32 { to - std.f32.round((to - from) / 360.0) * 360.0 }
+
+fn Grab.has_toolbar(g: Grab) -> bool {
+    match g.options.toolbar {
+        .Always => true
+        // Collapsed it stays, because it is the only way back.
+        .WhileActive => g.is_active() || g.bar.state.is_collapsed || g.bar.phase is .Dragging
+        .Never => false
+    }
+}
+
+/// Whether the shortcut works: a collapsed toolbar turns it off.
+pub fn Grab.is_enabled(g: Grab) -> bool { g.options.toolbar is .Never || !g.bar.state.is_collapsed }
+
+/// Where the toolbar is and what it remembers.
+pub fn Grab.bar_state(g: Grab) -> BarState { g.bar.state }
+
+/// The state to store, once after each change that the user made.
+pub fn Grab.take_bar_state(mut g: Grab) -> Option<BarState> {
+    if !std.mem.replace(mut g.bar.is_unsaved, false) { return .None }
+    .Some(g.bar.state)
+}
+
+/// Puts the toolbar back as it was, without motion.
+pub fn Grab.restore_bar(mut g: Grab, state: BarState) {
+    g.bar.state = BarState { ratio: if state.ratio >= 0.0 { within(state.ratio, 0.0, 1.0) } else { 0.5 }, ..state }
+    if state.action is .CopyPath { g.bar.state.action = .Copy }
+    g.bar.phase = .Still
+    g.bar.snap.jump(0.0)
+    g.bar.fold.jump(if state.is_collapsed { 1.0 } else { 0.0 })
+    g.bar.inside.jump(if state.is_collapsed { 0.0 } else { 1.0 })
+    g.bar.chevron.jump(chevron_angle(state.edge, state.is_collapsed))
+    if !g.is_enabled() { g.deactivate() }
+    g.is_dirty = true
+}
+
+/// Collapses the toolbar, which also stops picking, or opens it again.
+pub fn Grab.collapse_bar(mut g: Grab, is_collapsed: bool) {
+    if g.bar.state.is_collapsed == is_collapsed { return }
+    g.hide_tip()
+    g.close_menu()
+    g.bar.state.is_collapsed = is_collapsed
+    g.bar.is_unsaved = true
+    if is_collapsed { g.end_hold(); g.deactivate() }
+    let now = g.now_ns
+    g.bar.fold.go(if is_collapsed { 1.0 } else { 0.0 }, now, g.length(if is_collapsed { FOLD_MS } else { UNFOLD_MS }), .Drawer)
+    if is_collapsed { g.bar.inside.go(0.0, now, g.length(100), .Drawer) } else { g.bar.inside.go(1.0, now + g.length(80), g.length(180), .Drawer) }
+    g.turn_chevron()
+    g.is_dirty = true
+}
+
+fn Grab.turn_chevron(mut g: Grab) {
+    let to = nearest_turn(g.bar.chevron.to, chevron_angle(g.bar.state.edge, g.bar.state.is_collapsed))
+    g.bar.chevron.go(to, g.now_ns, g.length(CHEVRON_MS), .Drawer)
+}
+
+fn Grab.is_over_bar(g: Grab, vp: ui.Size) -> bool {
+    g.has_toolbar() && g.bar.rect(vp, g.now_ns).contains(g.x, g.y)
+}
+
+fn Grab.hide_tip(mut g: Grab) {
+    if g.bar.tip_ns == 0 { return }
+    if g.now_ns >= g.bar.tip_ns { g.bar.tip_gone_ns = g.now_ns; g.is_dirty = true }
+    g.bar.tip_ns = 0
+}
+
+/// Shows the tip at once when another was there a moment ago.
+fn Grab.wait_for_tip(mut g: Grab) {
+    if g.bar.tip_ns != 0 { return }
+    g.bar.is_tip_quick = g.bar.tip_gone_ns != 0 && g.now_ns < g.bar.tip_gone_ns + TIP_GRACE_MS * MS
+    g.bar.tip_ns = if g.bar.is_tip_quick { g.now_ns } else { g.now_ns + TIP_DELAY_MS * MS }
+    g.is_dirty = true
+}
+
+fn Grab.hover_bar(mut g: Grab, vp: ui.Size) {
+    let is_over = g.is_over_bar(vp)
+    if g.bar.is_hovered != is_over { g.bar.is_hovered = is_over; g.is_dirty = true }
+    let has_tip = is_over && !g.is_active() && !g.bar.state.is_collapsed && g.bar.phase is .Still && !g.has_open_menu()
+        && g.spot is .Some(.BarAction)
+    if has_tip { g.wait_for_tip() } else { g.hide_tip() }
+}
+
+/// The action icon follows the pointer while picking.
+fn Grab.point_icon(mut g: Grab, vp: ui.Size) {
+    if !g.is_active() || g.x < 0.0 {
+        let to = nearest_turn(g.bar.turn.to, 0.0)
+        g.bar.turn.go(to, g.now_ns, g.length(TURN_MS), .Drawer)
+        return
+    }
+    let rect = g.bar.rect(vp, g.now_ns)
+    let is_across = g.bar.state.edge.is_across()
+    let dx = g.x - rect.x - (if is_across { BAR_ICON_MIDDLE } else { BAR_SHORT / 2.0 })
+    let dy = g.y - rect.y - (if is_across { BAR_SHORT / 2.0 } else { BAR_ICON_MIDDLE })
+    if dx * dx + dy * dy < ICON_MIN_DISTANCE_PT * ICON_MIN_DISTANCE_PT { return }
+    let angle = std.f32.atan2(dy, dx) * 180.0 / std.f32.PI - ICON_ANGLE
+    g.bar.turn.go(nearest_turn(g.bar.turn.to, angle), g.now_ns, g.length(TURN_MS), .Drawer)
+}
+
+fn Grab.grab_bar(mut g: Grab, vp: ui.Size) {
+    let rect = g.bar.rect(vp, g.now_ns)
+    g.bar.phase = .Pressed
+    g.bar.grip_x = g.x - rect.x
+    g.bar.grip_y = g.y - rect.y
+    g.bar.last_x = g.x
+    g.bar.last_y = g.y
+    g.bar.last_ns = g.now_ns
+    g.bar.speed_x = 0.0
+    g.bar.speed_y = 0.0
+}
+
+fn Grab.pull_bar(mut g: Grab) {
+    if g.bar.phase is .Pressed {
+        let is_flying = g.bar.snap.at(g.now_ns) > 0.0
+        let dx = g.x - g.bar.last_x
+        let dy = g.y - g.bar.last_y
+        if g.bar.state.is_collapsed || is_flying || dx * dx + dy * dy <= BAR_DRAG_START_PT * BAR_DRAG_START_PT { return }
+        g.bar.phase = .Dragging
+        g.lift()
+        g.hide_tip()
+        g.close_menu()
+    }
+    if !(g.bar.phase is .Dragging) { return }
+    if g.now_ns > g.bar.last_ns {
+        let ms = (g.now_ns - g.bar.last_ns).to_f32() / MS.to_f32()
+        g.bar.speed_x = (g.x - g.bar.last_x) / ms
+        g.bar.speed_y = (g.y - g.bar.last_y) / ms
+    }
+    g.bar.last_x = g.x
+    g.bar.last_y = g.y
+    g.bar.last_ns = g.now_ns
+    g.bar.x = g.x - g.bar.grip_x
+    g.bar.y = g.y - g.bar.grip_y
+    g.is_dirty = true
+}
+
+fn Grab.drop_bar(mut g: Grab, vp: ui.Size) {
+    let was_dragging = g.bar.phase is .Dragging
+    g.bar.phase = .Still
+    if !was_dragging { return }
+    let (edge, ratio) = landing(g.bar.x, g.bar.y, bar_size(g.bar.state.edge), g.bar.speed_x, g.bar.speed_y, vp)
+    g.bar.state.edge = edge
+    g.bar.state.ratio = ratio
+    g.bar.is_unsaved = true
+    g.bar.snap.jump(1.0)
+    g.bar.snap.go(0.0, g.now_ns, g.length(SNAP_MS), .Out)
+    g.turn_chevron()
+    g.is_dirty = true
+}
+
+/// Draws the toolbar back a little while it could be in the way of what is being picked.
+fn Grab.settle_bar(mut g: Grab) {
+    if !g.has_toolbar() { return }
+    if g.bar.show_ns == 0 {
+        g.bar.show_ns = std.num.max(g.now_ns, 1) + (if g.options.toolbar is .Always && !g.is_active() { g.length(SHOW_DELAY_MS) } else { 0 })
+    }
+    let is_dim = g.is_active() && !g.bar.is_hovered && g.bar.phase is .Still && !g.has_open_menu()
+    // A menu or a tip below the toolbar takes the drip's place.
+    let is_covered = g.menu.is_open && g.menu.kind is .Bar && !(g.bar.state.edge is .Bottom)
+    let hangs = g.is_active() && !g.bar.state.is_collapsed && g.bar.phase is .Still && !is_covered
+    g.bar.drip.go(if hangs { 1.0 } else { 0.0 }, g.now_ns, g.length(if hangs { DRIP_OUT_MS } else { DRIP_IN_MS }), if hangs { .Hang } else { .Retract })
+    g.bar.on.go(if g.is_active() { 1.0 } else { 0.0 }, g.now_ns, g.length(ON_MS), if g.is_active() { .Spring } else { .Out })
+    g.bar.dim.go(if is_dim { 1.0 } else { 0.0 }, g.now_ns, g.length(DIM_MS), .Out)
+}
