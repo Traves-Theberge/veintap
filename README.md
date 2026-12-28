@@ -19,7 +19,10 @@ Veintap is a port of [React Grab](https://github.com/aidenybai/react-grab) to Bl
 2. Point at an element and click it.
 3. Paste into your agent.
 
-<img src="docs/media/picked.webp" width="100%" alt="The number 1,284 on a page has a red outline, and a label below it says stat_card.strong">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/loop-still.webp">
+  <img src="docs/media/loop.webp" width="100%" alt="Someone holds Ctrl+C, clicks the number 1,284 on a page, and pastes into a coding agent. The agent gets the line src/main.blood:7:9.">
+</picture>
 
 What you paste is the element, the function that draws it, and where that is written:
 
