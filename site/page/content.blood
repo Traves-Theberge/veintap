@@ -8,7 +8,7 @@ priv const TICKER: [str; 5] = [
     "Pick any part of a page",
     "Point your agent at the source",
     "Written in Blood for Blood UI",
-    "Works on blood-web pages",
+    "For pages, apps and terminals",
     "Latches onto the exact line",
 ]
 

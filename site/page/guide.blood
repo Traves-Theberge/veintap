@@ -23,14 +23,14 @@ pub fn guide_page(links: Links, source: str) -> web.Document {
     island(links, .Flood, "", .Idle, "", mut v)
     v.main_el { v =>
         v.class("shell guide")
-        page_header("Guide", "Set it up in a Blood website, and use it.", links, mut v)
+        page_header("Guide", "Set it up in a Blood website or app, and use it.", links, mut v)
         contents(all, mut v)
         v.hr()
         for i in 0..all.len() { draw_block(all[i], links.clips, mut v) }
         v.span { v => v.class("sr-only"); v.id("copy-status"); v.role("status") }
         footer(links, mut v)
     }
-    let h = head("Guide: Veintap", "How to set up and use Veintap in a website written in Blood.", "guide/", links)
+    let h = head("Guide: Veintap", "How to set up and use Veintap in a website, an app or a terminal app written in Blood.", "guide/", links)
     h.module_script(links.gpu_script)
     h.module_script(links.script)
     web.Document.from_view(move h, v)
@@ -265,7 +265,7 @@ priv fn draw_span(span: Span, mut v: web.View<web.NoMsg>) {
         .Code(words) => v.code { v => v.class(if words.len() <= WHOLE_MAX { "chip whole" } else { "chip" }); v.text(words) },
         .Bold(words) => v.strong { v => v.text(words) },
         // A file of the repository, seen from docs/.
-        .Link(words, url) => if url.starts_with("../") { link("$REPOSITORY/blob/main/${url[3..url.len()]}", words, mut v) } else if url.starts_with("http") { link(url, words, mut v) } else { v.a(url) { v => v.class("link"); v.text(words) } },
+        .Link(words, url) => if url == "libraries.md" { link("$REPOSITORY/blob/main/docs/libraries.md", words, mut v) } else if url.starts_with("../") { link("$REPOSITORY/blob/main/${url[3..url.len()]}", words, mut v) } else if url.starts_with("http") { link(url, words, mut v) } else { v.a(url) { v => v.class("link"); v.text(words) } },
     }
 }
 

@@ -28,7 +28,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | Library | Status | Notes |
 | --- | --- | --- |
 | [`ui`, `ui.kit`, `ui.web`](https://github.com/anomalyco/blood) | **Works** | |
-| [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | |
+| [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | `mechanical_keyboard` needs [a fix](https://github.com/rishabhx29/serumui/pull/2) to compile |
 | [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | **Works** | |
 | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | **Works** | |
 | [bloodmagic](https://github.com/voidfab/bloodmagic) | **Works** | Its glass parts |
@@ -36,12 +36,12 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [bloodcn](https://github.com/dazacode/bloodcn) | Tested | With [an update](https://github.com/dazacode/bloodcn/pull/2) for Blood 0.0.25 that its author hasn't merged yet |
 | [TOTEMui](https://github.com/neiii/blood-totem) | Tested | With [an update](https://github.com/neiii/blood-totem/pull/6) for Blood 0.0.25 that its author hasn't merged yet |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | Tested | With [an update](https://github.com/windrunner21/harmo-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet |
-| [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part |
-| [nako-ui](https://github.com/QuillDev/nako-ui) | In progress | Has its own copy of `ui` |
+| [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part. [An update](https://github.com/lpturmel/hemlock/pull/14) for Blood 0.0.25 is with its author |
+| [nako-ui](https://github.com/QuillDev/nako-ui) | In progress | Has its own copy of `ui`. [An update](https://github.com/QuillDev/nako-ui/pull/50) for Blood 0.0.25 is with its author |
 | [Vein](https://github.com/jersco/vein) | In progress | Has its own copy of `ui` |
-| [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried |
+| [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. [An update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 is with its author |
 | [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery |
-| [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16) |
+| [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16), and [an update](https://github.com/NoxLoveYa/blood-ui-kit/pull/1) for Blood 0.0.25 |
 
 ## Terminal
 

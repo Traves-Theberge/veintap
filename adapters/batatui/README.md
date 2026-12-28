@@ -30,10 +30,10 @@ Press Ctrl+G, click something, and paste. `q` quits.
    `allow_ffi` is for Blood's own terminal calls. batatui's own loop needs it too.
 
 2. Call `veintap.batatui.run_app` where you called `batatui.run_app`. It takes the same arguments.
-3. Mark a copy of the app, and build and run the copy:
+3. Make a development copy of the app, and build and run it in `my-app-dev`:
 
    ```bash
-   veintap instrument my-app -o my-app-dev
+   veintap dev my-app
    ```
 
 The controls are those of [`veintap.tui`](../../packages/tui/README.md). To copy from inside tmux, call `veintap.batatui.run_app_with(veintap.term.Options {}, true, mut app, options)` instead.

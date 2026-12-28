@@ -227,12 +227,14 @@ priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
         v.class("section")
         v.id("quick-start")
         v.h2 { v => v.text("Quick start") }
-        v.p { v => whole_names("For websites written in Blood. You need Linux or WSL, Blood 0.0.25, Clang, wasm-ld, Git and curl. After the install command above, make a development copy of your site:", mut v) }
+        v.p { v => whole_names("For websites, and for apps made with ui. You need Blood 0.0.25, Clang, wasm-ld, Git and curl, on Linux or in WSL. After the install command above, make a development copy:", mut v) }
         code_block(QUICK_START, true, mut v)
         v.p { v =>
-            v.text("Build and open the copy as you do your site. Hold Ctrl+C (⌘C on a Mac), click an element, and paste into your agent. Your own source never changes, and nothing of Veintap is in what you publish. The ")
+            v.text("Build and open the copy as you do your own. Hold Ctrl+C (⌘C on a Mac), click an element, and paste into your agent. Your own source never changes, and nothing of Veintap is in what you publish. The ")
             v.a("${links.home}guide/") { v => v.class("link"); v.text("guide") }
-            v.text(" has every step.")
+            v.text(" has every step, and tells how to add the picker to a terminal app. macOS and Windows itself ")
+            link("https://github.com/Traves-Theberge/veintap/issues/18", "come next", mut v)
+            v.text(".")
         }
     }
 }
