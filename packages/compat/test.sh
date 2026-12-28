@@ -69,6 +69,7 @@ for_own_ui() {
     has 'const MARK_CLICK_LABEL' || sed -i 's/mark\.extra != ui\.engine\.MARK_CLICK_LABEL/true/' packages/veintap/*.blood
     has '    vibrancy: bool' || sed -i 's/|| s\.vibrancy //' packages/veintap/*.blood
     has '    frost: f32' || sed -i 's/|| s\.frost > 0\.0 //' packages/veintap/*.blood
+    has 'stretch_finish_all' || sed -i '/w\.eph\.stretch_finish_all(/d' packages/overlay/*.blood
     has 'fn Shown.scale_at' || {
         sed -i 's/w\.slab\.shown\.scale\(_y\)\?_at([a-z]*)/1.0/; s/\bitem\.scale\b/1.0/g' packages/veintap/*.blood
         perl -0pi -e 's/[,\n]\s*(?:scale|anchor_[xy]): (?!f32|Option)(?:[^,(){}\n]|(\((?:[^()]|(?1))*\))|\{[^{}]*\})+(?=\s*[,}\n])//g; s/, scale(?= \})//g' packages/overlay/*.blood
