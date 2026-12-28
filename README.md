@@ -44,10 +44,10 @@ git clone https://github.com/Traves-Theberge/veintap.git
 
 For pages made with blood-web, or plain `.html` pages.
 
-**1. Make a development copy.** It has the picker on its pages. Your own source never changes. Run this again after each edit.
+**1. Make a development copy.** This writes `my-site-dev` beside your site. It has the picker on its pages. Your own source never changes. Run this again after each edit.
 
 ```bash
-veintap instrument my-site -o my-site-dev
+veintap dev my-site
 ```
 
 **2. Build the copy as you build your site, and serve it.**

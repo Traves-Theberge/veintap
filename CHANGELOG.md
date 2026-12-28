@@ -17,6 +17,7 @@ There is no numbered release yet, so entries are grouped by the day they reached
 
 ### Changed
 
+- `veintap dev my-app` makes the development copy, in `my-app-dev` beside the app. `veintap instrument my-app -o my-app-dev` still does the same.
 - In `ui` apps, the labels of elements that are close together no longer cover each other.
 - What you copy from a `ui` app says which row an element is in, and whether the control it belongs to is on, selected or disabled, in more libraries.
 - A drawing in a `ui` app is copied as `<canvas>` and a picture as `<image>`, not as `<spacer>`.

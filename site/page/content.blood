@@ -25,5 +25,5 @@ priv fn invoices() -> Vec<Invoice> {
 
 /// The short form of docs/guide.md.
 priv const QUICK_START: str = """
-veintap instrument my-site -o my-site-dev
+veintap dev my-site
 """

@@ -1,4 +1,4 @@
-/// Puts the picker in a copy made by `veintap instrument`: its files, and a script on each page.
+/// Puts the picker in a copy made by `veintap dev`: its files, and a script on each page.
 namespace veintap.cli
 
 /// Built and put beside the program by `scripts/install.sh`. The last one draws the picker on pages

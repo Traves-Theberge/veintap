@@ -1,6 +1,6 @@
 # The project's site
 
-<https://traves-theberge.github.io/veintap/>, written in Blood with blood-web. Its layout and measurements follow [React Grab's own site](https://github.com/aidenybai/react-grab) (MIT, Copyright (c) 2025 Aiden Bai). It is built from a copy made by `veintap instrument`, and the demo page includes the picker. That is the one exception to "never ship it".
+<https://traves-theberge.github.io/veintap/>, written in Blood with blood-web. Its layout and measurements follow [React Grab's own site](https://github.com/aidenybai/react-grab) (MIT, Copyright (c) 2025 Aiden Bai). It is built from a copy made by `veintap dev`, and the demo page includes the picker. That is the one exception to "never ship it".
 
 | Path | What it is |
 |---|---|

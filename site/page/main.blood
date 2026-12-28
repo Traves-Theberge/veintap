@@ -1,4 +1,4 @@
-/// Writes the finished site. `site/build.sh` runs this, built from the instrumented copy.
+/// Writes the finished site. `site/build.sh` runs this, built from the development copy.
 namespace veintap.site
 
 priv const ORIGIN: str = "https://traves-theberge.github.io"

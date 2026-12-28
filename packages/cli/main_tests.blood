@@ -72,6 +72,19 @@ test "instrument copies the tree and leaves the source alone" {
     }
 }
 
+test "dev makes the copy beside the source" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        make_app()?
+        for dir in ["/app", "/app/", "/app/."] {
+            assert run(["dev", dir.clone()]) == 0
+            assert std.sys.Fs.exists("/app-dev/src/page.blood")?
+            std.sys.Fs.remove_tree("/app-dev")?
+        }
+        put("/app-dev/notes.txt", "keep")?
+        assert refused(["dev", "/app"], "already has files in it")?
+    }
+}
+
 test "instrument refuses to write where it could do harm" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         make_app()?
@@ -114,7 +127,9 @@ fn wrong(args: [str]) -> str { try { "${parse(args)?}" } catch { Usage { message
 test "arguments" {
     assert parse(["help"])? == .Help
     assert parse(["index", "--help"])? == .Help
-    assert parse(["instrument", "-o", "b", "a"])? == .Instrument { dir: "a", out: "b", picker: .Some("") }
+    assert parse(["instrument", "-o", "b", "a"])? == .Dev { dir: "a", out: .Some("b"), picker: .Some("") }
+    assert parse(["dev", "a"])? == .Dev { dir: "a", out: .None, picker: .Some("") }
+    assert parse(["dev", "a", "-o", "b"])? == parse(["instrument", "a", "-o", "b"])?
     assert parse(["index", "a"])? == .Index { dir: "a", out: .None, libraries: [] }
     assert parse(["index", "a", "--library", "kit=../kit"])? == .Index { dir: "a", out: .None, libraries: [Library { name: "kit", dir: "../kit" }] }
     std.test.assert_eq("no library", wrong(["index", "a", "--library"]), "--library needs NAME=DIR after it")
