@@ -4,41 +4,22 @@
 /// off. It draws a line only along a side that is blank and recolours the rest, so it can't cover text.
 namespace veintap.term
 
-@derive(Copy, Eq, Show)
-pub enum Look {
-    /// An element too small to draw a line around: the one under the pointer, a chosen one, a copied one.
-    Outline
-    Chosen
-    Copied
-    /// The line around a larger element or the dragged rectangle.
-    Line
-    /// What is inside that line.
-    Wash
-    /// The label, the toolbar, the menu and the comment.
-    Panel
-    /// The line around a panel.
-    Edge
-    /// Hints and places in a panel.
-    Quiet
-    /// The part of a panel that stands out.
-    Brand
-    /// The menu's current row, and the caret.
-    Lit
-    /// The blood that runs down when picking starts.
-    Drip
-}
-
 pub enum Patch {
     /// Recolours a run of cells. A wide character is recoloured whole.
     Tint { x: i32, y: i32, w: i32, look: Look }
     /// Writes `text` and fills up to `w` cells.
     Put { x: i32, y: i32, w: i32, text: str, look: Look }
+    /// Blood on the eighths `from..to` of a cell, from the top. `stain` says how to show it.
+    Blood { x: i32, y: i32, from: i32, to: i32 }
 }
 
 const MAX_NOTE_LINES: u64 = 4
 const NOTE_WIDTH: i32 = 32
 /// A panel with a line around it needs a window this high.
 const PANEL_MIN_ROWS: i32 = 8
+/// The menu says where the element is written in a window this high.
+const PLACE_MIN_ROWS: i32 = 12
+const PLACE_MAX_WIDTH: i32 = 40
 
 /// Recolours the cells of `r` that show `node`.
 fn Frame.fill(f: Frame, node: u32, r: Rect, look: Look, mut out: Vec<Patch>) {
@@ -161,34 +142,47 @@ fn Picker.ground(p: Picker, idents: [u64]) -> Rect {
 /// How far a panel's rows lie inside its line. A low window has no room for one.
 fn Picker.border(p: Picker) -> i32 { if p.frame.rows >= PANEL_MIN_ROWS { 1 } else { 0 } }
 
+/// What the menu acts on, and where that is written if there is room to say so.
+fn Picker.menu_names(p: Picker) -> (str, str) {
+    let subject = p.subject()
+    if subject.len() != 1 { return ("${subject.len()} elements", "") }
+    let .Some(node) = p.frame.find(subject[0]) else { return ("", "") }
+    let e = p.frame.element(node)
+    if e.found.places.is_empty() || p.frame.rows < PLACE_MIN_ROWS { return (e.tag.clone(), "") }
+    (e.tag.clone(), " ${cut_to(location(p.frame.index, e.found.places[0].site), PLACE_MAX_WIDTH, .Left)} ")
+}
+
 fn Picker.menu_rect(p: Picker) -> Rect {
-    let w: i32 = 0
+    let (title, place) = p.menu_names()
+    let w = std.num.max(width_of(place), width_of(title) + 4)
     for item in MENU { w = std.num.max(w, width_of(item.1) + width_of(item.2)) }
     let border = p.border() * 2
-    p.frame.place(p.ground(p.subject()), p.toolbar_rect(), std.num.min(w + border, p.frame.cols), MENU.len().to_i32() + border)
+    let h = MENU.len().to_i32() + border + (if place.is_empty() { 0 } else { 1 })
+    p.frame.place(p.ground(p.subject()), p.toolbar_rect(), std.num.min(w + border, p.frame.cols), h)
 }
 
 fn Picker.menu_row(p: Picker, x: i32, y: i32) -> Option<u64> {
     let r = p.menu_rect().inset(p.border())
-    if r.has(x, y) { .Some((y - r.y).to_u64()) } else { .None }
+    if r.has(x, y) && y - r.y < MENU.len().to_i32() { .Some((y - r.y).to_u64()) } else { .None }
 }
 
 /// The line around a panel, with its title in it.
-fn box(r: Rect, title: str, mut out: Vec<Patch>) {
+fn box(r: Rect, title: str, look: Look, mut out: Vec<Patch>) {
     let inner = std.num.max(r.w - 2, 0)
-    let name = cut_to(title, inner - 1, .Right)
-    let rest = std.num.max(inner - 1 - width_of(name), 0).to_u64()
-    out.push(.Put { x: r.x, y: r.y, w: r.w, text: "╭─$name${"─".repeat(rest)}╮", look: .Edge })
+    out.push(.Put { x: r.x, y: r.y, w: r.w, text: "╭${"─".repeat(inner.to_u64())}╮", look })
+    let name = if title.is_empty() { "" } else { " ${cut_to(title, inner - 4, .Right)} " }
+    if width_of(name) > 2 { out.push(.Put { x: r.x + 2, y: r.y, w: width_of(name), text: move name, look: .Title }) }
     for y in r.y + 1..r.bottom() - 1 {
-        out.push(.Put { x: r.x, y, w: 1, text: "│", look: .Edge })
-        out.push(.Put { x: r.right() - 1, y, w: 1, text: "│", look: .Edge })
+        out.push(.Put { x: r.x, y, w: 1, text: "│", look })
+        out.push(.Put { x: r.right() - 1, y, w: 1, text: "│", look })
     }
-    out.push(.Put { x: r.x, y: r.bottom() - 1, w: r.w, text: "╰${"─".repeat(inner.to_u64())}╯", look: .Edge })
+    out.push(.Put { x: r.x, y: r.bottom() - 1, w: r.w, text: "╰${"─".repeat(inner.to_u64())}╯", look })
 }
 
 fn Picker.menu(p: Picker, current: Option<u64>, mut out: Vec<Patch>) {
     let r = p.menu_rect()
-    if p.border() > 0 { box(r, " Veintap ", mut out) }
+    let (title, place) = p.menu_names()
+    if p.border() > 0 { box(r, title, .Edge, mut out) }
     let inner = r.inset(p.border())
     for i in 0..MENU.len() {
         let y = inner.y + i.to_i32()
@@ -197,6 +191,7 @@ fn Picker.menu(p: Picker, current: Option<u64>, mut out: Vec<Patch>) {
         out.push(.Put { x: inner.x, y, w: inner.w, text: cut_to(MENU[i].1, inner.w, .Right), look: if is_current { .Lit } else { .Panel } })
         out.push(.Put { x: inner.right() - hint, y, w: hint, text: cut_to(MENU[i].2, hint, .Right), look: if is_current { .Lit } else { .Quiet } })
     }
+    if !place.is_empty() { out.push(.Put { x: inner.x, y: inner.y + MENU.len().to_i32(), w: inner.w, text: cut_to(place, inner.w, .Left), look: .Quiet }) }
 }
 
 /// Everything to change on the frame passed to `show`, in order.
@@ -251,7 +246,7 @@ fn Picker.comment_box(p: Picker, mut out: Vec<Patch>) {
     let border = p.border()
     w = std.num.min(w + border * 2, p.frame.cols)
     let outer = p.frame.place(beside, p.toolbar_rect(), w, std.num.min(shown.to_i32() + border * 2, p.frame.rows))
-    if border > 0 { box(outer, " Comment ", mut out) }
+    if border > 0 { box(outer, "Comment", .Edge, mut out) }
     let r = outer.inset(border)
     w = r.w
     for i in 0..r.h.to_u64() {

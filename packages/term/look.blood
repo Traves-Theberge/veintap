@@ -1,0 +1,111 @@
+/// The picker's colours, which every adapter shares, and how blood fills a cell.
+namespace veintap.term
+
+@derive(Copy, Eq, Show)
+pub enum Look {
+    /// An element too small to draw a line around: the one under the pointer, a chosen one, a copied one.
+    Outline
+    Chosen
+    Copied
+    /// The line around a larger element or the dragged rectangle.
+    Line
+    /// What is inside that line. The text there keeps its own colours, lit by `glow`.
+    Wash
+    /// The label, the toolbar, the menu and the comment.
+    Panel
+    /// A panel's name.
+    Title
+    /// The line around a panel, and around the toolbar while nobody picks.
+    Edge
+    Rim
+    /// The drop in the toolbar.
+    Mark
+    /// A key to press.
+    Key
+    /// Hints and places in a panel.
+    Quiet
+    /// The part of a label that stands out.
+    Brand
+    /// The menu's current row, and the caret.
+    Lit
+    /// The blood that runs down when picking starts.
+    Drip
+}
+
+const WHITE: u32 = 0xffffff
+const RED: u32 = 0xd3132c
+const HOT: u32 = 0xff4a5f
+const DARK: u32 = 0x5a1a25
+const DEEP: u32 = 0x4a0c18
+const CLOT: u32 = 0x8f0f22
+const WASH: u32 = 0x2b0d13
+const PANEL: u32 = 0x1b0b0f
+const ROSE: u32 = 0xd79aa3
+/// Text in the app's default colour, inside an outline.
+pub const PALE: u32 = 0xffe9eb
+/// Text that was too dark to read inside an outline goes this way.
+pub const FAINT: u32 = 0xe3b9bf
+/// Text at least this bright, of 255, keeps its colour.
+const READABLE: u32 = 140
+
+/// Its text and its background, as `0xrrggbb`.
+pub fn Look.colours(look: Look) -> (u32, u32) {
+    match look {
+        .Outline | .Copied | .Lit | .Brand | .Drip => (WHITE, RED)
+        .Chosen => (WHITE, CLOT)
+        .Line => (HOT, WASH)
+        .Wash => (PALE, WASH)
+        .Panel | .Title => (WHITE, PANEL)
+        .Edge => (RED, PANEL)
+        .Rim => (DARK, PANEL)
+        .Mark => (HOT, PANEL)
+        .Key => (WHITE, DEEP)
+        .Quiet => (ROSE, PANEL)
+    }
+}
+
+pub fn Look.is_bold(look: Look) -> bool { look is .Title | .Key | .Brand | .Mark }
+
+fn lift(from: u32, to: u32) -> u32 { (from * 2 + to * 3) / 5 }
+
+/// The colour that text of colour `rgb` has inside an outline.
+pub fn glow(rgb: u32) -> u32 {
+    let (r, g, b) = (rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255)
+    if (r * 213 + g * 715 + b * 72) / 1000 >= READABLE { return rgb }
+    lift(r, FAINT >> 16 & 255) << 16 | lift(g, FAINT >> 8 & 255) << 8 | lift(b, FAINT & 255)
+}
+
+/// How to show blood in a cell.
+@derive(Eq, Show)
+pub enum Stain {
+    Clean
+    /// The cell takes `Look.Drip` and keeps its text.
+    Full
+    /// This character in red, on the cell's own background.
+    Red(str)
+    /// This character in the cell's own background colour, on red.
+    Ground(str)
+}
+
+/// What blood runs over.
+@derive(Copy, Eq, Show)
+pub enum Under {
+    Text
+    /// A blank cell where the terminal's own background shows, and one with a background of its own.
+    Bare
+    Painted
+}
+
+const BLOCKS: [str; 9] = [" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"]
+
+/// Blood covers the eighths `from..to` of a cell, from the top. Terminals have blocks that fill a cell from
+/// below only, so the upper part is drawn by drawing what is under it, in the background's colour. That
+/// can't be done when the terminal's own background shows, so there it is rounded to what exists.
+pub fn stain(from: i32, to: i32, under: Under) -> Stain {
+    if to <= from { return .Clean }
+    if from <= 0 && to >= 8 { return .Full }
+    if under is .Text { return if to - from >= 5 { .Full } else { .Clean } }
+    if from > 0 { return .Red(BLOCKS[(8 - from).to_u64()]) }
+    if under is .Painted { return .Ground(BLOCKS[(8 - to).to_u64()]) }
+    if to <= 2 { .Red("▔") } else if to <= 6 { .Red("▀") } else { .Full }
+}

@@ -91,6 +91,8 @@ pub struct Picker {
     priv spot: Option<Spot> = .None
     priv settled_for: Spot = Spot { x: 0, y: 0 }
     priv is_spot_chosen: bool = false
+    /// Whether the toolbar has a line around it.
+    priv is_framed: bool = false
     /// Where the pointer holds the toolbar, and whether it has moved it.
     priv grip: Option<Spot> = .None
     priv has_dragged: bool = false

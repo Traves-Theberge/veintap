@@ -3,23 +3,42 @@ namespace veintap.batatui
 
 const ALL_BITS: u64 = 511
 
+fn colour(rgb: u32) -> batatui.Color { .Rgb((rgb >> 16 & 255).to_u8(), (rgb >> 8 & 255).to_u8(), (rgb & 255).to_u8()) }
+
 fn style_of(look: veintap.term.Look) -> batatui.Style {
-    let white: batatui.Color = .Rgb(255, 255, 255)
-    let bright: batatui.Color = .Rgb(255, 90, 108)
-    let accent: batatui.Color = .Rgb(211, 19, 44)
-    let wash: batatui.Color = .Rgb(59, 13, 21)
-    let panel: batatui.Color = .Rgb(26, 10, 13)
-    let (fg, bg): (batatui.Color, batatui.Color) = match look {
-        .Outline | .Copied | .Lit => (white, accent)
-        .Brand => (white, .Rgb(168, 18, 38))
-        .Chosen | .Drip => (white, .Rgb(143, 15, 34))
-        .Line => (bright, wash)
-        .Wash => (.Rgb(255, 233, 235), wash)
-        .Panel => (white, panel)
-        .Edge => (bright, panel)
-        .Quiet => (.Rgb(208, 154, 162), panel)
+    let (fg, bg) = look.colours()
+    batatui.Style { fg: colour(fg), bg: colour(bg), add: if look.is_bold() { batatui.BOLD } else { 0 } }
+}
+
+/// The colour that text has inside an outline: its own, unless it is too dark there.
+fn lit(ink: batatui.Color) -> batatui.Color {
+    match ink {
+        .Inherit | .Reset => colour(veintap.term.PALE)
+        .Rgb(r, g, b) => colour(veintap.term.glow(r.to_u32() << 16 | g.to_u32() << 8 | b.to_u32()))
+        .Black | .DarkGray => colour(veintap.term.FAINT)
+        .Indexed(at) => if at == 0u8 || at == 8u8 || (at >= 232u8 && at < 246u8) { colour(veintap.term.FAINT) } else { ink }
+        _ => ink
     }
-    batatui.Style { fg, bg }
+}
+
+/// A cell's text and background as they look, turned round if the cell is reversed.
+fn seen(style: batatui.Style) -> (batatui.Color, batatui.Color) {
+    if style.add & batatui.REVERSED != 0 && style.remove & batatui.REVERSED == 0 { (style.bg, style.fg) } else { (style.fg, style.bg) }
+}
+
+fn bleed(mut b: batatui.Buffer, x: i32, y: i32, from: i32, to: i32) {
+    let (at, end) = span_of(b, x, y, 1)
+    if at == end { return }
+    let cell = b.cells[at].clone()
+    let is_blank = !cell.hidden && cell.symbol == " " && (end % b.area.w == 0 || !b.cells[end].hidden)
+    let (_, ground) = seen(cell.style)
+    let red = style_of(.Drip)
+    match veintap.term.stain(from, to, if !is_blank { .Text } else if ground is .Inherit | .Reset { .Bare } else { .Painted }) {
+        .Clean => ()
+        .Full => apply([.Tint { x, y, w: 1, look: .Drip }], mut b)
+        .Red(block) => b.cells[at] = batatui.Cell { symbol: block, style: batatui.Style { fg: red.bg, bg: ground } }
+        .Ground(block) => b.cells[at] = batatui.Cell { symbol: block, style: batatui.Style { fg: ground, bg: red.bg } }
+    }
 }
 
 /// The cells `x..x + w` of row `y` that are in the buffer.
@@ -41,9 +60,10 @@ pub fn apply(patches: [veintap.term.Patch], mut b: batatui.Buffer) {
                 let style = style_of(look)
                 for i in from..to {
                     let old = b.cells[i].style
-                    b.cells[i].style = batatui.Style { fg: style.fg, bg: style.bg, underline: old.underline, add: old.add & (ALL_BITS ^ batatui.REVERSED), remove: old.remove }
+                    b.cells[i].style = batatui.Style { fg: if look is .Wash { lit(seen(old).0) } else { style.fg }, bg: style.bg, underline: old.underline, add: old.add & (ALL_BITS ^ batatui.REVERSED), remove: old.remove }
                 }
             }
+            .Blood { x, y, from, to } => bleed(mut b, x, y, from, to)
             .Put { x, y, w, text, look } => {
                 let (from, to) = span_of(b, x, y, w)
                 if from == to { continue }
