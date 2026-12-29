@@ -51,11 +51,11 @@ PLAYWRIGHT=/path/to/playwright-core node examples/sweep.mjs ui_kit
 PLAYWRIGHT=/path/to/playwright-core node examples/live.mjs ui_kit
 ```
 
-`sweep.mjs` points at every part on every screen and in every popup, and checks its outline and its copy. `live.mjs` picks, copies, comments and uses the menu as a person would, and checks the outline at four pixel ratios. Run the sweep first, because `live.mjs` counts its result too.
+`sweep.mjs` points at every part on every screen and in every popup, and checks its outline and its copy. `live.mjs` picks, copies, comments and uses the menu as a person would, and checks the outline at four pixel ratios. Run the sweep first, because `live.mjs` counts its result too. On a computer without a graphics card, set `NO_GPU=1`: the pages then draw on a Canvas 2D.
 
 ## Results
 
-The last run, on Blood 0.0.25. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
+The run on GitHub of 29 December 2026: everything passes on Blood 0.0.25 and on 0.0.26. The numbers are from 0.0.26. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
 
 | Library | Parts picked | Outlines within 0.5 px | Live checks | Known limits |
 |---|---|---|---|---|
@@ -65,8 +65,8 @@ The last run, on Blood 0.0.25. A part is a text, an icon or a filled shape. A kn
 | bloodmagic | 273 of 273 | 124 of 124 | 41 of 41 | - |
 | Hemocharts | 300 of 300 | 161 of 161 | 42 of 42 | - |
 | PoraUI | 278 of 278 | 100 of 100 | 42 of 42 | - |
-| bloodcn | 319 of 319 | 133 of 133 | 41 of 41 | 1 |
-| TOTEMui | 337 of 337 | 179 of 179 | 41 of 41 | 1 |
+| bloodcn | 319 of 319 | 133 of 133 | 42 of 42 | 1 on 0.0.25 |
+| TOTEMui | 337 of 337 | 180 of 180 | 41 of 41 | 1 |
 | Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |
 
 On Blood 0.0.26, all nine build too. All 2,611 parts can be picked there, every outline is within 0.5 px, and the live checks pass, with the same two known limits.
