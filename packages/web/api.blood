@@ -1,0 +1,126 @@
+/// What a page's own script sees of the picker: its state, what has just happened, and answers about elements.
+namespace veintap.web
+
+/// The state before a change, to tell afterwards what happened.
+@derive(Eq, Show)
+pub struct Seen {
+    pub mode: Mode = .Idle
+    pub target: u32 = 0
+    pub is_copying: bool = false
+    pub has_open_failure: bool = false
+    pub bar: str = ""
+}
+
+/// What a script asks about elements.
+@derive(Copy, Eq, Show)
+pub enum Question { Text, Source }
+
+pub fn Picker.seen(p: Picker) -> Seen {
+    Seen {
+        mode: p.mode,
+        target: if p.target is .Some(t) { t.id } else { 0 },
+        is_copying: p.is_copying,
+        has_open_failure: p.notice is .Some(n) && !n.url.is_empty(),
+        bar: p.bar.saved(),
+    }
+}
+
+/// `7␜src/main.blood␜17␜13␜counter.draw`; only the number for an element without a source.
+priv fn record(e: Element) -> str {
+    match e.source() {
+        .Some(src) => "${e.id}\u{1c}${src.file}\u{1c}${src.line}\u{1c}${src.col}\u{1c}${src.owner}",
+        .None => "${e.id}",
+    }
+}
+
+priv fn records(name: str, list: Vec<Element>) -> str {
+    let parts: Vec<str> = [name.clone()]
+    for e in list { parts.push(record(e)) }
+    std.text.join(parts, "\u{1e}")
+}
+
+/// What happened since `before`, in order: the name of an event, then its elements.
+pub fn Picker.news(p: Picker, before: Seen) -> Vec<str> {
+    let out: Vec<str> = []
+    let was_active = before.mode != .Idle
+    if !was_active && p.is_active() { out.push("activated") }
+    if before.mode == .Dragging && p.mode != .Dragging { out.push("drag-ended") }
+    if before.mode == .Commenting && p.mode != .Commenting { out.push("comment-ended") }
+    if p.target is .Some(t) && t.id != before.target && p.is_active() { out.push(records("hovered", [t.clone()])) }
+    if p.mode != before.mode {
+        match p.mode {
+            .Dragging => out.push("drag-started"),
+            .Commenting => out.push(records("comment-started", p.group())),
+            .Menu => out.push(records("menu-opened", p.group())),
+            _ => {}
+        }
+    }
+    if p.is_copying && !before.is_copying { out.push(records("element-selected", p.group())) }
+    if p.notice is .Some(n) {
+        if before.is_copying && !p.is_copying { out.push(records(if n.ok { "copied" } else { "copy-failed" }, n.picked)) }
+        if !n.url.is_empty() && !before.has_open_failure { out.push(records("open-failed", n.picked)) }
+    }
+    if was_active && !p.is_active() { out.push("deactivated") }
+    if p.bar.saved() != before.bar { out.push("toolbar-changed") }
+    out
+}
+
+/// Mode, copying, enabled, the target, what a copy would take, the drag's rectangle and the toolbar.
+pub fn Picker.state_line(p: Picker) -> str {
+    let list: Vec<u32> = []
+    for e in p.group() { list.push(e.id) }
+    let target = if p.target is .Some(t) { t.id } else { 0 }
+    let r = p.drag
+    std.text.join([
+        match p.mode { .Idle => "idle", .Picking => "picking", .Dragging => "dragging", .Commenting => "commenting", .Menu => "menu" },
+        if p.is_copying { "1" } else { "0" },
+        if p.is_enabled() { "1" } else { "0" },
+        "$target",
+        ids(list),
+        "${r.x},${r.y},${r.w},${r.h}",
+        p.bar.saved(),
+    ], "\u{1f}")
+}
+
+pub fn Picker.answer(p: Picker, question: Question, list: Vec<Element>) -> str {
+    match question {
+        .Text => clipboard(list, "", p.context_lines),
+        .Source => if list.is_empty() { "" } else { record(list[0]) },
+    }
+}
+
+/// Turned off, the toolbar stays as a tab, and the keys start nothing.
+pub fn Picker.enable(mut p: Picker, is_on: bool, mut out: Vec<Effect>) {
+    if p.is_enabled() == is_on { return }
+    p.is_off = !is_on && !p.has_toolbar
+    if p.has_toolbar {
+        let _ = p.spend_click()
+        p.fold(!is_on, mut out)
+        return
+    }
+    p.deactivate(mut out)
+    p.release_hold()
+}
+
+/// Places the toolbar as a script wants it.
+pub fn Picker.set_bar(mut p: Picker, saved: str, mut out: Vec<Effect>) {
+    p.close_bar_menu(mut out)
+    p.hide_tip(mut out)
+    p.bar.restore(saved)
+    p.bar.at = edge_spot(p.bar.edge, p.bar.ratio, p.view)
+    p.bar.phase = .Still
+    if !p.is_enabled() { p.deactivate(mut out); p.release_hold() }
+    out.push(.Save(p.bar.saved()))
+}
+
+/// Changes the options, also while picking.
+pub fn Picker.change_options(mut p: Picker, options: str, mut out: Vec<Effect>) {
+    let had_toolbar = p.has_toolbar
+    let did_freeze = p.freezes
+    p.read_options(options)
+    if !p.has_toolbar { p.close_bar_menu(mut out) }
+    if p.has_toolbar && !had_toolbar { p.is_off = false; p.show_bar(mut out) }
+    if p.freezes == did_freeze { return }
+    if p.freezes { out.push(.WatchLoops) }
+    if p.is_active() { out.push(.Freeze(p.freezes)) }
+}

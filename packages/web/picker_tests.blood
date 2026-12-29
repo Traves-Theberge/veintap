@@ -549,4 +549,123 @@ test "start options: bad values keep the defaults" {
     assert q.has_toolbar && !q.is_hold_mode && q.hold_ms == HOLD_MS && q.allows_fields && !q.is_mac
     let r = Picker.from_options("\n\nhold\n250\nfalse\nmac")
     assert r.is_hold_mode && r.hold_ms == 250 && !r.allows_fields && r.is_mac
+    assert r.editor_url == "" && Picker.from_options("\n\n\n\n\n\n\n/open?f={file}").editor_url == "/open?f={file}"
+    assert r.freezes && !Picker.from_options("\n\n\n\n\n\n\n\nfalse").freezes && !Picker.from_options("\n\n\n\n\n\ndemo").freezes
+}
+
+priv fn with_editor() -> Picker {
+    let p = active()
+    p.editor_url = "vscode://file/app/{file}:{line}:{col}"
+    p
+}
+
+priv fn opened(out: Vec<Effect>) -> str {
+    for e in out { if e is .Open(url) { return url.clone() } }
+    ""
+}
+
+test "the shortcut opens the first element's source, and picking goes on" {
+    let p = with_editor()
+    hover(mut p, 2)
+    let out = press(mut p, "o", META)
+    assert opened(out) == "vscode://file/app/a.blood:2:1" && out.contains(Effect.Eat)
+    assert p.mode == .Picking && target_id(p) == 2
+    p.selected = [el(4), el(5)]
+    assert opened(press(mut p, "o", CTRL)) == "vscode://file/app/a.blood:4:1"
+    assert opened(press(mut p, "o", CTRL | SHIFT)) == "" && opened(press(mut p, "o", 0)) == ""
+    assert give(mut p, .Key(Key { key: "o", mods: CTRL, repeat: true })) == [Effect.Eat]
+}
+
+test "nothing opens without an element, a source, an editor or a safe address" {
+    let p = with_editor()
+    assert press(mut p, "o", CTRL) == [Effect.Eat]
+    p.target = .Some(bare())
+    assert press(mut p, "o", CTRL) == [Effect.Eat]
+    let q = active()
+    hover(mut q, 2)
+    assert press(mut q, "o", CTRL).is_empty() && q.menu_rows() == 3
+    q.editor_url = "javascript:alert('{file}')"
+    assert press(mut q, "o", CTRL) == [Effect.Eat] && q.usable_rows() == 3 && q.menu_rows() == 4
+    let r = Picker { editor_url: "vscode://{file}" }
+    assert press(mut r, "o", CTRL).is_empty()
+}
+
+test "the menu's Open and its name open the source and end picking" {
+    for msg in [Msg.OpenItem, Msg.OpenName] {
+        let p = with_editor()
+        open(mut p)
+        assert p.usable_rows() == 4
+        assert opened(tell(mut p, msg, "")) == "vscode://file/app/a.blood:6:1"
+        assert p.mode == .Idle && p.notice is .None
+    }
+    let p = with_editor()
+    open(mut p)
+    let _ = press(mut p, "End", 0)
+    assert p.row == .Some(3) && opened(press(mut p, "Enter", 0)) != ""
+    hold(mut p)
+    open(mut p)
+    assert opened(press(mut p, "o", CTRL)) != "" && p.mode == .Idle
+}
+
+test "the name over a comment opens the source and keeps what was typed" {
+    let p = with_editor()
+    hover(mut p, 2)
+    let _ = press(mut p, "Enter", 0)
+    let _ = tell(mut p, .Typed, "Red")
+    let out = tell(mut p, .OpenName, "")
+    assert opened(out) == "vscode://file/app/a.blood:2:1" && out.contains(Effect.Focus("#comment"))
+    let _ = give(mut p, .OpenFailed)
+    assert p.label_kind() == .Some(.Failed) && p.mode == .Commenting
+    assert opened(give(mut p, .Key(Key { key: "Enter", place: .Page }))) == "vscode://file/app/a.blood:2:1"
+    assert p.label_kind() == .Some(.Comment) && p.comment == "Red"
+}
+
+test "a source that wasn't opened is said at its element, and can be tried again" {
+    let p = with_editor()
+    open(mut p)
+    let _ = press(mut p, "o", CTRL)
+    let out = give(mut p, .OpenFailed)
+    assert p.say == "Couldn't open" && p.followed() == [6u32] && !out.contains(Effect.Focus("#retry"))
+    assert opened(tell(mut p, .Retry, "")) == "vscode://file/app/a.blood:6:1" && p.notice is .None
+    let _ = give(mut p, .OpenFailed)
+    // The page keeps its keys, and a press on it takes the label away.
+    assert press(mut p, "Enter", 0).is_empty() && !press(mut p, "x", 0).contains(Effect.Eat) && p.notice is .Some(_)
+    let _ = give(mut p, .Down { at: Point {}, button: 0, ui: false })
+    assert p.notice is .None
+    let _ = give(mut p, .OpenFailed)
+    assert p.notice is .None
+}
+
+test "a failed opening shows while picking goes on" {
+    let p = with_editor()
+    hover(mut p, 2)
+    let _ = press(mut p, "o", CTRL)
+    assert give(mut p, .OpenFailed).contains(Effect.Focus("#retry"))
+    assert press(mut p, "Escape", 0).contains(Effect.Eat) && p.mode == .Picking && p.notice is .None
+}
+
+test "the page is held before anything changes, and let go after picking" {
+    let p = Picker {}
+    let begun: Vec<Effect> = []
+    p.start(mut begun)
+    assert begun[0] == Effect.WatchLoops
+    let _ = press(mut p, "c", CTRL)
+    let out = give(mut p, .Timer(p.hold_timer))
+    assert out[out.len() - 2] == Effect.Freeze(true) && out[out.len() - 1] == Effect.Hold(true)
+    assert press(mut p, "Escape", 0).contains(Effect.Freeze(false))
+    hold(mut p)
+    hover(mut p, 2)
+    let _ = press(mut p, "c", CTRL)
+    let _ = give(mut p, .Elements([el(2)]))
+    assert give(mut p, .Copied(true)).contains(Effect.Freeze(false))
+}
+
+test "with freezes=false the page is left alone" {
+    let p = Picker { freezes: false }
+    let begun: Vec<Effect> = []
+    p.start(mut begun)
+    assert !begun.contains(Effect.WatchLoops)
+    let _ = press(mut p, "c", CTRL)
+    assert !give(mut p, .Timer(p.hold_timer)).contains(Effect.Freeze(true))
+    assert !press(mut p, "Escape", 0).contains(Effect.Freeze(false))
 }

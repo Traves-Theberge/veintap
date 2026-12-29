@@ -20,7 +20,8 @@ The first line shows the element with its own text and up to 8 attributes: first
 | Arrow keys | Parent, child, previous, next |
 | Ctrl/Cmd+C again | Copy the current element |
 | Enter | Write a comment that goes before the context; Shift+Enter for a new line. A click outside asks before it is lost |
-| Right-click, Shift+F10 | Copy, Comment, Copy path |
+| Right-click, Shift+F10 | Copy, Comment, Copy path, and Open once `data-editor-url` is set |
+| Ctrl/Cmd+O, or a click on the name in the menu or over a comment | Open the source in an editor, once `data-editor-url` is set |
 | Escape | Off |
 
 The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `veintap-toolbar`. The picker looks the same on every page: each panel and outline has a light and a dark edge, so that it shows on any background.
@@ -52,12 +53,58 @@ Options are attributes of the script tag:
 | `data-key-hold-duration="100"` | How long to hold the keys, in milliseconds |
 | `data-allow-activation-inside-input="false"` | Ignore the keys in text fields |
 | `data-context-lines="3"` | Enclosing elements to list, 0 to 20 |
+| `data-freezes="false"` | The page goes on moving while you pick. See below |
+| `data-editor-url` | The address that opens a source, with `{file}`, `{line}` and `{col}` in it. See below |
 | `data-runtime` | URL of the page's `blood-dom` file. Found by itself when a module script's name contains `blood-dom`; otherwise the file `blood-dom.min.js` beside `veintap.js` is used |
 | `data-wasm` | URL of `veintap.wasm`, if it is not beside `veintap.js` |
 
 If the page loads `blood-dom` in another way, `data-runtime` must name that same URL: two copies of the runtime would mount every island twice.
 
-The module exports `ready`, a promise of `{ close() }`, or of `null` if the picker did not start.
+### The page stands still
+
+While you pick, the page holds still, and afterwards it goes on from there:
+
+- CSS animations, transitions, Web Animations and animated SVG stop. Animations that follow the scroll go on.
+- `requestAnimationFrame` loops stop; callbacks that run once still run. A loop that reads a clock sees the time that has passed.
+- What is hovered or focused keeps its look, and the page hears nothing of the pointer and the focus. So a menu that shows only while you hover over it can be picked.
+
+Timers, videos and answers from a server go on, and so do the changes that an island makes because of them.
+
+### Open in an editor
+
+`data-editor-url` adds "Open". The file is written as in `data-veintap`, so put the project's folder in front if your editor needs it:
+
+- VS Code: `vscode://file/home/me/app/{file}:{line}:{col}`
+- A development server that opens files: `/__open-in-editor?file={file}&line={line}&column={col}`
+
+Only these addresses are opened: `http:`, `https:`, a path on the page's own server, and links to VS Code, VSCodium, Cursor, Windsurf, Zed, JetBrains editors, Sublime Text, TextMate, MacVim, Emacs and Nova. Nothing in the page can change the address: the file is escaped. A page can't tell whether an editor answered a link, so "Couldn't open" shows only when the page's own server refuses.
+
+## From your own script
+
+The picker is `window.__VEINTAP__`. The module's `ready` is a promise of the same object, or of `null` if the picker did not start. With `window.__VEINTAP_DISABLED__ = true` before the module loads, there is none. The object can't be changed, because all scripts of the page share it.
+
+| Call | Does |
+|---|---|
+| `activate()`, `deactivate()`, `toggle()`, `isActive()` | Starts and stops picking |
+| `comment()` | Starts picking an element to comment on; a second call stops |
+| `setEnabled(isOn)`, `isEnabled()` | Turns the keys off and on. Off, the toolbar is folded |
+| `copyElement(elements)` | Copies one element or a list of them without showing anything; a promise of whether it worked |
+| `getText(elements)` | A promise of the text that a copy would give |
+| `getSource(element)` | A promise of `{ filePath, lineNumber, columnNumber, componentName }`, from the element or the nearest one around it that has a source, or of `null` |
+| `getState()` | `isActive`, `isDragging`, `isCopying`, `isCommenting`, `isMenuOpen`, `targetElement`, `elements` (what a copy would take), `dragBounds`, `toolbarState` |
+| `setOptions(options)` | Changes options, also while picking. They are named as in the table above without `data-`: `{ contextLines: 0, freezes: false }` |
+| `getToolbarState()`, `setToolbarState(state)` | `edge`, `ratio` (0 to 1), `collapsed`, `enabled`, `defaultAction` (`copy` or `comment`) |
+| `onToolbarStateChange(callback)` | Calls back after each change; returns the function that ends this |
+| `reset()` | Stops, and takes away what a copy left on the screen |
+| `dispose()`, `close()` | Removes the picker. The module's `start(options)` makes a new one |
+
+`setOptions({ getContent })` takes a function that writes the copied text: it gets the elements and the usual text, and returns the text or a promise of it. `undefined` keeps the usual text; an empty text, or a function that fails, copies nothing.
+
+```js
+window.addEventListener("veintap:copied", ({ detail }) => console.log(detail.elements[0].filePath, detail.text));
+```
+
+Events on `window`: `veintap:init` (its `detail` is the object), `activated`, `deactivated`, `hovered`, `drag-started`, `drag-ended`, `menu-opened`, `comment-started`, `comment-ended`, `element-selected`, `copied`, `copy-failed`, `open-failed` and `toolbar-changed`, each with `veintap:` before it. `detail.elements` lists `{ element, tagName, id, className, textContent, filePath, lineNumber, columnNumber, componentName }`; without a source the last four are missing.
 
 `js/demo.js` exports `createGrabDemo({ container, scopeContainer, onCopy, wasm, runtime })`, a scripted demo for a website: the real picker, limited to `scopeContainer` and driven by made-up events. It writes nothing to the clipboard or to storage.
 
@@ -65,7 +112,7 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 
 ## How it is built
 
-`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `island.blood` the wasm exports. `js/veintap.js` does only what wasm without host imports cannot:
+`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `api.blood` tells a page's script what happens, `island.blood` the wasm exports. `js/veintap.js` does only what wasm without host imports cannot:
 
 | The JS | Why |
 |---|---|
@@ -74,6 +121,7 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 | Writes the clipboard and reports whether it worked | blood-web's clipboard command drops failures |
 | Makes the shadow root, puts it in the top layer, adopts the stylesheet | Isolation, and staying above dialogs under a strict CSP |
 | Reports the sizes of the label and menus, and toolbar presses with their times | Panels are placed by their size, and a drag must continue outside our root |
+| Stops animations and `requestAnimationFrame` loops, and pins the look of hovered elements | Only a page's script can |
 | Measures the picked elements in every frame while something is drawn, after the page's own callbacks and before paint | The outline, label and arrow stay on an element that moves |
 | Moves focus in and gives it back | blood-web can focus, but not restore |
 | Removes everything if the wasm traps | A broken picker must not block the page |
@@ -98,9 +146,10 @@ PLAYWRIGHT=/path/to/node_modules/playwright-core node packages/web/test/browser.
 
 ## Limits
 
-- Frames of another origin and closed shadow roots are opaque. In a frame of the same origin, keys and the mouse wheel don't reach the picker, and a rotated frame gets a wrong outline.
+- Frames of another origin and closed shadow roots are opaque. In a frame of the same origin everything works, but a rotated frame gets a wrong outline, and in a frame inside a shadow root keys don't reach the picker. If the frame's page has the picker's script too, the picker of the page around it is used, and its events are told there.
 - Page listeners on `window` in the capture phase that were added before the picker's still see presses.
 - Chromium reports a copy for Ctrl+C even with nothing selected. Like React Grab, the picker then starts at the next key repeat or when keys held for 200 ms go up, not in the middle of the hold.
+- A loop is held only if it asks for each frame with `window.requestAnimationFrame`, not with a copy of it from before the picker started.
 - While picking, touch cannot scroll the page.
 - If the element that a comment is about is removed and nothing takes its place, the comment closes and its text is lost.
 - A page that requires Trusted Types can break `blood-dom` itself, and so the picker.
