@@ -169,7 +169,7 @@ priv fn loading(mut v: web.View<web.NoMsg>) {
                 v.text("Syncing workspace…")
             }
             v.div { v => v.class("sweep"); v.span { v => v.class("sweep__bar") } }
-            v.p { v => v.class("note"); v.text("Pick the bar while it moves: you get the same line.") }
+            v.p { v => v.class("note"); v.text("Pick the moving bar: it stands still while you pick, then goes on.") }
         }
     }
 }

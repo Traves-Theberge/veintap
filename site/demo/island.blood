@@ -183,19 +183,8 @@ pub fn bw_flush(handle: u64, mut out: [u8]) -> u32 {
     n
 }
 
-/// Never called: it only makes the exports reachable from the package's entry.
+/// The package's entry. Blood exports the functions above without a call from here, and 0.0.26 refuses one.
 @export("bw_root")
-pub fn root(flag: u32) -> u32 {
-    if flag == 0x4257_4f50 {
-        let empty: [u8; 1] = [0]
-        let scratch: [u8; 64] = [0; 64]
-        let h = bw_open(empty)
-        let _ = bw_mount(h, mut scratch)
-        let _ = bw_resume(h, mut scratch)
-        let _ = bw_event(h, 0, empty, mut scratch)
-        let _ = bw_notify(h, 0, 0, empty, mut scratch)
-        let _ = bw_flush(h, mut scratch)
-        let _ = bw_close(h)
-    }
+pub fn root(_flag: u32) -> u32 {
     0x4257_4f50
 }

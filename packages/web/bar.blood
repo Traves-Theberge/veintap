@@ -215,12 +215,17 @@ pub fn Bar.restore(mut b: Bar, saved: str) {
 
 /// The toolbar fades in after the page has settled.
 pub fn Picker.start(mut p: Picker, mut out: Vec<Effect>) {
-    if !p.has_toolbar { return }
+    if p.freezes { out.push(.WatchLoops) }
+    p.show_bar(mut out)
+}
+
+pub fn Picker.show_bar(mut p: Picker, mut out: Vec<Effect>) {
+    if !p.has_toolbar || p.bar.is_shown { return }
     p.bar.show_timer = p.start_timer(SHOW_MS, mut out)
     p.bar.fresh_timer = p.start_timer(SHOW_MS + APPEAR_MS, mut out)
 }
 
-pub fn Picker.is_enabled(p: Picker) -> bool { !p.has_toolbar || !p.bar.is_folded }
+pub fn Picker.is_enabled(p: Picker) -> bool { if p.has_toolbar { !p.bar.is_folded } else { !p.is_off } }
 
 priv fn Picker.save(p: Picker, mut out: Vec<Effect>) { out.push(.Save(p.bar.saved())) }
 

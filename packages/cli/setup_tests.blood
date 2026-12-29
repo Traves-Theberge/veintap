@@ -129,7 +129,7 @@ test "without the picker's files, a site says what to do" {
 test "picker options" {
     assert parse(["instrument", "a", "-o", "b", "--no-picker"])? == .Dev { dir: "a", out: .Some("b"), picker: .None }
     assert parse(["instrument", "a", "-o", "b", "--option", "toolbar=off", "--option", "wasm=a\"&"])? == .Dev { dir: "a", out: .Some("b"), picker: .Some([Setting { name: "toolbar", value: "off" }, Setting { name: "wasm", value: "a\"&" }]) }
-    std.test.assert_eq("attributes", page_attributes([Setting { name: "toolbar", value: "off" }, Setting { name: "hue", value: "9" }, Setting { name: "wasm", value: "a\"&" }]), " data-toolbar=\"off\" data-wasm=\"a&quot;&amp;\"")
+    std.test.assert_eq("attributes", page_attributes([Setting { name: "toolbar", value: "off" }, Setting { name: "hue", value: "9" }, Setting { name: "wasm", value: "a\"&" }, Setting { name: "editor-url", value: "/open?f={file}&l={line}" }, Setting { name: "freezes", value: "false" }]), " data-toolbar=\"off\" data-wasm=\"a&quot;&amp;\" data-editor-url=\"/open?f={file}&amp;l={line}\" data-freezes=\"false\"")
     assert wrong(["instrument", "a", "-o", "b", "--option", "colour=red"]).starts_with("unknown picker option: colour. There are: activation-mode")
     assert wrong(["instrument", "a", "-o", "b", "--option", "toolbar"]).starts_with("--option needs NAME=VALUE")
     std.test.assert_eq("twice", wrong(["dev", "a", "--option", "hue=1", "--option", "hue=2"]), "--option hue is given twice")

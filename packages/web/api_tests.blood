@@ -1,0 +1,101 @@
+namespace veintap.web
+
+priv fn told(p: Picker, before: Seen) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in p.news(before) { out.push(item.split("\u{1e}")[0].clone()) }
+    out
+}
+
+test "events tell what happened, in order" {
+    let p = Picker {}
+    let seen = p.seen()
+    let _ = give(mut p, .Activate(.Copy))
+    assert told(p, seen) == ["activated"]
+    seen = p.seen()
+    hover(mut p, 2)
+    assert p.news(seen) == ["hovered\u{1e}2\u{1c}a.blood\u{1c}2\u{1c}1\u{1c}p"]
+    seen = p.seen()
+    let _ = press(mut p, "Enter", 0)
+    assert told(p, seen) == ["comment-started"]
+    seen = p.seen()
+    let _ = press(mut p, "Enter", 0)
+    let _ = give(mut p, .Key(Key { key: "Enter", place: .Ui }))
+    let _ = give(mut p, .Elements([el(2)]))
+    assert told(p, seen) == ["element-selected"]
+    seen = p.seen()
+    let _ = give(mut p, .Copied(true))
+    assert told(p, seen) == ["comment-ended", "copied", "deactivated"]
+    assert p.news(p.seen()).is_empty()
+}
+
+test "failures and the toolbar are told too" {
+    let p = with_editor()
+    hover(mut p, 2)
+    let _ = press(mut p, "c", CTRL)
+    let _ = give(mut p, .Elements([el(2)]))
+    let seen = p.seen()
+    let _ = give(mut p, .Copied(false))
+    assert told(p, seen) == ["copy-failed"]
+    let _ = press(mut p, "o", CTRL)
+    seen = p.seen()
+    let _ = give(mut p, .OpenFailed)
+    assert told(p, seen) == ["open-failed"]
+    seen = p.seen()
+    let _ = tell(mut p, .Fold, "")
+    assert told(p, seen) == ["deactivated", "toolbar-changed"]
+}
+
+test "calls to start, comment and turn off can be repeated" {
+    let p = Picker {}
+    for _ in 0..2 { let _ = give(mut p, .Activate(.Copy)) }
+    assert p.mode == .Picking && p.armed == .Copy
+    let _ = give(mut p, .Activate(.Comment))
+    assert p.armed == .Comment
+    let _ = give(mut p, .Activate(.Comment))
+    assert p.mode == .Idle
+    for has_toolbar in [true, false] {
+        let q = Picker { has_toolbar }
+        let _ = give(mut q, .Activate(.Copy))
+        for _ in 0..2 { let _ = give(mut q, .Enable(false)) }
+        assert !q.is_active() && !q.is_enabled() && q.bar.is_folded == has_toolbar
+        let _ = give(mut q, .Activate(.Copy))
+        assert !q.is_active()
+        let _ = give(mut q, .Enable(true))
+        let _ = give(mut q, .Activate(.Copy))
+        assert q.is_active()
+    }
+}
+
+test "options change while picking" {
+    let p = active()
+    assert give(mut p, .Options("off\n0\n\n\n\n\n\n/open?f={file}\nfalse")) == [Effect.Freeze(false)]
+    assert !p.has_toolbar && p.context_lines == 0 && !p.freezes && p.is_active() && p.is_enabled()
+    let back = give(mut p, .Options(""))
+    assert back.contains(Effect.WatchLoops) && back.contains(Effect.Freeze(true)) && p.has_toolbar && p.editor_url == ""
+}
+
+test "a script places the toolbar, and nonsense falls back" {
+    let p = active()
+    let out = give(mut p, .SetBar("left 2500 folded comment"))
+    assert out.contains(Effect.Save("left 2500 folded comment")) && !p.is_active()
+    assert p.bar.at == edge_spot(.Left, 2500, p.view)
+    let _ = give(mut p, .SetBar("middle many open what"))
+    assert p.bar.saved() == "bottom 5000 open copy"
+}
+
+test "questions are answered without touching what is picked" {
+    let p = Picker {}
+    assert give(mut p, .Ask { id: 4, question: .Source, elements: [el(3)] }) == [Effect.Answer { id: 4, text: "3\u{1c}a.blood\u{1c}3\u{1c}1\u{1c}p" }]
+    assert give(mut p, .Ask { id: 5, question: .Source, elements: [bare()] }) == [Effect.Answer { id: 5, text: "6" }]
+    assert give(mut p, .Ask { id: 6, question: .Text, elements: [el(3)] }) == [Effect.Answer { id: 6, text: clipboard([el(3)], "", CONTEXT_LINES) }]
+    assert p.group().is_empty() && !p.is_active()
+    assert Fact.decode("source\n9\n") == Fact.Ask { id: 9, question: .Source, elements: [] }
+    assert Fact.decode("source\n") == Fact.Unknown
+}
+
+test "the state is one line of fields" {
+    let p = with_editor()
+    p.selected = [el(4), el(5)]
+    p.target = .Some(el(5))
+    assert p.state_line().replace("\u{1f}", "|") == "picking|0|1|5|4,5|0,0,0,0|bottom 5000 open copy"
+}

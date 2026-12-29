@@ -81,6 +81,12 @@ const pick = async () => {
   await ui("#toggle").click();
   assert.equal(await isPicking(), true);
 };
+/** The middle of an element, for the mouse: while the picker is on, it lies over the page, and Playwright's own click would wait for ever. */
+const middleOf = async (locator) => {
+  await locator.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await locator.boundingBox();
+  return [x + width / 2, y + height / 2];
+};
 /** The text the picker copied, after checking that the page shows the same. */
 const copied = async (before = "") => {
   await page.waitForFunction((old) => (document.querySelector("#copied")?.textContent ?? "") !== old, before);
@@ -300,9 +306,9 @@ test("the button starts the picker, and a click copies the true place", async ()
   await ready();
   await pick();
   const title = page.getByRole("heading", { level: 1 });
-  await title.hover();
+  await page.mouse.move(...(await middleOf(title)));
   await ui("#label").waitFor();
-  await title.click();
+  await page.mouse.click(...(await middleOf(title)));
   const text = await copied();
   assert.match(text, /^\[<h1.*Demo.* in veintap\.site\.page_header \(at /);
   const { file, row } = written(text.split("\n")[0], "v.h1 {");
@@ -347,12 +353,12 @@ const pointOn = (name) => button(name).evaluate((el) => {
   for (let step = 1; step < 400; step++) {
     const [x, y] = [box.left + (box.width * ((step * 0.618) % 1)), box.top + (box.height * ((step * 0.367) % 1))];
     const near = [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]];
-    if (near.every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) === el)) return [x, y];
+    if (near.every(([dx, dy]) => document.elementsFromPoint(x + dx, y + dy).find((other) => other.localName !== "veintap-picker") === el)) return [x, y];
   }
   throw new Error("no point");
 });
 
-test("each shape of the scene can be picked while it moves, and the space between can't", async (t) => {
+test("each shape of the moving scene stands still while picking and can be picked, and the space between can't", async (t) => {
   await ready();
   await scene();
   const lit = await pixels(".scene__canvas", "lit");
@@ -369,8 +375,11 @@ test("each shape of the scene can be picked while it moves, and the space betwee
   let last = "";
   for (const name of shapes) {
     await pick();
+    const held = await button(name).getAttribute("style");
     await page.mouse.move(...(await pointOn(name)));
     await ui("rect.line").waitFor();
+    await page.waitForTimeout(100);
+    assert.equal(await button(name).getAttribute("style"), held, "it stands still");
     if (name === shapes[1]) await shot("scene-picked");
     await page.mouse.click(...(await pointOn(name)));
     last = await copied(last);
@@ -485,7 +494,7 @@ test("an open select can be picked", async () => {
   await popup().waitFor();
   await hold();
   assert.equal(await isPicking(), true);
-  await page.getByRole("option", { name: "Designer" }).click();
+  await page.mouse.click(...(await middleOf(page.getByRole("option", { name: "Designer" }))));
   const text = await copied();
   assert.match(text, /^\[<div id="role-1".* in veintap\.demo\.draw_popup \(at site\/demo\/popup\.blood/);
   assert.equal(await page.locator("#role-value").textContent(), "Select a role");
@@ -769,7 +778,10 @@ test("with less motion, without JavaScript, or if its video fails, a clip is its
     for (const name of CLIPS) {
       await page.locator(`#${name}`).scrollIntoViewIfNeeded();
       await page.waitForTimeout(300);
-      assert.equal(await page.locator(`#${name} :is(video, button:visible)`).count(), 0, JSON.stringify(options));
+      const players = page.locator(`#${name} :is(video, button:visible)`);
+      // A video that is blocked is there until the browser says so.
+      for (let tries = 0; options.block && tries < 30 && (await players.count()); tries++) await page.waitForTimeout(100);
+      assert.equal(await players.count(), 0, JSON.stringify(options));
       const { isThere, ratio } = await page.locator(`#${name} img`).evaluate((el) => ({ isThere: el.naturalWidth === 1280, ratio: el.clientWidth / el.clientHeight }));
       assert.ok(isThere && Math.abs(ratio - 16 / 9) < 0.02, `${name}: ${ratio}`);
     }

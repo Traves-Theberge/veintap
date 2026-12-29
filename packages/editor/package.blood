@@ -1,0 +1,7 @@
+/// The addresses that open a source in an editor.
+Package {
+    name: "veintap.editor"
+    version: "0.1.0"
+    caps: []
+    test_caps: []
+}

@@ -60,6 +60,8 @@ const EDITORS: [str; 16] = ["vscode", "vscode-insiders", "vscodium", "cursor", "
 
 /// Only a path on the page's own server, a web address or a link to a known editor.
 fn may_open(url: str) -> bool {
+    // A browser leaves tabs and line breaks out, so `/\t/host` would be another server.
+    for byte in std.bytes.of_str(url) { if byte < 32 { return false } }
     if url.starts_with("/") { return !url.starts_with("//") && !url.starts_with("/\\") }
     let end = url.find(":") ?? 0
     let scheme = url[0..end]

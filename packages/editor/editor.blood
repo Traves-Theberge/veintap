@@ -1,0 +1,38 @@
+/// The addresses that open a source in an editor.
+namespace veintap.editor
+
+/// Editors whose links open a file at a line.
+const EDITORS: [str; 16] = ["vscode", "vscode-insiders", "vscodium", "cursor", "windsurf", "zed", "idea", "jetbrains", "webstorm", "phpstorm", "pycharm", "subl", "txmt", "mvim", "emacs", "nova"]
+
+/// `template` with a source's place in it, for `{file}`, `{line}` and `{col}`; `.None` for an address that must not be opened.
+pub fn address(template: str, file: str, line: u32, col: u32) -> Option<str> {
+    let url = template.replace("{file}", url_path(file)).replace("{line}", "$line").replace("{col}", "$col")
+    if may_open(url) { .Some(url) } else { .None }
+}
+
+/// Only a path on the page's own server, a web address or a link to a known editor.
+pub fn may_open(url: str) -> bool {
+    // A browser leaves tabs and line breaks out, so `/\t/host` would be another server.
+    for byte in std.bytes.of_str(url) { if byte < 32 { return false } }
+    if url.starts_with("/") { return !url.starts_with("//") && !url.starts_with("/\\") }
+    let end = url.find(":") ?? 0
+    let scheme = url[0..end]
+    if scheme == "http" || scheme == "https" { return url[end..url.len()].starts_with("://") }
+    for name in EDITORS { if scheme == name { return true } }
+    false
+}
+
+/// `path` as it is written in an address: all but letters, digits and `-._~/` as `%20`.
+fn url_path(path: str) -> str {
+    let digits = std.bytes.of_str("0123456789ABCDEF")
+    let out: Vec<u8> = []
+    for byte in std.bytes.of_str(path) {
+        let is_plain = (byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122)
+            || byte == 45 || byte == 46 || byte == 95 || byte == 126 || byte == 47
+        if is_plain { out.push(byte); continue }
+        out.push(37)
+        out.push(digits[(byte / 16).to_u64()])
+        out.push(digits[(byte % 16).to_u64()])
+    }
+    std.text.from_utf8_lossy(out).clone()
+}
