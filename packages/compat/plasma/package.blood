@@ -4,9 +4,10 @@ Package {
     version: "0.1.0"
     caps: []
     test_caps: [.Fs]
+    test_deps: [Dep { name: "veintap" }, Dep { name: "veintap.index" }]
     deps: [
         Dep { name: "veintap.compat" }
-        Dep { name: "plasma", source: .Git { url: "https://github.com/zomlit/plasma-ui", rev: "38a5137e45b51d013a806d536106417c2f6f436b", path: "plasma" }, caps: [] }
+        Dep { name: "plasma", source: .Git { url: "https://github.com/Traves-Theberge/plasma-ui", rev: "54fd5735cebeb9f84bd3c8dc66c96d8211bddd67", path: "plasma" }, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]
 }

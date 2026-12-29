@@ -5,16 +5,18 @@ Nine small apps, one for each Blood UI library, with Veintap in them. Each has t
 | Folder | Library | Built from |
 |---|---|---|
 | `ui_kit` | `ui.kit`, Blood's own | Blood 0.0.25 |
-| `serum` | [SerumUI](https://github.com/rishabhx29/serumui) | the library |
-| `bloodline` | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | the library |
+| `serum` | [SerumUI](https://github.com/rishabhx29/serumui) | the library, with our update |
+| `bloodline` | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | the library, with our update |
 | `bloodmagic` | [bloodmagic](https://github.com/voidfab/bloodmagic) | the library, its glass parts only |
 | `hemocharts` | [Hemocharts](https://github.com/fcaravaca/hemocharts) | the library, with `ui.kit`'s buttons |
-| `hero` | [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | the library |
-| `bloodcn` | [bloodcn](https://github.com/dazacode/bloodcn) | a changed copy |
+| `hero` | [PoraUI](https://github.com/Porabuild/PoraUI) | the library, with our update |
+| `bloodcn` | [bloodcn](https://github.com/dazacode/bloodcn) | the library, with our update |
 | `totem` | [TOTEMui](https://github.com/neiii/blood-totem) | a changed copy |
 | `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | a changed copy |
 
-Three libraries are too old for Blood 0.0.25. The build fetches them and changes some names. `packages/compat/NAME/copy.sh` shows each change.
+"With our update" is the commit of a pull request that we sent to the library, and that its author hasn't merged yet. [The list](../docs/libraries.md) links each one.
+
+Two libraries are too old for Blood 0.0.25. The build fetches them and changes some names. `packages/compat/NAME/copy.sh` shows each change.
 
 ichor, Oxy, Vein and nako-blood-ui aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
 
@@ -62,7 +64,7 @@ The last run, on Blood 0.0.25. A part is a text, an icon or a filled shape. A kn
 | BloodlineUI | 282 of 282 | 142 of 142 | 42 of 42 | - |
 | bloodmagic | 273 of 273 | 124 of 124 | 41 of 41 | - |
 | Hemocharts | 300 of 300 | 161 of 161 | 42 of 42 | - |
-| BloodHeroUI | 278 of 278 | 100 of 100 | 42 of 42 | - |
+| PoraUI | 278 of 278 | 100 of 100 | 42 of 42 | - |
 | bloodcn | 319 of 319 | 133 of 133 | 41 of 41 | 1 |
 | TOTEMui | 337 of 337 | 179 of 179 | 41 of 41 | 1 |
 | Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |

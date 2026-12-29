@@ -24,7 +24,7 @@
 Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, and paste it into your coding agent. The agent gets the file, the line and the function that drew it, so it doesn't have to search. It works on web pages, in apps made with Blood's `ui`, and in terminal apps.
 
 > [!WARNING]
-> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25** and newer, tested up to 0.0.26. Some libraries [aren't on 0.0.26 yet](docs/libraries.md).
+> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25** and newer, tested up to 0.0.26. Some libraries need [an update](docs/libraries.md) for 0.0.26 that their authors haven't merged yet.
 
 ## How it works
 
@@ -106,7 +106,7 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web), [blood-clot](https://github.com/ChandlerBaskins/blood-clot), [VeinJs](https://github.com/tsiresymila1/vein) | Web pages | **Works** |
 | [Oxy](https://github.com/mysbryce/oxy)'s web pages | Web pages | Tested |
-| `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts) | Canvas and native windows | **Works** |
+| `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [PoraUI](https://github.com/Porabuild/PoraUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts) | Canvas and native windows | **Works** |
 | [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Harmo](https://github.com/windrunner21/harmo-blood), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/zomlit/plasma-ui) | Canvas and native windows | Tested |
 | `tui`, [batatui](https://github.com/orhun/batatui), [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | Terminals | **Works** |
 | [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | Phones and native views | In progress |

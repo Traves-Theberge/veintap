@@ -1,6 +1,6 @@
 # Compatibility
 
-Each folder tests one library on Blood 0.0.25. Its tests scan source, draw without a screen, pick, and compare
+Each folder tests one library on Blood 0.0.25 and 0.0.26. Its tests scan source, draw without a screen, pick, and compare
 Veintap's answer with the line found by searching the source text, never with Veintap's own output.
 
 ```sh
@@ -25,22 +25,22 @@ Libraries are pinned by revision with `caps: []`. Options in a library's `copy.s
 - `core=yes` leaves the overlay out, where that copy can't run it, so only picking is tested.
 - `sandbox=yes` builds and runs a library with C code of its own without network, session or home.
 
-## Results on Blood 0.0.25
+## Results
 
-Measured on 28 December 2026.
+Measured on 28 December 2026, on Blood 0.0.25. "With our update" means the commit of a pull request that we sent to the library and that its author hasn't merged yet.
 
 | Library | Revision | How | Every component | Tests | What fails or isn't tested |
 |---|---|---|---|---|---|
 | `ui.kit` | v0.0.25 | as published | 44 of 44 | 6 of 6 | |
-| [SerumUI](https://github.com/rishabhx29/serumui) | `aa92375` | as published | 69 of 69 | 7 of 7 | `mechanical_keyboard` isn't tested: it uses `ui.Color.rgba`, which `ui` no longer has |
-| [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | `45948fc` | as published | 106 of 106 | 7 of 7 | |
-| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | `fcb45e7` | as published | 72 of 72 | 5 of 5 | |
+| [SerumUI](https://github.com/rishabhx29/serumui) | `4f99e51` | with [our update](https://github.com/rishabhx29/serumui/pull/5) | 69 of 69 | 7 of 7 | |
+| [PoraUI](https://github.com/Porabuild/PoraUI) | `b0e6830` | with [our update](https://github.com/Porabuild/PoraUI/pull/24) | 106 of 106 | 7 of 7 | |
+| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | `7194ee0` | with [our update](https://github.com/boomytc/BloodlineUI/pull/1) | 72 of 72 | 5 of 5 | |
 | [bloodmagic](https://github.com/voidfab/bloodmagic), `bm_glass` | `2156d26` | as published | 9 of 9 | 5 of 5 | |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | `7cc0ad6` | as published | 2 of 2 | 6 of 6 | Charts only paint, so they lead to the app's box around them |
-| [Plasma](https://github.com/zomlit/plasma-ui) | `38a5137` | as published | 61 of 61 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
+| [Plasma](https://github.com/zomlit/plasma-ui) | `54fd573` | with [our update](https://github.com/zomlit/plasma-ui/pull/43) | 61 of 61 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published, in the sandbox, without its window loop | 57 of 61 | 5 of 7 | 4: `card`, `picture_ring`, `head` and `bar`. 6: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
-| [Pulse](https://github.com/Ash20pk/pulse-blood) | `acd17d0` | as published | no pages | 3 of 3 | |
-| [bloodcn](https://github.com/dazacode/bloodcn) | `61e18c4` | changed copy | 146 of 147 | 5 of 6 | 3: `outside` |
+| [Pulse](https://github.com/Ash20pk/pulse-blood) | `0a9a5ed` | with [our update](https://github.com/Ash20pk/pulse-blood/pull/16) | no pages | 3 of 3 | |
+| [bloodcn](https://github.com/dazacode/bloodcn) | `405df53` | with [our update](https://github.com/dazacode/bloodcn/pull/2) | 146 of 147 | 5 of 6 | 3: `outside` |
 | [TOTEMui](https://github.com/neiii/blood-totem) | `39dd128` | changed copy | 46 of 46 | 6 of 6 | The 6 functions that only paint lead to the app's box around them |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | `74ee2f5` | changed copy | 45 of 45 | 6 of 6 | |
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
@@ -49,11 +49,11 @@ Measured on 28 December 2026.
 | [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |
 
-On Blood 0.0.26, `ui.kit`, bloodmagic, Hemocharts, TOTEMui and Harmo pass the same tests. SerumUI, BloodHeroUI, BloodlineUI,
-Plasma, Pulse and bloodcn don't compile there yet.
+On Blood 0.0.26, `ui.kit`, SerumUI, PoraUI, BloodlineUI, bloodmagic, Hemocharts, Plasma, Pulse, bloodcn, TOTEMui and Harmo
+give the same test results. The others weren't run there.
 
-The changed copies of bloodcn, TOTEMui, Harmo and ichor rename `ui.motion.X` to `motion.X`, which Blood 0.0.24
-moved. bloodcn's `table` is also split into functions, because 0.0.25 rejects it.
+The changed copies of TOTEMui, Harmo and ichor rename `ui.motion.X` to `motion.X`, which Blood 0.0.24
+moved.
 
 HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and `veinjs`:
 

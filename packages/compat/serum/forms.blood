@@ -7,27 +7,27 @@ pub enum Msg { Go }
 pub struct Forms { pub page: u64 }
 
 fn draw_from_helper(mut v: ui.View<Msg>) {
-    let p = serum.palette(ui.tokens.Theme.Dark, .CrimsonNocturne)
-    serum.components.badge(mut v, "helped", "Helped", .Ok, p)
+    let p = serumui.palette(ui.tokens.Theme.Dark, .CrimsonNocturne)
+    serumui.components.badge(mut v, "helped", "Helped", .Ok, p)
 }
 
 impl ui.App<Msg> for Forms {
     fn draw(a: Forms, mut v: ui.View<Msg>) {
-        let p = serum.palette(ui.tokens.Theme.Dark, .CrimsonNocturne)
+        let p = serumui.palette(ui.tokens.Theme.Dark, .CrimsonNocturne)
         v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { mut v =>
             match a.page {
                 0 => for i in 0..3 {
-                    v.row_at("line", i, ui.Box { h: .Hug }) { mut v => serum.components.badge(mut v, "tag", "Tag $i", .Ok, p) }
+                    v.row_at("line", i, ui.Box { h: .Hug }) { mut v => serumui.components.badge(mut v, "tag", "Tag $i", .Ok, p) }
                 }
                 1 | 2 => if a.page == 1 {
-                    serum.components.badge(mut v, "yes", "Yes", .Ok, p)
+                    serumui.components.badge(mut v, "yes", "Yes", .Ok, p)
                 } else {
-                    serum.components.badge(mut v, "no", "No", .Ok, p)
+                    serumui.components.badge(mut v, "no", "No", .Ok, p)
                 }
                 3 | 4 => if a.page == 3 {
-                    serum.components.badge(mut v, "same", "On", .Ok, p)
+                    serumui.components.badge(mut v, "same", "On", .Ok, p)
                 } else {
-                    serum.components.badge(mut v, "same", "Off", .Ok, p)
+                    serumui.components.badge(mut v, "same", "Off", .Ok, p)
                 }
                 _ => {
                     v.col("left", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }

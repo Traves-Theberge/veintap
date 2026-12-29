@@ -2,7 +2,7 @@ namespace veintap.compat.hero.forms.tests
 
 const FILE: str = "packages/compat/hero/forms.blood"
 
-test "a chip of BloodHeroUI leads to its call in a loop, in each branch and in a helper" {
+test "a chip of PoraUI leads to its call in a loop, in each branch and in a helper" {
     provide { std.sys.Host } {
         let source = std.sys.Fs.read_text(FILE)?
         let report = veintap.compat.Report {}
@@ -18,7 +18,7 @@ test "a chip of BloodHeroUI leads to its call in a loop, in each branch and in a
         for form in forms {
             let (page, args, owner, depth) = form
             let b = veintap.compat.open<veintap.compat.hero.forms.Forms, veintap.compat.hero.forms.Msg>(veintap.compat.hero.forms.Forms { page }, FILE, source, 900.0, 900.0)
-            b.audit_call(mut report, "hero.chip", "hero.chip(mut v, $args", owner, depth)
+            b.audit_call(mut report, "poraui.chip", "poraui.chip(mut v, $args", owner, depth)
         }
         std.test.assert_eq(report.text(), report.wrong, 0)
     }

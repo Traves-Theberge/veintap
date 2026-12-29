@@ -18,7 +18,7 @@ test "a badge of SerumUI leads to its call in a loop, in each branch and in a he
         for form in forms {
             let (page, args, owner, depth) = form
             let b = veintap.compat.open<veintap.compat.serum.forms.Forms, veintap.compat.serum.forms.Msg>(veintap.compat.serum.forms.Forms { page }, FILE, source, 900.0, 900.0)
-            b.audit_call(mut report, "serum.components.badge", "serum.components.badge(mut v, $args", owner, depth)
+            b.audit_call(mut report, "serumui.components.badge", "serumui.components.badge(mut v, $args", owner, depth)
         }
         std.test.assert_eq(report.text(), report.wrong, 0)
     }

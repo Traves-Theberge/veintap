@@ -11,32 +11,32 @@ fn open(move app: veintap.compat.serum.App) -> veintap.compat.Bench<veintap.comp
 test "components lead to the calls that drew them" {
     provide { std.sys.Host } {
         let b = open(veintap.compat.serum.App {})?
-        b.expect("tab", b.text("Activity"), b.line_of("serum.components.tabs(mut v, \"views\"", 0))
-        b.expect("card", b.corner(ui.key("root").child("page").child("project")), b.line_of("serum.components.card(mut v, \"project\"", 0))
-        b.expect("card title", b.text("Project"), b.line_of("serum.components.card(mut v, \"project\"", 0))
-        b.expect("button", b.text("Publish"), b.line_of("serum.components.button(mut v, \"publish\"", 0))
-        b.expect("badge", b.text("Draft"), b.line_of("serum.components.badge(mut v, \"state\"", 0))
+        b.expect("tab", b.text("Activity"), b.line_of("serumui.components.tabs(mut v, \"views\"", 0))
+        b.expect("card", b.corner(ui.key("root").child("page").child("project")), b.line_of("serumui.components.card(mut v, \"project\"", 0))
+        b.expect("card title", b.text("Project"), b.line_of("serumui.components.card(mut v, \"project\"", 0))
+        b.expect("button", b.text("Publish"), b.line_of("serumui.components.button(mut v, \"publish\"", 0))
+        b.expect("badge", b.text("Draft"), b.line_of("serumui.components.badge(mut v, \"state\"", 0))
     }
 }
 
 test "repeated rows lead to the line in the loop" {
     provide { std.sys.Host } {
         let b = open(veintap.compat.serum.App {})?
-        for i in 0..3 { b.expect("stat $i", b.text("Visits $i"), b.line_of("serum.components.stat_card(mut v, \"visits\"", 0)) }
+        for i in 0..3 { b.expect("stat $i", b.text("Visits $i"), b.line_of("serumui.components.stat_card(mut v, \"visits\"", 0)) }
     }
 }
 
 test "the command palette leads to the call that opened it" {
     provide { std.sys.Host } {
         let b = open(veintap.compat.serum.App { is_palette_open: true })?
-        b.expect("command", b.text("Rename"), b.line_of("serum.components.command_palette(mut v, \"commands\"", 0))
+        b.expect("command", b.text("Rename"), b.line_of("serumui.components.command_palette(mut v, \"commands\"", 0))
     }
 }
 
 test "the overlay copies the button instead of pressing it" {
     provide { std.sys.Host } {
         let b = open(veintap.compat.serum.App {})?
-        b.expect_grab("button", b.text("Publish"), b.line_of("serum.components.button(mut v, \"publish\"", 0))
+        b.expect_grab("button", b.text("Publish"), b.line_of("serumui.components.button(mut v, \"publish\"", 0))
         assert b.app.publishes == 0
         b.click(b.text("Publish"))
         assert b.app.publishes == 1
@@ -61,6 +61,6 @@ test "with its source copied into the app, a component leads to its own line and
             line += 1
         }
         std.test.assert_eq("the badge's own line, in:\n$text", text.lines()[0].contains("(at $copied:$line:"), true)
-        std.test.assert_eq("the app's line, in:\n$text", text.contains("(at ${b.line_of("serum.components.badge(mut v, \"state\"", 0)})"), true)
+        std.test.assert_eq("the app's line, in:\n$text", text.contains("(at ${b.line_of("serumui.components.badge(mut v, \"state\"", 0)})"), true)
     }
 }

@@ -2,7 +2,7 @@ namespace veintap.compat.hero.pages.tests
 
 const FILE: str = "packages/compat/hero/pages.blood"
 
-test "every component of BloodHeroUI is named, wherever it is picked" {
+test "every component of PoraUI is named, wherever it is picked" {
     provide { std.sys.Host } {
         let source = std.sys.Fs.read_text(FILE)?
         let report = veintap.compat.Report {}
