@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- Picking is tested on a Linux screen (X11), in a window of an app made with `ui`.
+
 ## [0.2.1] - 2026-12-28
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.1)
