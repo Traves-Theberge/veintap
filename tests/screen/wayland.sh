@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Picks in the window of prefs, which build.sh leaves in FOLDER, under Wayland: ./tests/screen/wayland.sh FOLDER
-# Starts a sway of its own that nobody sees. Needs sway, wlrctl, wtype, wl-clipboard, grim, jq and ImageMagick.
+# Starts a sway of its own that nobody sees. Needs sway, wtype, wl-clipboard, wayland-info, socat, grim, jq and ImageMagick.
 set -euo pipefail
 app="$(cd "$1" && pwd)/prefs.exe"
 mkdir -p shots
@@ -16,6 +16,17 @@ has_socket() { [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && ls "$XDG_RUNTIME_DIR"/sway
 wait_for has_socket
 export WAYLAND_DISPLAY=wayland-1
 SWAYSOCK="$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock)"; export SWAYSOCK
+# This screen has no mouse, and an app hears one only while it's plugged in. These are the three messages of
+# the Wayland protocol that plug one in: get the registry, bind the manager, make a pointer.
+manager="$(wayland-info | sed -n "s/.*'zwlr_virtual_pointer_manager_v1'.*name: *\([0-9]*\).*/\1/p")"
+{
+    printf '\x01\0\0\0\x01\0\x0c\0\x02\0\0\0'
+    printf "\\x02\\0\\0\\0\\0\\0\\x38\\0\\x$(printf %02x "$manager")\\0\\0\\0\\x20\\0\\0\\0zwlr_virtual_pointer_manager_v1\\0\\x01\\0\\0\\0\\x03\\0\\0\\0"
+    printf '\x03\0\0\0\0\0\x10\0\0\0\0\0\x04\0\0\0'
+    sleep 120
+} | socat - "UNIX-CONNECT:$XDG_RUNTIME_DIR/wayland-1" > /dev/null &
+has_mouse() { swaymsg -t get_inputs | jq -e 'any(.[]; .type == "pointer")' > /dev/null; }
+wait_for has_mouse
 echo "nothing yet" | wl-copy
 "$app" 2> shots/stderr.txt &
 rect() { swaymsg -t get_tree | jq -r '[.. | objects | select(.name? == "Prefs")][0].rect | "\(.x) \(.y) \(.width) \(.height)"'; }
@@ -34,10 +45,12 @@ point $((switch_x - 2)) "$switch_y"
 # Held down, a key repeats.
 wtype -M ctrl -P c -s 1600 -p c -m ctrl
 sleep 0.5
-wlrctl pointer move 2 0
+point "$switch_x" "$switch_y"
 sleep 1
 shot picking
-wlrctl pointer click left
+swaymsg -q 'seat - cursor press button1'
+sleep 0.1
+swaymsg -q 'seat - cursor release button1'
 sleep 1
 shot copied
 copied="$(timeout 5 wl-paste --no-newline)"
