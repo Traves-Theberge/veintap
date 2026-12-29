@@ -2,7 +2,7 @@
 
 Points at the views of a [blood-native](https://github.com/erkamyaman/blood-native) app by touch and copies where they come from, also for [rubro](https://github.com/caionunespn/rubro) components. Development only.
 
-**It doesn't work in a real app yet.** The project tool of blood-native writes the code that receives touches, and leaves no way in for another listener. [This issue](https://github.com/Traves-Theberge/veintap/issues/4) says what it would need. Until then it runs in the library's own test host, `native.Test`.
+**It works in an app that blood-native's own tool builds, but not on a phone yet that we know of.** It needs [our update to blood-native](https://github.com/erkamyaman/blood-native/pull/268), which its author hasn't merged yet. We tried it on the phone that blood-native's tests imitate, and not on a real one.
 
 ## What works
 
@@ -25,23 +25,34 @@ This downloads blood-native and rubro to `~/.cache/veintap-native` and runs the 
 
 ## In an app
 
-1. Implement `veintap.blood_native.Page<Msg>` for your state, with your own `draw` and `on`.
-2. Read your source and wrap the state:
+Do this in a copy of your app, so that what you publish has nothing of Veintap. The package of your sources must be called `app`, as in a new project.
 
-   ```blood
-   let source = veintap.native.Source {}
-   source.scan("src/main.blood", TEXT, veintap.blood_native.dialect())
-   let state = veintap.blood_native.inspect(State {}, move source)
+1. Copy the picker into your sources, with the files that you want to pick in. Run this again after you change them, because the copy names their lines:
+
+   ```sh
+   packages/native-blood-native/add.sh /path/to/your/app src/main.blood
    ```
 
-3. Give the runtime `veintap.blood_native.draw` and `veintap.blood_native.on` in place of yours.
-4. Call `veintap.blood_native.step(mut runtime, input)` in place of `runtime.step(input, draw, on)`. This is the step that an app can't take today.
+2. Give your state the picker, and take away its `@derive(Eq, std.Json)`. The app then starts fresh after a hot reload.
 
-`app/app.blood` and `app/app_tests.blood` show all four.
+   ```blood
+   pub struct State {
+       pub picker: app.veintap.native.Picker
+       // what you have
+   }
+   ```
+
+3. Copy [`phone/picker.blood`](phone/picker.blood) to `src/`. It connects your `draw` and `on`, starts the picker in `init`, and hears each touch in `step`. If you have an `init` of your own, put both together.
+
+For copies on the phone, the app needs `expo-clipboard`, as for blood-native's own `cmds.copy_text`.
+
+`phone.sh` does these steps to the app that blood-native starts a new project with, builds it and taps it. If you make the runtime yourself, `app/app.blood` and `app/app_tests.blood` show the shorter way, with `veintap.blood_native.inspect`.
 
 ## Tested
 
 On 29 December 2026, with blood-native `9784cc1` and rubro `025ac71` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25 and with 0.0.26.
+
+In an app built with our update to blood-native, on Blood 0.0.25, 3 of 3 tests pass: the app works as before, and a touch on its button or on a text copies the line, without the app getting the touch.
 
 | Sample | Parts that show | Picked by themselves | Missed |
 |---|---|---|---|
@@ -54,6 +65,6 @@ Not on a phone or a simulator. The tests send the touch to a view directly, so t
 
 ## Missing
 
-- A way in for touches, as above.
+- A try on a real phone.
 - Dragging, picking several elements, comments and menus.
 - [bone-native](https://github.com/tuancookiez-hub/bone-native), which has a similar design. There is no adapter for it.

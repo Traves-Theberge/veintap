@@ -27,8 +27,25 @@ pub trait Page<Msg> {
     fn on(mut s: Self, move msg: Msg, mut cmds: native.Cmds<Msg>)
 }
 
-/// An app with the picker around it. Use it as the state, with `draw` and `on` below.
+/// A state with the picker in it. The tool of blood-native names an app's state itself, so it can't be `Inspected` there.
+pub trait Holds {
+    fn picker(s: Self) -> view veintap.native.Picker
+    /// Puts `new` in and gives back what was there.
+    fn swap_picker(mut s: Self, move new: veintap.native.Picker) -> veintap.native.Picker
+}
+
+/// An app with the picker around it, where you make the runtime yourself.
 pub struct Inspected<S> { pub app: S, pub picker: veintap.native.Picker }
+
+impl<S> Holds for Inspected<S> {
+    fn picker(s: Self) -> view veintap.native.Picker { s.picker }
+    fn swap_picker(mut s: Self, move new: veintap.native.Picker) -> veintap.native.Picker { std.mem.replace(mut s.picker, move new) }
+}
+
+impl<S: Page<Msg>, Msg> Page<Msg> for Inspected<S> {
+    fn draw(s: Self, mut v: native.View<Msg>) { Page.draw(s.app, mut v) }
+    fn on(mut s: Self, move msg: Msg, mut cmds: native.Cmds<Msg>) { Page.on(mut s.app, move msg, mut cmds) }
+}
 
 pub fn dialect() -> veintap.native.Dialect {
     veintap.native.Dialect {
@@ -41,28 +58,29 @@ pub fn dialect() -> veintap.native.Dialect {
     }
 }
 
-pub fn inspect<S>(move app: S, move source: veintap.native.Source) -> Inspected<S> {
-    Inspected<S> { app: move app, picker: veintap.native.Picker.new(move source) }
+pub fn inspect<S>(move state: S, move source: veintap.native.Source) -> Inspected<S> {
+    Inspected<S> { app: move state, picker: veintap.native.Picker.new(move source) }
 }
 
-pub fn on<S: Page<Msg>, Msg>(mut s: Inspected<S>, move msg: Msg, mut cmds: native.Cmds<Msg>) { Page.on(mut s.app, move msg, mut cmds) }
+pub fn on<S: Page<Msg>, Msg>(mut s: S, move msg: Msg, mut cmds: native.Cmds<Msg>) { Page.on(mut s, move msg, mut cmds) }
 
-pub fn draw<S: Page<Msg>, Msg>(s: Inspected<S>, mut v: native.View<Msg>) {
-    Page.draw(s.app, mut v)
+pub fn draw<S: Page<Msg> + Holds, Msg>(s: S, mut v: native.View<Msg>) {
+    Page.draw(s, mut v)
     if v.probe.kind != native.P_NONE { return }
+    let picker = Holds.picker(s)
     let label = ""
-    let shown = if s.picker.is_active { s.picker.target } else { s.picker.last }
+    let shown = if picker.is_active { picker.target } else { picker.last }
     if shown is .Some(id) {
         let at = v.tree.find(native.Id { bits: id })
         if at != NONE {
-            let shot = shot(s.picker.source, v)
-            if shot.find(id) is .Some(item) { label = s.picker.text(shot, item).lines()[0].clone() }
+            let shot = shot(picker.source, v)
+            if shot.find(id) is .Some(item) { label = picker.text(shot, item).lines()[0].clone() }
             outline(mut v, at.to_u64())
         }
     }
-    if label.is_empty() { label.push(if s.picker.is_active { "Touch an element" } else { "Veintap" }) }
-    let color = if s.picker.is_active || shown is .Some(_) { BAR } else { BAR.fade(0.7) }
-    panel(mut v, color, label, !s.picker.is_active && shown is .Some(_))
+    if label.is_empty() { label.push(if picker.is_active { "Touch an element" } else { "Veintap" }) }
+    let color = if picker.is_active || shown is .Some(_) { BAR } else { BAR.fade(0.7) }
+    panel(mut v, color, label, !picker.is_active && shown is .Some(_))
 }
 
 /// The button that starts picking, and what is under the finger. It stands at the edge of the window and not
@@ -210,12 +228,14 @@ pub fn shot<Msg>(source: veintap.native.Source, v: native.View<Msg>) -> veintap.
 }
 
 /// Takes the place of `Runtime.step`: the picker hears each touch before the app does.
-pub fn step<S: std.Storable + Page<Msg>, Msg: std.Clone + std.Storable>(mut r: native.Runtime<Inspected<S>, Msg>, input: [u8]) {
+pub fn step<S: std.Storable + Page<Msg> + Holds, Msg: std.Clone + std.Storable>(mut r: native.Runtime<S, Msg>, input: [u8]) {
+    // Out of the state while it hears, because it reads the views of the runtime that holds the state.
+    let picker = Holds.swap_picker(mut r.state, veintap.native.Picker.new(veintap.native.Source {}))
     let bytes: Vec<u8> = []
     for i in 0..std.num.min(HEADER_BYTES, input.len) { bytes.push(input[i]) }
     let src = native.Reader { at: HEADER_BYTES }
     let has_news = false
-    let had_last = r.state.picker.last is .Some(_)
+    let had_last = picker.last is .Some(_)
     // Only touches are read here. From the first other event on, everything goes to the app as it came.
     while src.at + 4 <= input.len {
         let from = src.at
@@ -223,10 +243,11 @@ pub fn step<S: std.Storable + Page<Msg>, Msg: std.Clone + std.Storable>(mut r: n
         let name = src.word(input)
         let slot = src.word(input)
         skip_values(mut src, input)
-        if hear(mut r, name, slot) { has_news = true } else { for i in from..src.at { bytes.push(input[i]) } }
+        if hear(mut r, mut picker, name, slot) { has_news = true } else { for i in from..src.at { bytes.push(input[i]) } }
     }
     for i in src.at..input.len { bytes.push(input[i]) }
-    if has_news || (had_last && r.state.picker.last is .None) { for byte in [native.EV_REDRAW.to_u8(), 0u8, 0, 0] { bytes.push(byte) } }
+    if has_news || (had_last && picker.last is .None) { for byte in [native.EV_REDRAW.to_u8(), 0u8, 0, 0] { bytes.push(byte) } }
+    let _ = Holds.swap_picker(mut r.state, move picker)
     r.step(bytes.view_of(), draw, on)
 }
 
@@ -241,7 +262,7 @@ fn skip_values(mut src: native.Reader, input: [u8]) {
     }
 }
 
-fn hear<S: std.Storable + Page<Msg>, Msg: std.Clone + std.Storable>(mut r: native.Runtime<Inspected<S>, Msg>, name: u32, slot: u32) -> bool {
+fn hear<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: native.Runtime<S, Msg>, mut picker: veintap.native.Picker, name: u32, slot: u32) -> bool {
     let is_start = name == native.E_TOUCH_START
     let is_end = name == native.E_TOUCH_END
     if !is_start && !is_end && name != native.E_TOUCH_MOVE && name != native.E_TOUCH_CANCEL { return false }
@@ -249,30 +270,30 @@ fn hear<S: std.Storable + Page<Msg>, Msg: std.Clone + std.Storable>(mut r: nativ
     if at != NONE && r.view.tree.inside(at, native.ROOT.child(PANEL)) {
         if is_end {
             let is_up = r.view.tree.inside(at, native.ROOT.child(PANEL).child(UP))
-            let _ = r.state.picker.hear(shot(r.state.picker.source, r.view), if is_up { .TakeAround } else { .Toggle }, .None)
-            hand_over(mut r)
+            let _ = picker.hear(shot(picker.source, r.view), if is_up { .TakeAround } else { .Toggle }, .None)
+            hand_over(mut r, mut picker)
         }
         return true
     }
-    if !r.state.picker.is_active { r.state.picker.last = .None; return false }
+    if !picker.is_active { picker.last = .None; return false }
     // The letters of a text are no element by themselves.
     while at != NONE && r.view.tree.nodes[at.to_u64()].view == native.V_RAW_TEXT { at = r.view.tree.nodes[at.to_u64()].parent }
     if at != NONE { at = under_cover(r.view, at) }
     let under: Option<u64> = if at == NONE || at == 0 { .None } else { .Some(r.view.tree.nodes[at.to_u64()].id.bits) }
-    let shot = shot(r.state.picker.source, r.view)
-    if is_start { return r.state.picker.hear(shot, .Move { x: 0.0, y: 0.0 }, under) }
-    if name == native.E_TOUCH_CANCEL { return r.state.picker.hear(shot, .Leave, .None) }
+    let shot = shot(picker.source, r.view)
+    if is_start { return picker.hear(shot, .Move { x: 0.0, y: 0.0 }, under) }
+    if name == native.E_TOUCH_CANCEL { return picker.hear(shot, .Leave, .None) }
     if !is_end { return true }
-    let target = r.state.picker.target
-    let _ = r.state.picker.hear(shot, .Down { x: 0.0, y: 0.0 }, target)
-    let _ = r.state.picker.hear(shot, .Up, .None)
-    hand_over(mut r)
+    let target = picker.target
+    let _ = picker.hear(shot, .Down { x: 0.0, y: 0.0 }, target)
+    let _ = picker.hear(shot, .Up, .None)
+    hand_over(mut r, mut picker)
     true
 }
 
 /// Gives what was copied to the phone's clipboard.
-fn hand_over<S: std.Storable + Page<Msg>, Msg: std.Clone + std.Storable>(mut r: native.Runtime<Inspected<S>, Msg>) {
-    let .Some(text) = r.state.picker.take_copy() else { return }
+fn hand_over<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: native.Runtime<S, Msg>, mut picker: veintap.native.Picker) {
+    let .Some(text) = picker.take_copy() else { return }
     let cmds = native.Cmds<Msg> {}
     cmds.copy_text(text)
     for cmd in move cmds.list { r.pending.push(move cmd) }

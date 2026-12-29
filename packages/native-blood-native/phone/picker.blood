@@ -1,0 +1,20 @@
+/// What an app adds for the picker.
+namespace app
+
+impl app.veintap.blood_native.Page<Msg> for State {
+    fn draw(s: Self, mut v: native.View<Msg>) { app.draw(s, mut v) }
+    fn on(mut s: Self, move msg: Msg, mut cmds: native.Cmds<Msg>) { app.on(mut s, move msg, mut cmds) }
+}
+
+impl app.veintap.blood_native.Holds for State {
+    fn picker(s: Self) -> view app.veintap.native.Picker { s.picker }
+    fn swap_picker(mut s: Self, move new: app.veintap.native.Picker) -> app.veintap.native.Picker { std.mem.replace(mut s.picker, move new) }
+}
+
+pub fn init() -> State {
+    let source = app.veintap.native.Source {}
+    for (file, text) in app.veintap.sources.FILES { source.scan(file, text, app.veintap.blood_native.dialect()) }
+    State { picker: app.veintap.native.Picker.new(move source) }
+}
+
+pub fn step(mut r: native.Runtime<State, Msg>, input: [u8]) { app.veintap.blood_native.step(mut r, input) }

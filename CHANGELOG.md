@@ -10,6 +10,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 - A component that is disabled inside, such as a button of TOTEMui, now says so in the copy.
 
+### Added
+
+- The picker for [blood-native](packages/native-blood-native/README.md) works in an app that its own tool builds, with [an update](https://github.com/erkamyaman/blood-native/pull/268) that we sent to its author. `add.sh` puts it in your app.
+
 ## [0.2.3] - 2026-12-29
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.3)
