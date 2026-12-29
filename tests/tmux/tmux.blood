@@ -163,11 +163,16 @@ pub fn App.left(app: App, status: u64) needs { std.sys.Clock, std.sys.Process } 
     app.send(["stty -g > ${app.folder}/after; echo kept", "Enter"])?
     // Once as typed and once as printed.
     app.wait_for("\nkept")?
-    let before = output(["cat", "${app.folder}/before"])?
-    // macOS itself sets PENDIN, 0x20000000, when a terminal goes back to reading lines.
-    let after = output(["cat", "${app.folder}/after"])?.replace("lflag=20000", "lflag=")
+    let before = app.settings("before")?
+    let after = app.settings("after")?
     if before != after { fail Failed { message: "the terminal's settings changed from\n${before}to\n$after" } }
     app.expect_restored()?
+}
+
+/// The terminal's settings in that file. macOS itself sets PENDIN, 0x20000000, when a terminal goes back to
+/// reading lines, which its shell does too.
+fn App.settings(app: App, file: str) -> str needs { std.sys.Process } fails { Failed } {
+    output(["cat", "${app.folder}/$file"])?.replace("lflag=20000", "lflag=")
 }
 
 /// The part of `left` that also holds after a crash.
