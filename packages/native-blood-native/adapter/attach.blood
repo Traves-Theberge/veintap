@@ -172,7 +172,7 @@ fn under_cover<Msg>(v: native.View<Msg>, at: u32) -> u32 {
 
 /// The views of the last frame and the calls that could have made each. There are no rectangles in it.
 pub fn shot<Msg>(source: veintap.native.Source, v: native.View<Msg>) -> veintap.native.Shot {
-    let out = veintap.native.Shot { window: ui.Rect.zero() }
+    let out = veintap.native.Shot { window: veintap.native.Rect.zero() }
     // What a call without a block draws is its own.
     let owned: Vec<bool> = []
     for i in 0..v.tree.nodes.len() {
@@ -199,7 +199,7 @@ pub fn shot<Msg>(source: veintap.native.Source, v: native.View<Msg>) -> veintap.
         is_part = is_part || is_owned
         owned.push(is_owned)
         out.items.push(veintap.native.Item {
-            id: node.id.bits, parent, rect: ui.Rect.zero(), is_part, is_hidden
+            id: node.id.bits, parent, rect: veintap.native.Rect.zero(), is_part, is_hidden
             is_painted: !is_hidden && node.parent != NONE && draws(node), is_control: node.flags & native.F_PRESS != 0
             tag: tag_of(node.view, node.style.dir is .Row), label: label_of(v, i)
             sites: if is_part { [] } else { sites }

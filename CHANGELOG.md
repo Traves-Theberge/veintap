@@ -6,6 +6,15 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+
+- An app made with [Vein, by atresnjo](packages/native-vein/README.md), couldn't be linked with the picker in it.
+- In such an app, "Copied" stayed until picking started again. Now it leaves when you use the app.
+
+### Added
+
+- The picker for Vein is tested in a real Mac app: the outline, a click, the keys, a sheet and the clipboard.
+
 ## [0.2.2] - 2026-12-28
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.2)

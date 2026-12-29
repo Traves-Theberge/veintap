@@ -20,7 +20,7 @@ pub enum Input {
 
 /// What to draw over the app.
 pub struct Mark {
-    pub rect: ui.Rect
+    pub rect: Rect
     /// Where the label goes: below the element, or above it when there is no room.
     pub label_x: f32
     pub label_y: f32
@@ -32,7 +32,6 @@ const LABEL_GAP_PX: f32 = 4.0
 
 pub struct Picker {
     pub source: Source
-    priv resolver: veintap.Resolver
     pub is_active: bool = false
     /// The element under the pointer, by `Item.id`, so that it is followed through frames.
     pub target: Option<u64> = .None
@@ -43,8 +42,7 @@ pub struct Picker {
 }
 
 pub fn Picker.new(move source: Source) -> Picker {
-    let index = veintap.index.Index { sites: source.index.sites.clone() }
-    Picker { source: move source, resolver: veintap.Resolver.new(move index) }
+    Picker { source: move source }
 }
 
 /// Takes in an event before the app does. `under` is the element at the event's point in the frame on the
@@ -95,7 +93,7 @@ fn Picker.take(mut p: Picker, shot: Shot, at: u64) {
 
 /// The text for one element.
 pub fn Picker.text(p: Picker, shot: Shot, at: u64) -> str {
-    p.resolver.format([shot.element(p.source, at)], "", veintap.DEFAULT_CONTEXT_LINES)
+    veintap.term.format(p.source.index, [shot.element(p.source, at)], "", veintap.term.DEFAULT_CONTEXT_LINES)
 }
 
 /// What a click copied since the last call.

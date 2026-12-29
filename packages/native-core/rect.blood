@@ -1,0 +1,11 @@
+namespace veintap.native
+
+/// A place on the screen. `ui` has the same, but an adapter that needs `ui` can't be linked into an app that has
+/// a host of its own, because `ui` brings its windows along.
+@derive(Copy, Eq, Show)
+pub struct Rect { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
+pub fn Rect.zero() -> Rect { Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 } }
+pub fn Rect.right(r: Rect) -> f32 { r.x + r.w }
+pub fn Rect.bottom(r: Rect) -> f32 { r.y + r.h }
+pub fn Rect.contains(r: Rect, x: f32, y: f32) -> bool { x >= r.x && x < r.right() && y >= r.y && y < r.bottom() }

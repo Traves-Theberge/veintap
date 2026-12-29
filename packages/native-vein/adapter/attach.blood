@@ -227,7 +227,7 @@ fn redraw<S>(s: Inspected<S>) -> std.bytes.Bytes {
 /// Whether the event is kept from the app.
 fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S>, Msg>, at: u64, kind: u32, code: u32, number: f32, body: [u8]) -> bool {
     let node = r.frame().nodes[at]
-    let nothing = veintap.native.Shot { window: ui.Rect.zero() }
+    let nothing = veintap.native.Shot { window: veintap.native.Rect.zero() }
     let is_panel = node.key == vein.key_hash(PANEL)
     if node.key == vein.key_hash(SHORTCUT) || is_panel {
         if kind == vein.EV_TAP { let _ = r.state.picker.hear(nothing, .Toggle, .None) }
@@ -238,7 +238,8 @@ fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S
         return true
     }
     if node.key != vein.key_hash(COVER) {
-        if !r.state.picker.is_active { return false }
+        // The first use of the app after a copy takes "Copied" away.
+        if !r.state.picker.is_active { if kind != vein.EV_CUSTOM { r.state.picker.last = .None }; return false }
         if kind == vein.EV_CUSTOM && code == vein.ON_DISMISS {
             // The host closes an overlay when the focus or a press leaves it. Here it must stay to be picked from.
             if number.to_u32() == vein.GONE_ESCAPE { let _ = r.state.picker.hear(nothing, .Escape, .None) }

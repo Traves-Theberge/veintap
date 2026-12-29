@@ -1,0 +1,12 @@
+/// The shop as a real app, with the picker around it. `mac.sh` builds it in a copy of Vein.
+Package {
+    name: "veintapshop"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "vein", allow_ffi: true }
+        Dep { name: "base", allow_ffi: true }
+        Dep { name: "veintap.native_vein", allow_ffi: true }
+        Dep { name: "veintap.native" }
+    ]
+    ffi: .Some { value: Ffi { symbols: ["vein_*"] } }
+}

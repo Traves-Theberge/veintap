@@ -6,7 +6,6 @@ Package {
     test_caps: [.Fs, .Stdio]
     deps: [
         Dep { name: "app", source: .Path { path: "../../../rubro" } }
-        Dep { name: "veintap" }
         Dep { name: "veintap.blood_native" }
         Dep { name: "veintap.native" }
         Dep { name: "native", source: .Path { path: "../../../library" } }

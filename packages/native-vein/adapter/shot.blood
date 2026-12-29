@@ -85,9 +85,9 @@ fn is_ours(node: vein.Node) -> bool { node.key == vein.key_hash(COVER) || node.k
 
 /// The frame on the screen, with places for what is in `surface`, or in the window itself when that is `None`.
 pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: vein.Frame, surface: Option<u64>) -> veintap.native.Shot {
-    let window = ui.Rect.zero()
-    if surface is .Some(at) { window = ui.Rect { x: 0.0, y: 0.0, w: f.nodes[at].w, h: f.nodes[at].h } }
-    else { for node in f.nodes { if node.parent == NONE && node.kind < vein.K_FLOATING && node.w * node.h > window.w * window.h { window = ui.Rect { x: 0.0, y: 0.0, w: node.w, h: node.h } } } }
+    let window = veintap.native.Rect.zero()
+    if surface is .Some(at) { window = veintap.native.Rect { x: 0.0, y: 0.0, w: f.nodes[at].w, h: f.nodes[at].h } }
+    else { for node in f.nodes { if node.parent == NONE && node.kind < vein.K_FLOATING && node.w * node.h > window.w * window.h { window = veintap.native.Rect { x: 0.0, y: 0.0, w: node.w, h: node.h } } } }
     let out = veintap.native.Shot { window }
     // What a call without a block draws is its own.
     let owned: Vec<bool> = []
@@ -99,7 +99,7 @@ pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: v
         let parent: Option<u64> = if node.parent == NONE { .None } else { .Some(node.parent.to_u64()) }
         let is_floating = node.kind >= vein.K_FLOATING
         let from = Offset { id: 0 }
-        let clip: Option<ui.Rect> = .None
+        let clip: Option<veintap.native.Rect> = .None
         let is_part = false
         let is_owned = false
         // A list puts each item in a view of its own, with the key of the item.
@@ -126,8 +126,8 @@ pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: v
         }
         let is_here = if surface_of(f, i) is .Some(at) { surface == .Some(at) } else { surface is .None }
         // A floating node starts its own space, and its layout place in the parent means nothing.
-        let rect = ui.Rect { x: 0.0, y: 0.0, w: node.w, h: node.h }
-        if !is_floating { rect = ui.Rect { x: from.x + node.x * from.zoom, y: from.y + node.y * from.zoom, w: node.w * from.zoom, h: node.h * from.zoom } }
+        let rect = veintap.native.Rect { x: 0.0, y: 0.0, w: node.w, h: node.h }
+        if !is_floating { rect = veintap.native.Rect { x: from.x + node.x * from.zoom, y: from.y + node.y * from.zoom, w: node.w * from.zoom, h: node.h * from.zoom } }
         let inside = Offset { id: 0, x: rect.x, y: rect.y, zoom: from.zoom }
         if node.kind == vein.K_SCROLL { for each in scrolls { if each.id == node.id { inside.x -= each.x; inside.y -= each.y; inside.zoom *= each.zoom } } }
         origins.push(inside)
@@ -135,7 +135,7 @@ pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: v
         let found = if is_part || is_item || is_ours(node) { Found {} } else { calls.find(source, node, said_by(f, i), sites_around(out, parent), owner_before(source, out, parent)) }
         far.push(found.is_far)
         out.items.push(veintap.native.Item {
-            id: node.id, parent, rect: if is_here { rect } else { ui.Rect.zero() }, clip: if is_here { clip } else { .None }
+            id: node.id, parent, rect: if is_here { rect } else { veintap.native.Rect.zero() }, clip: if is_here { clip } else { .None }
             is_part, is_hidden, is_painted: !is_hidden && draws(f, i), is_control: is_control(f, i), tag: tag_of(node), label: label_of(f, i)
             sites: found.sites.clone()
         })
@@ -148,10 +148,10 @@ pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: v
 
 fn text_is(f: vein.Frame, at: u64, text: str) -> bool { std.text.from_utf8_lossy(f.text_of(at)) == text }
 
-fn both(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+fn both(a: veintap.native.Rect, b: veintap.native.Rect) -> veintap.native.Rect {
     let x = std.num.max(a.x, b.x)
     let y = std.num.max(a.y, b.y)
-    ui.Rect { x, y, w: std.num.max(std.num.min(a.right(), b.right()) - x, 0.0), h: std.num.max(std.num.min(a.bottom(), b.bottom()) - y, 0.0) }
+    veintap.native.Rect { x, y, w: std.num.max(std.num.min(a.right(), b.right()) - x, 0.0), h: std.num.max(std.num.min(a.bottom(), b.bottom()) - y, 0.0) }
 }
 
 /// The calls of the nearest element around that has any.

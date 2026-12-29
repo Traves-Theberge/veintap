@@ -9,9 +9,9 @@ pub struct Item {
     /// Position in `Shot.items`. A parent comes before what is in it.
     pub parent: Option<u64> = .None
     /// In the window, in logical pixels, with scrolling and transforms applied.
-    pub rect: ui.Rect
+    pub rect: Rect
     /// The part of the window that it can show in.
-    pub clip: Option<ui.Rect> = .None
+    pub clip: Option<Rect> = .None
     /// Draws something itself, rather than only holding others.
     pub is_painted: bool = false
     /// Drawn by the library for the element around it, such as a button's label.
@@ -29,7 +29,7 @@ pub struct Item {
 pub struct Shot {
     /// Back to front.
     pub items: Vec<Item> = []
-    pub window: ui.Rect
+    pub window: Rect
     /// The rectangles belong to the frame that is on the screen. A host that answers later than it draws
     /// says `false` until its answer is in, and then nothing is marked or picked.
     pub is_current: bool = true
@@ -37,12 +37,12 @@ pub struct Shot {
     pub is_complete: bool = false
 }
 
-fn shared(a: ui.Rect, b: ui.Rect) -> Option<ui.Rect> {
+fn shared(a: Rect, b: Rect) -> Option<Rect> {
     let x = std.num.max(a.x, b.x)
     let y = std.num.max(a.y, b.y)
     let w = std.num.min(a.right(), b.right()) - x
     let h = std.num.min(a.bottom(), b.bottom()) - y
-    if w > 0.0 && h > 0.0 { .Some(ui.Rect { x, y, w, h }) } else { .None }
+    if w > 0.0 && h > 0.0 { .Some(Rect { x, y, w, h }) } else { .None }
 }
 
 pub fn Shot.find(s: Shot, id: u64) -> Option<u64> {
@@ -51,7 +51,7 @@ pub fn Shot.find(s: Shot, id: u64) -> Option<u64> {
 }
 
 /// The part of an element that can be seen.
-pub fn Shot.visible(s: Shot, at: u64) -> Option<ui.Rect> {
+pub fn Shot.visible(s: Shot, at: u64) -> Option<Rect> {
     let seen = shared(s.items[at].rect, s.window)?
     if s.items[at].clip is .Some(clip) { shared(seen, clip) } else { .Some(seen) }
 }
@@ -274,7 +274,7 @@ pub fn Shot.neighbour(s: Shot, at: u64, way: Way) -> Option<u64> {
     }
     let is_in = way is .In
     let parent: Option<u64> = if is_in { .Some(at) } else { s.items[at].parent }
-    let middle = s.visible(at) ?? ui.Rect.zero()
+    let middle = s.visible(at) ?? Rect.zero()
     let first: Option<u64> = .None
     let before: Option<u64> = .None
     let is_past = false
@@ -322,11 +322,11 @@ fn Shot.position(s: Shot, at: u64, root: u64) -> str {
     std.text.join(out, ", ")
 }
 
-fn places(sites: [u32], inside: bool) -> Vec<veintap.Place> { [veintap.Place { site, inside } for site in sites] }
+fn places(sites: [u32], inside: bool) -> Vec<veintap.term.Place> { [veintap.term.Place { site, inside } for site in sites] }
 
 /// Where an element comes from, and the calls around it.
-pub fn Shot.element(s: Shot, source: Source, at: u64) -> veintap.Element {
-    let found = veintap.Found {}
+pub fn Shot.element(s: Shot, source: Source, at: u64) -> veintap.term.Element {
+    let found = veintap.term.Found {}
     let next: Option<u64> = .Some(at)
     let position = ""
     if !s.items[at].sites.is_empty() { found.places = places(s.items[at].sites, false); next = s.sited_around(at) }
@@ -341,7 +341,7 @@ pub fn Shot.element(s: Shot, source: Source, at: u64) -> veintap.Element {
         let site = source.index.sites[found.places[0].site.to_u64()]
         if site.component { tag = site.call.clone() }
     }
-    veintap.Element { tag: move tag, label: s.items[at].label.clone(), found: move found, position: move position }
+    veintap.term.Element { tag: move tag, label: s.items[at].label.clone(), found: move found, position: move position }
 }
 
 /// How many of the parts that can be seen can be picked by themselves.

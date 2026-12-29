@@ -87,7 +87,7 @@ fn add(mut shot: veintap.native.Shot, source: veintap.native.Source, screen: cel
     let kind = screen.kinds.lookup(id) ?? ""
     let is_part = id < BLOCK || id % BLOCK != 0
     shot.items.push(veintap.native.Item {
-        id: slot, parent, rect: ui.Rect.zero(), is_part, tag: tree.elems[slot].tag.clone()
+        id: slot, parent, rect: veintap.native.Rect.zero(), is_part, tag: tree.elems[slot].tag.clone()
         sites: if is_part { [] } else { sites_of(source, screen.keys.lookup(id) ?? "", kind, text_in(tree, slot)) }
     })
     for kid in tree.elems[slot].kids { if tree.elems[kid].alive { add(mut shot, source, screen, tree, kid, .Some(at)) } }
@@ -107,7 +107,7 @@ fn known_around(shot: veintap.native.Shot, at: u64) -> Option<u64> {
 pub fn index_of(source: veintap.native.Source, screen: cell.Ui, tree: cell.Tree) -> veintap.index.Index {
     let out = veintap.index.Index {}
     if tree.root == 0 || tree.root >= tree.elems.len() { return out }
-    let shot = veintap.native.Shot { window: ui.Rect.zero(), is_complete: true }
+    let shot = veintap.native.Shot { window: veintap.native.Rect.zero(), is_complete: true }
     add(mut shot, source, screen, tree, tree.root, .None)
     shot.finish(source)
     let named: Vec<Option<u32>> = []

@@ -1,0 +1,13 @@
+namespace veintapshop
+
+fn source() -> veintap.native.Source {
+    let source = veintap.native.Source {}
+    for file in veintapshop.sources.FILES { source.scan(file.0, file.1, veintap.native_vein.dialect()) }
+    source
+}
+
+@export("vein_open") pub fn vein_open() -> u64 { veintap.native_vein.open<Shop, Msg>(Shop {}, source()) }
+@export("vein_take") pub fn vein_take(app: u64, mut out: [u8]) -> u64 { veintap.native_vein.take<Shop, Msg>(app, mut out) }
+@export("vein_send") pub fn vein_send(app: u64, events: [u8]) -> u64 {
+    provide { vein.HostText, vein.Measure.Native } { veintap.native_vein.send<Shop, Msg>(app, events, init, view, on) }
+}

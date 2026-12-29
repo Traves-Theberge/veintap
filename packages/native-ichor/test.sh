@@ -7,10 +7,10 @@ revision=9efb932d4f88be216b8a9cb5e2cda08fb62915f7
 work="${VEINTAP_NATIVE_WORK:-$HOME/.cache/veintap-native}/ichor"
 library="$(bash "$root/packages/native-core/fetch.sh" https://github.com/pc-style/ichor "$revision")"
 mkdir -p "$work/packages"
-for package in veintap index native-core; do rsync -a --delete --delete-excluded --exclude 'package.lock' --exclude '/*_tests.blood' "$root/packages/$package/" "$work/packages/$package/"; done
+for package in veintap index term native-core; do rsync -a --delete --delete-excluded --exclude 'package.lock' --exclude '/*_tests.blood' "$root/packages/$package/" "$work/packages/$package/"; done
 rsync -a --delete --exclude package.lock --exclude app/marked.blood "$root/packages/native-ichor/" "$work/packages/native-ichor/"
 bash "$root/packages/native-ichor/patch/patch.sh" "$library" "$work/library"
-printf 'Workspace {\n    members: ["packages/veintap", "packages/index", "packages/native-core", "packages/native-ichor/adapter", "packages/native-ichor/marker", "packages/native-ichor/app", "library/pkg/*"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/veintap", "packages/index", "packages/term", "packages/native-core", "packages/native-ichor/adapter", "packages/native-ichor/marker", "packages/native-ichor/app", "library/pkg/*"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
 cd "$work"
 app=packages/native-ichor/app
 mkdir -p original; cp "$app/app.blood" "$app/gallery.blood" original/

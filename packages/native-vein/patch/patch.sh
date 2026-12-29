@@ -11,13 +11,7 @@ patch -s -p1 < "$here/newer-blood.patch"
 find apps -mindepth 1 -maxdepth 1 ! -name gallery -exec rm -rf {} +
 # Its packages name their files from the root of the workspace, which is another here.
 sed -i -E '/(include|exclude): \[/s#"([a-z0-9_]+/)#"library/\1#g' */package.blood
-# 0.0.25 has a stricter check on borrows, which 0.0.26 no longer needs.
-if [ "${BLOOD_VERSION:-}" = 0.0.25 ]; then
-    sed -i 's/^pub fn accordion<Msg>/pub fn accordion<Msg: std.Storable>/' base/accordion.blood
-    sed -i 's/^pub fn grid<Msg>/pub fn grid<Msg: std.Storable>/' base/grid.blood
-    sed -i 's/^pub fn table_rows<Msg>/pub fn table_rows<Msg: std.Storable>/' base/table.blood
-    sed -i -E 's/^((pub )?fn [a-z_]+)<Msg>/\1<Msg: std.Storable>/' base/md_view.blood
-fi
+. "$here/older.sh"
 # What a test needs to open the gallery, as `vein.Probe` says to write it.
 cat > apps/gallery/probe_app.blood <<'BLOOD'
 namespace gallery
