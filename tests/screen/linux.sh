@@ -9,8 +9,12 @@ env -u WAYLAND_DISPLAY "$app" 2> shots/stderr.txt & trap 'kill %1 2>/dev/null; c
 window="$(timeout 30 xdotool search --sync --name '^Prefs$' | head -1)"
 xdotool getwindowgeometry "$window"
 xdotool windowfocus "$window" || true
-sleep 3
 shot() { import -window root "shots/$1.png"; }
+# The window is there before its first picture, which a processor can take seconds to draw.
+is_drawn() { [ "$(import -window "$window" -crop 200x100+0+0 -format '%k' info:)" -gt 1 ]; }
+for _ in $(seq 60); do if is_drawn; then break; fi; sleep 0.5; done
+is_drawn || { shot blank; echo "linux.sh: the window stayed blank" >&2; exit 1; }
+sleep 1
 xdotool mousemove --window "$window" 282 20
 shot before
 # Held down, a key repeats.
