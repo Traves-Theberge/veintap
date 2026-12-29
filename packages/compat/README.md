@@ -45,7 +45,7 @@ Measured on 28 December 2026, on Blood 0.0.25. "With our update" means the commi
 | [Harmo](https://github.com/windrunner21/harmo-blood) | `74ee2f5` | changed copy | 45 of 45 | 6 of 6 | |
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
 | [nako-blood-ui](https://github.com/QuillDev/nako-blood-ui) | `64ba9ab` | with its own `ui`, in the sandbox | 22 of 24 | 4 of 5 | 4: `tick_mark` and `captions`. `drag_window` and `window_edges` draw nothing |
-| [Vein](https://github.com/jersco/vein) | `15f9cda` | with its own `ui`, in the sandbox, without the overlay | 146 of 150 | 2 of 3 | 3: `strike`. 4: `move_buttons` and `page_dots`. 5: `toasts` |
+| [Vein](https://github.com/jersco/vein), by jersco | `15f9cda` | with its own `ui`, in the sandbox, without the overlay | 146 of 150 | 2 of 3 | 3: `strike`. 4: `move_buttons` and `page_dots`. 5: `toasts` |
 | [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |
 
@@ -68,6 +68,12 @@ SerumUI, nako-blood-ui and blood-clot have no licence file for their own code, s
 [Lyn](https://github.com/lynjsx/lyn-blood) has no test yet: it is a web framework whose `.lynb` pages
 Veintap doesn't mark yet.
 
+Libraries with native views or a renderer of their own are tested beside their pickers:
+
+| Library | Revision | How | Result |
+|---|---|---|---|
+| [Vein](https://github.com/atresnjo/vein), by atresnjo | `bfe17d6` | changed copy, in its own test host | 140 of 142 components, 12 of 12 tests, with Blood 0.0.25 and 0.0.26. [What fails or isn't tested](../native-vein/README.md) |
+
 ## Known faults of Veintap
 
 1. An Oxy view is a value made by calls such as `o.button("Add")`, and Oxy numbers its elements by their place in it.
@@ -77,6 +83,6 @@ Veintap doesn't mark yet.
    line, but there is no whole component to outline, so the arrow keys can't reach it.
 4. A component that takes no key can't always be told from another one without a key. Veintap then gives every place
    that fits. The right one is among them, but it isn't always the first.
-5. Vein's toasts have no source: the library makes their key itself.
+5. The toasts of jersco's Vein have no source: the library makes their key itself.
 6. Blood UI Kit draws open menus at the top of the window, away from the button that they belong to. Their rows have no
    source.

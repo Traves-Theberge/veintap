@@ -1,0 +1,211 @@
+/// Finds the calls that could have made a node, by its key, its kind, its text and the calls around it.
+namespace veintap.native_vein
+
+/// What each method makes. A call without a key is found by its kind and text.
+const PLAIN: [(str, u32); 10] = [
+    ("text", vein.K_TEXT), ("rich", vein.K_TEXT), ("text_bytes", vein.K_TEXT), ("words", vein.K_TEXT), ("words_with", vein.K_TEXT)
+    ("icon", vein.K_ICON), ("spinner", vein.K_SPINNER), ("canvas", vein.K_CANVAS), ("rect", vein.K_BOX), ("space", vein.K_BOX)
+]
+const KEYED: [(str, u32); 27] = [
+    ("col", vein.K_BOX), ("row", vein.K_BOX), ("stack", vein.K_BOX), ("material", vein.K_MATERIAL), ("scroll", vein.K_SCROLL), ("scroll_x", vein.K_SCROLL)
+    ("list", vein.K_SCROLL), ("list_with", vein.K_SCROLL), ("list_full", vein.K_SCROLL), ("sheet", vein.K_SHEET), ("sheet_with", vein.K_SHEET)
+    ("overlay", vein.K_OVERLAY), ("window", vein.K_WINDOW), ("button", vein.K_BUTTON), ("primary", vein.K_BUTTON), ("field", vein.K_FIELD)
+    ("field_submit", vein.K_FIELD), ("area", vein.K_AREA), ("switch", vein.K_SWITCH), ("segments", vein.K_SEGMENTS), ("tabs", vein.K_TABS)
+    ("native", vein.K_NATIVE), ("native_box", vein.K_NATIVE), ("text_in", vein.K_TEXT), ("image", vein.K_NATIVE), ("effect", vein.K_NATIVE)
+    ("changing", vein.K_NATIVE)
+]
+
+pub fn dialect() -> veintap.native.Dialect {
+    veintap.native.Dialect {
+        views: ["vein.View"]
+        plain: [each.0.clone() for each in PLAIN]
+        keyed: [each.0.clone() for each in KEYED]
+        ignored: ["access", "access_by", "access_description", "access_key", "access_with", "announce", "assist", "command", "dropping", "every"
+            "image_state_of", "keyboard_bar", "keys", "keys_up", "listen", "mask_image", "menu_item", "on_drop", "overlay_through", "scroll_to_end", "scroll_to_item"
+            "shader", "shared_element", "tell", "test_id", "window_changing", "window_effect"]
+        takes_view_late: true
+    }
+}
+
+fn last_name(path: str) -> str {
+    let parts = path.split(".")
+    parts[parts.len() - 1].clone()
+}
+
+/// What is worked out once about an app's calls.
+pub struct Calls {
+    /// The number that Vein makes of each call's key, 0 where the key is not spelled out.
+    priv keys: Vec<u64> = []
+    /// The kind of node, 0 for a component or a method that isn't known here.
+    priv kinds: Vec<u32> = []
+    /// The calls of each function that was read, by its full name.
+    priv callers: Map<str, Vec<u32>>
+    /// Calls of functions that were read.
+    priv is_read: Vec<bool> = []
+}
+
+pub fn Calls.of(source: veintap.native.Source) -> Calls {
+    let out = Calls { callers: Map.new() }
+    let by_name: Map<str, Vec<u32>> = Map.new()
+    for i in 0..source.index.sites.len() {
+        let site = source.index.sites[i]
+        out.keys.push(if site.key.is_empty() { 0 } else { vein.key_hash(site.key) })
+        let name = last_name(site.call)
+        let kind: u32 = 0
+        if !site.component {
+            for each in PLAIN { if each.0 == name { kind = each.1 } }
+            for each in KEYED { if each.0 == name { kind = each.1 } }
+        } else if name == "text_number" || name == "text" {
+            // `base.text_number` and `i18n.text` make one text.
+            kind = vein.K_TEXT
+        }
+        out.kinds.push(kind)
+        out.is_read.push(false)
+        if !site.component { continue }
+        let same = by_name.remove(name) ?? []
+        same.push(i.to_u32())
+        by_name.insert(name, move same)
+    }
+    for function in source.functions {
+        let found: Vec<u32> = []
+        for i in by_name.lookup(last_name(function)) ?? [] {
+            let call = source.index.sites[i.to_u64()].call
+            if is_called(function, call) { found.push(i); out.is_read[i.to_u64()] = true }
+        }
+        if !found.is_empty() { out.callers.insert(function.clone(), move found) }
+    }
+    out
+}
+
+fn holds(sites: [u32], site: u32) -> bool {
+    for each in sites { if each == site { return true } }
+    false
+}
+
+/// How well a call fits a node and what is around it: written in one of the calls around, in a function that is
+/// called there, or in one that is even given what the node shows. `Past` is `Far` with a component in between that
+/// should have a node of its own.
+@derive(Copy, Eq)
+enum Fit { No, Past, Far, Near, Sure }
+
+/// A node without a key is numbered by its position, which is even.
+fn has_key(node: vein.Node) -> bool { node.key & 1 == 1 }
+
+fn says(said: [str], node: vein.Node, text: str) -> bool {
+    for each in said { if !each.is_empty() && (if has_key(node) { vein.key_hash(each) == node.key } else { each == text }) { return true } }
+    false
+}
+
+/// Whether what `site` draws can stand right inside one of `around`. It climbs from the call through the calls
+/// that make no node of their own: components, and functions of the app up to where they are called. It is sure
+/// when such a function is called with what the node shows: `heading(mut v, "Fruit")`.
+fn Calls.fit(c: Calls, source: veintap.native.Source, site: u32, node: vein.Node, text: str, around: [u32]) -> Fit {
+    let left: Vec<(u32, bool, bool)> = [(site, false, false)]
+    let climbed: Vec<str> = []
+    let best: Fit = .No
+    let done: u64 = 0
+    while done < left.len() {
+        let (from, is_said, was_past) = left[done]
+        let is_past = was_past
+        done += 1
+        let next = source.index.sites[from.to_u64()].parent
+        let is_open = true
+        let is_there = false
+        let is_block = false
+        while next is .Some(at) {
+            if holds(around, at) { is_there = true; break }
+            let outer = source.index.sites[at.to_u64()]
+            if !outer.component { is_open = false; break }
+            // The app's own function draws around the block that it is given. Which of its calls that was isn't known.
+            for each in around { if is_called(source.index.sites[each.to_u64()].owner, outer.call) { is_there = true; is_block = true } }
+            if is_there { break }
+            // Most components with a key give it to a node, which should then be the one around.
+            if c.keys[at.to_u64()] != 0 && !c.is_read[at.to_u64()] { is_past = true }
+            next = outer.parent
+        }
+        if is_there || (is_open && around.is_empty()) {
+            if is_said { return .Sure }
+            if is_past { if best == .No { best = .Past }; continue }
+            if best == .No || best == .Past { best = if done == 1 && !is_block { .Near } else { .Far } }
+            if done > 1 { continue }
+            for each in c.callers.lookup(source.index.sites[from.to_u64()].owner) ?? [] { if says(source.said[each.to_u64()], node, text) { return .Sure } }
+            continue
+        }
+        if !is_open { continue }
+        let owner = source.index.sites[from.to_u64()].owner.clone()
+        // A function can be reached with and without what the node shows, and both ways count.
+        let way = if is_said { "$owner!" } else { owner.clone() }
+        if climbed.contains(way) { continue }
+        for each in c.callers.lookup(owner) ?? [] { left.push((each, is_said || says(source.said[each.to_u64()], node, text), is_past)) }
+        climbed.push(move way)
+    }
+    best
+}
+
+/// Whether `call`, as it is written, can mean the function with this full name.
+fn is_called(function: str, call: str) -> bool { function == call || function.ends_with(".$call") }
+
+fn flow_fits(call: str, flow: vein.Flow) -> bool {
+    match last_name(call) { "col" => flow is .Col, "row" => flow is .Row, "stack" => flow is .Stack, _ => true }
+}
+
+/// Calls that could have made a node. When they are far, they only stand in functions that are called around it.
+struct Found { sites: Vec<u32> = [], is_far: bool = false }
+
+/// The calls that could have made `node`, the best ones only. `near` is the function that made what stands before it.
+fn Calls.find(c: Calls, source: veintap.native.Source, node: vein.Node, text: str, around: [u32], near: str) -> Found {
+    let is_leaf = node.flow is .Leaf
+    let is_keyed = has_key(node)
+    // A call that spells out the key or the text goes before one that is passed it, and that before one that
+    // computes it. Between equals the one written in what is around goes first.
+    let out = Found {}
+    let best: u32 = 0
+    for i in 0..c.keys.len() {
+        let site = source.index.sites[i]
+        let said = source.said[i]
+        if c.kinds[i] != 0 && (c.kinds[i] != node.kind || !flow_fits(site.call, node.flow)) { continue }
+        let is_plain = site.kind is .Auto
+        let is_text = site.component && c.kinds[i] == vein.K_TEXT
+        let is_unread = site.component && !is_text
+        let is_spelled = false
+        if is_unread {
+            // What a component draws is its own affair, so its call only counts when nothing else fits.
+            if c.is_read[i] { continue }
+            is_spelled = if is_keyed { c.keys[i] == node.key } else { !text.is_empty() && says(said, node, text) }
+            if !is_spelled && c.keys[i] != 0 { continue }
+        } else if is_plain || is_text {
+            if is_keyed || !is_leaf || !shows(source, i, node, text) { continue }
+            is_spelled = !text.is_empty() && (!source.texts[i].is_empty() || !source.starts[i].is_empty() || says(said, node, text) || starts_with_one(said, text))
+        } else if is_keyed {
+            if c.keys[i] != 0 && c.keys[i] != node.key { continue }
+            is_spelled = c.keys[i] != 0
+            if !is_spelled && is_keyless(said) { continue }
+        } else if is_leaf || !is_keyless(said) { continue }
+        let fit = c.fit(source, i.to_u32(), node, text, around)
+        if fit == .No { continue }
+        let score: u32 = if is_spelled { if site.component { 6 } else { 8 } } else if is_unread { 1 } else if fit == .Sure { 5 } else { 3 }
+        score = score * 2 + (if fit == .Far || fit == .Past { 0 } else { 1 })
+        // Several functions can be called at the same place, one for each page. The one that drew what is before it goes first.
+        if site.owner == near { score += 5 }
+        if fit == .Past { score = score / 2 }
+        if score < best { continue }
+        if score > best { best = score; out = Found { is_far: fit == .Far || fit == .Past } }
+        out.sites.push(i.to_u32())
+    }
+    out
+}
+
+/// Whether the text or symbol that a call spells out, if it does, is what the node shows.
+fn shows(source: veintap.native.Source, site: u64, node: vein.Node, text: str) -> bool {
+    let whole = source.texts[site]
+    if source.index.sites[site].component || whole.is_empty() { return text.starts_with(source.starts[site]) }
+    if whole == text { return true }
+    // From right to left Vein turns such a symbol round.
+    node.kind == vein.K_ICON && (whole.replace("forward", "right").replace("backward", "left") == text || whole.replace("forward", "left").replace("backward", "right") == text)
+}
+
+/// `v.row("", ..)`: the key is written, and empty.
+fn is_keyless(said: [str]) -> bool { said.len() > 0 && said[0].is_empty() }
+
+/// A text of several runs starts with the first.
+fn starts_with_one(said: [str], text: str) -> bool { said.len() > 1 && !said[0].is_empty() && text.starts_with(said[0]) }

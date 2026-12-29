@@ -1,0 +1,74 @@
+# veintap.native_vein
+
+Points at the views of an app made with [Vein, by atresnjo](https://github.com/atresnjo/vein) and copies where they come from. Development only.
+
+**It hasn't run in a real app yet.** Vein shows UIKit and AppKit views, and we have no Mac to try it on. It runs in Vein's own test host, `vein.Probe`, on Linux.
+
+This is not the [Vein by jersco](https://github.com/jersco/vein), which has [tests of its own](../compat/README.md), nor VeinJs.
+
+## What works
+
+- Cmd+Shift+C, or "Pick an element" in the menu "Veintap", starts and stops picking. On a phone, a small "Veintap" button does.
+- The innermost visible part under the pointer gets an outline and a label. Letting go copies the call with file, line and function, and the calls around it.
+- The arrow keys go around, into and beside the part, Return copies and Escape stops.
+- After a copy, "Copy what is around it" copies the part around.
+- Sheets, overlays and scrolled lists. The outline follows a part that the app moves.
+- The app gets no touches or clicks while picking is on.
+
+Vein keeps no lines. But it numbers each view by the key in its call, and keeps the last frame with every place in it. The picker compares those with the keys and texts in your source.
+
+## Try it
+
+From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.26 in `~/toolchains`:
+
+```sh
+./scripts/blood.sh exec bash packages/native-vein/test.sh
+```
+
+This downloads Vein to `~/.cache/veintap-native`, changes a copy for these versions of Blood ([sent to its author](https://github.com/atresnjo/vein/pull/16)) and runs the tests there. It builds none of Vein's native code, and opens no window.
+
+## In an app
+
+Do this in a package for development that uses your app's package, so that what you publish has nothing of Veintap.
+
+1. Write your source into a Blood file. An app on a phone can't read it from your disk:
+
+   ```sh
+   bash packages/native-vein/embed.sh my.dev.sources main.blood page.blood > sources.blood
+   ```
+
+2. Read it:
+
+   ```blood
+   let source = veintap.native.Source {}
+   for file in my.dev.sources.FILES { source.scan(file.0, file.1, veintap.native_vein.dialect()) }
+   ```
+
+3. Where the app calls `vein.open`, `vein.take` and `vein.send`, call `veintap.native_vein.open`, `take` and `send`. `open` takes `source` as a second argument, and the others are the same.
+
+The tests go through the same code, but no built app has used these steps yet.
+
+## Tested
+
+On 28 December 2026, with Vein `bfe17d6` as a changed copy, on Linux: 12 of 12 tests pass with Blood 0.0.25 and with 0.0.26. Ten use a small shop, and two use Vein's own gallery:
+
+| Gallery, 40 pages | Result |
+|---|---|
+| Parts that show | 5,245 |
+| Picked by themselves | 4,888 |
+| Wholly under another part | 357 |
+| Missed | 0 |
+| Parts that lead to one line | 4,914 |
+| Components that lead to their call | 140 of 142 |
+
+- The two others, `base.rich_at` and `base.rich_beside`, show only at the caret of the native text editor, which the test host doesn't have.
+- A component counts when at least one of its calls leads to its own line. 13 more functions, such as `system.spawn`, draw nothing.
+- 248 texts have words that the gallery spells in just one `v.text` call. 198 lead to that line. Many of the others are the same words from a list or a variable, and we didn't check each one.
+
+## Missing
+
+- A real app: how the outline sits on native views, the keyboard and the clipboard are unknown.
+- One line for each part. The rest get several possible lines or the line of the part around. That happens to rows and texts that one function draws from a list, and to table cells with an `if` on one line.
+- Views inside a text all stand in its corner in the test host, so their places are untested.
+- After a copy on a computer, "Copied" stays until you start picking again.
+- Dragging, picking several elements, comments and menus.

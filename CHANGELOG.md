@@ -10,6 +10,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 - Pages made with [VeinJs](https://github.com/tsiresymila1/vein): `veintap dev` marks the elements in `.bloodx` files and adds the picker to the root layout. [How](docs/guide.md#a-veinjs-app).
 - The `veintap` command works on macOS with Apple Silicon and on Windows itself, where `scripts/install.ps1` installs it. Terminal pickers and `ui` windows aren't tried there yet.
+- A picker for apps made with [Vein, by atresnjo](packages/native-vein/README.md), which shows native views on iPhone and Mac. It works in our tests, not yet in a real app.
 - Blood 0.0.26 works. Veintap supports Blood 0.0.25 and every newer version, and is tested on each.
 - The site shows the picker in a terminal. The app in those pictures is a new sample: `bash examples/terminal/run.sh harbor`.
 - The picker for web pages opens an element's source in your editor, from the menu, with Ctrl+O or by a click on its name. Set `--option editor-url=…` for it.

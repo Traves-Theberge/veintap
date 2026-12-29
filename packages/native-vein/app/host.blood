@@ -1,0 +1,12 @@
+/// Vein asks its host, in C, how large a text is. The tests measure with `vein.Measure.Grid` and never call
+/// these, but a native test program doesn't link without them.
+namespace veintap.native_vein.host
+
+@export("vein_host_measure") pub fn measure(_text: [u8], _size: f32, _weight: u32, _mono: u32, _max_w: f32, _lines: u32) -> u64 { 0 }
+@export("vein_host_measure_words") pub fn words(_text: [u8], _runs: [u8], _how: [u8], _size: f32, _weight: u32, _mono: u32, _max_w: f32, _lines: u32) -> u64 { 0 }
+@export("vein_host_stand") pub fn stand(_text: [u8], _runs: [u8], _how: [u8], _size: f32, _weight: u32, _mono: u32, _align: u32, _lines: u32, _w: f32, _h: f32) {}
+@export("vein_host_place") pub fn place(_n: u32) -> u64 { 0 }
+@export("vein_host_measure_native") pub fn native(_name: [u8], _args: [u8], _max_w: f32) -> u64 { 0 }
+@export("vein_host_measure_base") pub fn baseline(_text: [u8], _runs: [u8], _how: [u8], _size: f32, _weight: u32, _mono: u32, _max_w: f32, _lines: u32) -> f32 { 0.0 }
+@export("vein_host_font") pub fn font(_family: [u8]) {}
+@export("vein_host_char") pub fn char(_size: f32, _weight: u32, _mono: u32, _c: u32) -> f32 { 0.0 }

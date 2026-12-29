@@ -1,0 +1,330 @@
+/// Puts Veintap around an app made with Vein.
+///
+/// While picking is on, a clear view of our own covers the window and each sheet and overlay. It hears the
+/// pointer and the keys, so the app hears neither, and it holds the outline.
+namespace veintap.native_vein
+
+const OUTLINE: vein.Color = vein.Color { light: 0xffd3_132c, dark: 0xffd3_132c }
+const TINT: vein.Color = vein.Color { light: 0x14d3_132c, dark: 0x14d3_132c }
+const WHITE: vein.Color = vein.Color { light: 0xffff_ffff, dark: 0xffff_ffff }
+const OUTLINE_PT: f32 = 1.0
+const LABEL_FONT_PT: f32 = 12.0
+const LABEL_RADIUS_PT: f32 = 4.0
+const PANEL_MARGIN_PT: f32 = 12.0
+const PANEL_RADIUS_PT: f32 = 10.0
+
+const HEADER_BYTES: u64 = 20
+const ENV_CLOCK_AT: u64 = 32
+const ENV_ZONE_AT: u64 = 40
+const CLOCK_BYTES: u64 = 8
+const OP_CLIPBOARD: u32 = 26
+
+pub const COVER: str = "veintap.cover"
+pub const PANEL: str = "veintap"
+pub const SHORTCUT: str = "Pick an element"
+const UP: str = "up"
+const CHORD: str = "cmd+shift+c"
+const KEYS: str = "esc,return,up,down,left,right"
+
+/// What was last drawn over the app: the outline, and the sheet or overlay that it is in, 0 for the window.
+struct Drawn { surface: u64, mark: veintap.native.Mark }
+
+/// An app with the picker around it.
+pub struct Inspected<S> {
+    pub app: S
+    pub picker: veintap.native.Picker
+    priv calls: Calls
+    priv scrolls: Vec<Offset> = []
+    priv drawn: Option<Drawn> = .None
+    /// Goes to the clipboard with the next frame.
+    pub outgoing: str = ""
+    /// The last full event that described the window. Sent again, it makes Vein draw a frame.
+    priv window: std.bytes.Bytes
+}
+
+pub fn inspect<S>(move app: S, move source: veintap.native.Source) -> Inspected<S> {
+    let calls = Calls.of(source)
+    Inspected<S> { app: move app, picker: veintap.native.Picker.new(move source), calls: move calls, window: std.bytes.Bytes.new() }
+}
+
+/// The frame as the picker reads it. `surface` is the position of a sheet, an overlay or a window in it.
+pub fn Inspected.shot<S>(s: Inspected<S>, f: vein.Frame, surface: Option<u64>) -> veintap.native.Shot { shot(s.picker.source, s.calls, s.scrolls.view_of(), f, surface) }
+
+// Drawing
+
+/// Goes after the app's own `view`, with nothing open.
+pub fn draw<S, Msg>(s: Inspected<S>, mut v: vein.View<Msg>) {
+    let count = v.frame.nodes.len()
+    if s.picker.is_active {
+        // From the back, so that the positions before it stay true. The frontmost surface takes the keys.
+        let has_keys = false
+        for k in 0..count {
+            let at = count - 1 - k
+            let kind = v.frame.nodes[at].kind
+            if kind != vein.K_SHEET && kind != vein.K_OVERLAY && kind != vein.K_WINDOW { continue }
+            cover_surface(mut v, s, at, !has_keys)
+            has_keys = true
+        }
+        cover(mut v, s, 0, !has_keys)
+    }
+    if v.env.platform.desktop() { shortcut(mut v) }
+    if v.env.touch() || s.picker.is_active || s.picker.last is .Some(_) { panel(mut v, s) }
+    if !s.outgoing.is_empty() { v.out.push_u32_le(OP_CLIPBOARD); vein.blob(mut v.out, s.outgoing) }
+}
+
+/// `View.command` without a message: `hear` answers it.
+fn shortcut<Msg>(mut v: vein.View<Msg>) {
+    let i = vein.put(mut v, SHORTCUT, vein.K_COMMAND, .Leaf, vein.Style {})
+    vein.say(mut v, i, SHORTCUT)
+    let menu = "Veintap"
+    v.frame.data.push_str(menu); v.frame.data.push_byte('\n'); v.frame.data.push_str(CHORD)
+    v.frame.nodes[i].data_len = (menu.len() + CHORD.len() + 1).to_u32()
+}
+
+/// The button that starts and stops picking. After a copy it has a second one for what is around that.
+fn panel<S, Msg>(mut v: vein.View<Msg>, s: Inspected<S>) {
+    let style = vein.Style { pad: vein.xy(10.0, 6.0), gap: 6.0, radius: PANEL_RADIUS_PT, bg: OUTLINE, dir: .Ltr }
+    let place = vein.Overlay { anchor: .Edge, side: .Bottom, align: .End, margin: PANEL_MARGIN_PT, flip: false, dismiss: false, detach: false }
+    let title = if s.picker.is_active { if v.env.touch() { "Touch an element" } else { "Click an element" } } else if s.picker.last is .Some(_) { "Copied" } else { "Veintap" }
+    let _ = v.overlay(PANEL, style, place) { mut v =>
+        let _ = v.pressed_now()
+        v.text(title, vein.Style { fg: WHITE, font: vein.font(LABEL_FONT_PT, 500) })
+        if !s.picker.is_active && s.picker.last is .Some(_) {
+            v.col(UP, vein.Style { pad: vein.xy(0.0, 4.0) }) { mut v =>
+                let _ = v.pressed_now()
+                v.text("Copy what is around it", vein.Style { fg: WHITE, font: vein.font(LABEL_FONT_PT, 400) })
+            }
+        }
+    }
+}
+
+fn cover<S, Msg>(mut v: vein.View<Msg>, s: Inspected<S>, surface: u64, has_keys: bool) {
+    v.stack(COVER, vein.Style { w: .Fill, h: .Fill, dir: .Ltr }) { mut v =>
+        if surface != 0 { v.pin(vein.PIN_ALL, vein.Insets {}) }
+        let _ = v.pointer(vein.POINT_DOWN | vein.POINT_MOVE | vein.POINT_UP | vein.POINT_CANCEL | vein.POINT_HOVER, 0)
+        if has_keys { v.focusable(vein.Focus { auto: true }); let _ = v.keys(KEYS) }
+        if s.drawn is .Some(drawn) && drawn.surface == surface { marked(mut v, drawn.mark) }
+    }
+}
+
+fn marked<Msg>(mut v: vein.View<Msg>, mark: veintap.native.Mark) {
+    let box = vein.Style { w: .Fixed(mark.rect.w), h: .Fixed(mark.rect.h), bg: TINT, border: OUTLINE, border_w: OUTLINE_PT }
+    v.col("outline", box) { mut v => v.pin(vein.PIN_L | vein.PIN_T, vein.Insets { l: mark.rect.x, t: mark.rect.y }) }
+    let bar = vein.Style { h: .Fixed(veintap.native.LABEL_HEIGHT_PX), pad: vein.xy(6.0, 0.0), radius: LABEL_RADIUS_PT, bg: OUTLINE, align: .Center }
+    v.row("label", bar) { mut v =>
+        v.pin(vein.PIN_L | vein.PIN_T, vein.Insets { l: mark.label_x, t: mark.label_y })
+        v.text(mark.label, vein.Style { fg: WHITE, font: vein.font(LABEL_FONT_PT, 500) })
+    }
+}
+
+/// Covers the sheet, overlay or window at `root`: the cover becomes its last child.
+fn cover_surface<S, Msg>(mut v: vein.View<Msg>, s: Inspected<S>, root: u64, has_keys: bool) {
+    let start = v.frame.nodes.len()
+    let end = v.frame.nodes[root].end.to_u64()
+    let id = v.frame.nodes[root].id
+    let last = v.last
+    v.open.push(root.to_u32()); v.counts.push(0)
+    cover(mut v, s, id, has_keys)
+    v.open.truncate(v.open.len() - 1); v.counts.truncate(v.counts.len() - 1)
+    let count = v.frame.nodes.len() - start
+    // Nodes stand right behind their parent, so the new ones move to where the surface ends.
+    for i in 0..count {
+        let node = v.frame.nodes[start + i]
+        v.frame.nodes.insert(end + i, node) catch { std.NotFound { .. } => return }
+        let _ = v.frame.nodes.remove(start + i + 1) ?? node
+    }
+    for i in 0..v.frame.nodes.len() {
+        let is_new = i >= end && i < end + count
+        let parent = v.frame.nodes[i].parent
+        if parent != NONE { v.frame.nodes[i].parent = moved(parent, end, start, count) }
+        let stop = v.frame.nodes[i].end.to_u64()
+        if is_new { v.frame.nodes[i].end = (stop - start + end).to_u32() }
+        else if stop > end || (stop == end && i <= root) { v.frame.nodes[i].end = (stop + count).to_u32() }
+    }
+    for i in 0..v.frame.asks.len() { v.frame.asks[i].node = moved(v.frame.asks[i].node, end, start, count) }
+    v.last = moved(last.to_u32(), end, start, count).to_u64()
+}
+
+fn moved(at: u32, end: u64, start: u64, count: u64) -> u32 {
+    let i = at.to_u64()
+    if i < end { at } else if i >= start { (i - start + end).to_u32() } else { (i + count).to_u32() }
+}
+
+// Hearing
+
+fn word(b: [u8], at: u64) -> u32 { vein.get_u32(b, at) }
+
+fn slot_at(f: vein.Frame, slot: u32) -> Option<u64> {
+    for i in 0..f.nodes.len() { if f.nodes[i].slot == slot { return .Some(i) } }
+    .None
+}
+
+fn position_of(f: vein.Frame, id: u64) -> Option<u64> {
+    for i in 0..f.nodes.len() { if f.nodes[i].id == id { return .Some(i) } }
+    .None
+}
+
+fn is_of_a_node(kind: u32) -> bool {
+    kind == vein.EV_TAP || kind == vein.EV_TEXT || kind == vein.EV_TOGGLE || kind == vein.EV_PICK || kind == vein.EV_SUBMIT
+        || kind == vein.EV_DRAG || kind == vein.EV_CLOSE || kind == vein.EV_DOUBLE || kind == vein.EV_MENU || kind == vein.EV_CUSTOM
+}
+
+/// Hears a batch of events before the app does, and gives back what is left for the app.
+pub fn hear<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S>, Msg>, events: [u8]) -> std.bytes.Bytes {
+    let rest = std.bytes.Bytes.new()
+    let is_news = false
+    let at: u64 = 0
+    while at + HEADER_BYTES <= events.len() {
+        let kind = word(events, at)
+        let slot = word(events, at + 4)
+        let code = vein.get_f32(events, at + 8)
+        let number = vein.get_f32(events, at + 12)
+        let size = word(events, at + 16).to_u64()
+        let start = at
+        let body = events[at + HEADER_BYTES..at + HEADER_BYTES + size]
+        at += HEADER_BYTES + (size + 3) / 4 * 4
+        let is_kept = false
+        if kind == vein.EV_START || kind == vein.EV_ENV { remember(mut r.state, kind == vein.EV_ENV && slot == 1, body) }
+        else if kind == vein.EV_SCROLL {
+            if slot_at(r.frame(), slot) is .Some(i) { let id = r.frame().nodes[i].id; scrolled(mut r.state, Offset { id, x: vein.get_f32(body, 0), y: code, zoom: if size >= 12 { vein.get_f32(body, 8) } else { 1.0 } }) }
+        } else if is_of_a_node(kind) && slot_at(r.frame(), slot) is .Some(i) {
+            is_kept = hear_node(mut r, i, kind, code.to_u32(), number, body)
+            if is_kept { is_news = true }
+        }
+        if !is_kept { rest.push_bytes(events[start..at]) }
+    }
+    if !is_news { return rest }
+    if r.state.picker.take_copy() is .Some(text) { r.state.outgoing = text }
+    let _ = place_mark(mut r)
+    // It goes before the others, for a newer size of the window among them has the last word.
+    let all = redraw(r.state)
+    all.push_bytes(rest.view_of())
+    all
+}
+
+fn remember<S>(mut s: Inspected<S>, is_clock: bool, body: [u8]) {
+    if !is_clock { s.window.clear(); s.window.push_bytes(body); return }
+    if s.window.len() < ENV_ZONE_AT + 4 { return }
+    let now = std.bytes.Bytes.new()
+    now.push_bytes(s.window.view_of()[..ENV_CLOCK_AT])
+    now.push_bytes(body[..CLOCK_BYTES + 4])
+    now.push_bytes(s.window.view_of()[ENV_ZONE_AT + 4..])
+    s.window = move now
+}
+
+fn scrolled<S>(mut s: Inspected<S>, to: Offset) {
+    for i in 0..s.scrolls.len() { if s.scrolls[i].id == to.id { s.scrolls[i] = to; return } }
+    s.scrolls.push(to)
+}
+
+/// An event that makes Vein draw a frame, with the outline as it is now.
+fn redraw<S>(s: Inspected<S>) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    vein.event(mut out, vein.EV_ENV, 0, 0.0, 0.0, s.window.view_of())
+    out
+}
+
+/// Whether the event is kept from the app.
+fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S>, Msg>, at: u64, kind: u32, code: u32, number: f32, body: [u8]) -> bool {
+    let node = r.frame().nodes[at]
+    let nothing = veintap.native.Shot { window: ui.Rect.zero() }
+    let is_panel = node.key == vein.key_hash(PANEL)
+    if node.key == vein.key_hash(SHORTCUT) || is_panel {
+        if kind == vein.EV_TAP { let _ = r.state.picker.hear(nothing, .Toggle, .None) }
+        return true
+    }
+    if node.key == vein.key_hash(UP) && node.parent != NONE && r.frame().nodes[node.parent.to_u64()].key == vein.key_hash(PANEL) {
+        if kind == vein.EV_TAP { let shot = r.state.shot(r.frame(), .None); let _ = r.state.picker.hear(shot, .TakeAround, .None) }
+        return true
+    }
+    if node.key != vein.key_hash(COVER) {
+        if !r.state.picker.is_active { return false }
+        if kind == vein.EV_CUSTOM && code == vein.ON_DISMISS {
+            // The host closes an overlay when the focus or a press leaves it. Here it must stay to be picked from.
+            if number.to_u32() == vein.GONE_ESCAPE { let _ = r.state.picker.hear(nothing, .Escape, .None) }
+            return true
+        }
+        return kind == vein.EV_TAP || kind == vein.EV_DOUBLE || kind == vein.EV_DRAG || kind == vein.EV_MENU || (kind == vein.EV_CUSTOM && code == vein.ON_POINTER)
+    }
+    if kind != vein.EV_CUSTOM { return true }
+    let surface: Option<u64> = if node.parent == NONE { .None } else { .Some(node.parent.to_u64()) }
+    if code == vein.ON_KEY {
+        let key = std.text.from_utf8_lossy(body)
+        let around = if r.state.picker.target is .Some(id) && position_of(r.frame(), id) is .Some(i) { surface_of(r.frame(), i) } else { surface }
+        let shot = r.state.shot(r.frame(), around)
+        let what: Option<veintap.native.Input> = match key {
+            "esc" => .Some(.Escape), "return" => .Some(.Take), "up" => .Some(.Go { way: .Out }), "down" => .Some(.Go { way: .In })
+            "left" => .Some(.Go { way: .Previous }), "right" => .Some(.Go { way: .Next }), _ => .None
+        }
+        if what is .Some(input) { let _ = r.state.picker.hear(shot, input, .None) }
+        return true
+    }
+    if code != vein.ON_POINTER { return true }
+    let phase = word(body, 0)
+    let x = vein.get_f32(body, 4)
+    let y = vein.get_f32(body, 8)
+    let shot = r.state.shot(r.frame(), surface)
+    if phase == vein.POINT_CANCEL { let _ = r.state.picker.hear(shot, .Leave, .None); return true }
+    let under: Option<u64> = if shot.pick(x, y) is .Some(i) { .Some(shot.items[i].id) } else { .None }
+    // The release copies. Copying at the press would take the cover away while the button is down, and the
+    // app would get the release.
+    if phase != vein.POINT_UP { let _ = r.state.picker.hear(shot, .Move { x, y }, under); return true }
+    let _ = r.state.picker.hear(shot, .Down { x, y }, under)
+    let _ = r.state.picker.hear(shot, .Up, .None)
+    true
+}
+
+/// Puts the outline where the element is in the frame on the screen. Whether that is somewhere else than before.
+fn place_mark<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S>, Msg>) -> bool {
+    let drawn: Option<Drawn> = .None
+    if r.state.picker.is_active && r.state.picker.target is .Some(id) && position_of(r.frame(), id) is .Some(at) {
+        let surface = surface_of(r.frame(), at)
+        let shot = r.state.shot(r.frame(), surface)
+        if r.state.picker.mark(shot) is .Some(mark) { drawn = .Some(Drawn { surface: if surface is .Some(root) { r.frame().nodes[root].id } else { 0 }, mark }) }
+    }
+    let is_same = if drawn is .Some(new) && r.state.drawn is .Some(old) {
+        new.surface == old.surface && new.mark.rect == old.mark.rect && new.mark.label == old.mark.label
+    } else { drawn is .None && r.state.drawn is .None }
+    r.state.drawn = move drawn
+    !is_same
+}
+
+/// Goes after each frame. Gives an event to send when the frame moved what is outlined, and otherwise nothing.
+pub fn settle<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S>, Msg>) -> std.bytes.Bytes {
+    r.state.outgoing = ""
+    if r.state.picker.is_active && place_mark(mut r) { redraw(r.state) } else { std.bytes.Bytes.new() }
+}
+
+// In place of Vein's functions of the same names
+
+const SETTLE_ROUNDS: u64 = 2
+
+/// `vein.open`, with the source that the picker searches.
+pub fn open<S: std.Storable, Msg: std.Storable>(move state: S, move source: veintap.native.Source) -> u64 { vein.open<Inspected<S>, Msg>(inspect(move state, move source)) }
+
+pub fn take<S: std.Storable, Msg: std.Storable>(app: u64, mut out: [u8]) -> u64 { vein.take<Inspected<S>, Msg>(app, mut out) }
+
+/// `vein.send`, after the picker heard the events.
+pub fn send<S: std.Storable, Msg: std.Storable>(
+    app: u64, events: [u8],
+    init: (mut S, mut vein.Cmds<Msg>) -> (), view: (S, mut vein.View<Msg>) -> (), on: (mut S, move Msg, mut vein.Cmds<Msg>) -> (),
+) -> u64 needs { vein.Measure } {
+    let .Some(got) = std.hot.try_box_take<vein.Runtime<Inspected<S>, Msg>>(app) else { return vein.REFUSED }
+    let r = move got
+    let next = hear(mut r, events)
+    let n: u64 = 0
+    for _ in 0..SETTLE_ROUNDS + 1 {
+        n = r.send(next.view_of(), { mut s, mut c => init(mut s.app, mut c) }, { s, mut v => view(s.app, mut v); draw(s, mut v) }, { mut s, move m, mut c => on(mut s.app, move m, mut c) })
+        next = settle(mut r)
+        if next.is_empty() { break }
+    }
+    let _ = std.hot.try_box_put<vein.Runtime<Inspected<S>, Msg>>(app, move r)
+    n
+}
+
+/// Lets a `vein.Probe` open an app with the picker around it.
+impl<S: vein.App<Msg>, Msg> vein.App<Msg> for Inspected<S> {
+    fn init(mut s: Inspected<S>, mut c: vein.Cmds<Msg>) { vein.App.init(mut s.app, mut c) }
+    fn view(s: Inspected<S>, mut v: vein.View<Msg>) { vein.App.view(s.app, mut v); draw(s, mut v) }
+    fn on(mut s: Inspected<S>, move msg: Msg, mut c: vein.Cmds<Msg>) { vein.App.on(mut s.app, move msg, mut c) }
+}
