@@ -6,8 +6,13 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.0)
+
 ### Added
 
+- Ready-made downloads of the `veintap` command for Linux, macOS and Windows, with each release.
 - Pages made with [VeinJs](https://github.com/tsiresymila1/vein): `veintap dev` marks the elements in `.bloodx` files and adds the picker to the root layout. [How](docs/guide.md#a-veinjs-app).
 - The `veintap` command works on macOS with Apple Silicon and on Windows itself, where `scripts/install.ps1` installs it. Terminal pickers and `ui` windows aren't tried there yet.
 - A picker for apps made with [Vein, by atresnjo](packages/native-vein/README.md), which shows native views on iPhone and Mac. It works in our tests, not yet in a real app.
@@ -23,6 +28,8 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 - The pickers for terminal apps look better: a framed toolbar that shows the keys, a menu that names the element and its place, outlines that keep the text's own colours, and blood that runs down in fine steps.
 - Calling `veintap.tui.apply` yourself: the last argument is a `veintap.tui.Depth` now, and `veintap.tui.run` needs `std.sys.Env`.
+- SerumUI, PoraUI, BloodlineUI, Plasma, Pulse and bloodcn work on Blood 0.0.26 with updates that we sent to their authors. [The list](docs/libraries.md) links each one.
+- BloodHeroUI is called PoraUI now, and so it is here.
 
 ## [0.1.0] - 2026-12-28
 
@@ -111,4 +118,5 @@ The first public version, as Hemostat.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/a89cec5...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.0...main
+[0.2.0]: https://github.com/Traves-Theberge/veintap/compare/v0.1.0...v0.2.0

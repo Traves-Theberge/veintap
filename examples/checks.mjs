@@ -15,13 +15,13 @@ const PEOPLE = {
 };
 export const CHECKS = {
   ui_kit: COMMON,
-  serum: { ...COMMON, cellAt: "serum.components.data_table(", numberAt: "serum.components.data_table(" },
+  serum: { ...COMMON, cellAt: "serumui.components.data_table(", numberAt: "serumui.components.data_table(" },
   // Its table counts the row of titles. The label of an empty field is painted with no colour.
   bloodline: { ...COMMON, field: "", cellAt: "bloodlineui.records(", numberAt: "bloodlineui.records(", cellRow: /row [23]/, itemAt: 'bloodlineui.text(mut v, "name"' },
   // It has no tabs and no card: its choices are plain buttons, so there's no selected state to give.
   bloodmagic: { ...COMMON, tab: "", inComponent: "Live" },
   hemocharts: COMMON,
-  hero: { ...PEOPLE, cellAt: "hero.table(", numberAt: "hero.table(", itemAt: 'hero.text(mut v, "name"' },
+  hero: { ...PEOPLE, cellAt: "poraui.table(", numberAt: "poraui.table(", itemAt: 'poraui.text(mut v, "name"' },
   // What a library doesn't tell a screen reader, Veintap can't know either.
   bloodcn: { ...PEOPLE, limits: { "a checkbox says whether it's checked": "shadcn.checkbox gives its state to a row, and ui takes it from a button only" }, cellAt: 'shadcn.table_text(mut v, "number"', numberAt: 'shadcn.table_text(mut v, "amount"', itemAt: 'shadcn.item_content(mut v, "name"' },
   totem: { ...COMMON, limits: { "a disabled button says so": "totem.button says nothing to screen readers when it is off" }, count: /^\d+ CLICKS$/, button: "DEFAULT", second: "Secondary", disabled: "DISABLED", checked: "ACCEPT TERMS", tab: "ACCOUNT", field: "EMAIL", inComponent: "VENOUS RETURN", dialog: "DIALOG", answer: "KEEP", menu: "MENU", cellAt: 'cell("customer"', numberAt: 'cell("amount"', itemAt: 'cell("name"' },

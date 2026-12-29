@@ -109,10 +109,10 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 | `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [PoraUI](https://github.com/Porabuild/PoraUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts) | Canvas and native windows | **Works** |
 | [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Harmo](https://github.com/windrunner21/harmo-blood), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/zomlit/plasma-ui) | Canvas and native windows | Tested |
 | `tui`, [batatui](https://github.com/orhun/batatui), [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | Terminals | **Works** |
-| [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | Phones and native views | In progress |
+| [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell), [Vein by atresnjo](https://github.com/atresnjo/vein) | Phones and native views | In progress |
 
 - **Works**: you can use it today.
-- **Tested**: it passes our tests, but something is still missing. For bloodcn, TOTEMui and Harmo that is an update to Blood 0.0.25 that their authors haven't merged yet.
+- **Tested**: it passes our tests, but something is still missing. For most of them that is an update for newer Blood that their authors haven't merged yet.
 
 Picking in `ui` apps is tested in Chrome and in windows without a screen. We haven't tried it in a window on a screen yet. [Nine sample apps](examples/README.md) show it, one for each library.
 
