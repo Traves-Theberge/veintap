@@ -1,9 +1,8 @@
-url=https://github.com/neiii/blood-totem
-rev=39dd12852e0b9090629128b5dfad8a94941887c3
+url=https://github.com/Traves-Theberge/blood-totem
+rev=ab1b8e6057cbd0cb7a63a5d65065c7c667940d3c
 members="."
 change() {
     rm -r gallery
-    rename_motion .
     # Batches name files from the root of the workspace, which is another one here.
     sed -i '/^    batches: \[/,/^    \]/d' package.blood
 }

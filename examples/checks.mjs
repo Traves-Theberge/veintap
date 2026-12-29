@@ -24,6 +24,6 @@ export const CHECKS = {
   hero: { ...PEOPLE, cellAt: "poraui.table(", numberAt: "poraui.table(", itemAt: 'poraui.text(mut v, "name"' },
   // What a library doesn't tell a screen reader, Veintap can't know either.
   bloodcn: { ...PEOPLE, limits: { "a checkbox says whether it's checked": "shadcn.checkbox gives its state to a row, and ui takes it from a button only" }, cellAt: 'shadcn.table_text(mut v, "number"', numberAt: 'shadcn.table_text(mut v, "amount"', itemAt: 'shadcn.item_content(mut v, "name"' },
-  totem: { ...COMMON, limits: { "a disabled button says so": "totem.button says nothing to screen readers when it is off" }, count: /^\d+ CLICKS$/, button: "DEFAULT", second: "Secondary", disabled: "DISABLED", checked: "ACCEPT TERMS", tab: "ACCOUNT", field: "EMAIL", inComponent: "VENOUS RETURN", dialog: "DIALOG", answer: "KEEP", menu: "MENU", cellAt: 'cell("customer"', numberAt: 'cell("amount"', itemAt: 'cell("name"' },
+  totem: { ...COMMON, count: /^\d+ CLICKS$/, button: "DEFAULT", second: "Secondary", disabled: "DISABLED", checked: "ACCEPT TERMS", tab: "ACCOUNT", field: "EMAIL", inComponent: "VENOUS RETURN", dialog: "DIALOG", answer: "KEEP", menu: "MENU", cellAt: 'cell("customer"', numberAt: 'cell("amount"', itemAt: 'cell("name"' },
   harmo: { ...COMMON, inComponent: "No donors today", cellAt: 'harmo.table_cell(mut v, "customer"', numberAt: 'harmo.table_cell(mut v, "amount"' },
 };

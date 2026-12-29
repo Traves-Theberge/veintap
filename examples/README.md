@@ -11,7 +11,7 @@ Nine small apps, one for each Blood UI library, with Veintap in them. Each has t
 | `hemocharts` | [Hemocharts](https://github.com/fcaravaca/hemocharts) | the library, with `ui.kit`'s buttons |
 | `hero` | [PoraUI](https://github.com/Porabuild/PoraUI) | the library, with our update |
 | `bloodcn` | [bloodcn](https://github.com/dazacode/bloodcn) | the library, with our update |
-| `totem` | [TOTEMui](https://github.com/neiii/blood-totem) | a changed copy |
+| `totem` | [TOTEMui](https://github.com/neiii/blood-totem) | with our update |
 | `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | as published |
 
 "With our update" is the commit of a pull request that we sent to the library, and that its author hasn't merged yet. [The list](../docs/libraries.md) links each one.
@@ -66,10 +66,9 @@ The run on GitHub of 29 December 2026: everything passes on Blood 0.0.25 and on 
 | Hemocharts | 300 of 300 | 161 of 161 | 42 of 42 | - |
 | PoraUI | 278 of 278 | 100 of 100 | 42 of 42 | - |
 | bloodcn | 319 of 319 | 133 of 133 | 42 of 42 | 1 on 0.0.25 |
-| TOTEMui | 337 of 337 | 180 of 180 | 41 of 41 | 1 |
+| TOTEMui | 337 of 337 | 180 of 180 | 42 of 42 | - |
 | Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |
 
-Together that is 2,611 parts. The known limits:
+Together that is 2,611 parts. One known limit:
 
 - bloodcn, on Blood 0.0.25: the check "a checkbox says whether it's checked" can't pass, because shadcn.checkbox gives its state to a row, and ui takes it from a button only.
-- TOTEMui: the check "a disabled button says so" can't pass, because totem.button says nothing to screen readers when it is off.

@@ -35,7 +35,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [bloodmagic](https://github.com/voidfab/bloodmagic) | **Works** | Its glass parts |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | **Works** | Charts lead to the box around them |
 | [bloodcn](https://github.com/dazacode/bloodcn) | Tested | With [an update](https://github.com/dazacode/bloodcn/pull/2) for Blood 0.0.25 and 0.0.26 that its author hasn't merged yet |
-| [TOTEMui](https://github.com/neiii/blood-totem) | Tested | With [an update](https://github.com/neiii/blood-totem/pull/6) for Blood 0.0.25 that its author hasn't merged yet |
+| [TOTEMui](https://github.com/neiii/blood-totem) | Tested | With two updates that its author hasn't merged yet: [for Blood 0.0.25](https://github.com/neiii/blood-totem/pull/6), and [for controls that are off](https://github.com/neiii/blood-totem/pull/7) |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | **Works** | |
 | [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part. [An update](https://github.com/lpturmel/hemlock/pull/14) for Blood 0.0.25 is with its author. Blood 0.0.26 needs one change more |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | Tested | Has its own copy of `ui`. Every component is named in our tests. [An update](https://github.com/QuillDev/nako-ui/pull/50) for Blood 0.0.25 is with its author |

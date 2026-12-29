@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+
+- A component that is disabled inside, such as a button of TOTEMui, now says so in the copy.
+
 ## [0.2.3] - 2026-12-29
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.3)
