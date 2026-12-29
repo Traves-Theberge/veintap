@@ -36,7 +36,12 @@ echo "nothing yet" | pbcopy
 open -n --stderr "$PWD/stderr.txt" "$vein/${built#"$vein/"}"
 trap 'pkill -x veintapshop; cat stderr.txt' EXIT
 sleep 6
-swift "$root/tests/screen/drive.swift" veintapshop "${VEIN_X:-45}" "${VEIN_Y:-105}" chord
-copied="$(pbpaste)"
-echo "copied: $copied"
-[[ "$copied" == *'app.blood:'* ]]
+drive() { swift "$root/tests/screen/drive.swift" veintapshop "$@"; copied="$(pbpaste)"; echo "copied: $copied"; }
+drive 45 105 chord
+[[ "$copied" == *'app.blood:26:9'* ]]
+# The app hears clicks again, and opens its sheet. The keys then take the part around its title.
+mkdir -p sheet; cd sheet
+drive 45 150 click
+sleep 1
+drive 60 28 keys
+[[ "$(head -1 <<< "$copied")" == *'app.blood:37:9'* ]]
