@@ -25,7 +25,7 @@ From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.2
 ./scripts/blood.sh exec bash packages/native-vein/test.sh
 ```
 
-This runs the picker in Vein's own test host, `vein.Probe`. It downloads Vein to `~/.cache/veintap-native`, changes a copy for these versions of Blood ([sent to its author](https://github.com/atresnjo/vein/pull/16)) and runs the tests there. It builds none of Vein's native code, and opens no window.
+This runs the picker in Vein's own test host, `vein.Probe`. It downloads Vein to `~/.cache/veintap-native`, makes a copy that names its files for this workspace, gives a few functions a bound for Blood 0.0.25, and runs the tests there. It builds none of Vein's native code, and opens no window.
 
 On a Mac with Xcode, Blood and Clang, this builds the small shop from [`app`](app/app.blood) as a real app and picks in its window. It uses the mouse and the keyboard, so leave them alone until it's done:
 
@@ -58,7 +58,7 @@ Do this in a package for development that uses your app's package, so that what 
 
 ## Tested
 
-On 29 December 2026, with Vein `bfe17d6` as a changed copy and Blood 0.0.25 and 0.0.26.
+On 29 December 2026, with Vein `3fee6eb` and Blood 0.0.25 and 0.0.26. Vein is written for 0.0.26; on 0.0.25 it is a changed copy.
 
 **In a real app on macOS 15**, `mac.sh` passes. A click on a text field copies the line of its `v.field`, and the app doesn't get the click. In an open sheet, Up and Return copy the line of its `v.sheet`.
 

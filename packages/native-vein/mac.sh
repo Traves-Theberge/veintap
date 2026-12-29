@@ -8,18 +8,13 @@ mkdir -p "$1" shots; work="$(cd "$1" && pwd)"; shots="$PWD/shots"
 export VEINTAP_NATIVE_WORK="$work"
 version="$(blood -V | awk '{ print $2 }')"
 VEIN_BLOOD="$(dirname "$(command -v blood)")"; export VEIN_BLOOD
-source="$(bash "$root/packages/native-core/fetch.sh" https://github.com/atresnjo/vein bfe17d649b64ff2b8c93aa4e828cf355cd895f9c)"
+source="$(bash "$root/packages/native-core/fetch.sh" https://github.com/atresnjo/vein 3fee6eb22f62ae3824d7347c3058fb757c69441c)"
 vein="$work/vein"
 rm -rf "$vein"; mkdir -p "$vein"
 rsync -a --exclude .git --exclude package.lock --exclude /apps "$source/" "$vein/"
 cd "$vein"
-# The gallery and marrowui aren't built here, so what the patch says about them is left out.
-awk '/^diff /{ skip = /apps\// } !skip' "$here/patch/newer-blood.patch" > "$work/vein.patch"
-patch -s -p1 < "$work/vein.patch"
 BLOOD_VERSION="$version" bash -c '. "$1"' _ "$here/patch/older.sh"
-# What 0.0.26 refuses in the host too.
-perl -pi -e 's/get_view(\(want\[i\]\)) \{ \.Some\(p\) => p\.to_owned\(\)/lookup$1 { .Some(p) => p/' host/shared/order.blood
-sed -i '' "s/^BLOOD=0\.0\.23/BLOOD=$version/" bin/vein
+sed -i '' "s/^BLOOD=0\.0\.26/BLOOD=$version/" bin/vein
 app=apps/veintapshop
 mkdir -p "$app" build
 for package in index term native-core native-vein; do rsync -a --exclude package.lock --exclude '*_tests.blood' --exclude /app "$root/packages/$package/" "packages/$package/"; done

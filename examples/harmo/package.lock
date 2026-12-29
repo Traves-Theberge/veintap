@@ -25,6 +25,17 @@ Lock {
       path: "pkg/gpu"
     }
     LockedDep {
+      name: "harmo"
+      url: "https://github.com/windrunner21/harmo-blood"
+      version: "0.2.0"
+      commit: "8ed8783e2f55f56068f9174a693b4556a4ae003b"
+      hash: "blake3:13c85872a3a6a38e242d653cfdef2a25156855172e439dc9231858f181284980"
+      path: "pkg/harmo"
+      deps: ["motion", "ui", "ui.tokens"]
+      allow_ffi: true
+      allow_callbacks: ["blood_ui_live_relayout_cb"]
+    }
+    LockedDep {
       name: "motion"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"

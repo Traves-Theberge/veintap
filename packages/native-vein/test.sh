@@ -4,7 +4,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="${VEINTAP_NATIVE_WORK:-$HOME/.cache/veintap-native}/vein-atresnjo"
-source="$(bash "$root/packages/native-core/fetch.sh" https://github.com/atresnjo/vein bfe17d649b64ff2b8c93aa4e828cf355cd895f9c)"
+source="$(bash "$root/packages/native-core/fetch.sh" https://github.com/atresnjo/vein 3fee6eb22f62ae3824d7347c3058fb757c69441c)"
 mkdir -p "$work/packages"
 for package in index term native-core native-vein; do rsync -a --delete --delete-excluded --exclude 'package.lock' --exclude '/*_tests.blood' "$root/packages/$package/" "$work/packages/$package/"; done
 bash "$root/packages/native-vein/patch/patch.sh" "$source" "$work/library"

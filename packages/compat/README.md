@@ -43,7 +43,7 @@ Measured on 29 December 2026, on Blood 0.0.25 and 0.0.26, with the same results 
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | `0a9a5ed` | with [our update](https://github.com/Ash20pk/pulse-blood/pull/16) | no pages | 3 of 3 | |
 | [bloodcn](https://github.com/dazacode/bloodcn) | `405df53` | with [our update](https://github.com/dazacode/bloodcn/pull/2) | 147 of 147 | 6 of 6 | |
 | [TOTEMui](https://github.com/neiii/blood-totem) | `39dd128` | changed copy | 46 of 46 | 6 of 6 | The 6 functions that only paint lead to the app's box around them |
-| [Harmo](https://github.com/windrunner21/harmo-blood) | `74ee2f5` | changed copy | 45 of 45 | 6 of 6 | |
+| [Harmo](https://github.com/windrunner21/harmo-blood) | `8ed8783` | as published | 56 of 56 | 6 of 6 | |
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | `e61dc90` | with its own `ui`, in the sandbox; changed copy on 0.0.26 | 24 of 24 | 5 of 5 | `drag_window` and `window_edges` draw nothing |
 | [Vein](https://github.com/jersco/vein), by jersco | `35647d4` | with its own `ui`, in the sandbox, without the overlay | 148 of 150 | 3 of 3 | 3: `move_buttons`. 4: `toasts`. Only on Blood 0.0.25: on 0.0.26 its own `ui` doesn't build |
@@ -56,7 +56,7 @@ fails. So a red test is always news. GitHub runs all of this every week, on both
 The changed copies of Blood UI Kit and nako-ui on 0.0.26 follow what that version renamed, and give the message type of a few
 functions the bound `std.Storable`, because of [a fault in Blood 0.0.26](https://github.com/anomalyco/blood/issues/11549).
 
-The changed copies of TOTEMui, Harmo and ichor rename `ui.motion.X` to `motion.X`, which Blood 0.0.24
+The changed copies of TOTEMui and ichor rename `ui.motion.X` to `motion.X`, which Blood 0.0.24
 moved.
 
 HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and `veinjs`:
@@ -76,7 +76,7 @@ Libraries with native views or a renderer of their own are tested beside their p
 
 | Library | Revision | How | Result |
 |---|---|---|---|
-| [Vein](https://github.com/atresnjo/vein), by atresnjo | `bfe17d6` | changed copy, in its own test host | 140 of 142 components, 13 of 13 tests, with Blood 0.0.25 and 0.0.26. [What fails or isn't tested](../native-vein/README.md) |
+| [Vein](https://github.com/atresnjo/vein), by atresnjo | `3fee6eb` | as published on 0.0.26, changed copy on 0.0.25, in its own test host | 140 of 142 components, 13 of 13 tests, with Blood 0.0.25 and 0.0.26. [What fails or isn't tested](../native-vein/README.md) |
 
 ## Known faults of Veintap
 

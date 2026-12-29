@@ -17,7 +17,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 - The picker for Vein is tested in a real Mac app: the outline, a click, the keys, a sheet and the clipboard.
 - Every library, sample and picker is tested on GitHub each week, on Blood 0.0.25 and 0.0.26, at the library's newest code.
-- Plasma's and SerumUI's new components are tested: 79 of each.
+- The new components of Plasma, SerumUI and Harmo are tested. Harmo and Vein, by atresnjo, are tested as published: their authors merged our updates.
 
 ## [0.2.2] - 2026-12-28
 

@@ -6,7 +6,7 @@ Package {
     test_caps: [.Fs]
     deps: [
         Dep { name: "veintap.compat" }
-        Dep { name: "harmo" }
+        Dep { name: "harmo", source: .Git { url: "https://github.com/windrunner21/harmo-blood", rev: "8ed8783e2f55f56068f9174a693b4556a4ae003b", path: "pkg/harmo" }, caps: [], allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
     ]

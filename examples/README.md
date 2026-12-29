@@ -12,7 +12,7 @@ Nine small apps, one for each Blood UI library, with Veintap in them. Each has t
 | `hero` | [PoraUI](https://github.com/Porabuild/PoraUI) | the library, with our update |
 | `bloodcn` | [bloodcn](https://github.com/dazacode/bloodcn) | the library, with our update |
 | `totem` | [TOTEMui](https://github.com/neiii/blood-totem) | a changed copy |
-| `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | a changed copy |
+| `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | as published |
 
 "With our update" is the commit of a pull request that we sent to the library, and that its author hasn't merged yet. [The list](../docs/libraries.md) links each one.
 
