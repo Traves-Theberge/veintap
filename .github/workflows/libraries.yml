@@ -114,7 +114,7 @@ jobs:
         run: |
           "$HOME/.local/bin/veintap" serve dist/examples --port 8800 &
           sleep 1
-          export CHROME_ARGS="--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist"
+          export CHROME_ARGS="--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan --disable-vulkan-surface --use-angle=vulkan"
           node examples/sweep.mjs ${{ matrix.sample }}
           node examples/live.mjs ${{ matrix.sample }}
 
