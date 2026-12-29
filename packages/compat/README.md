@@ -35,7 +35,7 @@ Measured on 28 December 2026, on Blood 0.0.25. "With our update" means the commi
 | [SerumUI](https://github.com/rishabhx29/serumui) | `4f99e51` | with [our update](https://github.com/rishabhx29/serumui/pull/5) | 69 of 69 | 7 of 7 | |
 | [PoraUI](https://github.com/Porabuild/PoraUI) | `b0e6830` | with [our update](https://github.com/Porabuild/PoraUI/pull/24) | 106 of 106 | 7 of 7 | |
 | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | `7194ee0` | with [our update](https://github.com/boomytc/BloodlineUI/pull/1) | 72 of 72 | 5 of 5 | |
-| [bloodmagic](https://github.com/voidfab/bloodmagic), `bm_glass` | `2156d26` | as published | 9 of 9 | 5 of 5 | |
+| [bloodmagic](https://github.com/voidfab/bloodmagic), `bm_glass` | `7c10e4e` | as published | 9 of 9 | 5 of 5 | |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | `7cc0ad6` | as published | 2 of 2 | 6 of 6 | Charts only paint, so they lead to the app's box around them |
 | [Plasma](https://github.com/zomlit/plasma-ui) | `54fd573` | with [our update](https://github.com/zomlit/plasma-ui/pull/43) | 61 of 61 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published, in the sandbox, without its window loop | 57 of 61 | 5 of 7 | 3: `card`, `picture_ring`, `head` and `bar`. 5: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
