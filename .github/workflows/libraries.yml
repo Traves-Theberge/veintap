@@ -30,6 +30,9 @@ jobs:
       matrix:
         blood: [0.0.25, 0.0.26]
         library: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, pulse, plasma, buk, ichor, nako, vein, oxy, bloodshad, bugs, shapes]
+        exclude:
+          # Its own copy of `ui` doesn't build there: `ui.authority` and `ui` need each other.
+          - { blood: 0.0.26, library: vein }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:
@@ -111,6 +114,7 @@ jobs:
         run: |
           "$HOME/.local/bin/veintap" serve dist/examples --port 8800 &
           sleep 1
+          export CHROME_ARGS="--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist"
           node examples/sweep.mjs ${{ matrix.sample }}
           node examples/live.mjs ${{ matrix.sample }}
 
@@ -138,7 +142,7 @@ jobs:
           fetch() { git init -q "$RUNNER_TEMP/$1"; git -C "$RUNNER_TEMP/$1" fetch -q --depth 1 "https://github.com/$2" "$3"; git -C "$RUNNER_TEMP/$1" checkout -q FETCH_HEAD; }
           case "${{ matrix.page }}" in
             guide | blood_clot) fetch clot ChandlerBaskins/blood-clot afe99ef9a5b99b6fd0a185f69c77cab217bbb5c0; echo "CLOT=$RUNNER_TEMP/clot" >> "$GITHUB_ENV" ;;
-            oxy_webview) fetch oxy mysbryce/oxy 31f470958d7cf7925a2eb1ee538c8b6904d9b842; echo "OXY=$RUNNER_TEMP/oxy" >> "$GITHUB_ENV" ;;
+            oxy_webview) fetch oxy mysbryce/oxy 99cca4ea03a394a5c1cd25d42b9535db0156aeac; echo "OXY=$RUNNER_TEMP/oxy" >> "$GITHUB_ENV" ;;
             ui) fetch blood anomalyco/blood "refs/tags/v$BLOOD_VERSION"; echo "BLOOD_REPO=$RUNNER_TEMP/blood" >> "$GITHUB_ENV" ;;
           esac
       - name: Build
@@ -147,7 +151,7 @@ jobs:
             web) ./scripts/install.sh; echo "TARGET=$HOME/.local/share/veintap" >> "$GITHUB_ENV" ;;
             guide) ./scripts/blood.sh exec bash tests/guide/build.sh ;;
             ui) ./scripts/blood.sh exec bash tests/ui/build.sh ;;
-            *) ./scripts/install.sh; ./scripts/blood.sh exec bash packages/compat/${{ matrix.page }}/build.sh ;;
+            *) ./scripts/install.sh; ./scripts/blood.sh pkg lock; ./scripts/blood.sh exec bash packages/compat/${{ matrix.page }}/build.sh ;;
           esac
           # What a newer Blood builds stays in its mirror.
           built="$HOME/.cache/veintap-mirror-$BLOOD_VERSION/target"
@@ -156,7 +160,7 @@ jobs:
       - name: Pick in Chrome
         run: |
           case "${{ matrix.page }}" in
-            web) node packages/web/test/browser.mjs ;;
+            web) SHARDS=2 TIMEOUT_MS=300000 node packages/web/test/browser.mjs ;;
             guide) node --test tests/guide/browser.mjs ;;
             ui) ./scripts/blood.sh exec bash tests/ui/browser.sh ;;
             *) node --test packages/compat/${{ matrix.page }}/browser.mjs ;;

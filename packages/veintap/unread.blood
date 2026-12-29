@@ -40,6 +40,31 @@ fn without_keyed(r: Resolver, d: ui.engine.Decl, node: u64, move sites: Vec<u32>
     if left.is_empty() { sites } else { left }
 }
 
+/// Whether the function `call` of a library draws, outside any block, a node with the key of `node`.
+fn surely_draws(library: Resolver, d: ui.engine.Decl, node: u64, call: str, depth: u64) -> bool {
+    let hash = local_hash(parent_id(d, node), d.id[node])
+    for i in 0..library.index.sites.len() {
+        let site = library.index.sites[i]
+        if !site.library || !is_call_of(call, site.owner) || site.parent is .Some(_) { continue }
+        if site.component {
+            if depth < NESTING_MAX && surely_draws(library, d, node, site.call, depth + 1) { return true }
+        } else if site.kind is .Named && !site.key.is_empty() && key_hash(site.key) == hash && could_declare(site, d.kind[node]) { return true }
+    }
+    false
+}
+
+/// Only the components whose source has the key of `node`, if any has. Not every call in a library can be
+/// read, so one whose source doesn't have it is left out only for one that does.
+fn by_library(r: Resolver, d: ui.engine.Decl, node: u64, move sites: Vec<u32>) -> Vec<u32> {
+    if r.library.is_empty() || sites.len() < 2 { return sites }
+    let left: Vec<u32> = []
+    for site in sites {
+        let s = r.index.sites[site.to_u64()]
+        if s.component && surely_draws(r.library[0], d, node, s.call, 0) { left.push(site) }
+    }
+    if left.is_empty() { sites } else { left }
+}
+
 /// Whether the node holds one that is written in the block of `site`.
 fn holds_block(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> bool {
     for i in node + 1..d.end[node].to_u64() { for fit in raw_fits(r, d, i) { if fit.lexical == .Some(site) { return true } } }
@@ -174,9 +199,18 @@ fn guess(r: Resolver, d: ui.engine.Decl, at: u64, site: u32, node: u64) -> Optio
         let from: Vec<u32> = []
         for one in unread { if shows_any(r, d, node, one.site) && !from.contains(one.site) { from.push(one.site) } }
         if from.len() != 1 { return .None }
-        let top = node
-        while d.parent[top] != ui.NO_NODE && d.parent[top].to_u64() != at && d.end[d.parent[top].to_u64()] == d.end[top] && d.parent[top].to_u64() + 1 == top { top = d.parent[top].to_u64() }
-        return .Some(Guess { node: top, sites: move from })
+        // The highest of the boxes around only this part that such a call can declare. A box of the component isn't one.
+        let s = r.index.sites[from[0].to_u64()]
+        let top = Option<u64>.None
+        let up = node
+        loop {
+            if could_declare(s, d.kind[up]) { top = .Some(up) }
+            let parent = d.parent[up]
+            if parent == ui.NO_NODE || parent.to_u64() == at || d.end[parent.to_u64()] != d.end[up] || parent.to_u64() + 1 != up { break }
+            up = parent.to_u64()
+        }
+        let .Some(declared) = top else { return .None }
+        return .Some(Guess { node: declared, sites: move from })
     }
     let child = child_on_path(d, holder, node)?
     // What a component draws beside the block is its own.
@@ -210,8 +244,8 @@ fn guess(r: Resolver, d: ui.engine.Decl, at: u64, site: u32, node: u64) -> Optio
         if elsewhere.contains(one.site) || (s.component && !s.key.is_empty() && is_seen_by_key(r, d, s.call)) { continue }
         possible.push(one.site)
     }
-    likely = without_keyed(r, d, child, move likely)
-    possible = without_keyed(r, d, child, move possible)
+    likely = by_library(r, d, child, without_keyed(r, d, child, move likely))
+    possible = by_library(r, d, child, without_keyed(r, d, child, move possible))
     if !likely.is_empty() { return .Some(Guess { node: child, sites: move likely }) }
     if has_own && unexplained > unread.len() { return .None }
     if !possible.is_empty() { return .Some(Guess { node: child, sites: move possible }) }

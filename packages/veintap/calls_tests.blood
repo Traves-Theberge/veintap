@@ -410,3 +410,63 @@ test "a popup that a library draws beside its call, under a key of its own, lead
     let save = r.format([r.element(w, (w.slab.v.decl.find(place.child("save")) ?? 0).to_u64())], "", 0)
     assert save.starts_with("[<text \"Save\" key=\"save\"> in app.draw (at app.blood:5:")
 }
+
+/// A library's split view, which draws the block that it is given once for each pane.
+fn panes(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>, u64| -> ()) {
+    v.row(key, ui.Box { h: .Hug }) { mut v =>
+        for i in 0..2 { v.row_at("pane", i, ui.Box { h: .Hug }) { mut v => v.col("body", ui.Box { h: .Hug }) { mut v => body(mut v, i) } } }
+    }
+}
+
+const PANES: str = """
+namespace app
+fn draw(mut v: ui.View<Msg>) {
+    v.col("root", b) { mut v => lib.panes(mut v, "split") { mut v, i => v.text(names[i], "Inside", s) } }
+}
+"""
+
+test "a box that a component draws around each part of a block isn't taken for a text in the block" {
+    let w = ui.Scene.open<Msg>(64, 320.0, 640.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, { _s, mut v => v.col("root", ui.Box { h: .Fill }) { mut v => panes(mut v, "split") { mut v, i => v.text("name$i", "Inside", ui.StyleId.none()) } } })
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", PANES, mut index)
+    let r = veintap.Resolver.new(move index)
+    let d = w.slab.v.decl
+    let said = ""
+    for node in 0..d.len() {
+        if d.kind[node] is .Text { said.push("${r.format([r.element(w, node)], "", 0)}\n") }
+        if d.kind[node] is .Col { .. } && node > 0 && d.parent[node] != ui.NO_NODE { if d.id[node] != ui.Id.root().child("root") { said.push("${r.format([r.element(w, node)], "", 0)}\n") } }
+    }
+    std.test.assert_eq("\n$said", said.contains("<col \"Inside\"> in app.draw") || !said.contains("inside <lib.panes \"split\">") || !said.contains("<text \"Inside\">"), false)
+}
+
+const UNKEYED: str = """
+namespace app
+fn draw(mut v: ui.View<Msg>) {
+    v.col("root", b) { mut v => if s.is_ready { lib.heading(mut v, title) } else { lib.chart(mut v) } }
+}
+"""
+
+const LIBRARY: str = """
+namespace lib
+pub fn chart(mut v: ui.View<Msg>) { v.stack("bars", b) { mut v => v.text("peak", "42", s) } }
+pub fn heading(mut v: ui.View<Msg>, label: str) { v.text("heading", label, s) }
+"""
+
+test "a component without a key is told from another by what its own source draws" {
+    let w = ui.Scene.open<Msg>(64, 320.0, 640.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, { _s, mut v => v.col("root", ui.Box { h: .Fill }) { mut v => chart(mut v) } })
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", UNKEYED, mut index)
+    let d = w.slab.v.decl
+    let bars = d.find(ui.key("root").child("bars")) ?? 0
+    let alone = veintap.Resolver.new(veintap.index.Index { sites: [site.clone() for site in index.sites] })
+    let guess = alone.format([alone.element(w, bars.to_u64())], "", 0)
+    std.test.assert_eq(guess, guess.contains("app.blood:3:49") && guess.contains("app.blood:3:84"), true)
+    veintap.index.scan_library("lib.blood", LIBRARY, mut index)
+    let r = veintap.Resolver.new(move index)
+    let said = r.format([r.element(w, bars.to_u64())], "", 0)
+    std.test.assert_eq(said, said.contains("app.blood:3:84") && !said.contains("app.blood:3:49"), true)
+}

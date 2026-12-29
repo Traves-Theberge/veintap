@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 
 export const EDGE_PX = 0.5;
+// CHROME_ARGS has others, for a computer that draws without a graphics card.
+export const CHROME_ARGS = process.env.CHROME_ARGS?.split(" ") ?? ["--enable-unsafe-webgpu"];
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export const middle = (part) => [part.x + (part.kind === "text" && !part.align ? Math.min(part.w / 2, 0.25 * part.size * part.text.length) : part.w / 2), part.y + part.h / 2];

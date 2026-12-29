@@ -4,7 +4,7 @@ Package {
     version: "0.1.0"
     caps: []
     deps: [
-        Dep { name: "oxy", source: .Git { url: "https://github.com/mysbryce/oxy", rev: "31f470958d7cf7925a2eb1ee538c8b6904d9b842", path: "pkg/oxy" }, caps: [] }
-        Dep { name: "oxy.webview", source: .Git { url: "https://github.com/mysbryce/oxy", rev: "31f470958d7cf7925a2eb1ee538c8b6904d9b842", path: "pkg/oxy/webview" }, caps: [] }
+        Dep { name: "oxy", source: .Git { url: "https://github.com/mysbryce/oxy", rev: "99cca4ea03a394a5c1cd25d42b9535db0156aeac", path: "pkg/oxy" }, caps: [] }
+        Dep { name: "oxy.webview", source: .Git { url: "https://github.com/mysbryce/oxy", rev: "99cca4ea03a394a5c1cd25d42b9535db0156aeac", path: "pkg/oxy/webview" }, caps: [] }
     ]
 }

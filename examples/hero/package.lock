@@ -38,7 +38,7 @@ Lock {
       name: "poraui"
       url: "https://github.com/Traves-Theberge/PoraUI"
       version: "0.2.0"
-      commit: "b0e68306d1313b329d62484a692fd94d8627a276"
+      commit: "df1297535fd05c4af4bb57a6b9ee688d0b00427e"
       hash: "blake3:6107af9de9c0318c64b97f859bc65ffb34e9fb777193e481c7613a85b5d3e909"
       path: "bindings/blood/packages/components"
       deps: ["color", "motion", "poraui.core", "poraui.theme", "svg", "ui", "ui.doc", "ui.tokens"]
@@ -47,7 +47,7 @@ Lock {
       name: "poraui.core"
       url: "https://github.com/Traves-Theberge/PoraUI"
       version: "0.2.0"
-      commit: "b0e68306d1313b329d62484a692fd94d8627a276"
+      commit: "df1297535fd05c4af4bb57a6b9ee688d0b00427e"
       hash: "blake3:6a9aacea807aa9ed187ecb9939b9e70636a503b9fe699156ffa0d746ba588e05"
       path: "bindings/blood/packages/core"
       deps: ["color"]
@@ -56,7 +56,7 @@ Lock {
       name: "poraui.theme"
       url: "https://github.com/Traves-Theberge/PoraUI"
       version: "0.2.0"
-      commit: "b0e68306d1313b329d62484a692fd94d8627a276"
+      commit: "df1297535fd05c4af4bb57a6b9ee688d0b00427e"
       hash: "blake3:566ef07c25872f18b5d7afb47397455f88f5b21c3a659c04df7ca6a74d0bef6e"
       path: "bindings/blood/packages/theme"
       deps: ["color", "poraui.core"]

@@ -30,6 +30,8 @@ fn checks(mut page: veintap.chrome.Page) needs { std.sys.Clock, std.sys.Net, std
     let status = page.wait_text("(document.querySelector('#status')?.textContent ?? '').replace('Opening Blood…', '')")?
     if !status.starts_with("Blood / Wasm") { fail veintap.chrome.Failed { message: "the page says: $status" } }
 
+    // The first pick may come before the page has drawn enough.
+    let _ = pick(mut page, CLEANUP)?
     let cleanup = "[<ui.kit.switch \"Clean up speech\" key=\"cleanup\" role=\"switch\" on> in preview.draw (at switches.blood:32:9)]$COLUMN"
     expect(pick(mut page, CLEANUP)?, cleanup)?
     expect(pick(mut page, REVERSE)?, "[<switch \"Reverse rows\" off> inside <ui.kit.switch \"reorder\"> in preview.draw (at switches.blood:34:9)]\n  drawn at ui.kit/switch.blood:135:21$COLUMN")?

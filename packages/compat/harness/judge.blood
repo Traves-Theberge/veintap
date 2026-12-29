@@ -20,6 +20,13 @@ pub fn Judge.new(file: str, source: str) -> Judge {
     Judge { resolver: veintap.Resolver.new(index_of(file, source)), file: file.clone(), source: source.clone() }
 }
 
+/// The same with the source of the library that the app draws with, as `veintap dev` reads it.
+pub fn Judge.with_library(file: str, source: str, library: [(str, str)]) -> Judge {
+    let index = index_of(file, source)
+    for (name, text) in library { veintap.index.scan_library(name, text, mut index) }
+    Judge { resolver: veintap.Resolver.new(move index), file: file.clone(), source: source.clone() }
+}
+
 /// The overlay's own layer, which it skips when it picks.
 fn layer() -> ui.Id { ui.key("veintap.overlay") }
 
@@ -101,9 +108,12 @@ pub fn Judge.expect<Msg>(j: Judge, w: ui.Scene<Msg>, label: str, at: Point, loca
 }
 
 /// What `Judge.audit` found, over all components of a library.
-pub struct Report { pub right: u64 = 0, pub wrong: u64 = 0, pub lines: Vec<str> = [] }
+pub struct Report { pub right: u64 = 0, pub wrong: u64 = 0, pub calls: Vec<str> = [], pub lines: Vec<str> = [] }
 
 pub fn Report.text(r: Report) -> str { "${r.right} components right, ${r.wrong} wrong:\n${std.text.join(r.lines, "\n")}" }
+
+/// The components that aren't right, for a library where some can't be.
+pub fn Report.wrong_calls(r: Report) -> str { std.text.join(r.calls, " ") }
 
 fn add(mut problems: Vec<str>, move problem: str) { if !problems.contains(problem) { problems.push(problem) } }
 
@@ -186,7 +196,8 @@ pub fn Judge.audit_call<Msg>(j: Judge, w: ui.Scene<Msg>, mut report: Report, cal
         let name = j.resolver.name(element)
         let text = j.resolver.format([move element], "", 0)
         let said = text.lines()[0].clone()
-        if text.lines().len() > 1 { add(mut problems, move text); continue }
+        // With a library's source, the second line says where in it the part is drawn.
+        if text.lines().len() > (if text.contains("\n  drawn at ") { 2 } else { 1 }) { add(mut problems, move text); continue }
         if said.starts_with("[<text \"Inside\"") {
             if !said.contains("(at $line") { add(mut problems, move said) }
             continue
@@ -209,6 +220,7 @@ pub fn Judge.audit_call<Msg>(j: Judge, w: ui.Scene<Msg>, mut report: Report, cal
     if tried == 0 { problems.push("nothing to pick. The page shows:\n${j.texts(w)}") }
     if problems.is_empty() { report.right += 1; return }
     report.wrong += 1
+    report.calls.push(call.clone())
     report.lines.push("$call, at $own")
     for i in 0..std.num.min(problems.len(), 3) { report.lines.push("    ${problems[i]}") }
 }

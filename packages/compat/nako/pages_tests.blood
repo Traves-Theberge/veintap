@@ -5,10 +5,16 @@ const FILE: str = "packages/compat/nako/pages.blood"
 test "every component of nako-blood-ui is named, wherever it is picked" {
     provide { std.sys.Host } {
         let source = std.sys.Fs.read_text(FILE)?
+        // As `veintap dev` does it: a component without a key is known by what its source draws.
+        let library: Vec<(str, str)> = []
+        for entry in std.sys.Fs.list_lossless("vendor/ui")?.entries {
+            if entry.name.ends_with(".blood") && !entry.name.ends_with("_tests.blood") { library.push((entry.name.clone(), std.sys.Fs.read_text("vendor/ui/${entry.name}")?)) }
+        }
+        let judge = veintap.compat.Judge.with_library(FILE, source, library)
         let report = veintap.compat.Report {}
         for page in 0..veintap.compat.nako.pages.CALLS.len() {
             let b = veintap.compat.open<veintap.compat.nako.pages.Pages, veintap.compat.nako.pages.Msg>(veintap.compat.nako.pages.Pages { page }, FILE, source, 900.0, 900.0)
-            b.audit(mut report, veintap.compat.nako.pages.CALLS[page])
+            judge.audit(b.surface.win, mut report, veintap.compat.nako.pages.CALLS[page])
         }
         std.test.assert_eq(report.text(), report.wrong, 0)
     }

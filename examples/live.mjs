@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { CHECKS } from "./checks.mjs";
-import { EDGE_PX, middle, openSample, readLines, sleep } from "./page.mjs";
+import { CHROME_ARGS, EDGE_PX, middle, openSample, readLines, sleep } from "./page.mjs";
 
 const NOTICE_MS = 1900, SEEN_CHANGE = 24, SCALES = [1, 1.25, 1.5, 2], EMULATED = [1, 1.5, 2], FIELD_BELOW_PX = 30, CLOCK_MS = 1600, FIELD_ROLE = 8, NEAR_PX = 5;
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core");
@@ -14,7 +14,7 @@ const args = process.argv.slice(2);
 const option = (flag) => { const at = args.indexOf(flag); return at < 0 ? undefined : args.splice(at, 2)[1]; };
 const base = option("--base"), shots = option("--shots");
 const names = args.length ? args : Object.keys(CHECKS);
-const launch = (...more) => chromium.launch({ channel: "chrome", args: ["--enable-unsafe-webgpu", ...more] });
+const launch = (...more) => chromium.launch({ channel: "chrome", args: [...CHROME_ARGS, ...more] });
 const browser = await launch();
 
 const drive = async (name) => {

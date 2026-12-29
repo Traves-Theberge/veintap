@@ -3,8 +3,8 @@ Package {
     name: "example"
     version: "0.1.0"
     deps: [
-        Dep { name: "bm_glass", source: .Git { url: "https://github.com/voidfab/bloodmagic", rev: "2156d2625419ead80a25bc571d36ddb6d1803738", path: "libs/gpu/bm_glass" }, caps: [] }
-        Dep { name: "bm_theme", source: .Git { url: "https://github.com/voidfab/bloodmagic", rev: "2156d2625419ead80a25bc571d36ddb6d1803738", path: "libs/core/bm_theme" }, caps: [] }
+        Dep { name: "bm_glass", source: .Git { url: "https://github.com/voidfab/bloodmagic", rev: "7c10e4ecd4cd5cedbc330e319772858de64bee23", path: "libs/gpu/bm_glass" }, caps: [] }
+        Dep { name: "bm_theme", source: .Git { url: "https://github.com/voidfab/bloodmagic", rev: "7c10e4ecd4cd5cedbc330e319772858de64bee23", path: "libs/core/bm_theme" }, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "ui.web", source: .Blood, allow_ffi: true }

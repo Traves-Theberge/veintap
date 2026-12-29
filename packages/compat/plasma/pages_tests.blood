@@ -2,6 +2,9 @@ namespace veintap.compat.plasma.pages.tests
 
 const FILE: str = "packages/compat/plasma/pages.blood"
 
+/// Those that are methods of a value, and how their call starts. Their pages follow.
+const METHODS: [(str, str); 4] = [("plasma.Button.icon", "plasma.Button {}.icon(mut v, "), ("plasma.Icon.named", "plasma.Icon { glyph: .Mic }.named(mut v, "), ("plasma.Chart.prepare.draw", "plasma.Chart.prepare("), ("plasma.CopyButton.new.icon", "plasma.CopyButton.new().icon(mut v, ")]
+
 test "every component of Plasma is named, wherever it is picked" {
     provide { std.sys.Host } {
         let source = std.sys.Fs.read_text(FILE)?
@@ -9,6 +12,11 @@ test "every component of Plasma is named, wherever it is picked" {
         for page in 0..veintap.compat.plasma.pages.CALLS.len() {
             let b = veintap.compat.open<veintap.compat.plasma.pages.Pages, veintap.compat.plasma.pages.Msg>(veintap.compat.plasma.pages.Pages { page }, FILE, source, 900.0, 900.0)
             b.audit(mut report, veintap.compat.plasma.pages.CALLS[page])
+        }
+        for i in 0..METHODS.len() {
+            let (call, needle) = METHODS[i]
+            let b = veintap.compat.open<veintap.compat.plasma.pages.Pages, veintap.compat.plasma.pages.Msg>(veintap.compat.plasma.pages.Pages { page: veintap.compat.plasma.pages.CALLS.len() + i }, FILE, source, 900.0, 900.0)
+            b.audit_call(mut report, call, needle, "draw", 0)
         }
         std.test.assert_eq(report.text(), report.wrong, 0)
     }

@@ -3,7 +3,7 @@ Package {
     name: "example"
     version: "0.1.0"
     deps: [
-        Dep { name: "bloodlineui", source: .Git { url: "https://github.com/Traves-Theberge/BloodlineUI", rev: "7194ee02de4abf5f1e37fba803819e88efa87c88", path: "packages/kit" }, caps: [] }
+        Dep { name: "bloodlineui", source: .Git { url: "https://github.com/boomytc/BloodlineUI", rev: "a0a0a76957a969b543a4b62d9f5e464d1e0404cd", path: "packages/kit" }, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "ui.web", source: .Blood, allow_ffi: true }

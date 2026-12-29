@@ -4,7 +4,7 @@ namespace veintap.compat.plasma.pages
 @derive(Copy, Eq)
 pub enum Msg { Go }
 
-pub const CALLS: [str; 61] = ["plasma.activity", "plasma.rule", "plasma.button", "plasma.button_with", "plasma.choice", "plasma.segments", "plasma.tabs", "plasma.setting", "plasma.setting_row", "plasma.switch_row", "plasma.status", "plasma.checkbox", "plasma.checkbox_with", "plasma.focus_trap", "plasma.field", "plasma.notice", "plasma.picker", "plasma.actions", "plasma.nav_button", "plasma.level", "plasma.search_select", "plasma.search_select_editor", "plasma.select", "plasma.confirmation", "plasma.slider", "plasma.toggle", "plasma.aspect_ratio", "plasma.avatar_group", "plasma.badge", "plasma.button_group", "plasma.calendar", "plasma.card", "plasma.card_with_actions", "plasma.count_badge", "plasma.data_table", "plasma.date_picker", "plasma.description_list", "plasma.editable", "plasma.group_box", "plasma.input", "plasma.input_with_clear", "plasma.kbd", "plasma.label", "plasma.link", "plasma.progress", "plasma.radio", "plasma.radio_group", "plasma.removable_tag", "plasma.separator", "plasma.shimmer", "plasma.shortcut_rows", "plasma.skeleton", "plasma.spinner", "plasma.tab_panel", "plasma.table", "plasma.tabs_with", "plasma.tag", "plasma.time_field", "plasma.toggle_group", "plasma.typography", "plasma.textarea"]
+pub const CALLS: [str; 75] = ["plasma.activity", "plasma.rule", "plasma.button", "plasma.button_with", "plasma.choice", "plasma.segments", "plasma.tabs", "plasma.setting", "plasma.setting_row", "plasma.switch_row", "plasma.status", "plasma.checkbox", "plasma.checkbox_with", "plasma.focus_trap", "plasma.field", "plasma.notice", "plasma.picker", "plasma.actions", "plasma.nav_button", "plasma.level", "plasma.search_select", "plasma.search_select_editor", "plasma.select", "plasma.confirmation", "plasma.slider", "plasma.toggle", "plasma.aspect_ratio", "plasma.avatar_group", "plasma.badge", "plasma.button_group", "plasma.calendar", "plasma.card", "plasma.card_with_actions", "plasma.count_badge", "plasma.data_table", "plasma.date_picker", "plasma.description_list", "plasma.editable", "plasma.group_box", "plasma.input", "plasma.input_with_clear", "plasma.kbd", "plasma.label", "plasma.link", "plasma.progress", "plasma.radio", "plasma.radio_group", "plasma.removable_tag", "plasma.separator", "plasma.shimmer", "plasma.shortcut_rows", "plasma.skeleton", "plasma.spinner", "plasma.tab_panel", "plasma.table", "plasma.tabs_with", "plasma.tag", "plasma.time_field", "plasma.toggle_group", "plasma.typography", "plasma.textarea", "plasma.accordion", "plasma.breadcrumb", "plasma.chain_of_thought", "plasma.pagination", "plasma.range_slider", "plasma.rating", "plasma.reaction", "plasma.resizable", "plasma.sidebar_action", "plasma.sidebar_toggle", "plasma.sources", "plasma.status_bar", "plasma.stepper", "plasma.suggestions"]
 
 pub struct Pages { pub page: u64 }
 
@@ -74,6 +74,24 @@ impl ui.App<Msg> for Pages {
                 58 => plasma.toggle_group(mut v, "the_toggle_group", [plasma.ToggleItem { key: "one", label: "One" }, plasma.ToggleItem { key: "two", label: "Two" }], plasma.KeyGroup { before: ui.Id.none(), after: ui.Id.none() }, p, { _x => .Go })
                 59 => plasma.typography(mut v, "the_typography", "Name", .Body, p)
                 60 => if move plasma.Textarea.new(ui.key("notes"), "One") is .Some(notes) { plasma.textarea(mut v, "the_textarea", "Name", notes, plasma.TextareaRows {}, p) }
+                61 => plasma.accordion(mut v, "the_accordion", [plasma.AccordionItem { key: "one", label: "One", open: true }, plasma.AccordionItem { key: "two", label: "Two" }], p, { _x => .Go }, { mut v, i => v.text("in_accordion_$i", "Inside", ui.StyleId.none()) })
+                62 => plasma.breadcrumb(mut v, "the_breadcrumb", ["One", "Two"], plasma.BreadcrumbSpec {}, p, { _x => .Go })
+                63 => plasma.chain_of_thought(mut v, "the_chain_of_thought", [plasma.Task { title: "One" }, plasma.Task { title: "Two" }], p)
+                64 => plasma.pagination(mut v, "the_pagination", 1, 9, plasma.PaginationSpec {}, p, { _x => .Go })
+                65 => plasma.range_slider(mut v, "the_range_slider", plasma.RangeThumb { label: "From", value: 0.2, formatted: "20%" }, plasma.RangeThumb { label: "To", value: 0.8, formatted: "80%" }, 0.1, plasma.SliderSpec {}, p, { _x, _y => .Go })
+                66 => plasma.rating(mut v, "the_rating", "Name", 3, "3 of 5", plasma.RatingSpec {}, p, { _x => .Go })
+                67 => plasma.reaction(mut v, "the_reaction", "Good 3", true, p, .Go)
+                68 => plasma.resizable(mut v, "the_resizable", [plasma.Pane { size: 120.0, reset: 120.0 }, plasma.Pane { size: 120.0, reset: 120.0 }], ["One", "Two"], 8.0, .Horizontal, plasma.ResizeDrag.new(), p, { _x, _y => .Go }, { mut v, i => v.text("in_resizable_$i", "Inside", ui.StyleId.none()) })
+                69 => plasma.sidebar_action(mut v, "the_sidebar_action", "Name", plasma.Icon { glyph: .Mic }, p, .Go, .Go)
+                70 => plasma.sidebar_toggle(mut v, "the_sidebar_toggle", "Name", true, p, .Go, .Go)
+                71 => plasma.sources(mut v, "the_sources", [plasma.Source { id: 1, key: "one", group: "Group", title: "One", preview: "Text" }], p, { _x => .Go })
+                72 => plasma.status_bar(mut v, "the_status_bar", "Name", [plasma.StatusItem { key: "one", text: "One" }, plasma.StatusItem { key: "two", text: "Two", action: true }], 400.0, p, { _x => .Go })
+                73 => plasma.stepper(mut v, "the_stepper", [plasma.StepItem { key: "one", label: "One", state: .Complete }, plasma.StepItem { key: "two", label: "Two", state: .Current }], plasma.StepperSpec {}, p, { _x => .Go })
+                74 => plasma.suggestions(mut v, "the_suggestions", 400.0, [plasma.Suggestion { key: "one", label: "One", id: 1 }, plasma.Suggestion { key: "two", label: "Two", id: 2 }], ui.Id.none(), ui.Id.none(), p, { _x => .Go })
+                75 => plasma.Button {}.icon(mut v, "the_icon_button", "Name", "", p, .Go)
+                76 => plasma.Icon { glyph: .Mic }.named(mut v, "the_named_icon", "Name", p)
+                77 => plasma.Chart.prepare("Levels", .Bar, "dB", ["One"], [plasma.ChartSample { label: "Mon", values: [.Some(plasma.ChartValue { close: 3.0 }), .None, .None] }, plasma.ChartSample { label: "Tue", values: [.Some(plasma.ChartValue { close: 5.0 }), .None, .None] }]).draw(mut v, "the_chart", 400.0, 0, false, p, { _x => .Go })
+                78 => plasma.CopyButton.new().icon(mut v, "the_copy_icon", "Copy", plasma.Button {}, p, .Go)
                 _ => ()
             }
         }

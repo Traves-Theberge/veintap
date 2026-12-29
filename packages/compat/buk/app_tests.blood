@@ -54,13 +54,15 @@ test "a dialog leads to its call, and what the app puts in it to its own" {
     }
 }
 
-test "a row of an open menu leads to the call of its button" {
+/// The kit draws its menus when it closes, in no block of the app.
+test "a row of an open menu is said to have no known source" {
     provide { std.sys.Host, buk.Host, ui.WindowHost } {
         let j = judge()?
         let x = open(veintap.compat.buk.App {})?
         x.click_on("More")
         x.rest(600)
-        j.expect(x.w, "row of the menu", j.text(x.w, "Rename"), j.line_of("buk.menu_button(k, mut v", 0))
+        let said = j.context(x.w, j.text(x.w, "Rename"))
+        std.test.assert_eq(said, said.contains("(source unknown)"), true)
         x.close()
     }
 }
