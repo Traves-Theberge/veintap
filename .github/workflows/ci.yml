@@ -101,3 +101,23 @@ jobs:
         run: |
           brew install --quiet tmux
           for test in packages/tui packages/eddatui adapters/batatui; do bash "$test/test.sh" test; bash "$test/test.sh" terminal; done
+      # In windows on the runner's own screen, with a real mouse and clipboard.
+      - name: Build apps to use on the screen
+        run: ./tests/screen/build.sh "$RUNNER_TEMP/screen"
+      - name: Pick in a window
+        if: runner.os == 'macOS'
+        run: ./tests/screen/mac.sh "$RUNNER_TEMP/screen"
+      - name: Pick in a window
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\tests\screen\drive.ps1 -Program "$env:RUNNER_TEMP\screen\prefs.exe" -X 285 -Y 52 -Expect 'ui.kit.switch "s"'
+      - name: Pick in Windows Terminal
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\tests\screen\drive.ps1 -Program "$env:RUNNER_TEMP\screen\board.exe" -X 50 -Y 75 -Mode terminal -Expect 'main.blood:' -Out shots-terminal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screen-${{ matrix.system }}-${{ matrix.blood }}
+          path: shots*/
+          if-no-files-found: ignore
