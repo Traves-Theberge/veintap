@@ -1,0 +1,5 @@
+namespace app
+
+pub fn opengraph_image() -> html.Html {
+    <svg width="120" height="63" viewBox="0 0 120 63"><rect width="120" height="63" fill="#b3122d" /></svg>
+}

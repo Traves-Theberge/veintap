@@ -1,0 +1,21 @@
+namespace web
+
+@derive(Eq, Show, std.Json)
+pub struct Task { pub id: u64, pub text: str, pub is_done: bool }
+
+pub service Tasks {
+    fn all() -> Vec<Task>
+    fn add(text: str)
+}
+
+priv fn first_tasks() -> std.sync.Shared<std.sync.Mutex<Vec<Task>>> {
+    std.sync.Shared.new_mutex<Vec<Task>>([Task { id: 1, text: "Write", is_done: true }, Task { id: 2, text: "Test", is_done: false }])
+}
+
+/// Kept in memory.
+pub layer Tasks.Memory: Tasks {
+    let items: std.sync.Shared<std.sync.Mutex<Vec<Task>>> = first_tasks()
+
+    fn all() -> Vec<Task> { std.sync.Shared.with_mutex(items, { tasks => tasks.clone() }) }
+    fn add(text: str) { std.sync.Shared.with_mutex(items, { mut tasks => tasks.push(Task { id: tasks.len() + 1, text: text.clone(), is_done: false }) }) }
+}

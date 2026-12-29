@@ -1,0 +1,13 @@
+"use client"
+namespace app.tasks.counter
+
+pub fn counter(start: i64) -> html.Html {
+    let (n, set_n) = use_state(start)
+    <div class="counter">
+        <button class="more" onClick={() => set_n(n + 1)}>Clicked {n} times</button>
+        {if n > 2 { <p class="high">That is a lot</p> } else { <p class="low">Go on</p> }}
+        <ul>{for i in 0..n { <Dot key={i} n={i} /> }}</ul>
+    </div>
+}
+
+fn dot(n: i64) -> html.Html { <li class="dot">{n}</li> }

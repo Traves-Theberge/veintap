@@ -1,0 +1,86 @@
+/// VeinJs apps: the picker's files go into `public/`, and its script into the layout that writes `<body>`.
+namespace veintap.cli
+
+/// The folders of the VeinJs apps in `files`: `web` for `web/app/todos/page.bloodx` beside a `web/package.blood`,
+/// and `` for `app/page.bloodx`.
+priv fn vein_apps(files: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for file in files {
+        if !veintap.html.is_markup(file) { continue }
+        let app: str = ""
+        for part in file.split("/") {
+            if part == "app" && files.contains(in_app(app, "package.blood")) {
+                if !out.contains(app) { out.push(app) }
+                break
+            }
+            app = in_app(app, part)
+        }
+    }
+    out
+}
+
+priv fn in_app(app: str, file: str) -> str { if app.is_empty() { file.clone() } else { "$app/$file" } }
+
+/// Leaves out what VeinJs writes itself: a copy makes its own `gen/` and `out/`.
+fn without_generated(files: Vec<str>) -> Vec<str> {
+    let folders: Vec<str> = []
+    for app in vein_apps(files) { for name in ["gen/", "out/"] { folders.push(in_app(app, name)) } }
+    let out: Vec<str> = []
+    for file in files {
+        let is_generated = false
+        for folder in folders { if file.starts_with(folder) { is_generated = true } }
+        if !is_generated { out.push(file.clone()) }
+    }
+    out
+}
+
+/// What `add_layout_picker` did, and what to say about it.
+struct Layouts {
+    is_found: bool = false
+    notes: Vec<str> = []
+}
+
+/// Adds the picker to the VeinJs apps among `files`: its own files to `target`, and its script to `markup`, their marked
+/// `.bloodx` files, which are written after this. A running `vein dev` would build a file that is written twice, twice.
+///
+/// VeinJs serves `public/`, and its content security policy lets a page load scripts and WebAssembly from there.
+fn add_layout_picker(target: str, files: Vec<str>, mut markup: Vec<Change>, settings: Vec<Setting>) -> Layouts needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let apps = vein_apps(files)
+    let done = Layouts { is_found: !apps.is_empty() }
+    if apps.is_empty() { return done }
+    for change in markup {
+        if change.text.contains("veintap.js") {
+            done.notes.push("${change.file} already names veintap.js, so the picker was not added to any page.")
+            return done
+        }
+    }
+    let from = program_folder()
+    for name in PICKER_FILES {
+        if !std.sys.Fs.exists(std.path.join(from, name))? { fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run scripts/install.sh in Veintap's folder, or use --no-picker" } }
+    }
+    let tag = script_tag("/veintap/veintap.js", page_attributes(settings))
+    for app in apps {
+        let to = std.path.join(target, in_app(app, "public/veintap"))
+        std.sys.Fs.make_dir_all(to)?
+        for name in PICKER_FILES { copy_new(std.path.join(from, name), std.path.join(to, name))? }
+
+        let changed: Vec<str> = []
+        for i in 0..markup.len() {
+            if !markup[i].file.starts_with(in_app(app, "")) { continue }
+            let .Some(copy) = veintap.html.add_to_body(markup[i].text, tag) else { continue }
+            markup[i].text = copy
+            changed.push(markup[i].file.clone())
+        }
+        let layout = in_app(app, "app/layout.bloodx")
+        if changed.is_empty() && !files.contains(layout) && !files.contains(in_app(app, "app/layout.blood")) {
+            // Without a layout of its own, VeinJs puts the same tags around a page.
+            markup.push(Change { file: layout.clone(), text: "namespace app\n\npub fn layout(move children: html.Html) -> html.Html { <html><body>{children}$tag</body></html> }\n" })
+            changed.push(layout)
+        }
+        done.notes.push(if changed.is_empty() {
+            "veintap: no </body> was found in a .bloodx file, so the pages get no picker. Add this to your root layout:\n  $tag"
+        } else { "Added the picker to every page of the VeinJs app, in ${std.text.join(changed, ", ")}." })
+        if files.contains(in_app(app, "proxy.blood")) { done.notes.push("veintap: ${in_app(app, "proxy.blood")} sees requests before VeinJs does: it must let those for /veintap/ through") }
+    }
+    done
+}

@@ -1,0 +1,33 @@
+namespace app
+
+const PORTS: [(str, u64); 3] = [("Oslo", 4), ("Porto", 12), ("Kobe", 7)]
+
+/// A comment with <p> and "quotes".
+pub fn page() -> html.Html {
+    let total: u64 = 0
+    for (_, ships) in PORTS { total += ships }
+    let limit: u64 = 20
+    <>
+        <h1>Harbor <b>today</b></h1>
+        {/* <p>not here</p> */}
+        <ul class="ports">
+            {for (name, ships) in PORTS { <li class={if ships <limit / 2 { "calm" } else { "busy" }}>{name}: <span>{ships}</span></li> }}
+        </ul>
+        {if total <limit { <p class="few">Few ships</p> } else { <p class="many">Many ships: {total}</p> }}
+        {total > 0 && <p class="open">Open</p>}
+        <Card title="Weather">
+            <p
+                class="wind"
+                title="a > b, { c }"
+            >Wind from the west</p>
+        </Card>
+        <svg class="flag" width="60" height="40" viewBox="0 0 60 40"><rect class="cloth" width="60" height="40" fill="crimson" /></svg>
+    </>
+}
+
+priv fn card(title: str, move children: html.Html) -> html.Html {
+    <section class="card">
+        <h2>{title}</h2>
+        {children}
+    </section>
+}

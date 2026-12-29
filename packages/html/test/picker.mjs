@@ -1,6 +1,6 @@
 // Opens an instrumented page in headless Chromium with Veintap's picker, and compares what it names with the source.
 // PLAYWRIGHT is the folder of playwright-core. PICKER is packages/web/js/veintap.js, and TARGET the folder with
-// veintap.wasm and blood-dom.min.js; both default to this repository's.
+// veintap.wasm and blood-dom.min.js; both default to this repository's. CHANNEL=chrome takes the installed Chrome.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -19,9 +19,12 @@ const PICKER = {
 };
 const SCRIPT = '<script type="module" src="/veintap/veintap.js"></script>';
 
-/** Serves `folder` with the picker added to its `index.html`, and opens it. `init` runs in the page before its own scripts. */
-export const openPage = async ({ folder, csp, init }) => {
-  const server = createServer(async (request, response) => {
+/**
+ * Serves `folder` with the picker added to its `index.html`, and opens it. `init` runs in the page before its own scripts.
+ * With `answer`, that serves the page instead, picker and all.
+ */
+export const openPage = async ({ folder, csp, init, answer }) => {
+  const server = createServer(answer ?? (async (request, response) => {
     const path = new URL(request.url, "http://x").pathname;
     const file = PICKER[path] ?? resolve(folder, `.${path === "/" ? "/index.html" : path}`);
     const headers = { "content-type": TYPES[extname(file)] ?? "application/octet-stream", ...(csp && { "content-security-policy": csp }) };
@@ -32,10 +35,10 @@ export const openPage = async ({ folder, csp, init }) => {
     } catch {
       response.writeHead(404).end();
     }
-  });
+  }));
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, channel: process.env.CHANNEL });
   const context = await browser.newContext({ viewport: { width: 900, height: 800 } });
   context.setDefaultTimeout(5000);
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });

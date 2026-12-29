@@ -52,7 +52,7 @@ git clone https://github.com/Traves-Theberge/veintap.git
 
 ### A website
 
-For pages made with blood-web or blood-clot, or plain `.html` pages.
+For pages made with blood-web, blood-clot or [VeinJs](docs/guide.md#a-veinjs-app), or plain `.html` pages.
 
 **1. Make a development copy.** This writes `my-site-dev` beside your site. It has the picker on its pages. Your own source never changes. Run this again after each edit.
 
@@ -95,7 +95,7 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 
 | Libraries | Draw | Status |
 | --- | --- | --- |
-| [blood-web](https://github.com/anomalyco/blood-web), [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | Web pages | **Works** |
+| [blood-web](https://github.com/anomalyco/blood-web), [blood-clot](https://github.com/ChandlerBaskins/blood-clot), [VeinJs](https://github.com/tsiresymila1/vein) | Web pages | **Works** |
 | [Oxy](https://github.com/mysbryce/oxy)'s web pages | Web pages | Tested |
 | `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts) | Canvas and native windows | **Works** |
 | [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Harmo](https://github.com/windrunner21/harmo-blood), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/zomlit/plasma-ui) | Canvas and native windows | Tested |

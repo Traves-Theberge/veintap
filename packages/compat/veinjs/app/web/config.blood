@@ -1,0 +1,4 @@
+namespace config
+
+/// Browsers run only the scripts in this app's own files.
+pub fn security() -> vein.Security { vein.Security {} }
