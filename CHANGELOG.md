@@ -15,6 +15,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 - A web page stands still while you pick: animations stop, and what shows only while you hover over it stays. `--option freezes=false` turns that off.
 - A web page's own scripts can control the picker with `window.__VEINTAP__`, and hear what happens from events such as `veintap:copied`.
 - The picker for web pages works inside frames of the same origin, also when a frame has the keyboard.
+- The guide says how to build a site's islands with Blood 0.0.26, which refuses the usual `root`.
 
 ### Changed
 
