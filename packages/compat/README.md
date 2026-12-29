@@ -42,7 +42,7 @@ Measured on 29 December 2026, on Blood 0.0.25 and 0.0.26, with the same results 
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published on 0.0.25, changed copy on 0.0.26, in the sandbox, without its window loop | 63 of 64 | 7 of 7 | 3: `picture_ring`. 5: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | `0a9a5ed` | with [our update](https://github.com/Ash20pk/pulse-blood/pull/16) | no pages | 3 of 3 | |
 | [bloodcn](https://github.com/dazacode/bloodcn) | `405df53` | with [our update](https://github.com/dazacode/bloodcn/pull/2) | 147 of 147 | 6 of 6 | |
-| [TOTEMui](https://github.com/neiii/blood-totem) | `39dd128` | changed copy | 46 of 46 | 6 of 6 | The 6 functions that only paint lead to the app's box around them |
+| [TOTEMui](https://github.com/neiii/blood-totem) | `ab1b8e6` | with our updates | 46 of 46 | 6 of 6 | The 6 functions that only paint lead to the app's box around them |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | `8ed8783` | as published | 56 of 56 | 6 of 6 | |
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | `e61dc90` | with its own `ui`, in the sandbox; changed copy on 0.0.26 | 24 of 24 | 5 of 5 | `drag_window` and `window_edges` draw nothing |
@@ -56,7 +56,7 @@ fails. So a red test is always news. GitHub runs all of this every week, on both
 The changed copies of Blood UI Kit and nako-ui on 0.0.26 follow what that version renamed, and give the message type of a few
 functions the bound `std.Storable`, because of [a fault in Blood 0.0.26](https://github.com/anomalyco/blood/issues/11549).
 
-The changed copies of TOTEMui and ichor rename `ui.motion.X` to `motion.X`, which Blood 0.0.24
+The changed copy of ichor renames `ui.motion.X` to `motion.X`, which Blood 0.0.24
 moved.
 
 HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and `veinjs`:

@@ -16,6 +16,11 @@ fn is_control(sem: ui.engine.Sem) -> bool {
     sem.role is .Button | .TextField | .Switch | .RadioButton || (sem.flags & (ui.CHECKED | ui.EXPANDED | ui.SELECTED | ui.DISABLED | ui.SELECTABLE)) != 0u8
 }
 
+/// Whether a part inside a disabled control says no more than that. `ui` calls everything in one disabled.
+fn is_only_disabled(sem: ui.engine.Sem) -> bool {
+    !(sem.role is .Button | .TextField | .Switch | .RadioButton) && (sem.flags & (ui.CHECKED | ui.EXPANDED | ui.SELECTED | ui.SELECTABLE)) == 0u8
+}
+
 fn is_toggle(sem: ui.engine.Sem, call: str) -> bool {
     sem.role is .Switch | .RadioButton || ((sem.flags & (ui.CHECKED | ui.SELECTED | ui.SELECTABLE)) != 0u8 && !toggle_word(call).is_empty())
 }
@@ -44,11 +49,13 @@ fn role_word(sem: ui.engine.Sem, call: str) -> str {
 fn only_control<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.engine.Sem> {
     let d = w.slab.v.decl
     let found = Option<ui.engine.Sem>.None
+    let disabled_until = 0u64
     for i in node..d.end[node].to_u64() {
         let .Some(sem) = w.a11y.node(d.id[i]) else { continue }
-        if !is_control(sem) { continue }
+        if !is_control(sem) || (i < disabled_until && is_only_disabled(sem)) { continue }
         if found is .Some(_) { return .None }
         found = .Some(sem)
+        if (sem.flags & ui.DISABLED) != 0u8 { disabled_until = d.end[i].to_u64() }
     }
     found
 }

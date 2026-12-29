@@ -7,8 +7,8 @@
     { "name": "bloodmagic", "title": "bloodmagic", "by": "voidfab", "note": "Its glass parts. The rest draws with Metal or its own shaders." },
     { "name": "hemocharts", "title": "Hemocharts", "by": "fcaravaca", "note": "Charts only, so the buttons are ui.kit's." },
     { "name": "bloodcn", "title": "bloodcn", "by": "dazacode", "note": "MIT licence." },
-    { "name": "totem", "title": "TOTEMui", "by": "neiii", "note": "A copy with names changed for Blood 0.0.25." },
-    { "name": "harmo", "title": "Harmo", "by": "windrunner21", "note": "A copy with names changed for Blood 0.0.25." }
+    { "name": "totem", "title": "TOTEMui", "by": "neiii", "note": "With our update." },
+    { "name": "harmo", "title": "Harmo", "by": "windrunner21", "note": "As published." }
   ],
   "left_out": [
     { "title": "ichor, Oxy, Vein, nako-ui", "why": "They have C code of their own, or a fork of ui, and run only in the test sandbox." }

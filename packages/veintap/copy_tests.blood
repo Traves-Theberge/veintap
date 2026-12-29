@@ -19,6 +19,7 @@ fn draw(mut v: ui.View<u32>) {
         v.text_field("password", "Password", s.password, spec, { c => 5 })
         v.text_field("code", "Code", s.masked, spec, { c => 5 })
         for i in 0..2 { v.row_at("queue", i, b) { mut v => v.text("name", s.names[i], s) } }
+        lib.push_button(mut v, "locked", "Locked")
     }
 }
 """
@@ -52,6 +53,16 @@ fn tab(mut v: ui.View<u32>, key: str, label: str) {
     v.button(key, label, 7)
     v.describe(ui.SELECTABLE | ui.SELECTED | ui.EXPANDED, "")
 }
+/// As TOTEMui's: a control inside a group, whose parts are all disabled with it.
+fn push_button(mut v: ui.View<u32>, key: str, label: str) {
+    v.col(key, ui.Box { h: .Hug }) { mut v =>
+        v.stack("control", ui.Box { h: .Hug }) { mut v =>
+            v.describe(ui.DISABLED, "")
+            v.text("text", label, ui.StyleId.none())
+            v.text("mark", "[", ui.StyleId.none())
+        }
+    }
+}
 fn frame(mut v: ui.View<u32>, key: str, body: |mut ui.View<u32>| -> ()) { v.col(key, ui.Box { h: .Hug }) { mut v => body(mut v) } }
 
 fn typed(value: str) -> ui.TextField {
@@ -76,6 +87,7 @@ fn draw(_m: u32, mut v: ui.View<u32>) {
         v.text_field("password", "Password", typed("hunter2"), spec, { move _c => 5 })
         v.text_field("code", "Code", typed("••••"), spec, { move _c => 5 })
         for i in 0..2 { v.row_at("queue", i, ui.Box { h: .Hug }) { mut v => v.text("name", if i == 0 { "First" } else { "Second" }, ui.StyleId.none()) } }
+        push_button(mut v, "locked", "Locked")
     }
 }
 
@@ -118,6 +130,10 @@ test "rows 1, 2, 3 and 4: a control says its kind, its text, its key and its sta
     expect(at("daily"), "[<ui.kit.radio_row \"Every day\" key=\"daily\" role=\"radio\" checked> in app.draw (at app.blood:7:9)]")
     expect(at("pause"), "[<lib.switch_toggle \"Pause releases\" key=\"pause\" role=\"switch\" off> in app.draw (at app.blood:9:9)]")
     expect(at("log"), "[<lib.tab \"Log\" key=\"log\" role=\"button\" selected expanded> in app.draw (at app.blood:10:9)]")
+}
+
+test "a component whose only control is disabled says so once" {
+    expect(at("locked"), "[<lib.push_button \"Locked\" key=\"locked\" role=\"button\" disabled> in app.draw (at app.blood:17:9)]")
 }
 
 test "row 3: a field says its hint or its value, and never a password's" {
