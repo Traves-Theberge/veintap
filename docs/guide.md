@@ -15,7 +15,7 @@ You work on a development copy. For websites and most apps made with `ui`, your 
 
 On WSL, keep Veintap and your site in your Linux home folder, not under `/mnt/c`. Blood does not build there.
 
-On macOS and Windows itself, we test the `veintap` command and a website made with it. Terminal pickers and `ui` windows aren't tried there yet.
+On macOS we test the `veintap` command, a website made with it, and the terminal pickers. On Windows itself we test the command and a website; terminal pickers aren't tried there yet. `ui` windows aren't tried on either.
 
 ## Install
 
