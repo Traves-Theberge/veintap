@@ -42,9 +42,49 @@ pub fn instrument(file: str, text: str, component: Option<str>) -> str {
     out
 }
 
-/// blood-clot's compiler takes a value as it is written, so there a quote can't be escaped.
-priv fn quote(value: str, is_template: bool) -> Option<str> {
-    if !is_template { return .Some("\"${value.replace("&", "&amp;").replace("\"", "&quot;")}\"") }
+/// Blood code with markup in it, as VeinJs has.
+pub fn is_markup(file: str) -> bool { file.ends_with(".bloodx") }
+
+/// The same for a `.bloodx` file. The owner is the function that holds the element, such as `app.todos.todo_row`.
+///
+/// A component is no element and gets no attribute, except `<vein.Link>`, `<vein.Form>` and `<vein.Retry>`:
+/// they pass it on to the one element that they draw.
+pub fn instrument_markup(file: str, text: str) -> str {
+    let found = read_markup(text)
+    let out: str = ""
+    let from: u64 = 0
+    let place = Place {}
+    for i in 0..found.marks.len() {
+        let mark = found.marks[i]
+        if mark.is_marked { continue }
+        advance(mut place, text, mark.lo)
+        let .Some(value) = quote("$file:${place.line}:${place.col}|${mark.owner}", mark.is_call) else { continue }
+        out.push(text[from..mark.at])
+        out.push(" ${veintap.index.ATTRIBUTE}=$value")
+        from = mark.at
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+/// `text`, a `.bloodx` file, with `markup` before each `</body>`, or `.None` without one.
+pub fn add_to_body(text: str, markup: str) -> Option<str> {
+    let ends = read_markup(text).body_ends
+    if ends.is_empty() { return .None }
+    let out: str = ""
+    let from: u64 = 0
+    for end in ends {
+        out.push(text[from..end])
+        out.push(markup)
+        from = end
+    }
+    out.push(text[from..text.len()])
+    .Some(out)
+}
+
+/// blood-clot's compiler and a VeinJs component take a value as it is written, so there a quote can't be escaped.
+priv fn quote(value: str, is_plain: bool) -> Option<str> {
+    if !is_plain { return .Some("\"${value.replace("&", "&amp;").replace("\"", "&quot;")}\"") }
     if !value.contains("\"") { return .Some("\"$value\"") }
     if value.contains("'") { .None } else { .Some("'$value'") }
 }

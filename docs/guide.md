@@ -10,7 +10,7 @@ You work on a development copy. For websites and most apps made with `ui`, your 
 - [Blood](https://github.com/anomalyco/blood) 0.0.25 or newer as `blood` on your `PATH`.
 - Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`. On macOS: Xcode's Command Line Tools, and `brew install llvm lld`, because Apple's Clang builds no WebAssembly.
 - On Windows itself: Git, [LLVM](https://github.com/llvm/llvm-project/releases), and Visual Studio Build Tools with the C++ desktop workload and a Windows SDK.
-- One of these: a site made with [blood-web](https://github.com/anomalyco/blood-web) or [blood-clot](https://github.com/ChandlerBaskins/blood-clot), plain `.html` pages, an app made with Blood's `ui`, or a terminal app. [Every library](libraries.md) has its status in our list.
+- One of these: a site made with [blood-web](https://github.com/anomalyco/blood-web) or [blood-clot](https://github.com/ChandlerBaskins/blood-clot), a [VeinJs](https://github.com/tsiresymila1/vein) app, plain `.html` pages, an app made with Blood's `ui`, or a terminal app. [Every library](libraries.md) has its status in our list.
 - For web pages, Chrome. Veintap is tested there.
 
 On WSL, keep Veintap and your site in your Linux home folder, not under `/mnt/c`. Blood does not build there.
@@ -89,7 +89,7 @@ veintap serve dist
 
 A small toolbar appears at the bottom of the page. Hold **Ctrl+C** (**⌘C** on a Mac) for a moment, point at an element, and click. Its source is on your clipboard.
 
-`veintap dev` does not copy `dist`, `target`, `.git`, `.blood`, `*_tests.blood` or symbolic links. Files that your build expects in `dist` or `target` must be built again in the copy.
+`veintap dev` does not copy `dist`, `target`, `.git`, `.blood`, `*_tests.blood` or symbolic links, nor VeinJs's own `gen`, `out` and `.vein`. Files that your build expects in `dist` or `target` must be built again in the copy.
 
 ## Other kinds of Blood site
 
@@ -100,6 +100,7 @@ The command is the same for each. It prints what it did, and what it left alone.
 | `web_build.Site`, also below a path such as `/docs` | Each page gets the picker when the site is built | Build and serve the copy |
 | `.html` files | Each page gets the picker, from a `veintap` folder beside it | Serve the copy |
 | blood-clot | Its templates are marked, and its page gets the picker | Build and serve the copy |
+| VeinJs | Its `.bloodx` files are marked, and its root layout gets the picker | Run `vein dev` in the copy. [See below](#a-veinjs-app) |
 | `web.Document`, written by your own server | Each `web.Head.new(..)` gets the picker's script | Also serve the copy's `veintap` folder as `/veintap/` |
 | HTML that you write as text in Blood | No page is found | Serve the copy's `veintap` folder as `/veintap/`, and add the line below |
 
@@ -121,6 +122,34 @@ To mark the elements without adding the picker, use `--no-picker`:
 ```sh
 veintap dev my-site --no-picker
 ```
+
+## A VeinJs app
+
+Give `veintap dev` the folder that holds `workspace.blood`:
+
+```sh
+veintap dev my-app
+```
+
+```txt
+Copied 15 files to my-app-dev and marked the elements in 7 of them.
+Added the picker to every page of the VeinJs app, in web/app/layout.bloodx.
+```
+
+Then work in the copy as you do in your app, and leave it running:
+
+```sh
+cd my-app-dev/web
+vein dev
+```
+
+Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app` again: `vein dev` sees the new files, and the open page changes in place.
+
+- **Blood:** VeinJs 0.12.11 pins Blood 0.0.24, and Veintap needs 0.0.25 or newer. Set `toolchain` in your `workspace.blood` to the version that you have, and run `blood pkg lock`. VeinJs itself needs no change for it, except its package `auth` on 0.0.26.
+- **Security policy:** if `config.blood` has `security()`, leave it as it is. It allows the picker, which comes from your own site.
+- **Proxy:** if `proxy.blood` answers requests, let those for `/veintap/` through.
+- **No line of their own:** `<vein.Image>`, `<vein.Field>`, pages in Markdown, React components in `.tsx` files, and `html"..."` in `.blood` files. You get the element around them.
+- What you copy names functions, not tags: `<TodoRow />` is `app.todos.todo_row`.
 
 ## Apps made with `ui`
 

@@ -191,7 +191,8 @@ priv fn unescape(token: view str, from: u64, to: u64, holes: bool) -> Option<str
     .Some(out)
 }
 
-priv fn next_token(bytes: [u8], lo: u64) -> Token {
+/// The token at `lo`, where no space and no comment starts.
+pub fn next_token(bytes: [u8], lo: u64) -> Token {
     let b = bytes[lo]
     let next = byte_at(bytes, lo + 1)
     if b == '"' { return Token { kind: .Text, lo, hi: string_end(bytes, lo) } }

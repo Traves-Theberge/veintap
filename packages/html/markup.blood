@@ -1,0 +1,241 @@
+/// Finds the elements in Blood code that holds markup, as VeinJs's `.bloodx` files do: `<li>{x}</li>` is a value
+/// there, and `{ }` in it holds code again.
+///
+/// It reads the text by the rules of VeinJs's own compiler, so both agree on where an element starts.
+namespace veintap.html
+
+struct Markup {
+    /// In the order of the text.
+    marks: Vec<CodeMark> = []
+    /// Where each `</body>` starts.
+    body_ends: Vec<u64> = []
+}
+
+struct CodeMark {
+    /// Where the element starts, and where its attribute goes.
+    lo: u64
+    at: u64
+    owner: str
+    /// Whether it is a function that passes its attributes on to an element, such as `<vein.Link>`.
+    is_call: bool
+    /// Whether the source gives the attribute itself.
+    is_marked: bool = false
+}
+
+/// VeinJs's own functions that draw one element and take any attribute.
+priv const PASSES_ON: [str; 3] = ["vein.Form", "vein.Link", "vein.Retry"]
+priv const WORDS_BEFORE_MARKUP: [str; 6] = ["=>", "&&", "||", "??", "return", "else"]
+
+@derive(Copy, Eq)
+priv enum Part {
+    /// Blood, up to the bracket that closes it, or to the end of the file.
+    Code
+    /// Inside a start tag.
+    Tag
+    /// Between a start tag and its end tag.
+    Inside
+}
+
+/// What is open. The file is the lowest one, so nothing here calls itself: a deep page can't use up the stack.
+@derive(Copy)
+priv struct Open {
+    part: Part
+    /// Code: where it starts, the brackets open in it, and the end of what it holds so far without space.
+    from: u64 = 0
+    depth: u64 = 0
+    seen: u64 = 0
+    is_after_markup: bool = false
+    /// Whether only space came before on this line.
+    is_fresh: bool = true
+    /// A tag: its name.
+    name_lo: u64 = 0
+    name_hi: u64 = 0
+    /// Its place in `Markup.marks`, or `NONE`.
+    mark: u64 = veintap.index.NONE
+}
+
+/// After a mistake that VeinJs reports, the rest of the text has no marks.
+fn read_markup(text: str) -> Markup {
+    let bytes: [u8] = text
+    let found = Markup {}
+    let open: Vec<Open> = [Open { part: .Code }]
+    let space: str = ""
+    let owner: str = ""
+    let i: u64 = 0
+    while i < bytes.len() && !open.is_empty() {
+        let top = open.len() - 1
+        let b = bytes[i]
+        match open[top].part {
+            .Code => {
+                if b == '\n' { open[top].is_fresh = true }
+                if is_space(b) { i += 1; continue }
+                if b == '<' && opens_markup(text, open[top], i) {
+                    open[top].is_after_markup = true
+                    open[top].is_fresh = false
+                    i = open_tag(text, i, owner, mut open, mut found)
+                    continue
+                }
+                let end = after_code(text, i)
+                if top == 0 && is_word(b) {
+                    let word = text[i..end]
+                    if word == "namespace" { space = name_after(text, end); owner = space.clone() }
+                    if word == "fn" { owner = if space.is_empty() { name_after(text, end) } else { "$space.${name_after(text, end)}" } }
+                }
+                if b == '{' || b == '(' || b == '[' { open[top].depth += 1 }
+                if b == '}' || b == ')' || b == ']' {
+                    if open[top].depth == 0 {
+                        if b != '}' || top == 0 { break }
+                        open.truncate(top)
+                        i = end
+                        continue
+                    }
+                    open[top].depth -= 1
+                }
+                open[top].seen = end
+                open[top].is_after_markup = false
+                open[top].is_fresh = false
+                i = end
+            },
+            .Tag => {
+                if is_space(b) { i += 1; continue }
+                let name = text[open[top].name_lo..open[top].name_hi]
+                if has(bytes, i, "/>") {
+                    open.truncate(top)
+                    i += 2
+                    continue
+                }
+                if b == '>' {
+                    i += 1
+                    if is_void(name) { open.truncate(top) }
+                    else if name == "script" || name == "style" {
+                        // Another language, whose braces hold no Blood.
+                        open.truncate(top)
+                        i = past(bytes, "</$name>", i)
+                    } else { open[top].part = .Inside }
+                    continue
+                }
+                if b == '{' { i = open_braces(bytes, i, mut open); continue }
+                let end = attribute_end(bytes, i)
+                if end == i { break }
+                if open[top].mark != veintap.index.NONE && text[i..end] == veintap.index.ATTRIBUTE { found.marks[open[top].mark].is_marked = true }
+                i = end
+                if byte_at(bytes, i) != '=' { continue }
+                i += 1
+                let quote_mark = byte_at(bytes, i)
+                if quote_mark == '{' { i = open_braces(bytes, i, mut open) }
+                else if quote_mark == '"' || quote_mark == '\'' { i = past(bytes, if quote_mark == '"' { "\"" } else { "'" }, i + 1) }
+                else { break }
+            },
+            .Inside => {
+                if has(bytes, i, "</") {
+                    if text[open[top].name_lo..open[top].name_hi] == "body" { found.body_ends.push(i) }
+                    open.truncate(top)
+                    i = past(bytes, ">", i + 2)
+                }
+                else if has(bytes, i, "<!--") { i = past(bytes, "-->", i) }
+                else if b == '<' {
+                    if !starts_tag(bytes, i) { break }
+                    i = open_tag(text, i, owner, mut open, mut found)
+                } else if b == '{' { i = open_braces(bytes, i, mut open) }
+                else { i += 1 }
+            },
+        }
+    }
+    found
+}
+
+/// Reads the name of the tag at `lo`, and returns where its attributes start.
+priv fn open_tag(text: str, lo: u64, owner: str, mut open: Vec<Open>, mut found: Markup) -> u64 {
+    let bytes: [u8] = text
+    let hi = lo + 1
+    while is_tag_name(byte_at(bytes, hi)) { hi += 1 }
+    let name = text[lo + 1..hi]
+    // `<>`
+    if name.is_empty() {
+        open.push(Open { part: .Inside })
+        return hi + 1
+    }
+    let is_call = (name.byte(0) >= 'A' && name.byte(0) <= 'Z') || name.contains(".")
+    let mark = veintap.index.NONE
+    let is_named = if is_call { is_among(PASSES_ON, name) } else { !is_unseen(name) }
+    if is_named {
+        mark = found.marks.len()
+        found.marks.push(CodeMark { lo, at: hi, owner: owner.clone(), is_call })
+    }
+    open.push(Open { part: .Tag, name_lo: lo + 1, name_hi: hi, mark })
+    hi
+}
+
+/// After the `{` at `lo`, or after the whole of `{/* a comment */}`.
+priv fn open_braces(bytes: [u8], lo: u64, mut open: Vec<Open>) -> u64 {
+    let i = after_space(bytes, lo + 1)
+    if has(bytes, i, "/*") {
+        let end = after_space(bytes, past(bytes, "*/", i))
+        if byte_at(bytes, end) == '}' { return end + 1 }
+    }
+    open.push(Open { part: .Code, from: i, seen: i })
+    i
+}
+
+/// Whether the `<` at `at` starts an element, and not a comparison or a type argument: a value may start here.
+priv fn opens_markup(text: str, code: Open, at: u64) -> bool {
+    if !starts_tag(text, at) { return false }
+    if code.is_fresh { return true }
+    if code.is_after_markup { return false }
+    let before = text[code.from..code.seen]
+    if before.is_empty() { return true }
+    for word in WORDS_BEFORE_MARKUP { if before.ends_with(word) { return true } }
+    match before.byte(before.len() - 1) {
+        '{' | '(' | '[' | ',' | ';' | ':' | '=' | '|' => true,
+        _ => false,
+    }
+}
+
+priv fn starts_tag(bytes: [u8], at: u64) -> bool {
+    let next = byte_at(bytes, at + 1)
+    is_letter(next) || next == '>'
+}
+
+/// After the comment, the string, the word or the mark at `at`.
+priv fn after_code(text: str, at: u64) -> u64 {
+    if has(text, at, "//") {
+        let end = at
+        while end < text.len() && text.byte(end) != '\n' { end += 1 }
+        return end
+    }
+    veintap.index.next_token(text, at).hi
+}
+
+priv fn attribute_end(bytes: [u8], at: u64) -> u64 {
+    let i = at
+    while is_tag_name(byte_at(bytes, i)) || byte_at(bytes, i) == '@' { i += 1 }
+    i
+}
+
+priv fn after_space(bytes: [u8], at: u64) -> u64 {
+    let i = at
+    while is_space(byte_at(bytes, i)) { i += 1 }
+    i
+}
+
+/// The name after `at`, such as `app.todos`.
+priv fn name_after(text: str, at: u64) -> str {
+    let lo = after_space(text, at)
+    let hi = lo
+    while is_word(byte_at(text, hi)) || byte_at(text, hi) == '.' { hi += 1 }
+    text[lo..hi].clone()
+}
+
+priv fn is_tag_name(b: u8) -> bool { is_word(b) || b == '-' || b == '.' || b == ':' }
+
+priv fn is_void(name: str) -> bool {
+    match name {
+        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta" | "param" | "source" | "track" | "wbr" => true,
+        _ => false,
+    }
+}
+
+priv fn is_among(names: [str], wanted: str) -> bool {
+    for name in names { if name == wanted { return true } }
+    false
+}

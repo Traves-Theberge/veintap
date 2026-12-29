@@ -3,7 +3,7 @@ namespace veintap.cli
 
 /// Built and put beside the program by the install scripts. The last one draws the picker on pages
 /// that don't load blood-web's own copy of it.
-priv const PICKER_FILES: [str; 3] = ["veintap.js", "veintap.wasm", "blood-dom.min.js"]
+const PICKER_FILES: [str; 3] = ["veintap.js", "veintap.wasm", "blood-dom.min.js"]
 
 /// Set with `--option`. A page takes the first nine as attributes of the picker's script tag, and an app
 /// made with `ui` all but `runtime` and `wasm`.
@@ -69,7 +69,7 @@ priv fn is_shortcut(value: str) -> bool {
 }
 
 /// The settings as attributes of a script tag, each with a space before it.
-priv fn page_attributes(settings: Vec<Setting>) -> str {
+fn page_attributes(settings: Vec<Setting>) -> str {
     let out: str = ""
     for entry in settings {
         if !is_page_option(entry.name) { continue }
@@ -216,7 +216,7 @@ fn add_picker(target: str, files: Vec<str>, settings: Vec<Setting>, others: Vec<
     true
 }
 
-priv struct Change {
+struct Change {
     file: str
     text: str
 }
@@ -237,7 +237,7 @@ priv fn is_page(text: str) -> bool {
     small.contains("<!doctype html") || small.contains("<html") || small.contains("<body")
 }
 
-priv fn script_tag(url: str, attributes: str) -> str { "<script type=\"module\" src=\"$url\"$attributes></script>" }
+fn script_tag(url: str, attributes: str) -> str { "<script type=\"module\" src=\"$url\"$attributes></script>" }
 
 /// Before the end tag of the page's body, or at the end of a page without one. No line moves.
 priv fn add_script(page: str, url: str, attributes: str) -> str {
