@@ -39,10 +39,27 @@ fn content_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> ui.Rect {
     ui.Rect { x: rect.x + left, y: rect.y, w: ink, h: rect.h }
 }
 
+fn around(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+    let x = std.num.min(a.x, b.x)
+    let y = std.num.min(a.y, b.y)
+    ui.Rect { x, y, w: std.num.max(a.right(), b.right()) - x, h: std.num.max(a.bottom(), b.bottom()) - y }
+}
+
 /// The part of a live node that can be seen, or `.None` when it is hidden, clipped away, scrolled
-/// out or outside the window.
+/// out or outside the window. A container without a size of its own is where what it holds is.
 pub fn visible_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.Rect> {
     if is_word(node) { return word_rect(w, node) }
+    if node >= live_count(w) { return .None }
+    let own = w.slab.shown.presented[node]
+    if own.w > 0.0 && own.h > 0.0 { return own_rect(w, node) }
+    let seen = Option<ui.Rect>.None
+    for at in node + 1..std.num.min(w.slab.v.decl.end[node].to_u64(), live_count(w)) {
+        if own_rect(w, at) is .Some(rect) { seen = .Some(if seen is .Some(all) { around(all, rect) } else { rect }) }
+    }
+    seen
+}
+
+fn own_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.Rect> {
     if node >= live_count(w) || !(w.slab.shown.alpha[node] > MIN_ALPHA) { return .None }
     let size = w.vp()
     let seen = overlap(content_rect(w, node), ui.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h })?
