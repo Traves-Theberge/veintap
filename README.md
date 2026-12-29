@@ -114,7 +114,7 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 - **Works**: you can use it today.
 - **Tested**: it passes our tests, but something is still missing. For most of them that is an update for newer Blood that their authors haven't merged yet.
 
-Picking in `ui` apps is tested in Chrome, in windows without a screen, and in a window on the screen of a Mac and of Windows. We haven't tried it in a window on a Linux screen yet. [Nine sample apps](examples/README.md) show it, one for each library.
+Picking in `ui` apps is tested in Chrome, in windows without a screen, and in a window on a screen of Linux (X11), macOS and Windows. We haven't tried a Wayland window yet. [Nine sample apps](examples/README.md) show it, one for each library.
 
 [Every library we know of](docs/libraries.md) has its status there. **Is yours missing, or is there something in it that you can't pick?** Please [open an issue](https://github.com/Traves-Theberge/veintap/issues/new?template=library.yml). If you make a UI library for Blood, we would love to hear from you.
 

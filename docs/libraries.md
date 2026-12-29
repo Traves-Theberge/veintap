@@ -11,7 +11,7 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 
 **Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. The results below are from 0.0.25. Where one doesn't yet, its row links to the update or to what is missing.
 
-We test the libraries that draw with `ui` one component at a time, in Chrome and in windows without a screen. On a real screen we try one app, made with `ui.kit`, on macOS and Windows. [The results](../packages/compat/README.md) say what fails.
+We test the libraries that draw with `ui` one component at a time, in Chrome and in windows without a screen. On a real screen we try one app, made with `ui.kit`, on Linux (X11), macOS and Windows. [The results](../packages/compat/README.md) say what fails.
 
 ## Web pages
 
