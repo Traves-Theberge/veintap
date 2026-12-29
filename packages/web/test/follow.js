@@ -32,12 +32,16 @@ const inFrame = (x, y) => {
   const [scale, inset] = [Number(frame.dataset.scale), Number(frame.dataset.inset)];
   return [...frame.contentDocument.elementsFromPoint((x - f.left) / scale - inset, (y - f.top) / scale - inset), frame];
 };
+// When the page moves under a still mouse, Chrome says what is under it a few frames later, on a slow computer.
+// Until then the box stays on the element that was there, and must fit that one.
+const LATE_FRAMES = 6;
 /** `find` gives the elements that must have a box; without it, that is the one under the mouse at `at`. */
 window.watch = (find, at) => {
   const seen = { frames: 0, box: 0, label: 0, arrow: 0, moved: 0, worst: "" };
   let isOn = true;
   let share = null;
   let first = null;
+  const lately = new Map();
   const check = () => {
     if (!isOn) return;
     seen.frames++;
@@ -46,7 +50,9 @@ window.watch = (find, at) => {
     let places;
     const hoveredAt = (edges) => {
       const gap = (other) => Math.max(...other.map((edge, side) => Math.abs(edge - edges[side])));
-      return [...under(document, ...at), ...inFrame(...at)].map(place).sort((a, b) => gap(a) - gap(b))[0];
+      for (const el of [...under(document, ...at), ...inFrame(...at)]) lately.set(el, seen.frames);
+      const near = [...lately].filter(([el, frame]) => el.isConnected && seen.frames - frame <= LATE_FRAMES);
+      return near.map(([el]) => place(el)).sort((a, b) => gap(a) - gap(b))[0];
     };
     if (find) places = find().filter((el) => el?.isConnected).map(place).filter(visible);
     else places = drawn.length ? [hoveredAt(drawn[0])] : [];

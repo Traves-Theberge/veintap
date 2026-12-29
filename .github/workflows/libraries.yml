@@ -87,6 +87,31 @@ jobs:
       - name: Pick in tmux
         run: ./scripts/blood.sh exec bash ${{ matrix.picker }}/test.sh terminal
 
+  # Builds a real app with blood-native's own tool, which takes 0.0.25, and taps it on the phone of its tests.
+  phone:
+    name: blood-native app, Blood 0.0.25
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: 0.0.25
+      # Our update, https://github.com/erkamyaman/blood-native/pull/268.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Traves-Theberge/blood-native
+          ref: b5aa7c7afc6e745714b84cae29daa9060dcc0eb3
+          path: target/blood-native
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: npm ci --prefix target/blood-native
+      - run: packages/native-blood-native/phone.sh target/blood-native
+
   sample:
     name: sample ${{ matrix.sample }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
