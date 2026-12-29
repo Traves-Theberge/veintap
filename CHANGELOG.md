@@ -6,9 +6,17 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.1)
+
+### Fixed
+
+- The copy that `veintap dev` makes of an app made with `ui` didn't build: Blood refused its lock file, because of a package that only the picker's own tests use.
+
 ### Added
 
-- The pickers for terminal apps are tested on macOS too: `tui`, eddacraft-tui and batatui.
+- Picking is tested on the screens of a Mac and of Windows, in a window of an app made with `ui` and in Windows Terminal, and in tmux on macOS.
 
 ## [0.2.0] - 2026-12-28
 
@@ -123,5 +131,6 @@ The first public version, as Hemostat.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.0...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.1...main
+[0.2.1]: https://github.com/Traves-Theberge/veintap/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Traves-Theberge/veintap/compare/v0.1.0...v0.2.0
