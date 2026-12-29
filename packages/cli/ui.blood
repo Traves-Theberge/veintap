@@ -289,6 +289,8 @@ priv fn add_packages(at: Folders, home: str, files: Vec<str>, settings: Vec<Sett
             let text = read_source(std.path.join(source, file))?
             // Without a browser surface the app's lock file may not have ui.web, and nothing needs it.
             if !has_surface && file == "package.blood" { text = without_line(text, "\"ui.web\"") }
+            // The picker's tests aren't in the copy, and the app's lock file needn't have what they use.
+            if file == "package.blood" { text = without_line(text, "test_deps:") }
             std.sys.Fs.write_atomic(to, text)?
         }
     }

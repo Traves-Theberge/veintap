@@ -27,14 +27,14 @@ test "it works as before, and its parts are copied with their source" {
         let grab = veintap.setup.grab()
         let sh = ui.Window.headless(.Dark)
         let w = ui.Scene.open<Msg>(64, 560.0, 480.0)
-        let s = Model { theme: hero.theme.Theme.skin(.Dark, .BloodRed) }
+        let s = Model { theme: poraui.theme.Theme.skin(.Dark, .BloodRed) }
         let none: Vec<ui.engine.HostEvent> = []
         assert veintap.overlay.turn_with(mut grab, mut s, mut sh, mut w, none, draw, answer)
         let at = w.rect_of(ui.key("page").child("sample").child("save")) ?? ui.Rect.zero()
         assert veintap.overlay.turn_with(mut grab, mut s, mut sh, mut w, click(at, 0.5), draw, answer)
         assert s.on
-        assert pick(mut grab, mut w, at, 0.5).starts_with("[<hero.button \"Saved\" key=\"save\" role=\"button\"> in sample_button.draw (at main.blood:15:13)]\n")
-        assert pick(mut grab, mut w, at, 0.17).contains("drawn at hero/")
+        assert pick(mut grab, mut w, at, 0.5).starts_with("[<poraui.button \"Saved\" key=\"save\" role=\"button\"> in sample_button.draw (at main.blood:15:13)]\n")
+        assert pick(mut grab, mut w, at, 0.17).contains("drawn at poraui/")
         assert s.on
     }
 }
