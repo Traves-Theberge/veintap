@@ -6,14 +6,22 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-29
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.3)
+
 ### Fixed
 
 - An app made with [Vein, by atresnjo](packages/native-vein/README.md), couldn't be linked with the picker in it.
 - In such an app, "Copied" stayed until picking started again. Now it leaves when you use the app.
+- A component without a key is told from others beside it, when the library's source shows which one draws the box. Before, every line that fits was copied. All of nako-ui's components are now named, and 63 of 64 of Blood UI Kit's.
+- A box that a component draws around each part of your block, such as a pane of a split view, was taken for the text in it.
 
 ### Added
 
 - The picker for Vein is tested in a real Mac app: the outline, a click, the keys, a sheet and the clipboard.
+- Every library, sample and picker is tested on GitHub each week, on Blood 0.0.25 and 0.0.26, at the library's newest code.
+- The new components of Plasma, SerumUI and Harmo are tested. Harmo and Vein, by atresnjo, are tested as published: their authors merged our updates.
 
 ## [0.2.2] - 2026-12-28
 
@@ -152,7 +160,8 @@ The first public version, as Hemostat.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.2...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.3...main
+[0.2.3]: https://github.com/Traves-Theberge/veintap/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Traves-Theberge/veintap/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Traves-Theberge/veintap/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Traves-Theberge/veintap/compare/v0.1.0...v0.2.0

@@ -1,4 +1,4 @@
-/// Every public component of nako-blood-ui, one to a page. `pages_tests.blood` picks everything each of them draws.
+/// Every public component of nako-ui, one to a page. `pages_tests.blood` picks everything each of them draws.
 namespace veintap.compat.nako.pages
 
 @derive(Copy, Eq)

@@ -2,7 +2,7 @@
 # Writes instrumented copies of our page and of Oxy's own example pages. Oxy shows a page as it is, so there is nothing to
 # compile. Its window needs C code with GTK and WebKit, which isn't built here.
 #   ./scripts/blood.sh exec bash packages/compat/oxy_webview/build.sh
-# OXY is a checkout of https://github.com/mysbryce/oxy at 31f4709.
+# OXY is a checkout of https://github.com/mysbryce/oxy at 99cca4e.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 oxy="${OXY:-$HOME/blood-research/uilibs/mysbryce__oxy}"

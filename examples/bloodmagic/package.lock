@@ -12,7 +12,7 @@ Lock {
       name: "bm_glass"
       url: "https://github.com/voidfab/bloodmagic"
       version: "0.1.0"
-      commit: "2156d2625419ead80a25bc571d36ddb6d1803738"
+      commit: "7c10e4ecd4cd5cedbc330e319772858de64bee23"
       hash: "blake3:1ec26ee64ca96fbb75fb228c0e05687f2e0a9764c4eedd78823895a14fc7fb36"
       path: "libs/gpu/bm_glass"
       deps: ["bm_theme", "ui"]
@@ -21,7 +21,7 @@ Lock {
       name: "bm_theme"
       url: "https://github.com/voidfab/bloodmagic"
       version: "0.1.0"
-      commit: "2156d2625419ead80a25bc571d36ddb6d1803738"
+      commit: "7c10e4ecd4cd5cedbc330e319772858de64bee23"
       hash: "blake3:e7f60ae42f2cbdf2ed9f20c128fa9c25f8f414e10d0e0d4e533551ad70565c84"
       path: "libs/core/bm_theme"
       deps: ["color"]
@@ -47,6 +47,7 @@ Lock {
       name: "motion"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
+      ref: "refs/tags/v0.0.25"
       commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
       hash: "blake3:476683addcae8391cecd627aca49806035c7c1797df3788368155657e2fed84f"
       path: "pkg/motion"

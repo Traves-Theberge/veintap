@@ -37,8 +37,8 @@ Lock {
       name: "serumui"
       url: "https://github.com/Traves-Theberge/serumui"
       version: "0.1.0"
-      commit: "4f99e51eede842eac07b37db971316522222700d"
-      hash: "blake3:b4128fbadf91032eb8d77c4a2e09795f6be71d258af791ddfcb29fd92d930a4b"
+      commit: "b58c55c5dfe938af8096c794da879a835c70c2ed"
+      hash: "blake3:9707df347972d4061ab7b925854487f96f043486fa624b4fe6c5a5c6264c9ca6"
       deps: ["motion", "ui", "ui.authority", "ui.tokens"]
     }
     LockedDep {

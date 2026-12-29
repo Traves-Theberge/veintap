@@ -1,0 +1,19 @@
+name: Prepare for library tests
+description: What the tests of UI libraries need on Linux beside Blood - a sandbox, tmux, the headers of their C code and a browser driver.
+runs:
+  using: composite
+  steps:
+    - name: Install the sandbox, tmux, headers and what Chrome draws with in place of a graphics card
+      shell: bash
+      run: |
+        sudo apt-get install --yes --no-install-recommends bubblewrap tmux libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev \
+          libfreetype-dev libharfbuzz-dev libfontconfig-dev fonts-dejavu-core
+        # Ubuntu 24.04 lets no program but its own make a sandbox without this.
+        sudo sysctl --quiet --write kernel.apparmor_restrict_unprivileged_userns=0
+        bwrap --unshare-all --ro-bind / / true
+    - name: Install Playwright, which drives the Chrome that is here
+      shell: bash
+      run: |
+        npm install --silent --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright-core@1.66.1
+        echo "PLAYWRIGHT=$RUNNER_TEMP/browser/node_modules/playwright-core" >> "$GITHUB_ENV"
+        echo "CHANNEL=chrome" >> "$GITHUB_ENV"

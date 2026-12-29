@@ -4,7 +4,7 @@ namespace veintap.compat.harmo.pages
 @derive(Copy, Eq)
 pub enum Msg { Go }
 
-pub const CALLS: [str; 45] = ["harmo.button", "harmo.icon_button", "harmo.close_button", "harmo.accent_swatches", "harmo.mode_picker", "harmo.status", "harmo.tag", "harmo.badge", "harmo.kbd", "harmo.avatar", "harmo.table_header", "harmo.table_cell", "harmo.table_row", "harmo.meter", "harmo.meter_bar", "harmo.banner", "harmo.banner_with_action", "harmo.toaster", "harmo.icon", "harmo.icon_styled", "harmo.field", "harmo.text_input", "harmo.text_area", "harmo.search_input", "harmo.checkbox", "harmo.radio_row", "harmo.radio_group", "harmo.switch", "harmo.setting_switch", "harmo.tabs", "harmo.segmented", "harmo.segmented_sliding", "harmo.sidebar", "harmo.sidebar_section_label", "harmo.sidebar_item", "harmo.dialog", "harmo.drawer_with_footer", "harmo.drawer", "harmo.card", "harmo.section", "harmo.divider", "harmo.stat_group", "harmo.stat_tile", "harmo.empty_state", "harmo.empty_state_with_action"]
+pub const CALLS: [str; 56] = ["harmo.button", "harmo.icon_button", "harmo.close_button", "harmo.accent_swatches", "harmo.mode_picker", "harmo.status", "harmo.tag", "harmo.badge", "harmo.kbd", "harmo.avatar", "harmo.table_header", "harmo.table_cell", "harmo.table_row", "harmo.meter", "harmo.meter_bar", "harmo.banner", "harmo.banner_with_action", "harmo.toaster", "harmo.icon", "harmo.icon_styled", "harmo.field", "harmo.text_input", "harmo.text_area", "harmo.search_input", "harmo.checkbox", "harmo.radio_row", "harmo.radio_group", "harmo.switch", "harmo.setting_switch", "harmo.tabs", "harmo.segmented", "harmo.segmented_sliding", "harmo.sidebar", "harmo.sidebar_section_label", "harmo.sidebar_item", "harmo.dialog", "harmo.drawer_with_footer", "harmo.drawer", "harmo.card", "harmo.section", "harmo.divider", "harmo.stat_group", "harmo.stat_tile", "harmo.empty_state", "harmo.empty_state_with_action", "harmo.spinner", "harmo.skeleton", "harmo.skeleton_circle", "harmo.skeleton_lines", "harmo.accordion_item", "harmo.popover", "harmo.select", "harmo.dropdown_menu", "harmo.tooltip", "harmo.command_trigger", "harmo.command_palette"]
 
 pub struct Pages { pub page: u64 }
 
@@ -59,6 +59,17 @@ impl ui.App<Msg> for Pages {
                 42 => harmo.stat_tile(mut v, "the_stat_tile", harmo.StatSpec { label: "Name", value: "Name" }, t)
                 43 => harmo.empty_state(mut v, "the_empty_state", harmo.EmptyStateSpec { title: "Name" }, t)
                 44 => harmo.empty_state_with_action(mut v, "the_empty_state_with_action", harmo.EmptyStateSpec { title: "Name", action_label: "Add" }, t, .Go)
+                45 => harmo.spinner(mut v, "the_spinner", .Default, t)
+                46 => harmo.skeleton(mut v, "the_skeleton", .Fixed { pt: 80.0 }, .Fixed { pt: 20.0 }, 4.0, t)
+                47 => harmo.skeleton_circle(mut v, "the_skeleton_circle", 40.0, t)
+                48 => harmo.skeleton_lines(mut v, "the_skeleton_lines", 3, t)
+                49 => harmo.accordion_item(mut v, "the_accordion_item", harmo.AccordionSpec { title: "Name", expanded: true }, t, .Go, { mut v => v.text("in_accordion_item", "Inside", ui.StyleId.none()) })
+                50 => harmo.popover(mut v, "the_popover", harmo.PopoverSpec { open: true }, t, .Go, { mut v => v.text("in_popover", "Inside", ui.StyleId.none()) })
+                51 => harmo.select(mut v, "the_select", harmo.SelectSpec {}, ["One", "Two"], .Some(0), true, t, .Go, { _i => .Go })
+                52 => harmo.dropdown_menu(mut v, "the_dropdown_menu", harmo.DropdownMenuSpec { open: true }, [harmo.MenuItem.Action { label: "One" }, harmo.MenuItem.Action { label: "Two" }], t, .Go, { _i => .Go })
+                53 => harmo.tooltip(mut v, "the_tooltip", harmo.TooltipSpec { text: "Name", visible: true }, t)
+                54 => harmo.command_trigger(mut v, "the_command_trigger", "Search", "Ctrl+K", false, t, .Go)
+                55 => harmo.command_palette(mut v, "the_command_palette", harmo.CommandPaletteSpec { open: true }, [harmo.CommandItem { id: 1, label: "One" }, harmo.CommandItem { id: 2, label: "Two" }], 0, t, .Go, { move _q => .Go }, { _d => .Go }, { _i => .Go })
                 _ => ()
             }
         }

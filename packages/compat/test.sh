@@ -7,6 +7,9 @@
 # `url`, `rev` and `members`, and its `change` function edits a throwaway checkout in vendor/.
 # With `sandbox=yes` the library's own C is compiled and run without network, session or home.
 # `own_ui` is the folder of the library's own copy of `ui`, which Veintap is then built against.
+# `slow` is a test that may take three minutes.
+# `declares=yes` adds the dependencies that a newer Blood wants to see.
+# NAME/known.txt has the tests that are known to fail.
 # `core=yes` leaves the overlay out, where that copy can't run it: only picking is tested.
 set -euo pipefail
 name="$1"; shift
@@ -41,7 +44,25 @@ if [ "$name" = ui_kit ] && [ "${BLOOD_VERSION:-0.0.25}" != 0.0.25 ]; then
     sed -i "0,/deps: \[/s//deps: [\n        Dep { name: \"motion\", source: .Blood },/" "$kit/package.blood"
 fi
 
-sandbox=no own_ui="" core=no members="" url="" rev=""
+# Blood 0.0.26 refuses a name of a package that isn't among the `deps`. Adds what `blood check` asks for, until it asks no more.
+declare_deps() {
+    local asked package name file round
+    for round in 1 2 3 4 5 6; do
+        asked="$(blood check --all-errors 2>&1 | grep -o 'which package `[^`]*`.s .*add `Dep { name: "[^"]*"' | sed 's/which package `\([^`]*\)`.*name: "\([^"]*\)"/\1 \2/' | sort -u)" || true
+        [ -n "$asked" ] || return 0
+        while read -r package name; do
+            file="$(grep -rl --include=package.blood "^ *name: \"$package\"" vendor | head -1)"
+            [ -n "$file" ] || continue
+            grep -q 'deps: \[' "$file" || sed -i '0,/name: "[^"]*"/s//&\n    deps: [\n    ]/' "$file"
+            sed -i "0,/deps: \[/s//deps: [\n        Dep { name: \"$name\" },/" "$file"
+        done <<< "$asked"
+        blood pkg lock
+    done
+}
+
+is_newer=no
+if [ "${BLOOD_VERSION:-0.0.25}" != 0.0.25 ]; then is_newer=yes; fi
+sandbox=no slow="" own_ui="" core=no declares=no members="" url="" rev=""
 if [ -f "$from/copy.sh" ]; then
     . "$from/copy.sh"
     source="${VEINTAP_COMPAT_WORK:-$HOME/.cache/veintap-compat}/sources/$rev"
@@ -99,6 +120,7 @@ if [ -f "$from/package.lock" ]; then cp -p "$from/package.lock" "$work/package.l
 
 cd "$work"
 if [ ! -f package.lock ] || [ "$from/package.blood" -nt package.lock ] || [ "$from/copy.sh" -nt package.lock ]; then blood pkg lock; fi
+if [ "$declares" = yes ]; then declare_deps; fi
 # A test can read the library's own source under library/, as if the app had copied it.
 # The library's package, where it isn't named after its folder here.
 package="$(sed -n 's/^ *Dep { name: "\([a-z._]*\)", source: \.Git.*/\1/p' "$from/package.blood" | head -1)"
@@ -122,12 +144,21 @@ sandboxed() {
         --chdir "$work" "$@"
 }
 
+limits=()
+if [ -n "$slow" ]; then limits=("--timeout=$slow=180"); fi
 started=$SECONDS
 status=0
+said="$work.txt"
 if [ "$sandbox" = yes ]; then
-    sandboxed blood test "packages/compat/$name" "$@" || status=$?
+    sandboxed blood test "packages/compat/$name" "${limits[@]}" "$@" 2>&1 | tee "$said" || status=$?
 else
-    blood test "packages/compat/$name" "$@" || status=$?
+    blood test "packages/compat/$name" "${limits[@]}" "$@" 2>&1 | tee "$said" || status=$?
+fi
+# NAME/known.txt has the tests that fail because of a limit that is written down, one to a line. The kit
+# passes when exactly those fail: a new failure shows, and so does one that is over.
+if [ -f "$from/known.txt" ] && [ $# = 0 ] && ! grep -aq '^refused ' "$said"; then
+    failed="$(grep -a -B1 '^  fail cases=' "$said" | sed -n 's/ (depth [0-9]*, .*//p' | sort)"
+    if [ "$failed" = "$(sort "$from/known.txt")" ]; then status=0; echo "$name: only the known failures"; else status=1; echo "$name: not the failures in known.txt"; fi
 fi
 if [ -f package.lock ]; then cp -p package.lock "$from/package.lock"; fi
 echo "$name: exit $status after $((SECONDS - started)) s"

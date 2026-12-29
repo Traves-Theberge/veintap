@@ -4,7 +4,7 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { EDGE_PX, middle, openSample, readLines, sleep } from "./page.mjs";
+import { CHROME_ARGS, EDGE_PX, middle, openSample, readLines, sleep } from "./page.mjs";
 
 const PAGES_AT_ONCE = 2, GRID_PX = 16, STEP_PX = 440, TOP_PX = 4, BOTTOM_PX = 570, CONTROL_PX = 3, UP_EVERY = 12;
 // What each library calls the control that opens it.
@@ -161,7 +161,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core"), args = process.argv.slice(2);
   const option = (flag) => { const at = args.indexOf(flag); return at < 0 ? undefined : args.splice(at, 2)[1]; };
   const base = option("--base"), shots = option("--shots");
-  const browser = await chromium.launch({ channel: "chrome", args: ["--enable-unsafe-webgpu"] });
+  const browser = await chromium.launch({ channel: "chrome", args: CHROME_ARGS });
   for (const name of args) {
     const result = await sweep(browser, name, { base, shots }), out = new URL(`../dist/examples/${base?.includes(".staged") ? ".staged/" : ""}${name}/`, import.meta.url);
     if (existsSync(out)) writeFileSync(new URL("sweep.json", out), JSON.stringify(result, null, 1));

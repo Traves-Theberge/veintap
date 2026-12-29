@@ -12,13 +12,13 @@ Nine small apps, one for each Blood UI library, with Veintap in them. Each has t
 | `hero` | [PoraUI](https://github.com/Porabuild/PoraUI) | the library, with our update |
 | `bloodcn` | [bloodcn](https://github.com/dazacode/bloodcn) | the library, with our update |
 | `totem` | [TOTEMui](https://github.com/neiii/blood-totem) | a changed copy |
-| `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | a changed copy |
+| `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | as published |
 
 "With our update" is the commit of a pull request that we sent to the library, and that its author hasn't merged yet. [The list](../docs/libraries.md) links each one.
 
 Two libraries are too old for Blood 0.0.25. The build fetches them and changes some names. `packages/compat/NAME/copy.sh` shows each change.
 
-ichor, Oxy, Vein and nako-blood-ui aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
+ichor, Oxy, Vein and nako-ui aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
 
 ## Build one
 
@@ -40,7 +40,7 @@ Open <http://localhost:8800/> and choose a sample that you built. Hold Ctrl+C or
 
 ## Don't put a page online without a check
 
-A built page contains the library's source, so that a copy can name the line that draws a part. SerumUI has no licence, so a page made with it isn't to be put online. For the others, read the library's licence first.
+A built page contains the library's source, so that a copy can name the line that draws a part. Read the library's licence before you put such a page online.
 
 ## Test them
 
@@ -51,11 +51,11 @@ PLAYWRIGHT=/path/to/playwright-core node examples/sweep.mjs ui_kit
 PLAYWRIGHT=/path/to/playwright-core node examples/live.mjs ui_kit
 ```
 
-`sweep.mjs` points at every part on every screen and in every popup, and checks its outline and its copy. `live.mjs` picks, copies, comments and uses the menu as a person would, and checks the outline at four pixel ratios. Run the sweep first, because `live.mjs` counts its result too.
+`sweep.mjs` points at every part on every screen and in every popup, and checks its outline and its copy. `live.mjs` picks, copies, comments and uses the menu as a person would, and checks the outline at four pixel ratios. Run the sweep first, because `live.mjs` counts its result too. On a computer without a graphics card, set `NO_GPU=1`: the pages then draw on a Canvas 2D.
 
 ## Results
 
-The last run, on Blood 0.0.25. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
+The run on GitHub of 29 December 2026: everything passes on Blood 0.0.25 and on 0.0.26. The numbers are from 0.0.26. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
 
 | Library | Parts picked | Outlines within 0.5 px | Live checks | Known limits |
 |---|---|---|---|---|
@@ -65,11 +65,11 @@ The last run, on Blood 0.0.25. A part is a text, an icon or a filled shape. A kn
 | bloodmagic | 273 of 273 | 124 of 124 | 41 of 41 | - |
 | Hemocharts | 300 of 300 | 161 of 161 | 42 of 42 | - |
 | PoraUI | 278 of 278 | 100 of 100 | 42 of 42 | - |
-| bloodcn | 319 of 319 | 133 of 133 | 41 of 41 | 1 |
-| TOTEMui | 337 of 337 | 179 of 179 | 41 of 41 | 1 |
+| bloodcn | 319 of 319 | 133 of 133 | 42 of 42 | 1 on 0.0.25 |
+| TOTEMui | 337 of 337 | 180 of 180 | 41 of 41 | 1 |
 | Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |
 
-On Blood 0.0.26, all nine build too. All 2,611 parts can be picked there, every outline is within 0.5 px, and the live checks pass, with the same two known limits.
+Together that is 2,611 parts. The known limits:
 
-- bloodcn: the check "a checkbox says whether it's checked" can't pass, because shadcn.checkbox gives its state to a row, and ui takes it from a button only.
+- bloodcn, on Blood 0.0.25: the check "a checkbox says whether it's checked" can't pass, because shadcn.checkbox gives its state to a row, and ui takes it from a button only.
 - TOTEMui: the check "a disabled button says so" can't pass, because totem.button says nothing to screen readers when it is off.

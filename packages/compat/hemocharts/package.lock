@@ -28,16 +28,16 @@ Lock {
       name: "hemocharts"
       url: "https://github.com/fcaravaca/hemocharts"
       version: "0.1.0"
-      commit: "7cc0ad65c7c4ce725102b4da72019d41e68ad0dd"
-      hash: "blake3:47b25884dbbdb64e1d0132b651beb8f831f522f6f10e253138c94f4bb92a24d1"
+      commit: "58c9d4a475e6cd40444821367fbc9bc5a70cb166"
+      hash: "blake3:bede12e026060c77ccbd90fe9072ee7b6f11cbcb24c6d8c2a5df15537ac4562a"
       path: "packages/core"
     }
     LockedDep {
       name: "hemocharts.ui"
       url: "https://github.com/fcaravaca/hemocharts"
       version: "0.1.0"
-      commit: "7cc0ad65c7c4ce725102b4da72019d41e68ad0dd"
-      hash: "blake3:df8c4ad56e21d869a839d2e7de2543a6f460df42db630a222f221baadb23fac2"
+      commit: "58c9d4a475e6cd40444821367fbc9bc5a70cb166"
+      hash: "blake3:cecedc18e6e42ee0c31582d4a26f1e0accc289edf26d10757d7c34bffedab361"
       path: "packages/ui"
       deps: ["hemocharts", "ui"]
     }
@@ -45,6 +45,7 @@ Lock {
       name: "motion"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
+      ref: "refs/tags/v0.0.25"
       commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
       hash: "blake3:476683addcae8391cecd627aca49806035c7c1797df3788368155657e2fed84f"
       path: "pkg/motion"

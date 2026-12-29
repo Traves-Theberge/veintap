@@ -1,4 +1,4 @@
-/// The ways an app can call a component of nako-blood-ui, one to a page. `forms_tests.blood` picks each.
+/// The ways an app can call a component of nako-ui, one to a page. `forms_tests.blood` picks each.
 namespace veintap.compat.nako.forms
 
 @derive(Copy, Eq)

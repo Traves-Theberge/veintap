@@ -15,7 +15,7 @@ impl ui.App<buk.Msg<Msg>> for Pages {
             match a.page {
                 0 => buk.button(k, mut v, "the_button", buk.Button { text: "Name" }, .Go)
                 1 => buk.card_grid(k, mut v, "the_card_grid", buk.Grid { count: 2 }, { move _cards, i, _w, mut v => v.text("in_card_grid$i", "Inside", ui.StyleId.none()) })
-                2 => buk.card(k, mut v, buk.Cards { count: 1 }, 0, buk.Card { text: "Name", note: "Note", width: 200.0, picture_height: 120.0 }, .Go)
+                2 => buk.card(k, mut v, buk.Cards { count: 1 }, 0, buk.Card { text: "Card", note: "Note", width: 200.0, picture_height: 120.0 }, .Go)
                 3 => buk.chips(k, mut v, "the_chips", buk.Chips { name: "Name" }, [buk.Choice { text: "One" }, buk.Choice { text: "Two" }], { _i => .Go })
                 4 => buk.segments(k, mut v, "the_segments", buk.Segments { name: "Name" }, [buk.Choice { text: "One" }, buk.Choice { text: "Two" }], { _i => .Go })
                 5 => buk.switch(k, mut v, "the_switch", buk.Switch { text: "Text", name: "Name", checked: true }, { _on => .Go })
@@ -46,7 +46,7 @@ impl ui.App<buk.Msg<Msg>> for Pages {
                 30 => buk.pick_button(k, mut v, "the_pick_button", buk.PickButton { picks: buk.Picks { name: "Name", entries: [buk.Pick { text: "One" }] }, none: "None" }, { _i => .Go }, .Go)
                 31 => buk.scroll(k, mut v, "the_scroll", buk.Scroll {}, { mut v => v.text("in_scroll", "Inside", ui.StyleId.none()) })
                 32 => buk.screen(k, mut v, "the_screen", buk.Screen<Msg> {}, { mut v => v.text("in_screen", "Inside", ui.StyleId.none()) })
-                33 => buk.head(k, mut v, buk.Head<Msg> { title: "Name", page: true, back: .Some(.Go), sub: "Text", action: .Some(("Try again", .Go)) }, { mut v => v.text("in_head", "Inside", ui.StyleId.none()) })
+                33 => buk.head(k, mut v, buk.Head<Msg> { title: "Head", page: true, back: .Some(.Go), sub: "Below", action: .Some(("Try again", .Go)) }, { mut v => v.text("in_head", "Inside", ui.StyleId.none()) })
                 34 => buk.stage(k, mut v, false, { mut v => v.text("in_stage", "Inside", ui.StyleId.none()) })
                 35 => buk.side(k, mut v, { mut v => v.text("in_side", "Inside", ui.StyleId.none()) })
                 36 => buk.side_group(k, mut v, "the_side_group", "Name", .Some((true, .Go)), { mut v => v.text("in_side_group", "Inside", ui.StyleId.none()) })
@@ -73,7 +73,10 @@ impl ui.App<buk.Msg<Msg>> for Pages {
                 57 => buk.icon(mut v, "the_icon", .Gear, 20.0, ink)
                 58 => buk.message(k, mut v, "the_message", "Text", "Undo", false, .Go)
                 59 => buk.choice_cards(k, mut v, "the_choice_cards", buk.Choices { name: "Name" }, [buk.Way { icon: .Gear, title: "One", text: "Text" }, buk.Way { icon: .Info, title: "Two", text: "Text" }], { _i => .Go })
-                60 => buk.bar(k, mut v, buk.Bar { name: "Name" }, ["One", "Two"], { _i => .Go }, { mut v => v.text("in_bar", "Inside", ui.StyleId.none()) })
+                60 => buk.bar(k, mut v, buk.Bar { name: "Bar" }, ["One", "Two"], { _i => .Go }, { mut v => v.text("in_bar", "Inside", ui.StyleId.none()) })
+                61 => buk.large_card(k, mut v, buk.Cards { count: 1 }, 0, buk.LargeCard { text: "Large", line: "Line", badge: "New", action: "Use", width: 300.0 }, false, .Go, .Some(.Go), { => buk.Menu {} }, { _i => .Go })
+                62 => buk.toggle_chips(k, mut v, "the_toggle_chips", buk.Chips { name: "Name" }, [buk.Choice { text: "One" }, buk.Choice { text: "Two" }], [true, false], { _i => .Go })
+                63 => buk.head_menu(k, mut v, buk.Head<Msg> { title: "Other", sub: "Under" }, buk.Menu { rows: [buk.Row { text: "One" }] }, { _i => .Go }, { mut v => v.text("in_head_menu", "Inside", ui.StyleId.none()) })
                 _ => ()
             }
         }

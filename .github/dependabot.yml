@@ -1,0 +1,10 @@
+# The actions are pinned to commits, so without this nobody hears of a fix in one.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

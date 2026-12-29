@@ -4,8 +4,8 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="${VEINTAP_NATIVE_WORK:-$HOME/.cache/veintap-native}/blood-native"
-library="$(bash "$root/packages/native-core/fetch.sh" https://github.com/erkamyaman/blood-native d59710d488156f813edd339dabb127d3f6e6f8d7)"
-rubro="$(bash "$root/packages/native-core/fetch.sh" https://github.com/caionunespn/rubro a717f55010c0ceafcf35e39c02e48ba5255f74cb)"
+library="$(bash "$root/packages/native-core/fetch.sh" https://github.com/erkamyaman/blood-native 9784cc122d20b1ff3014c157cefc66200574cf7c)"
+rubro="$(bash "$root/packages/native-core/fetch.sh" https://github.com/caionunespn/rubro 025ac71d0475d0efb7bb06195b77936bbf0dec5f)"
 mkdir -p "$work/packages"
 for package in index term native-core native-blood-native; do rsync -a --delete --delete-excluded --exclude 'package.lock' --exclude '/*_tests.blood' "$root/packages/$package/" "$work/packages/$package/"; done
 rsync -a --delete --exclude '*_tests.blood' --exclude package.lock "$library/blood/native/" "$work/library/"
