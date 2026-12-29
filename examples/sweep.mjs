@@ -129,7 +129,7 @@ export const sweep = async (browser, name, { base, shots } = {}) => {
   const waiting = STATES.map(([state, opener]) => [state, OPENERS[name]?.[state] ?? opener]).filter(([, opener]) => opener !== "");
   const work = async () => { for (let next = waiting.shift(); next; next = waiting.shift()) await visit(next); };
   const visit = async ([state, opener, isSecondTry]) => {
-    const sample = await openSample(browser, name, 1, base, !process.env.UNPAINTED);
+    const sample = await openSample(browser, name, 1, base);
     try {
       if (opener) { await sample.click(opener); await screen(sample, state, 0); }
       else {

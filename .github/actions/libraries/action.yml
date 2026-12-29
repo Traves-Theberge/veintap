@@ -7,7 +7,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get install --yes --no-install-recommends bubblewrap tmux libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev \
-          libfreetype-dev libharfbuzz-dev libfontconfig-dev fonts-dejavu-core libvulkan1 mesa-vulkan-drivers
+          libfreetype-dev libharfbuzz-dev libfontconfig-dev fonts-dejavu-core
         # Ubuntu 24.04 lets no program but its own make a sandbox without this.
         sudo sysctl --quiet --write kernel.apparmor_restrict_unprivileged_userns=0
         bwrap --unshare-all --ro-bind / / true

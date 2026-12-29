@@ -2,8 +2,9 @@
 import { readFileSync } from "node:fs";
 
 export const EDGE_PX = 0.5;
-// CHROME_ARGS has others, for a computer that draws without a graphics card.
-export const CHROME_ARGS = process.env.CHROME_ARGS?.split(" ") ?? ["--enable-unsafe-webgpu"];
+// With NO_GPU the pages draw on a Canvas 2D, for a computer without a graphics card.
+const hasNoGpu = Boolean(process.env.NO_GPU);
+export const CHROME_ARGS = [hasNoGpu ? "--disable-gpu" : "--enable-unsafe-webgpu"];
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export const middle = (part) => [part.x + (part.kind === "text" && !part.align ? Math.min(part.w / 2, 0.25 * part.size * part.text.length) : part.w / 2), part.y + part.h / 2];
@@ -23,7 +24,7 @@ const joinLetters = (runs) => {
 };
 
 // Without a scale, the page has the one that the browser was started with.
-export const openSample = async (browser, name, scale = 1, base = "http://127.0.0.1:8800/", isPainted = true) => {
+export const openSample = async (browser, name, scale = 1, base = "http://127.0.0.1:8800/") => {
   const context = await browser.newContext({ ...(scale ? { viewport: { width: 720, height: 760 }, deviceScaleFactor: scale } : { viewport: null }), permissions: ["clipboard-read", "clipboard-write"] });
   // The computer has one clipboard, so each page keeps its own last copy.
   await context.addInitScript(() => {
@@ -53,8 +54,7 @@ export const openSample = async (browser, name, scale = 1, base = "http://127.0.
       return { x: +x, y: +y, w: +w, h: +h, component, tag, source, isKnown: isKnown === "true" };
     };
   });
-  // The sweep reads what a frame holds, not its pixels. Without a graphics card, painting them takes most of its time.
-  if (!isPainted) await context.addInitScript(() => { GPUQueue.prototype.submit = () => {}; });
+  if (hasNoGpu) await context.addInitScript(() => { Object.defineProperty(Navigator.prototype, "gpu", { value: undefined }); });
   const page = await context.newPage(), errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
