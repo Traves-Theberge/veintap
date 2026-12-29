@@ -103,7 +103,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Traves-Theberge/blood-native
-          ref: b5aa7c7afc6e745714b84cae29daa9060dcc0eb3
+          ref: 0d65e48891903d3e35c4b75c7c4c4a559beee2d5
           path: target/blood-native
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
