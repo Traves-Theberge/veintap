@@ -51,7 +51,10 @@ try {
     $sum = 'ee7a888f44edfa51099a4505876afb41029f27dbbcd28f45e6d875e64fe4b393'
     $dom = "$built\blood-dom.min.js"
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/anomalyco/blood-web/$rev/js/blood-dom.min.js" -OutFile $dom
+    for ($try = 1; ; $try++) {
+        try { Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/anomalyco/blood-web/$rev/js/blood-dom.min.js" -OutFile $dom; break }
+        catch { if ($try -eq 4) { throw }; Start-Sleep -Seconds (2 * $try) }
+    }
     if ((Get-FileHash -Algorithm SHA256 $dom).Hash -ne $sum) { throw 'install.ps1: blood-dom.min.js is not the file that Veintap expects' }
     Copy-Item "$repo\packages\web\js\veintap.js", "$repo\LICENSE" $built
 

@@ -35,12 +35,12 @@ Lock {
     }
     LockedDep {
       name: "pulse"
-      url: "https://github.com/Ash20pk/pulse-blood"
+      url: "https://github.com/Traves-Theberge/pulse-blood"
       version: "0.1.0"
-      commit: "acd17d07aa29d9405c48aaf39179781ebca270a9"
-      hash: "blake3:16eac555653b7fd4d254a289e2f3c584443f080d3a351bc9eb98ab5be3ad2666"
+      commit: "0a9a5ed9fd841ff3a1baa67e7f9e6e1765d34b12"
+      hash: "blake3:eff5bc5b66c05d340cd4b9d59785bd256f0ec474ecb7d3dbc72c5d5243303775"
       path: "blood"
-      deps: ["motion", "ui"]
+      deps: ["motion", "ui", "ui.tokens"]
     }
     LockedDep {
       name: "ui"
@@ -91,6 +91,7 @@ Lock {
       name: "ui.tokens"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
+      ref: "refs/tags/v0.0.25"
       commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
       hash: "blake3:11e3b5231103b3a22b7a79e06893b488c899e4028f193fd193d4a3942bc6c4a6"
       path: "pkg/ui/tokens"

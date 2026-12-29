@@ -19,7 +19,9 @@ On macOS and Windows itself, we test the `veintap` command and a website made wi
 
 ## Install
 
-On Linux, WSL and macOS:
+**Ready-made.** The [latest release](https://github.com/Traves-Theberge/veintap/releases/latest) has the `veintap` command for Linux on x86-64, macOS on Apple Silicon and Windows on x86-64, each with its SHA-256. Unpack it, keep the files together, and add the folder to your `PATH`. You need no Clang or `wasm-ld` for that, only to build your own app. The programs aren't signed, so macOS or Windows may ask before the first start.
+
+**From source.** On Linux, WSL and macOS:
 
 ```sh
 git clone https://github.com/Traves-Theberge/veintap.git

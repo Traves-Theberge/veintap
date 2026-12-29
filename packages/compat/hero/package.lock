@@ -26,33 +26,6 @@ Lock {
       path: "pkg/gpu"
     }
     LockedDep {
-      name: "hero"
-      url: "https://github.com/Porabuild/BloodHeroUI"
-      version: "0.2.0"
-      commit: "45948fcfb06e7c44eeff29336495b0c045b58f0f"
-      hash: "blake3:f5fdf41d984e974e2926169c64cbb72d5e20ef365d8bfce3c8c694e697584120"
-      path: "packages/components"
-      deps: ["color", "hero.core", "hero.theme", "motion", "svg", "ui", "ui.doc", "ui.tokens"]
-    }
-    LockedDep {
-      name: "hero.core"
-      url: "https://github.com/Porabuild/BloodHeroUI"
-      version: "0.2.0"
-      commit: "45948fcfb06e7c44eeff29336495b0c045b58f0f"
-      hash: "blake3:8604f6cb7fae6b2e90ea5e19e515b0eb07386027b3da5c4ce7a5cb5bcbad0dce"
-      path: "packages/core"
-      deps: ["color"]
-    }
-    LockedDep {
-      name: "hero.theme"
-      url: "https://github.com/Porabuild/BloodHeroUI"
-      version: "0.2.0"
-      commit: "45948fcfb06e7c44eeff29336495b0c045b58f0f"
-      hash: "blake3:dd6f2dd258dcc10def23ae95efdf6e329ed2d6f9c68d1ba851b7fcf8dd14afc3"
-      path: "packages/theme"
-      deps: ["color", "hero.core"]
-    }
-    LockedDep {
       name: "motion"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
@@ -60,6 +33,33 @@ Lock {
       commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
       hash: "blake3:476683addcae8391cecd627aca49806035c7c1797df3788368155657e2fed84f"
       path: "pkg/motion"
+    }
+    LockedDep {
+      name: "poraui"
+      url: "https://github.com/Traves-Theberge/PoraUI"
+      version: "0.2.0"
+      commit: "b0e68306d1313b329d62484a692fd94d8627a276"
+      hash: "blake3:6107af9de9c0318c64b97f859bc65ffb34e9fb777193e481c7613a85b5d3e909"
+      path: "bindings/blood/packages/components"
+      deps: ["color", "motion", "poraui.core", "poraui.theme", "svg", "ui", "ui.doc", "ui.tokens"]
+    }
+    LockedDep {
+      name: "poraui.core"
+      url: "https://github.com/Traves-Theberge/PoraUI"
+      version: "0.2.0"
+      commit: "b0e68306d1313b329d62484a692fd94d8627a276"
+      hash: "blake3:6a9aacea807aa9ed187ecb9939b9e70636a503b9fe699156ffa0d746ba588e05"
+      path: "bindings/blood/packages/core"
+      deps: ["color"]
+    }
+    LockedDep {
+      name: "poraui.theme"
+      url: "https://github.com/Traves-Theberge/PoraUI"
+      version: "0.2.0"
+      commit: "b0e68306d1313b329d62484a692fd94d8627a276"
+      hash: "blake3:566ef07c25872f18b5d7afb47397455f88f5b21c3a659c04df7ca6a74d0bef6e"
+      path: "bindings/blood/packages/theme"
+      deps: ["color", "poraui.core"]
     }
     LockedDep {
       name: "svg"

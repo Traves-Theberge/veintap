@@ -9,7 +9,7 @@ pub struct Chart { pub bars: Vec<f32> = [20.0, 30.0] }
 /// Vein's components take their surroundings before the key.
 pub fn button<Msg>(mut v: ui.View<Msg>, _t: Theme, key: str, label: str, move msg: Msg) { v.button(key, label, move msg) }
 
-/// Some of BloodHeroUI's components have a key of their own and take a label where others take a key.
+/// Some of PoraUI's components have a key of their own and take a label where others take a key.
 pub fn title<Msg>(mut v: ui.View<Msg>, label: str) { v.text("title", label, ui.StyleId.none()) }
 
 /// Hemocharts' painters take no key.

@@ -15,7 +15,7 @@ The phone reports which view was touched, and the outline is a child of that vie
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.25 in `~/toolchains/blood-0.0.25`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.26 in `~/toolchains`:
 
 ```sh
 ./scripts/blood.sh exec bash packages/native-blood-native/test.sh --show-output
@@ -41,7 +41,7 @@ This downloads blood-native and rubro to `~/.cache/veintap-native` and runs the 
 
 ## Tested
 
-On 28 December 2026, with blood-native `d59710d` and rubro `a717f55` **as published**, Blood 0.0.25 on Linux: 11 of 11 tests pass.
+On 28 December 2026, with blood-native `d59710d` and rubro `a717f55` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25 and with 0.0.26.
 
 | Sample | Parts that show | Picked by themselves | Missed |
 |---|---|---|---|

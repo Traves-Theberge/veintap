@@ -11,23 +11,23 @@ fn open(move app: veintap.compat.hero.App) -> veintap.compat.Bench<veintap.compa
 test "a component that takes no key leads to its call" {
     provide { std.sys.Host } {
         let b = open(veintap.compat.hero.App {})?
-        b.expect("card title", b.text("Team"), b.line_of("hero.card_title(mut v", 0))
+        b.expect("card title", b.text("Team"), b.line_of("poraui.card_title(mut v", 0))
     }
 }
 
 test "components lead to the calls that drew them" {
     provide { std.sys.Host } {
         let b = open(veintap.compat.hero.App {})?
-        b.expect("card", b.corner(ui.key("root").child("page").child("team")), b.line_of("hero.card(mut v, \"team\"", 0))
-        b.expect("button", b.text("Invite"), b.line_of("hero.button(mut v, \"invite\"", 0))
-        b.expect("menu button", b.text("Actions"), b.line_of("hero.dropdown(mut v, \"actions\"", 0))
+        b.expect("card", b.corner(ui.key("root").child("page").child("team")), b.line_of("poraui.card(mut v, \"team\"", 0))
+        b.expect("button", b.text("Invite"), b.line_of("poraui.button(mut v, \"invite\"", 0))
+        b.expect("menu button", b.text("Actions"), b.line_of("poraui.dropdown(mut v, \"actions\"", 0))
     }
 }
 
 test "repeated rows lead to the line in the loop" {
     provide { std.sys.Host } {
         let b = open(veintap.compat.hero.App {})?
-        for i in 0..3 { b.expect("chip $i", b.text("Member $i"), b.line_of("hero.chip(mut v, \"role\"", 0)) }
+        for i in 0..3 { b.expect("chip $i", b.text("Member $i"), b.line_of("poraui.chip(mut v, \"role\"", 0)) }
     }
 }
 
@@ -36,16 +36,16 @@ test "an open menu and a popover lead to their calls" {
         let b = open(veintap.compat.hero.App {})?
         b.click(b.text("Actions"))
         assert b.app.menu.overlay.open
-        b.expect("menu item", b.text("Delete"), b.line_of("hero.dropdown(mut v, \"actions\"", 0))
+        b.expect("menu item", b.text("Delete"), b.line_of("poraui.dropdown(mut v, \"actions\"", 0))
         let p = open(veintap.compat.hero.App { is_note_open: true })?
-        p.expect("button in the popover", p.text("Done"), p.line_of("hero.button(mut v, \"done\"", 0))
+        p.expect("button in the popover", p.text("Done"), p.line_of("poraui.button(mut v, \"done\"", 0))
     }
 }
 
 test "the overlay copies the button instead of pressing it" {
     provide { std.sys.Host } {
         let b = open(veintap.compat.hero.App {})?
-        b.expect_grab("button", b.text("Invite"), b.line_of("hero.button(mut v, \"invite\"", 0))
+        b.expect_grab("button", b.text("Invite"), b.line_of("poraui.button(mut v, \"invite\"", 0))
         assert b.app.invites == 0
         b.click(b.text("Invite"))
         assert b.app.invites == 1

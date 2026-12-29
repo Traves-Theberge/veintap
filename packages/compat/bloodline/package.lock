@@ -10,12 +10,12 @@ Lock {
     }
     LockedDep {
       name: "bloodlineui"
-      url: "https://github.com/boomytc/BloodlineUI"
+      url: "https://github.com/Traves-Theberge/BloodlineUI"
       version: "0.1.0"
-      commit: "fcb45e79e9185cf0020afb6af03b0be02a6d441d"
-      hash: "blake3:ea93080b1015bf33dbba83c37655289bcd2acd6139820079649123228c1e9521"
+      commit: "7194ee02de4abf5f1e37fba803819e88efa87c88"
+      hash: "blake3:e5a138f79e004c0c56d6649c8ff061da381e680e3645873360b6ff0d7f3a44f8"
       path: "packages/kit"
-      deps: ["ui"]
+      deps: ["ui", "ui.tokens"]
     }
     LockedDep {
       name: "color"

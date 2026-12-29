@@ -1,13 +1,13 @@
 /// SerumUI. What it has no component for is in ../shared.blood.
 namespace example
 
-fn look_of(p: serum.Palette) -> Look {
+fn look_of(p: serumui.Palette) -> Look {
     Look { page: p.bg, panel: p.surface, line: p.border, ink: p.text, faint: p.muted, accent: p.accent }
 }
 
 fn draw(m: Model, mut v: ui.View<Msg>) {
     if m.ticks == 0 { start(mut v, .Tick) }
-    let p = serum.palette(ui.tokens.Theme.Dark, .CrimsonNocturne)
+    let p = serumui.palette(ui.tokens.Theme.Dark, .CrimsonNocturne)
     let look = look_of(p)
     page(look, mut v, { mut v =>
         buttons(m, p, look, mut v)
@@ -28,42 +28,42 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
     }, { mut v => layers(m, p, look, mut v) })
 }
 
-fn buttons(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn buttons(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
         line(mut v, "looks") { mut v =>
-            serum.components.button(mut v, "default", "Default", serum.components.ButtonSpec { kind: .Primary }, p, .Click)
-            serum.components.button(mut v, "secondary", "Secondary", serum.components.ButtonSpec {}, p, .Click)
+            serumui.components.button(mut v, "default", "Default", serumui.components.ButtonSpec { kind: .Primary }, p, .Click)
+            serumui.components.button(mut v, "secondary", "Secondary", serumui.components.ButtonSpec {}, p, .Click)
             outline_button(look, mut v)
-            serum.components.button(mut v, "ghost", "Ghost", serum.components.ButtonSpec { kind: .Ghost }, p, .Click)
-            serum.components.button(mut v, "danger", "Danger", serum.components.ButtonSpec { kind: .Danger }, p, .Click)
+            serumui.components.button(mut v, "ghost", "Ghost", serumui.components.ButtonSpec { kind: .Ghost }, p, .Click)
+            serumui.components.button(mut v, "danger", "Danger", serumui.components.ButtonSpec { kind: .Danger }, p, .Click)
         }
         line(mut v, "more") { mut v =>
-            serum.components.icon_button(mut v, "settings", "Settings", "gearshape", serum.components.ButtonSpec {}, p, .Click)
+            serumui.components.icon_button(mut v, "settings", "Settings", "gearshape", serumui.components.ButtonSpec {}, p, .Click)
             icon_text_button("New project", look, mut v)
-            serum.components.button(mut v, "off", "Disabled", serum.components.ButtonSpec { disabled: true }, p, .Click)
+            serumui.components.button(mut v, "off", "Disabled", serumui.components.ButtonSpec { disabled: true }, p, .Click)
             v.text("count", "${m.clicks} clicks", faint(mut v, look))
         }
     }
 }
 
-fn badges(p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn badges(p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Badges", look) { mut v =>
         line(mut v, "badges") { mut v =>
-            serum.components.badge(mut v, "default", "Default", .Accent, p)
-            serum.components.badge(mut v, "secondary", "Secondary", .Neutral, p)
-            serum.components.badge(mut v, "danger", "Overdue", .Danger, p)
-            serum.components.status_dot(mut v, "live", "Live", .Ok, p)
+            serumui.components.badge(mut v, "default", "Default", .Accent, p)
+            serumui.components.badge(mut v, "secondary", "Secondary", .Neutral, p)
+            serumui.components.badge(mut v, "danger", "Overdue", .Danger, p)
+            serumui.components.status_dot(mut v, "live", "Live", .Ok, p)
         }
     }
 }
 
-fn live(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn live(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Live data", look) { mut v =>
         line(mut v, "counters") { mut v =>
             let list = stats(m)
             for ix in 0..list.len() {
                 v.col_at("counter", ix, ui.Box { w: .Fill, h: .Hug }) { mut v =>
-                    serum.components.stat_card(mut v, "stat", list[ix].label, list[ix].value, list[ix].change, list[ix].is_good, p)
+                    serumui.components.stat_card(mut v, "stat", list[ix].label, list[ix].value, list[ix].change, list[ix].is_good, p)
                 }
             }
         }
@@ -71,37 +71,37 @@ fn live(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
     }
 }
 
-fn motions(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn motions(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Motion", look) { mut v =>
         moving(m, look, mut v)
-        serum.components.marquee(mut v, "ticker", ["O negative wanted", "A positive in stock", "Drive on Friday"], (m.ticks % 40).to_f32() / 40.0, 560.0, p)
+        serumui.components.marquee(mut v, "ticker", ["O negative wanted", "A positive in stock", "Drive on Friday"], (m.ticks % 40).to_f32() / 40.0, 560.0, p)
     }
 }
 
-fn media(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn media(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Media card", look) { mut v =>
-        serum.components.card(mut v, "player", "Venous Return", "The Capillaries", p) { mut v =>
+        serumui.components.card(mut v, "player", "Venous Return", "The Capillaries", p) { mut v =>
             let loud: f32 = if m.is_playing { (m.ticks % 4).to_f32() * 0.1 } else { 0.0 }
-            serum.components.equaliser(mut v, "bars", [0.3 + loud, 0.7 - loud, 0.5 + loud, 0.9 - loud, 0.4 + loud], p)
+            serumui.components.equaliser(mut v, "bars", [0.3 + loud, 0.7 - loud, 0.5 + loud, 0.9 - loud, 0.4 + loud], p)
             line(mut v, "controls") { mut v =>
-                serum.components.icon_button(mut v, "back", "Previous", "backward.fill", serum.components.ButtonSpec { kind: .Ghost }, p, .Click)
-                serum.components.icon_button(mut v, "play", if m.is_playing { "Pause" } else { "Play" }, if m.is_playing { "pause.fill" } else { "play.fill" }, serum.components.ButtonSpec { kind: .Primary }, p, .Play)
-                serum.components.icon_button(mut v, "next", "Next", "forward.fill", serum.components.ButtonSpec { kind: .Ghost }, p, .Click)
+                serumui.components.icon_button(mut v, "back", "Previous", "backward.fill", serumui.components.ButtonSpec { kind: .Ghost }, p, .Click)
+                serumui.components.icon_button(mut v, "play", if m.is_playing { "Pause" } else { "Play" }, if m.is_playing { "pause.fill" } else { "play.fill" }, serumui.components.ButtonSpec { kind: .Primary }, p, .Play)
+                serumui.components.icon_button(mut v, "next", "Next", "forward.fill", serumui.components.ButtonSpec { kind: .Ghost }, p, .Click)
             }
         }
     }
 }
 
-fn loading(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn loading(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Loading", look) { mut v =>
-        serum.components.skeleton(mut v, "line", 260.0, 14.0, p)
-        serum.components.skeleton(mut v, "short", 180.0, 14.0, p)
-        serum.components.progress_bar(mut v, "progress", (m.ticks % 40).to_f32() / 40.0, "Uploading", p)
-        serum.components.kinetic_loader(mut v, "loader", "Loading results", m.ticks, p)
+        serumui.components.skeleton(mut v, "line", 260.0, 14.0, p)
+        serumui.components.skeleton(mut v, "short", 180.0, 14.0, p)
+        serumui.components.progress_bar(mut v, "progress", (m.ticks % 40).to_f32() / 40.0, "Uploading", p)
+        serumui.components.kinetic_loader(mut v, "loader", "Loading results", m.ticks, p)
     }
 }
 
-fn form(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn form(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Form", look) { mut v =>
         v.text("email_label", "Email", faint(mut v, look))
         ui.kit.field(mut v, "email", "ada@lovelace.dev", m.email, .Dark, { move change => .Email(move change) })
@@ -111,104 +111,104 @@ fn form(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
             v.col("accept_box", ui.Box { w: ui.Sizing.fixed(150.0), h: .Hug }) { mut v =>
                 ui.kit.checkbox(mut v, "accept", "Accept terms", if m.accepts { .Checked } else { .Unchecked }, .Accept, .Dark)
             }
-            serum.components.switch_toggle(mut v, "notify", "Notifications", m.notifies, p, .Notify)
+            serumui.components.switch_toggle(mut v, "notify", "Notifications", m.notifies, p, .Notify)
         }
         volume(m, look, mut v)
     }
 }
 
-fn tabs(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn tabs(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Tabs", look) { mut v =>
-        serum.components.tabs(mut v, "tabs", tab_names(), m.tab, 330.0, p, { ix => .Go { ix } })
+        serumui.components.tabs(mut v, "tabs", tab_names(), m.tab, 330.0, p, { ix => .Go { ix } })
         v.text("panel", tab_text(m.tab), plain(mut v, look))
     }
 }
 
 /// SerumUI's table holds words only, so the status isn't a badge.
-fn table(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn table(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Table", look) { mut v =>
         let rows: Vec<Vec<str>> = []
         for invoice in invoices() { rows.push([invoice.number.clone(), invoice.customer.clone(), invoice.status.clone(), invoice.amount.clone()]) }
-        serum.components.data_table(mut v, "invoices", ["Invoice", "Customer", "Status", "Amount"], rows, m.own % 4, p, { ix => .Own { ix } })
+        serumui.components.data_table(mut v, "invoices", ["Invoice", "Customer", "Status", "Amount"], rows, m.own % 4, p, { ix => .Own { ix } })
     }
 }
 
-fn openers(p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn openers(p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
         line(mut v, "openers") { mut v =>
-            serum.components.button(mut v, "dialog", "Open dialog", serum.components.ButtonSpec {}, p, .Open { layer: .Dialog })
-            serum.components.button(mut v, "menu", "Open menu", serum.components.ButtonSpec {}, p, .Open { layer: .Menu })
-            serum.components.button(mut v, "tip", "Show tip", serum.components.ButtonSpec {}, p, .Open { layer: .Tip })
-            serum.components.button(mut v, "toast", "Show toast", serum.components.ButtonSpec {}, p, .Open { layer: .Toast })
+            serumui.components.button(mut v, "dialog", "Open dialog", serumui.components.ButtonSpec {}, p, .Open { layer: .Dialog })
+            serumui.components.button(mut v, "menu", "Open menu", serumui.components.ButtonSpec {}, p, .Open { layer: .Menu })
+            serumui.components.button(mut v, "tip", "Show tip", serumui.components.ButtonSpec {}, p, .Open { layer: .Tip })
+            serumui.components.button(mut v, "toast", "Show toast", serumui.components.ButtonSpec {}, p, .Open { layer: .Toast })
         }
     }
 }
 
-fn layers(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn layers(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     if m.layer == .Dialog {
-        serum.components.sheet(mut v, "ask", "Discard the sample?", p, { mut v =>
+        serumui.components.sheet(mut v, "ask", "Discard the sample?", p, { mut v =>
             v.text("text", "It can't be used after this.", plain(mut v, look))
-            serum.components.button(mut v, "keep", "Keep it", serum.components.ButtonSpec {}, p, .Close)
-            serum.components.button(mut v, "discard", "Discard", serum.components.ButtonSpec { kind: .Danger }, p, .Close)
+            serumui.components.button(mut v, "keep", "Keep it", serumui.components.ButtonSpec {}, p, .Close)
+            serumui.components.button(mut v, "discard", "Discard", serumui.components.ButtonSpec { kind: .Danger }, p, .Close)
         }, .Close)
     }
     if m.layer == .Menu {
-        serum.components.command_palette(mut v, "palette", "", ["Duplicate", "Archive", "Delete"], 0, p, { _ix => .Close }, .Close)
+        serumui.components.command_palette(mut v, "palette", "", ["Duplicate", "Archive", "Delete"], 0, p, { _ix => .Close }, .Close)
     }
     v.col("floats", ui.Box { w: ui.Sizing.fixed(360.0), h: .Hug, pad: ui.Insets.all(24.0) }) { mut v =>
         ui.kit.tooltip_with(mut v, "hint", m.layer == .Tip, "Opens in a new window", .Dark, ui.kit.TooltipConfig {})
-        if m.layer == .Toast { serum.components.toast(mut v, "saved", "Saved", "All changes are stored", .Ok, p, .Close, "Dismiss") }
+        if m.layer == .Toast { serumui.components.toast(mut v, "saved", "Saved", "All changes are stored", .Ok, p, .Close, "Dismiss") }
     }
 }
 
-fn list(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn list(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "List", look) { mut v =>
         for ix in 0..m.tasks.len() {
             v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: ui.Sizing.fixed(38.0), gap: 8.0, align: .Center }) { mut v =>
                 v.text_box("name", m.tasks[ix].name, .Fill, .Hug, plain(mut v, look))
-                serum.components.button(mut v, "up", "Move up", serum.components.ButtonSpec { size: .Sm }, p, .Up { ix })
-                serum.components.button(mut v, "remove", "Remove", serum.components.ButtonSpec { kind: .Ghost, size: .Sm }, p, .Remove { ix })
+                serumui.components.button(mut v, "up", "Move up", serumui.components.ButtonSpec { size: .Sm }, p, .Up { ix })
+                serumui.components.button(mut v, "remove", "Remove", serumui.components.ButtonSpec { kind: .Ghost, size: .Sm }, p, .Remove { ix })
             }
         }
-        line(mut v, "add_row") { mut v => serum.components.button(mut v, "add", "Add a task", serum.components.ButtonSpec {}, p, .Add) }
+        line(mut v, "add_row") { mut v => serumui.components.button(mut v, "add", "Add a task", serumui.components.ButtonSpec {}, p, .Add) }
     }
 }
 
-fn nesting(p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn nesting(p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Nesting", look) { mut v =>
-        serum.components.card(mut v, "outer", "Outer card", "It holds another", p) { mut v =>
-            serum.components.card(mut v, "inner", "Inner card", "", p) { mut v => v.text("core", "The innermost text", plain(mut v, look)) }
+        serumui.components.card(mut v, "outer", "Outer card", "It holds another", p) { mut v =>
+            serumui.components.card(mut v, "inner", "Inner card", "", p) { mut v => v.text("core", "The innermost text", plain(mut v, look)) }
         }
         clipped(look, mut v)
     }
 }
 
-fn texts(p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn texts(p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Text", look) { mut v =>
         v.text("heading", "A heading", words(mut v, 22.0, ui.FACE_BOLD, look.ink))
         prose(look, mut v)
         line(mut v, "keys") { mut v =>
-            serum.components.kbd(mut v, "key", "Ctrl+C", p)
+            serumui.components.kbd(mut v, "key", "Ctrl+C", p)
             v.text("does", "copies what you point at", faint(mut v, look))
         }
     }
 }
 
-fn own(m: Model, p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn own(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Only in SerumUI", look) { mut v =>
-        serum.components.sparkline(mut v, "line", [42.0, 40.0, 44.0, 61.0, 58.0, 47.0, 43.0, 39.0, 52.0], 520.0, 70.0, p)
-        serum.components.stepper(mut v, "steps", ["Built", "Tested", "Shipped"], m.own % 3, p)
-        serum.components.calendar_grid(mut v, "month", "December", 28, 27, p, { ix => .Own { ix } })
-        serum.components.file_tree(mut v, "files", ["src", "src/app.blood", "README.md"], m.own % 3, p, { ix => .Own { ix } })
-        serum.components.floating_dock(mut v, "dock", ["Home", "Search", "Inbox"], m.own % 3, p, { ix => .Own { ix } })
+        serumui.components.sparkline(mut v, "line", [42.0, 40.0, 44.0, 61.0, 58.0, 47.0, 43.0, 39.0, 52.0], 520.0, 70.0, p)
+        serumui.components.stepper(mut v, "steps", ["Built", "Tested", "Shipped"], m.own % 3, p)
+        serumui.components.calendar_grid(mut v, "month", "December", 28, 27, p, { ix => .Own { ix } })
+        serumui.components.file_tree(mut v, "files", ["src", "src/app.blood", "README.md"], m.own % 3, p, { ix => .Own { ix } })
+        serumui.components.floating_dock(mut v, "dock", ["Home", "Search", "Inbox"], m.own % 3, p, { ix => .Own { ix } })
     }
 }
 
-fn own_code(p: serum.Palette, look: Look, mut v: ui.View<Msg>) {
+fn own_code(p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Code in SerumUI", look) { mut v =>
-        serum.components.code_block(mut v, "code", "app.blood", ["fn main() {", "    print(1)", "}"], p, .Click)
-        serum.components.code_diff(mut v, "diff", ["- let a = 1", "+ let a = 2"], p)
-        serum.components.terminal_window(mut v, "log", ["build 4f21c: tests passed", "build 9b07e: waiting"], p)
-        serum.components.empty_state(mut v, "empty", "No donors today", "Invite some.", p, .Click, "Invite")
+        serumui.components.code_block(mut v, "code", "app.blood", ["fn main() {", "    print(1)", "}"], p, .Click)
+        serumui.components.code_diff(mut v, "diff", ["- let a = 1", "+ let a = 2"], p)
+        serumui.components.terminal_window(mut v, "log", ["build 4f21c: tests passed", "build 9b07e: waiting"], p)
+        serumui.components.empty_state(mut v, "empty", "No donors today", "Invite some.", p, .Click, "Invite")
     }
 }

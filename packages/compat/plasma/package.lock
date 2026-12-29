@@ -35,12 +35,12 @@ Lock {
     }
     LockedDep {
       name: "plasma"
-      url: "https://github.com/zomlit/plasma-ui"
+      url: "https://github.com/Traves-Theberge/plasma-ui"
       version: "0.2.0"
-      commit: "38a5137e45b51d013a806d536106417c2f6f436b"
-      hash: "blake3:5683f9004f407b7dc32950a51643dddbc7170d16405acc0534f5e95dc73b7053"
+      commit: "54fd5735cebeb9f84bd3c8dc66c96d8211bddd67"
+      hash: "blake3:465c159bdf218b6ab6580d352fe34a976e9d7e073173fe9c420a19020b84052c"
       path: "plasma"
-      deps: ["ui"]
+      deps: ["ui", "ui.authority", "ui.doc"]
     }
     LockedDep {
       name: "ui"
@@ -58,6 +58,7 @@ Lock {
       name: "ui.authority"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
+      ref: "refs/tags/v0.0.25"
       commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
       hash: "blake3:2b0f2c4c65a3e813548918157e3f0b3cba0f321af500e9c5000ffcd8ef093507"
       path: "pkg/ui/authority"
@@ -66,6 +67,7 @@ Lock {
       name: "ui.doc"
       url: "https://github.com/anomalyco/blood.git"
       version: "0.1.0"
+      ref: "refs/tags/v0.0.25"
       commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
       hash: "blake3:5a256273de621ef107e04fe75eec9117c6cfd1810fd47785e746a64a4e2b39cc"
       path: "pkg/ui/doc"

@@ -1,33 +1,33 @@
-/// A team page drawn with BloodHeroUI.
+/// A team page drawn with PoraUI.
 namespace veintap.compat.hero
 
-pub enum Msg { Invite, Pick(hero.PickerEvent), Close }
+pub enum Msg { Invite, Pick(poraui.PickerEvent), Close }
 
 pub struct App {
     pub invites: u64 = 0
-    pub menu: hero.PickerState = hero.PickerState.new([hero.Item { key: "copy", label: "Duplicate" }, hero.Item { key: "del", label: "Delete" }])
+    pub menu: poraui.PickerState = poraui.PickerState.new([poraui.Item { key: "copy", label: "Duplicate" }, poraui.Item { key: "del", label: "Delete" }])
     pub is_note_open: bool = false
 }
 
 impl ui.App<Msg> for App {
     fn draw(a: App, mut v: ui.View<Msg>) {
-        let t = hero.theme.Theme.skin(.Dark, .Default)
+        let t = poraui.theme.Theme.skin(.Dark, .Default)
         v.stack("root", ui.Box.fill()) { mut v =>
             v.col("page", ui.Box { h: .Fill, gap: 12.0, pad: ui.Insets.all(20.0) }) { mut v =>
-                hero.card(mut v, "team", t, hero.Card {}) { mut v =>
-                    hero.card_header(mut v) { mut v => hero.card_title(mut v, "Team", t) }
-                    hero.button(mut v, "invite", "Invite", t, hero.Button {}, .Invite)
+                poraui.card(mut v, "team", t, poraui.Card {}) { mut v =>
+                    poraui.card_header(mut v) { mut v => poraui.card_title(mut v, "Team", t) }
+                    poraui.button(mut v, "invite", "Invite", t, poraui.Button {}, .Invite)
                 }
                 for i in 0..3 {
                     v.row_at("member", i, ui.Box { h: .Hug, gap: 8.0 }) { mut v =>
-                        hero.chip(mut v, "role", "Member $i", t, hero.Chip {})
+                        poraui.chip(mut v, "role", "Member $i", t, poraui.Chip {})
                     }
                 }
             }
-            hero.dropdown(mut v, "actions", "Actions", a.menu, t, hero.Picker { anchor: .Some(ui.Rect.new(300.0, 260.0, 116.0, 40.0)), menu_width: 240.0 }) { move e => .Pick(move e) }
+            poraui.dropdown(mut v, "actions", "Actions", a.menu, t, poraui.Picker { anchor: .Some(ui.Rect.new(300.0, 260.0, 116.0, 40.0)), menu_width: 240.0 }) { move e => .Pick(move e) }
             if a.is_note_open {
-                hero.popover(mut v, "note", t, hero.Popover { anchor: ui.Rect.new(20.0, 300.0, 80.0, 30.0) }, .Close) { mut v =>
-                    hero.button(mut v, "done", "Done", t, hero.Button {}, .Close)
+                poraui.popover(mut v, "note", t, poraui.Popover { anchor: ui.Rect.new(20.0, 300.0, 80.0, 30.0) }, .Close) { mut v =>
+                    poraui.button(mut v, "done", "Done", t, poraui.Button {}, .Close)
                 }
             }
         }

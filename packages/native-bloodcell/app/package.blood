@@ -4,6 +4,7 @@ Package {
     version: "0.1.0"
     caps: []
     test_caps: [.Fs, .Stdio]
+    test_deps: [Dep { name: "veintap.index" }]
     deps: [
         Dep { name: "bloodcell", source: .Path { path: "../../../library" } }
         Dep { name: "veintap" }

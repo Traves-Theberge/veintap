@@ -3,7 +3,7 @@ Package {
     name: "example"
     version: "0.1.0"
     deps: [
-        Dep { name: "serum", source: .Git { url: "https://github.com/rishabhx29/serumui", rev: "aa923758313ddb9e4c11f0b1baa8e0d05fbc4564" }, caps: [] }
+        Dep { name: "serumui", source: .Git { url: "https://github.com/Traves-Theberge/serumui", rev: "4f99e51eede842eac07b37db971316522222700d" }, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "ui.web", source: .Blood, allow_ffi: true }

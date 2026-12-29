@@ -100,7 +100,9 @@ if [ -f "$from/package.lock" ]; then cp -p "$from/package.lock" "$work/package.l
 cd "$work"
 if [ ! -f package.lock ] || [ "$from/package.blood" -nt package.lock ] || [ "$from/copy.sh" -nt package.lock ]; then blood pkg lock; fi
 # A test can read the library's own source under library/, as if the app had copied it.
-hash="$(grep -A8 "name: \"$name\"" package.lock | sed -n 's/.*hash: "blake3:\([0-9a-f]*\)".*/\1/p' | head -1)" || true
+# The library's package, where it isn't named after its folder here.
+package="$(sed -n 's/^ *Dep { name: "\([a-z._]*\)", source: \.Git.*/\1/p' "$from/package.blood" | head -1)"
+hash="$(grep -A8 "name: \"${package:-$name}\"" package.lock | sed -n 's/.*hash: "blake3:\([0-9a-f]*\)".*/\1/p' | head -1)" || true
 if [ -n "$hash" ]; then ln -sfn "$HOME/.cache/blood/v1/pkgs/$hash" library; fi
 
 # The sandbox sees only this workspace, the toolchain, system files and a package cache of its own.
