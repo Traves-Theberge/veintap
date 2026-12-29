@@ -160,7 +160,9 @@ pub fn App.left(app: App, status: u64) needs { std.sys.Clock, std.sys.Process } 
     app.send(["stty -g > ${app.folder}/after; echo kept", "Enter"])?
     // Once as typed and once as printed.
     app.wait_for("\nkept")?
-    if output(["cat", "${app.folder}/before"])? != output(["cat", "${app.folder}/after"])? { fail Failed { message: "the terminal's settings changed" } }
+    let before = output(["cat", "${app.folder}/before"])?
+    let after = output(["cat", "${app.folder}/after"])?
+    if before != after { fail Failed { message: "the terminal's settings changed from\n${before}to\n$after" } }
     app.expect_restored()?
 }
 
