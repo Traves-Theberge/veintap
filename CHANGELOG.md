@@ -145,7 +145,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 ### Changed
 
 - The site answers sooner while it loads.
-- **The project is now called Veintap.** It was Hemostat. The command, the packages, the `data-veintap` attribute and the browser's storage keys have the new name, and the old ones no longer work.
+- **The project is now called Veintap.** The command, the packages, the `data-veintap` attribute and the browser's storage keys have the new name, and the old ones no longer work.
 - The picker has a new look, and its label, menus and toolbar move from one state to the next.
 - The picker's words are the same everywhere: you pick an element, it is copied, and you paste it.
 - Every visible part of a blood-web page can be picked, text and numbers inside a component included.
@@ -162,7 +162,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## 2026-12-27
 
-The first public version, as Hemostat.
+The first public version.
 
 ### Added
 
