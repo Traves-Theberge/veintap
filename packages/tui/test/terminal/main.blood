@@ -33,7 +33,7 @@ fn by_mouse(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } 
     app.wait_for(place)?
     app.click(cell)?
     app.expect_copied("[<button \"Add task\" key=\"add\" focused> in board.draw (at $place)]")?
-    app.expect_shown("Tasks 0")?
+    app.wait_for("Tasks 0")?
     app.click(cell)?
     app.wait_for("Tasks 1")?
     app.send(["q"])?

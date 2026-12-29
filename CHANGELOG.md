@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- The pickers for terminal apps are tested on macOS too: `tui`, eddacraft-tui and batatui.
+
 ## [0.2.0] - 2026-12-28
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.0)

@@ -116,8 +116,15 @@ pub fn App.wait_gone(app: App, text: str) needs { std.sys.Clock, std.sys.Process
     fail Failed { message: "\"$text\" stayed" }
 }
 
-/// The cell where `text` starts on the screen, counted from 1.
-pub fn App.at(app: App, text: str) -> (u64, u64) needs { std.sys.Process } fails { Failed } { cell_of(app.screen()?, text)? }
+/// The cell where `text` starts on the screen, counted from 1. Waits for it, because blood can run over it.
+pub fn App.at(app: App, text: str) -> (u64, u64) needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    for _ in 0..WAIT_STEPS {
+        let screen = app.screen()?
+        if (try cell_of(screen, text)).ok() is .Some(cell) { return cell }
+        std.sys.Clock.sleep(std.time.millis(STEP_MS))
+    }
+    cell_of(app.screen()?, text)?
+}
 
 /// The place in the source of the first line that has `call`.
 pub fn App.place(app: App, call: str) -> str fails { Failed } { place_in(app.source, call)? }
@@ -142,10 +149,6 @@ pub fn App.expect_copied(app: App, text: str) needs { std.sys.Clock, std.sys.Pro
     if !copied.contains(text) { fail Failed { message: "\"$text\" is not in the copied text:\n$copied" } }
 }
 
-pub fn App.expect_shown(app: App, text: str) needs { std.sys.Process } fails { Failed } {
-    if !app.screen()?.contains(text) { fail Failed { message: "\"$text\" is not on the screen" } }
-}
-
 /// Ends the app with SIGTERM, as a shell does when its window closes.
 pub fn App.terminate(app: App) needs { std.sys.Process } fails { Failed } {
     let shell = app.tmux(["display", "-p", "-t", "app", "#{pane_pid}"])?.trim().clone()
@@ -160,8 +163,16 @@ pub fn App.left(app: App, status: u64) needs { std.sys.Clock, std.sys.Process } 
     app.send(["stty -g > ${app.folder}/after; echo kept", "Enter"])?
     // Once as typed and once as printed.
     app.wait_for("\nkept")?
-    if output(["cat", "${app.folder}/before"])? != output(["cat", "${app.folder}/after"])? { fail Failed { message: "the terminal's settings changed" } }
+    let before = app.settings("before")?
+    let after = app.settings("after")?
+    if before != after { fail Failed { message: "the terminal's settings changed from\n${before}to\n$after" } }
     app.expect_restored()?
+}
+
+/// The terminal's settings in that file. macOS itself sets PENDIN, 0x20000000, when a terminal goes back to
+/// reading lines, which its shell does too.
+fn App.settings(app: App, file: str) -> str needs { std.sys.Process } fails { Failed } {
+    output(["cat", "${app.folder}/$file"])?.replace("lflag=20000", "lflag=")
 }
 
 /// The part of `left` that also holds after a crash.

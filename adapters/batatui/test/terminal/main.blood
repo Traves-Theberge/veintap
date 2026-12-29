@@ -27,7 +27,7 @@ fn checks(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process, std
 fn by_mouse(mut app: veintap.tmux.App) needs { std.sys.Clock, std.sys.Process } fails { veintap.tmux.Failed } {
     app.start("", "Soup")?
     pick_paragraph(app)?
-    app.expect_shown("Keys 0")?
+    app.wait_for("Keys 0")?
     app.send(["j"])?
     app.wait_for("Keys 1")?
     app.send(["q"])?
