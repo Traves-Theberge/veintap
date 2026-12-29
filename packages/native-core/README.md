@@ -23,6 +23,7 @@ An adapter turns each frame into a `Shot`, passes events to `Picker.hear`, draws
 | [native-ichor](../native-ichor/README.md) | ichor, by pc-style |
 | [native-blood-native](../native-blood-native/README.md) | blood-native, with rubro |
 | [native-bloodcell](../native-bloodcell/README.md) | bloodcell, which only uses `Source` and `Shot` |
+| [native-vein](../native-vein/README.md) | Vein, by atresnjo. It rules out calls itself, and uses `Shot.agree` in place of `finish` |
 
 ## Tested
 

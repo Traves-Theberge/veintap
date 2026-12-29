@@ -1,0 +1,153 @@
+namespace veintap.native_vein.gallery.tests
+
+struct Page { t: vein.Probe<veintap.native_vein.Inspected<gallery.State>, gallery.Msg> }
+
+const HOUR_MS: u64 = 3600000
+const POPUP_WAIT_MS: u64 = 1500
+const LIBRARIES: [str; 7] = ["base.", "native.", "plot.", "system.", "desktop.", "mobile.", "i18n."]
+const PAGES: u64 = 40
+/// What opens popups: the page, what to press there, and whether the pointer does it by standing on it.
+const OPENERS: [(u64, str, bool); 9] = [(1, "sort", false), (1, "more", false), (1, "delete", false), (1, "open-dialog", false), (1, "show", false), (1, "mention", true), (1, "bold", true), (4, "due/Show the calendar", false), (4, "stay/Show the calendar", false)]
+/// They listen, or hand something to the system, and draw nothing.
+const UNSEEN: [str; 13] = [
+    "desktop.font_panel", "desktop.shortcut", "desktop.shortcut_with", "mobile.follow_location", "mobile.listen_speech", "mobile.on_motion", "system.events"
+    "system.fetching", "system.on_file", "system.share_anchor", "system.socket_with", "system.spawn", "system.tcp"
+]
+/// They take a label where the others take a key.
+const LABELLED: [str; 2] = ["base.badge", "base.tool_group"]
+
+fn source_of() -> veintap.native.Source {
+    let source = veintap.native.Source {}
+    for file in veintap.native_vein.gallery.sources.FILES { source.scan(file.0, file.1, veintap.native_vein.dialect()) }
+    source
+}
+
+fn open(state: gallery.State) -> Page needs { std.test.Asserts } {
+    let env = vein.Env { w: 1280.0, h: 6000.0, platform: .Mac, now_ms: HOUR_MS }
+    Page { t: vein.Probe.open<veintap.native_vein.Inspected<gallery.State>, gallery.Msg>(veintap.native_vein.inspect(state.clone(), source_of()), env) }
+}
+
+fn is_among(names: [str], name: str) -> bool { for each in names { if each == name { return true } }; false }
+
+/// Where `needle` starts at or after `from`, or the end.
+fn next(text: str, needle: str, from: u64) -> u64 { from + (text[from..text.len()].find(needle) ?? (text.len() - from)) }
+
+fn line_at(text: str, at: u64) -> u64 {
+    let line: u64 = 1
+    for i in 0..at { if text.byte(i) == '\n' { line += 1 } }
+    line
+}
+
+/// Every place where the gallery writes this text, found without Veintap.
+fn written_at(needle: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for file in veintap.native_vein.gallery.sources.FILES {
+        let at = next(file.1, needle, 0)
+        while at < file.1.len() { out.push("${file.0}:${line_at(file.1, at)}"); at = next(file.1, needle, at + needle.len()) }
+    }
+    out
+}
+
+/// The gallery with every switch on that its source asks for, which opens its dialogs, menus and sheets.
+fn all_open(page: u64) -> gallery.State {
+    let state = gallery.State { page }
+    for file in veintap.native_vein.gallery.sources.FILES {
+        let at = next(file.1, "s.is(\"", 0)
+        while at < file.1.len() {
+            let from = at + 6
+            let end = next(file.1, "\"", from)
+            state.flags.insert(file.1[from..end].clone(), true)
+            at = next(file.1, "s.is(\"", end)
+        }
+    }
+    state
+}
+
+test "every part that shows on the pages of the gallery is picked, or lies under another" {
+    let seen: u64 = 0
+    let picked: u64 = 0
+    let covered: u64 = 0
+    let one_line: u64 = 0
+    let missed: Vec<str> = []
+    let checked: u64 = 0
+    let same: u64 = 0
+    for n in 0..PAGES {
+        let p = open(gallery.State { page: n })
+        let source = p.t.app.state.picker.source
+        let shot = p.t.app.state.shot(p.t.app.frame(), .None)
+        let survey = shot.survey(source, { x, y => if shot.pick(x, y) is .Some(i) { .Some(shot.items[shot.control_of(i)].id) } else { .None } })
+        seen += survey.seen
+        picked += survey.picked
+        covered += survey.covered.len()
+        for each in survey.missed { missed.push("page $n: $each") }
+        for i in 0..shot.items.len() {
+            if !shot.items[i].is_painted || shot.visible(i) is .None { continue }
+            let found = shot.element(source, i).found
+            // Only the element around is known when the place is `inside` a call that is no component.
+            if found.places.len() == 1 && !(found.places[0].inside && !source.index.sites[found.places[0].site.to_u64()].component) { one_line += 1 }
+            if shot.items[i].tag != "text" || shot.items[i].label.is_empty() || found.places.is_empty() { continue }
+            let written = written_at("v.text(\"${shot.items[i].label}\"")
+            if written.len() != 1 { continue }
+            // Other calls show the same words from a list or a variable, so not all can agree.
+            checked += 1
+            let site = source.index.sites[found.places[0].site.to_u64()]
+            if found.places.len() == 1 && "${site.file}:${site.line}" == written[0] { same += 1 }
+        }
+    }
+    std.test.assert_eq("missed", missed, [])
+    std.test.assert_eq("every part", picked + covered, seen)
+    let counts = "seen $seen picked $picked covered $covered one line $one_line texts $checked at the line that spells them $same"
+    std.test.assert_eq(counts, counts == "seen 5245 picked 4888 covered 357 one line 4914 texts 248 at the line that spells them 198", true)
+}
+
+struct Tally { right: Vec<str> = [], drawn: Vec<str> = [] }
+
+/// Looks up each node that has the key of one of `calls`, and compares its line with those in the text.
+fn Tally.add(mut tally: Tally, p: Page, calls: [(u64, Vec<str>)]) {
+    let source = p.t.app.state.picker.source
+    let f = p.t.app.frame()
+    let shots: Vec<veintap.native.Shot> = [p.t.app.state.shot(f, .None)]
+    for (i, places) in calls {
+        let site = source.index.sites[i]
+        for k in 0..f.nodes.len() {
+            let is_it = if is_among(LABELLED, site.call) { shots[0].items[k].label == site.key } else { f.nodes[k].key == vein.key_hash(site.key) }
+            if !is_it || shots[0].items[k].is_hidden { continue }
+            if !tally.drawn.contains(site.call) { tally.drawn.push(site.call.clone()) }
+            let found = shots[0].element(source, k).found
+            // Another call can have the same key. Then this node says nothing about this one.
+            let is_right = false
+            if found.places.len() == 1 { let got = source.index.sites[found.places[0].site.to_u64()]; is_right = got.call == site.call && places.contains("${got.file}:${got.line}") }
+            if is_right { if !tally.right.contains(site.call) { tally.right.push(site.call.clone()) } }
+        }
+    }
+}
+
+test "every component of Vein in the gallery leads to its call" {
+    let source = source_of()
+    let tally = Tally {}
+    let calls: Vec<(u64, Vec<str>)> = []
+    let names: Vec<str> = []
+    for i in 0..source.index.sites.len() {
+        let site = source.index.sites[i]
+        let is_theirs = false
+        for name in LIBRARIES { if site.call.starts_with(name) { is_theirs = true } }
+        if !is_theirs || !site.component || site.key.is_empty() || is_among(UNSEEN, site.call) { continue }
+        if !names.contains(site.call) { names.push(site.call.clone()) }
+        calls.push((i, written_at("${site.call}(mut v, \"${site.key}\"")))
+    }
+    for page in 0..PAGES {
+        tally.add(open(gallery.State { page }), calls)
+        tally.add(open(all_open(page)), calls)
+    }
+    for (page, target, is_hover) in OPENERS {
+        let p = open(gallery.State { page })
+        if is_hover { p.t.custom(target, vein.ON_HOVER, 1.0, []) } else { p.t.tap(target) }
+        p.t.wait(POPUP_WAIT_MS)
+        tally.add(p, calls)
+    }
+    let failed: Vec<str> = []
+    let absent: Vec<str> = []
+    for name in names { if !tally.right.contains(name) { if tally.drawn.contains(name) { failed.push(name.clone()) } else { absent.push(name.clone()) } } }
+    let result = "right ${tally.right.len()} of ${names.len()}\nfailed $failed\nabsent $absent"
+    std.test.assert_eq(result, result == "right 140 of 142\nfailed []\nabsent [base.rich_at, base.rich_beside]", true)
+}

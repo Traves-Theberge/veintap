@@ -1,0 +1,72 @@
+/// A page with a list, a sheet and components of Vein's `base`, as an app would write it.
+namespace veintap.native_vein.app
+
+pub enum Msg { Add, Drop(u64), Name(str), Loud(bool), About(bool), Menu(bool) }
+
+pub struct Shop {
+    pub rows: Vec<str> = ["Apples", "Bread", "Milk", "Rice", "Salt", "Tea"]
+    pub name: str = ""
+    pub is_loud: bool = false
+    pub has_about: bool = false
+    pub has_menu: bool = false
+}
+
+pub fn init(mut _s: Shop, mut _c: vein.Cmds<Msg>) {}
+
+pub fn view(s: Shop, mut v: vein.View<Msg>) {
+    v.col("page", vein.Style { w: .Fill, h: .Fill, gap: 12.0, pad: vein.all(16.0), bg: vein.WINDOW }) { mut v =>
+        heading(mut v, "Shopping")
+        v.row("bar", vein.Style { gap: 8.0, align: .Center }) { mut v =>
+            v.primary("add", "Add", vein.Style {}, .Add)
+            v.text("${s.rows.len()} things", vein.Style {})
+            v.space()
+            v.icon("cart", vein.Style {})
+            v.switch("loud", s.is_loud, vein.Style {}, .Loud(!s.is_loud))
+        }
+        v.field("name", s.name, "What to buy", vein.Style { w: .Fill }) { move text => .Name(text) }
+        base.button(mut v, "about", "", base.Press { style: vein.Style { pad: vein.all(6.0), bg: vein.FILL, radius: 6.0, gap: 4.0 } }, .About(true)) { mut v =>
+            v.icon("info.circle", vein.Style {})
+            v.text("About", vein.Style {})
+        }
+        v.rect(vein.Style { w: .Fill, h: .Fixed(1.0), bg: vein.SEPARATOR })
+        v.scroll("rows", vein.Style { w: .Fill, h: .Fixed(120.0), gap: 4.0 }) { mut v =>
+            for i in 0..s.rows.len() { row(mut v, s.rows[i], i) }
+        }
+    }
+    if s.has_about {
+        v.sheet("sheet", vein.Style { w: .Fixed(260.0), pad: vein.all(16.0), gap: 8.0 }, .About(false)) { mut v =>
+            v.text("About this list", vein.Style { font: vein.font(18.0, 700) })
+            v.button("close", "Close", vein.Style {}, .About(false))
+        }
+    }
+}
+
+fn heading(mut v: vein.View<Msg>, text: str) { v.text(text, vein.Style { font: vein.font(24.0, 700) }) }
+
+fn row(mut v: vein.View<Msg>, name: str, i: u64) {
+    v.row("row${i}", vein.Style { w: .Fill, h: .Fixed(32.0), pad: vein.all(6.0), bg: vein.SURFACE, radius: 6.0 }) { mut v =>
+        v.on_press(.Drop(i))
+        v.text(name, vein.Style { w: .Fill })
+        v.text("Bought", vein.Style { fg: vein.SECONDARY })
+        if i == 1 {
+            v.icon("ellipsis", vein.Style {})
+        }
+    }
+}
+
+pub fn on(mut s: Shop, move msg: Msg, mut _c: vein.Cmds<Msg>) {
+    match msg {
+        .Add => s.rows.push("New")
+        .Drop(i) => { let _ = s.rows.remove(i) ?? "" }
+        .Name(text) => s.name = text
+        .Loud(on) => s.is_loud = on
+        .About(on) => s.has_about = on
+        .Menu(on) => s.has_menu = on
+    }
+}
+
+impl vein.App<Msg> for Shop {
+    fn init(mut s: Shop, mut c: vein.Cmds<Msg>) { init(mut s, mut c) }
+    fn view(s: Shop, mut v: vein.View<Msg>) { view(s, mut v) }
+    fn on(mut s: Shop, move msg: Msg, mut c: vein.Cmds<Msg>) { on(mut s, move msg, mut c) }
+}

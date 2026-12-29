@@ -1,0 +1,13 @@
+/// Points at the views of an app made with Vein, by atresnjo, and copies their source location.
+Package {
+    name: "veintap.native_vein"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "vein", allow_ffi: true }
+        Dep { name: "veintap" }
+        Dep { name: "veintap.index" }
+        Dep { name: "veintap.native" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

@@ -1,0 +1,176 @@
+/// Reads a laid out `vein.Frame`: where each node is and which calls could have made it.
+///
+/// Vein keeps no call places. But it numbers each node by the key in its call, and keeps the frame that is on
+/// the screen, with every place in it.
+namespace veintap.native_vein
+
+const NONE: u32 = 0xffff_ffff
+
+/// How far a scroll view is scrolled, as the host last said.
+@derive(Copy)
+pub struct Offset { id: u64, x: f32 = 0.0, y: f32 = 0.0, zoom: f32 = 1.0 }
+
+fn draws(f: vein.Frame, at: u64) -> bool {
+    let node = f.nodes[at]
+    if node.kind != vein.K_BOX && node.kind != vein.K_SCROLL && node.kind < vein.K_FLOATING { return true }
+    let s = node.style
+    s.bg != vein.CLEAR || s.shadow || (s.border_w > 0.0 && s.border != vein.CLEAR)
+}
+
+fn tag_of(node: vein.Node) -> str {
+    let kind = node.kind
+    if kind == vein.K_TEXT { return "text" }
+    if kind == vein.K_BUTTON { return "button" }
+    if kind == vein.K_FIELD || kind == vein.K_AREA { return "field" }
+    if kind == vein.K_SWITCH { return "switch" }
+    if kind == vein.K_ICON { return "icon" }
+    if kind == vein.K_SCROLL { return "scroll" }
+    if kind == vein.K_CANVAS { return "canvas" }
+    if kind == vein.K_SEGMENTS { return "segments" }
+    if kind == vein.K_SPINNER { return "spinner" }
+    if kind == vein.K_TABS { return "tabs" }
+    if kind == vein.K_SHEET { return "sheet" }
+    if kind == vein.K_OVERLAY { return "overlay" }
+    if kind == vein.K_WINDOW { return "window" }
+    if kind == vein.K_NATIVE { return "native" }
+    match node.flow { .Row => "row", .Stack => "stack", .Leaf => "rect", .List(_) => "list", _ => "col" }
+}
+
+fn is_control(f: vein.Frame, at: u64) -> bool {
+    let node = f.nodes[at]
+    node.flags & (vein.F_TAP | vein.F_PRESS) != 0 || node.kind == vein.K_BUTTON || node.kind == vein.K_SWITCH || node.kind == vein.K_SEGMENTS || node.kind == vein.K_TABS
+}
+
+fn text_of(f: vein.Frame, at: u64) -> str {
+    let kind = f.nodes[at].kind
+    if kind == vein.K_NATIVE || kind == vein.K_CANVAS { "" } else { std.text.from_utf8_lossy(f.text_of(at)) }
+}
+
+/// What a call for this node may spell out: its text, or for a box its name or the text right in it, as in a badge.
+fn said_by(f: vein.Frame, at: u64) -> str {
+    let text = text_of(f, at)
+    let node = f.nodes[at]
+    if !text.is_empty() || node.flow is .Leaf { return text }
+    let named = f.name(at)
+    if !named.is_empty() { return named }
+    if node.end.to_u64() > at + 1 && f.nodes[at + 1].kind == vein.K_TEXT { text_of(f, at + 1) } else { "" }
+}
+
+/// What the node says: its accessible name, its own text, or for something to press, the texts in it.
+fn label_of(f: vein.Frame, at: u64) -> str {
+    let named = f.name(at)
+    if !named.is_empty() { return named }
+    if !is_control(f, at) || f.nodes[at].kind != vein.K_BOX { return text_of(f, at) }
+    let out = ""
+    for i in at + 1..f.nodes[at].end.to_u64() {
+        if f.nodes[i].kind != vein.K_TEXT { continue }
+        if !out.is_empty() { out.push(" ") }
+        out.push(text_of(f, i))
+    }
+    out
+}
+
+/// The node that has a coordinate space of its own around `at`: a sheet, an overlay or a second window. The
+/// host decides where on the screen it stands, so nothing is known of it but its size.
+fn surface_of(f: vein.Frame, at: u64) -> Option<u64> {
+    let next = at.to_u32()
+    while next != NONE {
+        if f.nodes[next.to_u64()].kind >= vein.K_FLOATING { return .Some(next.to_u64()) }
+        next = f.nodes[next.to_u64()].parent
+    }
+    .None
+}
+
+fn is_ours(node: vein.Node) -> bool { node.key == vein.key_hash(COVER) || node.key == vein.key_hash(PANEL) || node.key == vein.key_hash(SHORTCUT) }
+
+/// The frame on the screen, with places for what is in `surface`, or in the window itself when that is `None`.
+pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: vein.Frame, surface: Option<u64>) -> veintap.native.Shot {
+    let window = ui.Rect.zero()
+    if surface is .Some(at) { window = ui.Rect { x: 0.0, y: 0.0, w: f.nodes[at].w, h: f.nodes[at].h } }
+    else { for node in f.nodes { if node.parent == NONE && node.kind < vein.K_FLOATING && node.w * node.h > window.w * window.h { window = ui.Rect { x: 0.0, y: 0.0, w: node.w, h: node.h } } } }
+    let out = veintap.native.Shot { window }
+    // What a call without a block draws is its own.
+    let owned: Vec<bool> = []
+    let far: Vec<bool> = []
+    // Where the content of each node starts, and how much that is enlarged.
+    let origins: Vec<Offset> = []
+    for i in 0..f.nodes.len() {
+        let node = f.nodes[i]
+        let parent: Option<u64> = if node.parent == NONE { .None } else { .Some(node.parent.to_u64()) }
+        let is_floating = node.kind >= vein.K_FLOATING
+        let from = Offset { id: 0 }
+        let clip: Option<ui.Rect> = .None
+        let is_part = false
+        let is_owned = false
+        // A list puts each item in a view of its own, with the key of the item.
+        let is_item = parent is .Some(p) && f.nodes[p].flow is .List(_)
+        let is_hidden = is_ours(node) || node.kind == vein.K_COMMAND || node.kind == vein.K_LISTEN || node.kind == vein.K_MENU_ITEM
+            || node.style.opacity <= 0.0 || f.facet_at(i, vein.FACET_UNSEEN) != 0
+        if parent is .Some(p) {
+            if !is_floating {
+                from = origins[p]
+                clip = out.items[p].clip
+                if f.nodes[p].kind == vein.K_SCROLL {
+                    let seen = out.items[p].rect
+                    clip = if clip is .Some(outer) { .Some(both(outer, seen)) } else { .Some(seen) }
+                }
+            }
+            if out.items[p].is_hidden { is_hidden = true }
+            // A stack of pages shows only the last.
+            if f.nodes[p].kind == vein.K_NATIVE && text_is(f, p, "navstack") && node.end != f.nodes[p].end { is_hidden = true }
+            if owned[p] { is_owned = true } else if !out.items[p].sites.is_empty() {
+                is_owned = true
+                for k in out.items[p].sites { if source.draws[k.to_u64()] || source.index.sites[k.to_u64()].component { is_owned = false } }
+            }
+            is_part = is_owned
+        }
+        let is_here = if surface_of(f, i) is .Some(at) { surface == .Some(at) } else { surface is .None }
+        // A floating node starts its own space, and its layout place in the parent means nothing.
+        let rect = ui.Rect { x: 0.0, y: 0.0, w: node.w, h: node.h }
+        if !is_floating { rect = ui.Rect { x: from.x + node.x * from.zoom, y: from.y + node.y * from.zoom, w: node.w * from.zoom, h: node.h * from.zoom } }
+        let inside = Offset { id: 0, x: rect.x, y: rect.y, zoom: from.zoom }
+        if node.kind == vein.K_SCROLL { for each in scrolls { if each.id == node.id { inside.x -= each.x; inside.y -= each.y; inside.zoom *= each.zoom } } }
+        origins.push(inside)
+        owned.push(is_owned)
+        let found = if is_part || is_item || is_ours(node) { Found {} } else { calls.find(source, node, said_by(f, i), sites_around(out, parent), owner_before(source, out, parent)) }
+        far.push(found.is_far)
+        out.items.push(veintap.native.Item {
+            id: node.id, parent, rect: if is_here { rect } else { ui.Rect.zero() }, clip: if is_here { clip } else { .None }
+            is_part, is_hidden, is_painted: !is_hidden && draws(f, i), is_control: is_control(f, i), tag: tag_of(node), label: label_of(f, i)
+            sites: found.sites.clone()
+        })
+    }
+    out.agree(source)
+    // One place that is right, the call around, is better than a list of places that may be.
+    for i in 0..out.items.len() { if far[i] && out.items[i].sites.len() > 1 { out.items[i].sites = [] } }
+    out
+}
+
+fn text_is(f: vein.Frame, at: u64, text: str) -> bool { std.text.from_utf8_lossy(f.text_of(at)) == text }
+
+fn both(a: ui.Rect, b: ui.Rect) -> ui.Rect {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    ui.Rect { x, y, w: std.num.max(std.num.min(a.right(), b.right()) - x, 0.0), h: std.num.max(std.num.min(a.bottom(), b.bottom()) - y, 0.0) }
+}
+
+/// The calls of the nearest element around that has any.
+fn sites_around(shot: veintap.native.Shot, parent: Option<u64>) -> Vec<u32> {
+    let next = parent
+    while next is .Some(at) {
+        if !shot.items[at].sites.is_empty() { return shot.items[at].sites.clone() }
+        next = shot.items[at].parent
+    }
+    []
+}
+
+/// The function that made the nearest element before the next one, in the same parent, whose call is known for sure.
+fn owner_before(source: veintap.native.Source, shot: veintap.native.Shot, parent: Option<u64>) -> str {
+    let i = shot.items.len()
+    while i > 0 {
+        i -= 1
+        if parent == .Some(i) { return "" }
+        if shot.items[i].parent == parent && shot.items[i].sites.len() == 1 { return source.index.sites[shot.items[i].sites[0].to_u64()].owner.clone() }
+    }
+    ""
+}
