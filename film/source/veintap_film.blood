@@ -1,0 +1,1728 @@
+/// Veintap, the launch film and its short clips: a page of a Blood app, the picker, and a coding agent.
+///
+/// The page is a real one (page/src/main.blood) and so is every text that is copied; the boxes below were
+/// measured in Chrome. The film draws them again, in CSS pixels, and a camera turns those into points.
+/// The stage is 960 x 540 points, and a page fills it at 720 x 405 CSS pixels.
+namespace bloodshot.veintap_film
+
+// The page, as in page/desk.css.
+priv const CLOT: ui.Color = ui.Color.srgb(13u8, 3u8, 4u8, 1.0)
+priv const BLOOD: ui.Color = ui.Color.srgb(179u8, 0u8, 27u8, 1.0)
+priv const BONE: ui.Color = ui.Color.srgb(251u8, 238u8, 234u8, 1.0)
+
+/// The colours of the page and of the agent's window. The widget and the blood are the same in both looks.
+@derive(Copy)
+pub struct Look {
+    priv light: f32, priv back: ui.Color, priv card: ui.Color, priv card_line: ui.Color, priv ink: ui.Color, priv dim: ui.Color
+    /// `dim` for text on the bare page.
+    priv quiet: ui.Color
+    /// The same under the outline's tint.
+    priv picked: ui.Color, priv picked_dim: ui.Color
+    priv window: ui.Color, priv edge: ui.Color, priv prompt: ui.Color, priv lit: ui.Color, priv found: ui.Color, priv key: ui.Color
+    priv old_row: ui.Color, priv old_ink: ui.Color, priv new_row: ui.Color, priv new_ink: ui.Color
+}
+
+priv fn rgb(r: u8, g: u8, b: u8) -> ui.Color { ui.Color.srgb(r, g, b, 1.0) }
+
+priv fn dark() -> Look {
+    Look {
+        light: 0.0, back: CLOT, card: rgb(28u8, 6u8, 8u8), card_line: ui.Color.clear(), ink: BONE, dim: rgb(207u8, 169u8, 163u8)
+        quiet: rgb(207u8, 169u8, 163u8), picked: rgb(248u8, 217u8, 215u8), picked_dim: rgb(209u8, 155u8, 151u8)
+        window: rgb(22u8, 5u8, 7u8), edge: rgb(74u8, 22u8, 27u8), prompt: rgb(255u8, 90u8, 95u8), lit: rgb(98u8, 2u8, 17u8), found: rgb(143u8, 13u8, 28u8)
+        key: rgb(44u8, 12u8, 15u8), old_row: rgb(62u8, 9u8, 16u8), old_ink: rgb(255u8, 150u8, 150u8), new_row: rgb(14u8, 46u8, 25u8), new_ink: rgb(122u8, 214u8, 146u8)
+    }
+}
+
+priv fn light() -> Look {
+    Look {
+        light: 1.0, back: rgb(247u8, 239u8, 233u8), card: rgb(255u8, 250u8, 246u8), card_line: rgb(220u8, 189u8, 180u8), ink: rgb(26u8, 6u8, 7u8), dim: rgb(90u8, 54u8, 52u8)
+        quiet: rgb(58u8, 28u8, 28u8), picked: rgb(46u8, 8u8, 11u8), picked_dim: rgb(104u8, 52u8, 51u8)
+        window: rgb(255u8, 250u8, 246u8), edge: rgb(220u8, 189u8, 180u8), prompt: rgb(143u8, 13u8, 28u8), lit: rgb(255u8, 222u8, 219u8), found: rgb(255u8, 190u8, 187u8)
+        key: rgb(255u8, 250u8, 246u8), old_row: rgb(253u8, 224u8, 222u8), old_ink: rgb(143u8, 16u8, 32u8), new_row: rgb(221u8, 241u8, 225u8), new_ink: rgb(18u8, 88u8, 42u8)
+    }
+}
+
+// The widget's words, as in packages/web/style.blood. Its shapes are in the shaders.
+priv const TEXT: ui.Color = ui.Color.srgb(255u8, 241u8, 239u8, 1.0)
+priv const SOFT: ui.Color = ui.Color.srgb(239u8, 185u8, 179u8, 1.0)
+
+priv const FACE_TEXT: u8 = 20u8
+priv const FACE_BOLD: u8 = 21u8
+priv const FACE_MONO: u8 = 22u8
+
+priv const HOME: str = "target/film"
+priv const REPO: str = "traves-theberge.github.io/veintap"
+priv const TAGLINE: str = "Latches onto an element and draws out its source."
+priv const COMMENT: str = "make this bigger"
+/// What Veintap copied from the page.
+priv const COPIED: [str; 4] = [
+    "[<strong class=\"count\">1,284</strong> in desk.stat_card (at src/main.blood:7:9)]",
+    "  in desk.stat_card <article> (at src/main.blood:4:5)",
+    "  in desk.page <section> (at src/main.blood:22:9)",
+    "  in desk.page <main> (at src/main.blood:20:5)",
+]
+priv const PLACE: str = "src/main.blood:7:9"
+priv const OLD_LINE: str = "- v.strong { v => v.class(\"count\"); v.text(count) }"
+priv const NEW_LINE: str = "+ v.strong { v => v.class(\"count big\"); v.text(count) }"
+
+/// Points per CSS pixel when the whole page is seen.
+priv const WIDE: f32 = 1.33333
+priv const CLOSE: f32 = 1.95
+/// Seconds that the toolbar's drop takes to swell and fall.
+priv const DRIP_S: f32 = 4.7
+priv const NEVER: u64 = 900000
+
+/// When things happen, in milliseconds. Picture and sound both read them.
+@derive(Copy)
+pub struct Cues {
+    priv open: u64 = NEVER
+    priv enter: u64 = 100
+    priv on: u64 = NEVER
+    priv card: u64 = NEVER
+    priv number: u64 = NEVER
+    priv menu: u64 = NEVER
+    priv rail: u64 = NEVER
+    priv comment: u64 = NEVER
+    priv path: u64 = NEVER
+    priv back: u64 = NEVER
+    priv ask: u64 = NEVER
+    priv typing: u64 = NEVER
+    priv send: u64 = NEVER
+    priv leave: u64 = NEVER
+    priv paste: u64 = NEVER
+    priv place: u64 = NEVER
+    priv old: u64 = NEVER
+    priv new: u64 = NEVER
+    priv grow: u64 = NEVER
+    /// The agent goes, and the whole page is seen again.
+    priv part: u64 = NEVER
+    // The second time: several elements.
+    priv on2: u64 = NEVER
+    priv one: u64 = NEVER
+    priv two: u64 = NEVER
+    priv three: u64 = NEVER
+    priv done: u64 = NEVER
+    priv out: u64 = NEVER
+    priv libs: u64 = NEVER
+    priv flood: u64 = NEVER
+    priv cover: u64 = NEVER
+    priv fall: u64 = NEVER
+    priv name: u64 = NEVER
+    priv address: u64 = NEVER
+    priv end: u64
+}
+
+priv fn main_cues() -> Cues {
+    Cues {
+        open: 2750, enter: 3100, on: 4000, card: 4500, number: 5750, menu: 7500, rail: 8000, comment: 8500, ask: 8900, typing: 9500, send: 11250
+        leave: 13000, paste: 14000, place: 14750, old: 17000, new: 17500, grow: 18250, part: 20250, on2: 21250, one: 22500, two: 23500, three: 24500, done: 25500, out: 27250
+        libs: 27750, flood: 32000, cover: 33000, fall: 36000, name: 36750, address: 38000, end: 41000
+    }
+}
+
+/// Point at the part you mean, click, paste: the agent has the line.
+priv fn loop_cues() -> Cues {
+    Cues { on: 400, card: 900, number: 1750, send: 3000, leave: 4100, paste: 4750, place: 5150, part: 7200, end: 8000 }
+}
+
+priv fn pick_cues() -> Cues { Cues { on: 300, number: 800, send: 1700, leave: 2450, paste: 2950, place: 3200, part: 5250, end: 6000 } }
+
+priv fn several_cues() -> Cues { Cues { on2: 500, one: 1650, two: 2500, three: 3350, done: 4100, out: 5250, end: 6000 } }
+
+priv fn comment_cues() -> Cues {
+    Cues { on: 300, number: 750, menu: 1500, rail: 1850, comment: 2300, ask: 2700, typing: 3000, send: 4350, leave: 5300, part: 5300, end: 6000 }
+}
+
+priv fn menu_cues() -> Cues {
+    Cues { on: 300, number: 750, menu: 1500, rail: 2000, comment: 2500, path: 3000, back: 3500, send: 4100, leave: 5250, part: 5250, end: 6000 }
+}
+
+pub struct Film {
+    priv cues: Cues
+    priv look: Look
+    priv text: bloodshot.FaceTable
+    priv bold: bloodshot.FaceTable
+    priv mono: bloodshot.FaceTable
+    priv sheet: bloodshot.gpu.ShaderId
+    priv ring: bloodshot.gpu.ShaderId
+    priv panel: bloodshot.gpu.ShaderId
+    priv title: bloodshot.gpu.ShaderId
+    priv name: bloodshot.gpu.ShaderId
+}
+
+/// Where the camera is: a place of the page in CSS pixels is at `x * k + ox` on the stage.
+@derive(Copy)
+priv struct Cam { k: f32, ox: f32, oy: f32 }
+
+priv fn Cam.rect(c: Cam, r: ui.Rect) -> ui.Rect { ui.Rect.new(r.x * c.k + c.ox, r.y * c.k + c.oy, r.w * c.k, r.h * c.k) }
+/// The same place on the stage for `(x, y)`, and things `s` times as large around it.
+priv fn Cam.zoomed(c: Cam, x: f32, y: f32, s: f32) -> Cam {
+    Cam { k: c.k * s, ox: c.ox + x * c.k * (1.0 - s), oy: c.oy + y * c.k * (1.0 - s) }
+}
+
+/// The camera that text in a layer is drawn with; the layer is then moved and scaled as one picture.
+priv const REF: Cam = Cam { k: 1.95, ox: -200.0, oy: -190.0 }
+priv fn Cam.over(c: Cam, r: Cam) -> bloodshot.gpu.LayerTransform {
+    let s = c.k / r.k
+    bloodshot.gpu.LayerTransform { sx: s, sy: s, tx: c.ox - r.ox * s, ty: c.oy - r.oy * s }
+}
+
+@derive(Copy)
+priv struct Ink { x: f32, y: f32, pt: f32, ink: ui.Color }
+
+priv fn between(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+priv fn softened(u: f32) -> f32 { u * u * (3.0 - 2.0 * u) }
+priv fn faded(c: ui.Color, a: f32) -> ui.Color { bloodshot.with_alpha(c, ui.clamp01(a)) }
+priv fn snap(t: u64, at: u64, dur: u64) -> f32 { bloodshot.snap_window(t, bloodshot.ms(at), bloodshot.ms(dur)) }
+priv fn eased(t: u64, at: u64, dur: u64, e: bloodshot.Ease) -> f32 { bloodshot.curve_window(t, bloodshot.ms(at), bloodshot.ms(dur), e) }
+priv fn whip(t: u64, at: u64, dur: u64) -> f32 { eased(t, at, dur, bloodshot.Ease.CubicInOut) }
+/// `--run` of the widget's style.
+priv fn run(t: u64, at: u64, dur: u64) -> f32 { eased(t, at, dur, bloodshot.Ease.QuintOut) }
+priv fn ramp(t: u64, at: u64, dur: u64) -> f32 { bloodshot.ramp(t, bloodshot.ms(at), bloodshot.ms(dur)) }
+priv fn is_after(t: u64, at: u64) -> bool { t >= bloodshot.ms(at) }
+/// Seconds since `at`; 0 before it.
+priv fn since(t: u64, at: u64) -> f32 { if is_after(t, at) { bloodshot.secs(t - bloodshot.ms(at)) } else { 0.0 } }
+priv fn mixed(a: ui.Rect, b: ui.Rect, u: f32) -> ui.Rect {
+    ui.Rect.new(between(a.x, b.x, u), between(a.y, b.y, u), between(a.w, b.w, u), between(a.h, b.h, u))
+}
+
+/// `y` is the middle of the line, as in CSS.
+priv fn put(f: bloodshot.FaceTable, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, text: str, l: Ink) {
+    f.draw_text(mut v, mut stage, key, text, l.x, l.y - bloodshot.line_height(l.pt) * 0.5, l.pt, l.ink, 0.0, 0)
+}
+
+/// The same, in the page's own pixels.
+priv fn page_put(f: bloodshot.FaceTable, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, c: Cam, key: str, text: str, l: Ink) {
+    put(f, mut v, mut stage, key, text, Ink { x: l.x * c.k + c.ox, y: l.y * c.k + c.oy, pt: l.pt * c.k, ink: l.ink })
+}
+
+/// A box with round corners, like the browser's; it may lie partly outside the frame.
+priv fn framed(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, r: ui.Rect, radius: f32, fill: ui.Color, border: ui.Color) {
+    if r.w <= 0.01 || r.h <= 0.01 || fill.a <= 0.001 { return }
+    let g = stage.place_at(mut v, "${key}_p", r.x, r.y, r.w, r.h)
+    let st = v.style(ui.Style {
+        radius, corners: ui.CornerShape.Rounded, border_w: if border.a > 0.001 { 1.0 } else { 0.0 }
+        bg: .Some(fill), border: if border.a > 0.001 { .Some(border) } else { .None }
+    })
+    let body = v.open_stack(key, ui.Box { style: st, w: ui.Sizing.Fixed { pt: r.w }, h: ui.Sizing.Fixed { pt: r.h } })
+    v.end(move body)
+    v.end(move g)
+}
+
+priv fn slab(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, r: ui.Rect, radius: f32, fill: ui.Color) {
+    framed(mut v, mut stage, key, r, radius, fill, ui.Color.clear())
+}
+
+// ── The page ─────────────────────────────────────────────────────────────────────────────────────
+
+priv const CARD_X: [f32; 3] = [124.0, 286.0, 448.0]
+priv const CARD_Y: f32 = 128.0
+priv const CARD_W: f32 = 148.0
+priv const CARD_H: f32 = 100.0
+priv const CARD: ui.Rect = ui.Rect { x: 286.0, y: 128.0, w: 148.0, h: 100.0 }
+priv const NUMBER: ui.Rect = ui.Rect { x: 304.0, y: 168.0, w: 82.59, h: 40.0 }
+priv const BAR: ui.Rect = ui.Rect { x: 335.0, y: 363.0, w: 50.0, h: 26.0 }
+
+/// How much of the agent's edit the page shows.
+priv fn grown(q: Cues, t: u64) -> f32 { eased(t, q.grow, 460, bloodshot.Ease.CubicInOut) }
+
+/// The box of a card's number, before and after the edit.
+priv fn number_box(i: u64, is_big: bool) -> ui.Rect {
+    let small = [39.78f32, 82.59, 73.61]
+    let large = [54.7f32, 113.58, 101.2]
+    if is_big { ui.Rect.new(CARD_X[i] + 18.0, 164.0, large[i], 48.0) } else { ui.Rect.new(CARD_X[i] + 18.0, 168.0, small[i], 40.0) }
+}
+
+/// `a` is how much of the page is there, `far` of what is not close to the cards.
+priv fn page_boxes(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, c: Cam, a: f32, far: f32) {
+    let k = f.look
+    if far > 0.004 { slab(mut v, mut stage, "main", c.rect(ui.Rect.new(508.44, 30.0, 87.56, 36.0)), 9.0 * c.k, faded(BLOOD, a * far * 1.2)) }
+    for i in 0..3 {
+        framed(mut v, mut stage, "card$i", c.rect(ui.Rect.new(CARD_X[i], CARD_Y, CARD_W, CARD_H)), 12.0 * c.k, faded(k.card, a), if k.light > 0.5 { faded(k.card_line, a) } else { ui.Color.clear() })
+    }
+}
+
+/// How much of the outline's tint is on a card's number, and on its other text.
+priv fn tint(q: Cues, t: u64, i: u64) -> (f32, f32) {
+    if is_second(q, t) {
+        let at = if i == 0 { q.one } else if i == 1 { q.two } else { q.three }
+        return (ramp(t, at - REST + (if i == 0 { 0 } else { HOP / 2 }), 160) * (1.0 - ramp(t, q.out, 250)), 0.0)
+    }
+    if i != 1 { return (0.0, 0.0) }
+    let card = if q.card < q.number { ramp(t, q.card, 160) * (1.0 - ramp(t, q.number, 100)) } else { 0.0 }
+    (std.num.max<f32>(card, ramp(t, q.number, 160)) * (1.0 - ramp(t, q.leave, 250)), card)
+}
+
+priv fn page_words(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64, c: Cam, a: f32, far: f32) {
+    let k = f.look
+    if far > 0.004 {
+        let r = Cam { k: WIDE, ox: 0.0, oy: 0.0 }
+        stage.layer_begin(v, c.over(r))
+        stage.bleed_begin(v)
+        page_put(f.bold, mut v, mut stage, r, "head", "Give blood today", Ink { x: 124.0, y: 48.0, pt: 28.0, ink: faded(k.ink, a * far) })
+        page_put(f.bold, mut v, mut stage, r, "donate", "Donate", Ink { x: 526.44, y: 48.0, pt: 15.0, ink: faded(BONE, a * far) })
+        stage.bleed_end(v)
+        stage.layer_end(v)
+    }
+    let names = ["In stock", "Donors", "Next drive"]
+    let counts = ["96", "1,284", "9:00"]
+    let grows = f.cues.grow != NEVER
+    stage.layer_begin(v, c.over(REF))
+    stage.bleed_begin(v)
+    for i in 0..3 {
+        let x = CARD_X[i] + 18.0
+        page_put(f.text, mut v, mut stage, REF, "name$i", names[i], Ink { x, y: 155.0, pt: 14.0, ink: faded(bloodshot.mix_color(k.dim, k.picked_dim, tint(f.cues, t, i).1), a) })
+        if !grows { page_put(f.bold, mut v, mut stage, REF, "count$i", counts[i], Ink { x, y: 188.0, pt: 32.0, ink: faded(bloodshot.mix_color(k.ink, k.picked, tint(f.cues, t, i).0), a) }) }
+    }
+    stage.bleed_end(v)
+    stage.layer_end(v)
+    if !grows { return }
+    // One function draws the three cards, so the edit changes all of them.
+    let big = between(32.0, 44.0, grown(f.cues, t)) / 44.0
+    for i in 0..3 {
+        let x = CARD_X[i] + 18.0
+        stage.layer_begin(v, c.zoomed(x, 188.0, big).over(REF))
+        stage.bleed_begin(v)
+        page_put(f.bold, mut v, mut stage, REF, "count$i", counts[i], Ink { x, y: 188.0, pt: 44.0, ink: faded(bloodshot.mix_color(k.ink, k.picked, tint(f.cues, t, i).0), a) })
+        stage.bleed_end(v)
+        stage.layer_end(v)
+    }
+}
+
+/// How close the camera is: 0 the whole page, 1 the cards and the widget.
+priv fn closeness(q: Cues, t: u64) -> f32 {
+    if is_second(q, t) { return whip(t, q.on2 + 350, 1150) * (1.0 - whip(t, q.out, if q.libs == NEVER { q.end - q.out } else { 750 })) }
+    let from = if q.card < q.number { q.card + 450 } else { q.on }
+    whip(t, from, 1250) * (1.0 - whip(t, if q.paste == NEVER { q.part } else { q.leave - 100 }, if q.paste == NEVER { 750 } else { 900 }))
+}
+
+/// How much the agent's window has pushed the page up.
+priv fn pushed(q: Cues, t: u64) -> f32 { if q.paste == NEVER { 0.0 } else { whip(t, q.leave - 100, 900) * (1.0 - whip(t, q.part, 800)) } }
+
+/// The camera: the whole page, close to the widget, then the cards above the agent's window.
+priv fn camera(q: Cues, t: u64) -> Cam {
+    // It keeps the cards and what hangs under them in the middle.
+    // Each rests on a whole pixel, so that the text is sharp.
+    let fy = between(between(between(382.0, 460.0, whip(t, q.menu, 450)), 405.5, whip(t, q.ask, 450)), 382.0, whip(t, q.send, 450)) / CLOSE
+    if is_second(q, t) { fy = 344.0 / 1.75 }
+    // The labels of several elements reach further to the sides.
+    let near = if is_second(q, t) { 1.75f32 } else { CLOSE }
+    let k = between(WIDE, near, closeness(q, t))
+    // The point of the page in the middle of the frame moves in a straight line on the screen.
+    let u = (k - WIDE) / (near - WIDE) * near / k
+    let c = Cam { k, ox: 480.0 - 360.0 * k, oy: 270.0 - between(202.5, fy, u) * k }
+    let low = Cam { k: 1.5, ox: -60.0, oy: -138.0 }
+    let away = pushed(q, t)
+    Cam { k: between(c.k, low.k, away), ox: between(c.ox, low.ox, away), oy: between(c.oy, low.oy, away) }
+}
+
+// ── The picker ───────────────────────────────────────────────────────────────────────────────────
+
+/// The first time it picks one element, the second time several.
+priv fn is_second(q: Cues, t: u64) -> bool { q.on2 != NEVER && t + bloodshot.ms(500) >= bloodshot.ms(q.on2) }
+/// When it starts to pick and when it stops, this time.
+priv fn turn_of(q: Cues, t: u64) -> (u64, u64) { if is_second(q, t) { (q.on2, q.done) } else { (q.on, q.send) } }
+priv fn is_picking(q: Cues, t: u64) -> bool { let (on, off) = turn_of(q, t); is_after(t, on) && !is_after(t, off) }
+/// How long before a click the pointer is on the element.
+priv const REST: u64 = 420
+/// How long the outline and the label take from one element to the next.
+priv const HOP: u64 = 400
+
+/// The pointer, in the page's pixels.
+priv fn hand(q: Cues, t: u64) -> (f32, f32) {
+    if is_second(q, t) {
+        let (x, y) = (250.0f32, 318.0f32)
+        let ats = [q.one, q.two, q.three]
+        for i in 0..3 {
+            let b = number_box(i, q.grow != NEVER)
+            let u = whip(t, ats[i] - REST - 380, 500)
+            x = between(x, b.x + b.w * 0.5, u)
+            y = between(y, 203.0, u)
+        }
+        let u = whip(t, q.out - 100, 600)
+        return (between(x, 610.0, u), between(y, 300.0, u))
+    }
+    let (x, y) = (470.0f32, 330.0f32)
+    let has_card = q.card < q.number
+    let stops: [(u64, u64, f32, f32); 7] = [
+        (q.enter, if has_card { q.card - 60 - q.enter } else { q.number - 60 - q.enter }, if has_card { 410.0 } else { 345.3 }, if has_card { 206.0 } else { 203.0 })
+        (q.number - 420, 440, 345.3, 203.0)
+        (q.rail - 260, 300, 352.0, 270.0)
+        (q.comment - 200, 260, 355.0, 298.0)
+        (q.path - 200, 260, 357.0, 326.0)
+        (q.back - 200, 300, 352.0, 270.0)
+        (q.leave - 200, 700, 480.0, 268.0)
+    ]
+    for (at, dur, tx, ty) in stops {
+        if at >= NEVER - 1000 { continue }
+        let u = whip(t, at, dur)
+        x = between(x, tx, u)
+        y = between(y, ty, u)
+    }
+    (x, y)
+}
+
+priv fn pointer(q: Cues, mut stage: bloodshot.Stage, t: u64, c: Cam) {
+    let seen = if is_second(q, t) { ramp(t, q.on2 - 400, 160) * (1.0 - ramp(t, q.out + 200, 160)) }
+        else { ramp(t, q.enter, 160) * (1.0 - ramp(t, if q.typing == NEVER { q.leave + 200 } else { q.typing }, 160)) }
+    if seen <= 0.0 { return }
+    let (px, py) = hand(q, t)
+    let (x, y) = (px * c.k + c.ox, py * c.k + c.oy)
+    // Points for a pointer of the size that a system draws, a little less close than the page.
+    let s = std.f32.sqrt(c.k / WIDE) * WIDE * 1.15
+    let is_menu = is_after(t, q.menu + 120) && !is_after(t, q.send)
+    if is_picking(q, t) && !is_menu {
+        for (w, l, tone) in [(3.4f32, 9.2f32, CLOT), (1.5, 8.2, BONE)] {
+            let (hw, hl) = (w * 0.5 * s, l * s)
+            stage.fill_polygon([pt(x - hw, y - hl), pt(x + hw, y - hl), pt(x + hw, y + hl), pt(x - hw, y + hl)], tone, seen)
+            stage.fill_polygon([pt(x - hl, y - hw), pt(x + hl, y - hw), pt(x + hl, y + hw), pt(x - hl, y + hw)], tone, seen)
+        }
+        // The bone cross is drawn once more over the dark one that crosses it.
+        let (hw, hl) = (0.75 * s, 8.2 * s)
+        stage.fill_polygon([pt(x - hw, y - hl), pt(x + hw, y - hl), pt(x + hw, y + hl), pt(x - hw, y + hl)], BONE, seen)
+        return
+    }
+    arrow_piece(mut stage, (x, y, s), [(-1.3, -3.0), (-1.3, 17.6), (3.4, 13.8), (13.0, 11.9)], CLOT, seen)
+    arrow_piece(mut stage, (x, y, s), [(2.3, 11.7), (5.3, 18.9), (9.8, 17.0), (6.8, 9.9)], CLOT, seen)
+    arrow_piece(mut stage, (x, y, s), [(0.0, 0.0), (0.0, 14.8), (3.5, 11.6), (10.4, 10.6)], BONE, seen)
+    arrow_piece(mut stage, (x, y, s), [(3.1, 10.4), (5.9, 17.1), (8.3, 16.1), (5.5, 9.5)], BONE, seen)
+}
+
+priv fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+priv fn arrow_piece(mut stage: bloodshot.Stage, at: (f32, f32, f32), dots: [(f32, f32); 4], ink: ui.Color, a: f32) {
+    let (x, y, s) = at
+    stage.fill_polygon([pt(x + dots[0].0 * s, y + dots[0].1 * s), pt(x + dots[1].0 * s, y + dots[1].1 * s), pt(x + dots[2].0 * s, y + dots[2].1 * s), pt(x + dots[3].0 * s, y + dots[3].1 * s)], ink, a)
+}
+
+/// An outline: its box, corner, the wake behind it, when its flood drains and how much of it all there is.
+@derive(Copy)
+priv struct Ring { r: ui.Rect, corner: f32 = 4.0, wake: ui.Rect, wet: f32 = 0.0, send: u64, a: f32 }
+
+priv fn ring(f: Film, mut stage: bloodshot.Stage, t: u64, c: Cam, g: Ring, under: bool) {
+    let run_out = if is_after(t, g.send) { ramp(t, g.send, 620) } else { 1.0 }
+    let flood = eased(t, g.send + 90, 530, bloodshot.Ease.Bezier { x1: 0.55, y1: 0.0, x2: 0.25, y2: 1.0 })
+    let depth = if run_out >= 1.0 { 0.0 } else { 0.72 * ui.clamp01(run_out / 0.14 + 0.28) * (1.0 - ui.clamp01((run_out - 0.88) / 0.12)) }
+    let p = bloodshot.gpu.CustomParams.zero()
+        .vec4(0, g.r.x, g.r.y, g.r.w, g.r.h)
+        .vec4(4, if under { -g.corner } else { g.corner }, c.k, c.ox, c.oy)
+        .vec4(8, g.wake.x, g.wake.y, g.wake.w, g.wake.h)
+        .vec4(12, g.wet, between(1.0, 0.06, flood), depth, g.a)
+    let left = std.num.min<f32>(g.r.x, g.wake.x) - 4.0
+    let top = std.num.min<f32>(g.r.y, g.wake.y) - 4.0
+    let right = std.num.max<f32>(g.r.x + g.r.w, g.wake.x + g.wake.w) + 4.0
+    let low = std.num.max<f32>(g.r.y + g.r.h, g.wake.y + g.wake.h) + 4.0
+    stage.shader(on_stage(c.rect(ui.Rect.new(left, top, right - left, low - top))), f.ring.stamp(p), bloodshot.secs(t), 1.0)
+}
+
+/// The first outline closes in from ten pixels away, a little too far, and back.
+priv fn latched(t: u64, at: u64, e: ui.Rect) -> ui.Rect {
+    let latch = eased(t, at, 340, bloodshot.Ease.Bezier { x1: 0.3, y1: 1.35, x2: 0.5, y2: 1.0 })
+    let grow = 10.0 * (1.0 - latch)
+    ui.Rect.new(e.x - grow, e.y - grow, e.w + grow * 2.0, e.h + grow * 2.0)
+}
+
+/// The outline runs from one element to the next; when several are picked, one stays on each.
+priv fn outline(f: Film, mut stage: bloodshot.Stage, t: u64, c: Cam, under: bool) {
+    let q = f.cues
+    if is_second(q, t) {
+        let gone = ramp(t, q.out, 250)
+        if gone >= 1.0 { return }
+        let is_big = q.grow != NEVER
+        let ats = [q.one - REST, q.two - REST, q.three - REST]
+        for i in 0..3 {
+            if !is_after(t, ats[i]) { continue }
+            let e = number_box(i, is_big)
+            let r = if i == 0 { latched(t, ats[0], e) } else { mixed(number_box(i - 1, is_big), e, softened(ramp(t, ats[i], HOP))) }
+            ring(f, mut stage, t, c, Ring { r, wake: r, send: q.done, a: (if i == 0 { ramp(t, ats[0], 160) } else { 1.0 }) * (1.0 - gone) }, under)
+        }
+        return
+    }
+    let first = std.num.min<u64>(q.card, q.number)
+    let gone = ramp(t, q.leave, 250)
+    if !is_after(t, first) || gone >= 1.0 { return }
+    let has_card = q.card < q.number
+    let is_card = has_card && !is_after(t, q.number)
+    let e = if is_card { CARD } else { NUMBER }
+    let g = Ring { r: latched(t, first, e), corner: if is_card { 12.0 } else { 4.0 }, wake: e, send: q.send, a: ramp(t, first, 160) * (1.0 - gone) }
+    if has_card && is_after(t, q.number) {
+        let u = run(t, q.number, 220)
+        g.r = mixed(CARD, NUMBER, u)
+        g.corner = between(12.0, 4.0, u)
+        // The wake is long while it runs, and draws together where it stops.
+        let w = ramp(t, q.number, 420)
+        let half = ui.Rect.new(CARD.x + 5.4, CARD.y + 12.0, CARD.w - 21.0, CARD.h - 20.0)
+        g.wake = if w < 0.3 { mixed(CARD, half, w / 0.3) } else { mixed(half, NUMBER, softened((w - 0.3) / 0.7)) }
+        g.wet = if w >= 1.0 { 0.0 } else { between(0.32, 0.06, w) }
+    }
+    ring(f, mut stage, t, c, g, under)
+}
+
+/// The part of a box that is on the stage.
+priv fn on_stage(r: ui.Rect) -> ui.Rect {
+    let (x, y) = (std.num.max<f32>(r.x, 0.0), std.num.max<f32>(r.y, 0.0))
+    ui.Rect.new(x, y, std.num.max<f32>(std.num.min<f32>(r.x + r.w, 960.0) - x, 0.0), std.num.max<f32>(std.num.min<f32>(r.y + r.h, 540.0) - y, 0.0))
+}
+
+priv const LABEL: f32 = 0.0
+priv const MENU: f32 = 1.0
+priv const ASK: f32 = 2.0
+priv const DONE: f32 = 3.0
+priv const TOOLBAR: f32 = 4.0
+
+/// What hangs under the element now: its kind, when it came, its box when it rests, where its arrow points and
+/// how many elements it speaks of.
+@derive(Copy)
+priv struct Panel { kind: f32, at: u64, r: ui.Rect, tip: f32, count: u64 = 1 }
+
+priv fn panel_at(q: Cues, t: u64) -> Option<Panel> {
+    if is_second(q, t) {
+        if is_after(t, q.out + 250) { return .None }
+        let is_big = q.grow != NEVER
+        let y: f32 = if is_big { 224.0 } else { 220.0 }
+        let tips = [142.0 + number_box(0, is_big).w * 0.5, 304.0 + number_box(1, is_big).w * 0.5, 466.0 + number_box(2, is_big).w * 0.5]
+        let xs: [f32; 5] = if is_big { [109.0, 301.0, 317.0, 472.0, 422.0] } else { [102.0, 285.0, 301.0, 459.0, 409.0] }
+        if is_after(t, q.done) { return .Some(Panel { kind: DONE, at: q.done, r: ui.Rect.new(xs[4], y, 188.89, 30.0), tip: tips[2], count: 3 }) }
+        if is_after(t, q.three) { return .Some(Panel { kind: LABEL, at: q.three, r: ui.Rect.new(xs[3], y, 88.5, 30.0), tip: tips[2], count: 3 }) }
+        if is_after(t, q.three - REST) { return .Some(Panel { kind: LABEL, at: q.three - REST, r: ui.Rect.new(xs[3], y, 88.56, 30.0), tip: tips[2], count: 2 }) }
+        if is_after(t, q.two) { return .Some(Panel { kind: LABEL, at: q.two, r: ui.Rect.new(xs[2], y, 88.56, 30.0), tip: tips[1], count: 2 }) }
+        if is_after(t, q.two - REST) { return .Some(Panel { kind: LABEL, at: q.two - REST, r: ui.Rect.new(xs[1], y, 121.23, 30.0), tip: tips[1] }) }
+        if is_after(t, q.one - REST) { return .Some(Panel { kind: LABEL, at: q.one - REST, r: ui.Rect.new(xs[0], y, 121.23, 30.0), tip: tips[0] }) }
+        return .None
+    }
+    let (x, y) = (345.3f32, 220.0f32)
+    if is_after(t, q.leave + 250) { return .None }
+    if is_after(t, q.send) { return .Some(Panel { kind: DONE, at: q.send, r: ui.Rect.new(285.0, y, 117.56, 30.0), tip: x }) }
+    if is_after(t, q.ask) { return .Some(Panel { kind: ASK, at: q.ask, r: ui.Rect.new(244.0, y, 200.0, 60.0), tip: x }) }
+    if is_after(t, q.menu) { return .Some(Panel { kind: MENU, at: q.menu, r: ui.Rect.new(260.0, y, 168.0, 122.0), tip: x }) }
+    if is_after(t, q.number) { return .Some(Panel { kind: LABEL, at: q.number, r: ui.Rect.new(285.0, y, 121.23, 30.0), tip: x }) }
+    if is_after(t, q.card) { return .Some(Panel { kind: LABEL, at: q.card, r: ui.Rect.new(349.0, 240.0, 120.14, 30.0), tip: 410.0 }) }
+    .None
+}
+
+/// The panel while it moves: it runs from the box of the one before, except the menu, which lands.
+priv fn panel_now(q: Cues, t: u64) -> Option<Panel> {
+    let .Some(p) = panel_at(q, t) else { return .None }
+    if p.kind == MENU || p.at == 0 { return .Some(p) }
+    let .Some(from) = panel_at(q, bloodshot.ms(p.at) - 1) else { return .Some(p) }
+    // From element to element it goes with the outline; on one element it only changes its size.
+    // It shrinks when its old words are gone, so that none of them hangs outside.
+    let u = if from.tip != p.tip { softened(ramp(t, p.at, HOP)) } else { run(t, p.at + (if from.r.h > p.r.h { 60 } else { 0 }), if p.count > 1 { 320 } else { 260 }) }
+    .Some(Panel { r: mixed(from.r, p.r, u), tip: between(from.tip, p.tip, u), ..p })
+}
+
+/// How much of the panel is there, and the camera that it is seen with while it lands.
+priv fn panel_view(q: Cues, t: u64, p: Panel, c: Cam) -> (f32, Cam) {
+    let is_first = p.at == std.num.min<u64>(q.card, q.number) || p.at == q.one - REST
+    let gone = ramp(t, if is_second(q, t) { q.out } else { q.leave }, 250)
+    if p.kind == MENU {
+        let land = eased(t, p.at, 240, bloodshot.Ease.Bezier { x1: 0.3, y1: 1.35, x2: 0.5, y2: 1.0 })
+        return (ramp(t, p.at, 110), c.zoomed(p.r.x + p.r.w * 0.5, p.r.y, between(0.92, 1.0, land)))
+    }
+    (if is_first { ramp(t, p.at, 160) } else { 1.0 - gone }, c)
+}
+
+/// Which row of the menu the pointer is on.
+priv fn is_on(q: Cues, t: u64, row: u64) -> bool {
+    let now = if is_after(t, q.back) { 0 } else if is_after(t, q.path) { 2 } else if is_after(t, q.comment) { 1 } else { 0 }
+    is_after(t, q.rail) && now == row
+}
+
+priv fn panel(f: Film, mut stage: bloodshot.Stage, t: u64, c: Cam, under: f32) {
+    let q = f.cues
+    let .Some(p) = panel_now(q, t) else { return }
+    let (a, n) = panel_view(q, t, p, c)
+    let own: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    if p.kind == MENU {
+        // The highlight slides from row to row.
+        let row = run(t, q.comment, 140) + run(t, q.path, 140) - 2.0 * run(t, q.back, 140)
+        own = [row, ramp(t, q.rail, 100), if is_on(q, t, 1) { 1.0 } else { 0.0 }, ramp(t, q.menu + 60, 200)]
+    }
+    if p.kind == ASK { own = [ramp(t, q.typing, 120), ramp(t, q.ask, 180), 0.0, 0.0] }
+    if p.kind == DONE { own[0] = since(t, p.at) }
+    let s = bloodshot.gpu.CustomParams.zero()
+        .vec4(0, p.r.x, p.r.y, p.r.w, p.r.h)
+        .vec4(4, if p.kind == MENU { 12.0 } else { 10.0 }, n.k, n.ox, n.oy)
+        .vec4(8, p.tip, p.kind, a, own[0])
+        .vec4(12, own[1], own[2], own[3], under)
+    let area = ui.Rect.new(p.r.x - 26.0, p.r.y - 12.0, p.r.w + 52.0, p.r.h + 46.0)
+    stage.shader(on_stage(n.rect(area)), f.panel.stamp(s), bloodshot.secs(t), 1.0)
+}
+
+/// The words of the panel. The ones before them go while they come.
+priv fn panel_words(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64, c: Cam) {
+    let q = f.cues
+    let .Some(p) = panel_now(q, t) else { return }
+    let (a, n) = panel_view(q, t, p, c)
+    let old = 1.0 - ramp(t, p.at, 60)
+    if old > 0.004 {
+        if panel_at(q, bloodshot.ms(p.at) - 1) is .Some(was) {
+            let r = if p.kind == MENU { was.r } else { p.r }
+            stage.layer_begin(v, c.over(REF))
+            stage.bleed_begin(v)
+            words(f, mut v, mut stage, t, Panel { r, ..was }, old * 0.8)
+            stage.bleed_end(v)
+            stage.layer_end(v)
+        }
+    }
+    stage.layer_begin(v, n.over(REF))
+    stage.bleed_begin(v)
+    words(f, mut v, mut stage, t, p, a)
+    stage.bleed_end(v)
+    stage.layer_end(v)
+}
+
+priv fn words(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64, p: Panel, a: f32) {
+    let q = f.cues
+    let n = REF
+    let own = p.at
+    let (x, y) = (p.r.x, p.r.y)
+    // Each new text settles from three pixels above.
+    let settle = run(t, p.at, 220)
+    let dy = -3.0 * (1.0 - settle)
+    let b = a * ramp(t, p.at + 70, 110)
+    if p.kind == LABEL && p.count > 1 {
+        page_put(f.bold, mut v, mut stage, n, "owner$own", "${p.count} elements", Ink { x: x + 10.0, y: y + 15.0 + dy, pt: 13.0, ink: faded(TEXT, b) })
+    } else if p.kind == LABEL || p.kind == ASK {
+        let tag = if p.at == q.card { ".article" } else { ".strong" }
+        let lift = if p.kind == ASK { 0.0 } else { dy }
+        page_put(f.bold, mut v, mut stage, n, "owner$own", "stat_card", Ink { x: x + 10.0, y: y + 15.0 + lift, pt: 13.0, ink: faded(TEXT, b) })
+        page_put(f.text, mut v, mut stage, n, "tag$own", tag, Ink { x: x + 10.0 + f.bold.advance("stat_card", 13.0), y: y + 15.0 + lift, pt: 13.0, ink: faded(SOFT, b) })
+    }
+    if p.kind == MENU {
+        page_put(f.text, mut v, mut stage, n, "of$own", "stat_card", Ink { x: x + 12.0, y: y + 17.0, pt: 12.0, ink: faded(SOFT, a) })
+        page_put(f.text, mut v, mut stage, n, "of2$own", ".strong", Ink { x: x + 12.0 + f.text.advance("stat_card", 12.0), y: y + 17.0, pt: 12.0, ink: faded(SOFT, a) })
+        let rows = ["Copy", "Comment", "Copy path"]
+        for i in 0..3 {
+            let late = p.at + 30 + i * 30
+            let r = run(t, late, 280)
+            page_put(f.text, mut v, mut stage, n, "row$i-$own", rows[i], Ink { x: x + 12.0, y: y + 48.0 + i.to_f32() * 28.0 - 6.0 * (1.0 - r), pt: 13.0, ink: faded(TEXT, a * ui.clamp01(r * 1.2)) })
+        }
+        let keys = "Ctrl+C"
+        let chosen = is_on(q, t, 0)
+        page_put(f.text, mut v, mut stage, n, "keys$own", keys, Ink { x: x + 156.0 - f.text.advance(keys, 11.0), y: y + 48.0, pt: 11.0, ink: faded(if chosen { TEXT } else { SOFT }, a * ramp(t, p.at + 60, 200)) })
+    }
+    if p.kind == ASK {
+        let typed = typed_at(q, t)
+        let hint = 1.0 - ramp(t, q.typing, 140)
+        let first = ramp(t, q.typing + 30, 60)
+        if hint > 0.004 {
+            page_put(f.text, mut v, mut stage, n, "hint$own", "Add a comment", Ink { x: x + 10.0, y: y + 42.0, pt: 13.0, ink: faded(SOFT, b * hint) })
+        }
+        if typed != "" {
+            page_put(f.text, mut v, mut stage, n, "ask$own", typed, Ink { x: x + 10.0, y: y + 42.0, pt: 13.0, ink: faded(TEXT, b * first) })
+        }
+        let edge = x + 10.0 + (if typed == "" { 0.0 } else { f.text.advance(typed, 13.0) })
+        slab(mut v, mut stage, "caret$own", n.rect(ui.Rect.new(edge + 0.3, y + 35.0, 1.0, 14.5)), 0.0, faded(TEXT, b))
+    }
+    if p.kind == DONE {
+        page_put(f.bold, mut v, mut stage, n, "copied$own", if p.count > 1 { "Copied ${p.count} elements" } else { "Copied" }, Ink { x: x + 35.0, y: y + 15.0 + dy, pt: 13.0, ink: faded(TEXT, b) })
+    }
+}
+
+priv fn typed_at(q: Cues, t: u64) -> str {
+    if !is_after(t, q.typing) { return "" }
+    // It ends a moment before it is sent.
+    bloodshot.typed_prefix(COMMENT, ramp(t, q.typing, q.send - q.typing - 420))
+}
+
+/// The toolbar. `turn` of its icon is towards the pointer while it picks.
+priv fn toolbar(f: Film, mut stage: bloodshot.Stage, t: u64, c: Cam, a: f32, under: f32) {
+    let q = f.cues
+    if a <= 0.004 { return }
+    let (on, off) = turn_of(q, t)
+    let lit = if is_after(t, off) { 1.0 - ramp(t, off, 200) } else { snap(t, on, 300) }
+    let long = if is_after(t, off) { 1.0 - eased(t, off, 280, bloodshot.Ease.CubicIn) }
+        else { eased(t, on, 700, bloodshot.Ease.Bezier { x1: 0.5, y1: 0.0, x2: 0.2, y2: 1.35 }) }
+    let clock = since(t, on) / DRIP_S
+    let (hx, hy) = hand(q, t)
+    // The icon points to the upper right when it rests.
+    let aim = std.f32.atan2(hx - (BAR.x + 15.0), (BAR.y + 13.0) - hy) - 0.7854
+    let turn = aim * (if is_after(t, off) { 1.0 - run(t, off, 180) } else { run(t, on, 180) })
+    let s = bloodshot.gpu.CustomParams.zero()
+        .vec4(0, BAR.x, BAR.y, BAR.w, BAR.h)
+        .vec4(4, 13.0, c.k, c.ox, c.oy)
+        .vec4(8, -1.0, TOOLBAR, a, long)
+        .vec4(12, clock - clock.floor(), lit, turn, under)
+    stage.shader(on_stage(c.rect(ui.Rect.new(BAR.x - 26.0, BAR.y - 12.0, BAR.w + 52.0, BAR.h + 60.0))), f.panel.stamp(s), bloodshot.secs(t), 1.0)
+}
+
+priv fn keycap(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, name: str, x: f32, w: f32, down: f32, a: f32, low: f32) {
+    let k = f.look
+    let y = 384.0 + low + 3.0 * down
+    slab(mut v, mut stage, "${key}u", ui.Rect.new(x, 389.0 + low, w, 42.0), 10.0, faded(k.edge, a))
+    framed(mut v, mut stage, key, ui.Rect.new(x, y, w, 42.0), 10.0, faded((if down > 0.5 { BLOOD } else { k.key }), a), faded(bloodshot.mix_color(k.edge, rgb(255u8, 90u8, 95u8), down), a))
+    put(f.bold, mut v, mut stage, "${key}t", name, Ink { x: x + (w - f.bold.advance(name, 22.0)) * 0.5, y: y + 21.0, pt: 22.0, ink: faded(if down > 0.5 { BONE } else { k.ink }, a) })
+}
+
+/// The keys that start it, between the cards and the toolbar, and the one that picks several.
+priv fn keys(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64) {
+    let q = f.cues
+    let (on, _) = turn_of(q, t)
+    let ink = f.look.ink
+    let a = ramp(t, on - 300, 160) * (1.0 - ramp(t, on + 450, 160))
+    if a > 0.004 {
+        let down = ramp(t, on - 100, 80) * (1.0 - snap(t, on + 180, 200))
+        let w = f.bold.advance("Hold", 26.0)
+        let x = 480.0 - (w + 14.0 + 70.0 + 8.0 + 44.0) * 0.5
+        put(f.bold, mut v, mut stage, "hold", "Hold", Ink { x, y: 406.0, pt: 26.0, ink: faded(ink, a) })
+        keycap(f, mut v, mut stage, "ctrl", "Ctrl", x + w + 14.0, 70.0, down, a, 0.0)
+        keycap(f, mut v, mut stage, "c", "C", x + w + 92.0, 44.0, down, a, 0.0)
+    }
+    if !is_second(q, t) { return }
+    let b = ramp(t, q.on2 + 620, 160) * (1.0 - ramp(t, q.done + 700, 200))
+    if b <= 0.004 { return }
+    let down = ramp(t, q.one - 300, 80) * (1.0 - snap(t, q.done - 60, 160))
+    let (w, say) = (f.bold.advance("Hold", 26.0), "and click each one")
+    let x = 480.0 - (w + 14.0 + 80.0 + 14.0 + f.bold.advance(say, 26.0)) * 0.5
+    put(f.bold, mut v, mut stage, "hold2", "Hold", Ink { x, y: 446.0, pt: 26.0, ink: faded(ink, b) })
+    keycap(f, mut v, mut stage, "shift", "Shift", x + w + 14.0, 80.0, down, b, 40.0)
+    put(f.bold, mut v, mut stage, "each", say, Ink { x: x + w + 108.0, y: 446.0, pt: 26.0, ink: faded(ink, b) })
+}
+
+// ── The agent ────────────────────────────────────────────────────────────────────────────────────
+
+/// A coding agent's prompt: what was copied lands in it, and then its edit.
+priv fn agent(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64) {
+    let q = f.cues
+    if q.paste == NEVER { return }
+    let k = f.look
+    // It fades where it stands: rows that run past the eye flash.
+    let up = eased(t, q.leave + 100, 650, bloodshot.Ease.CubicOut)
+    let o = ui.clamp01(up * 5.0) * (1.0 - ramp(t, q.part - 150, 200))
+    if o <= 0.001 { return }
+    let has_edit = q.old != NEVER
+    let has_note = q.ask != NEVER
+    // It makes room for the edit.
+    let room = if has_edit { whip(t, q.old - 320, 340) } else { 0.0 }
+    let tall = between(if has_note { 194.0 } else { 162.0 }, 296.0, room)
+    let rest = between(if has_note { 296.0 } else { 312.0 }, 236.0, room)
+    let y = between(560.0, rest, up)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+    stage.bleed_begin(v)
+    framed(mut v, mut stage, "agent", ui.Rect.new(40.0, y, 880.0, tall), 14.0, faded(k.window, o), faded(k.edge, o))
+    let x: f32 = 64.0
+    let pt: f32 = 17.0
+    put(f.text, mut v, mut stage, "whose", "Your coding agent", Ink { x, y: y + 24.0, pt: 16.0, ink: faded(k.dim, o) })
+    let top = y + 57.0
+    put(f.mono, mut v, mut stage, "prompt", ">", Ink { x, y: top, pt, ink: faded(k.prompt, o) })
+    let tx = x + 18.0
+    if !is_after(t, q.paste) {
+        let blink = ui.clamp01(0.5 + 2.2 * std.f32.cos(since(t, q.leave) * 8.0)) * (1.0 - ramp(t, q.paste - 140, 140))
+        slab(mut v, mut stage, "cur", ui.Rect.new(tx, top - 11.0, 9.0, 22.0), 1.0, faded(k.prompt, blink * o))
+        stage.bleed_end(v)
+    stage.layer_end(v)
+        return
+    }
+    let come = ramp(t, q.paste, 50) * o
+    // A paste is there at once. It is lit for a moment, so that the eye finds it.
+    let lit = come * (1.0 - snap(t, q.paste, 900))
+    let line = top
+    if has_note {
+        put(f.mono, mut v, mut stage, "note", COMMENT, Ink { x: tx, y: line, pt, ink: faded(k.ink, come) })
+        line += 32.0
+    }
+    if lit > 0.004 { slab(mut v, mut stage, "lit", ui.Rect.new(tx - 6.0, top - 13.0, 826.0, line - top + 95.0), 6.0, faded(k.lit, lit)) }
+    let found = snap(t, q.place, 420)
+    let before = f.mono.advance("[<strong class=\"count\">1,284</strong> in desk.stat_card (at ", pt)
+    let wide = f.mono.advance(PLACE, pt)
+    slab(mut v, mut stage, "place", ui.Rect.new(tx + before - 4.0, line - 12.5, (wide + 8.0) * found, 25.0), 5.0, faded(k.found, found * o))
+    for i in 0..4 {
+        put(f.mono, mut v, mut stage, "src$i", COPIED[i], Ink { x: tx, y: line + i.to_f32() * 23.0, pt, ink: faded(if i == 0 { k.ink } else { k.dim }, come) })
+    }
+    if has_edit && is_after(t, q.old) {
+        let box = y + 194.0
+        let a = ramp(t, q.old, 110) * o
+        let b = ramp(t, q.new, 110) * o
+        framed(mut v, mut stage, "diff", ui.Rect.new(x, box, 832.0, 88.0), 8.0, faded(k.back, a), faded(k.edge, a))
+        put(f.mono, mut v, mut stage, "file", "src/main.blood", Ink { x: x + 14.0, y: box + 16.0, pt: 15.0, ink: faded(k.dim, a) })
+        slab(mut v, mut stage, "old-b", ui.Rect.new(x + 1.0, box + 30.0, 830.0, 27.0), 0.0, faded(k.old_row, a))
+        put(f.mono, mut v, mut stage, "old", OLD_LINE, Ink { x: x + 14.0, y: box + 43.5, pt, ink: faded(k.old_ink, a) })
+        slab(mut v, mut stage, "new-b", ui.Rect.new(x + 1.0, box + 57.0, 830.0, 27.0), 0.0, faded(k.new_row, b))
+        put(f.mono, mut v, mut stage, "new", NEW_LINE, Ink { x: x + 14.0, y: box + 70.5, pt, ink: faded(k.new_ink, b) })
+    }
+    stage.bleed_end(v)
+    stage.layer_end(v)
+}
+
+// ── The blood ────────────────────────────────────────────────────────────────────────────────────
+
+/// The blood along the top and down the sides, as on Veintap's site.
+priv fn sheet(f: Film, mut stage: bloodshot.Stage, t: u64) {
+    let q = f.cues
+    let turn = ramp(t, 0, q.end)
+    // The drips run slowly, the flood takes them, and they come back to where they began.
+    let long = if is_after(t, q.cover) { 0.62 * eased(t, q.cover + 100, q.end - q.cover - 100, bloodshot.Ease.QuadOut) }
+        else { (0.62 + 0.06 * std.f32.sin(turn * 6.2831853)) * (1.0 - 0.93 * closeness(q, t)) }
+    let p = bloodshot.gpu.CustomParams.zero().vec4(0, turn, -200.0, -400.0, long).vec4(4, 1.0, WIDE, 0.0, 0.0)
+    stage.shader(ui.Rect.new(0.0, 0.0, 960.0, 540.0), f.sheet.stamp(p), bloodshot.secs(t), 1.0)
+}
+
+priv fn flood(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64) {
+    let q = f.cues
+    if !is_after(t, q.flood) || is_after(t, q.cover + 1150) { return }
+    let front = between(-150.0, 760.0, eased(t, q.flood, q.cover - q.flood, bloodshot.Ease.CubicIn))
+    let top = if is_after(t, q.cover) { between(-60.0, 640.0, eased(t, q.cover, 1100, bloodshot.Ease.Bezier { x1: 0.45, y1: 0.0, x2: 0.8, y2: 0.8 })) } else { -400.0 }
+    let p = bloodshot.gpu.CustomParams.zero().vec4(0, ramp(t, 0, q.end), front, top, 0.0).vec4(4, 0.0, WIDE, 0.0, 0.0)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+    stage.shader(ui.Rect.new(0.0, 0.0, 960.0, 540.0), f.sheet.stamp(p), bloodshot.secs(t), 1.0)
+    stage.layer_end(v)
+}
+
+/// The sizes of the letters' maps, in points.
+priv const HEAD_MAP: (f32, f32) = (544.0, 418.0)
+priv const NAME_MAP: (f32, f32) = (740.0, 212.0)
+priv const HEAD_X: f32 = 232.5
+priv const HEAD_Y: f32 = 82.0
+priv const NAME_X: f32 = 134.0
+priv const NAME_Y: f32 = 136.0
+
+/// Seconds of the drop under the name when the film ends; the film begins where it ends.
+priv fn drop_end(q: Cues) -> f32 { bloodshot.secs(bloodshot.ms(q.end - q.name - 200)) * 1.7 }
+
+/// The words under the name.
+priv fn ending(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64) {
+    let q = f.cues
+    if q.name == NEVER { return }
+    let is_opening = !is_after(t, q.open)
+    if !is_opening && !is_after(t, q.name) { return }
+    let b = if is_opening { 1.0 - ramp(t, q.open - 300, 250) } else { snap(t, q.name + 250, 520) }
+    put(f.text, mut v, mut stage, "tagline", TAGLINE, Ink { x: 480.0 - f.text.advance(TAGLINE, 28.0) * 0.5, y: 346.0 + (if is_opening { 0.0 } else { 10.0 * (1.0 - b) }), pt: 28.0, ink: faded(f.look.ink, b) })
+    if is_opening { return }
+    let d = snap(t, q.address, 520)
+    put(f.mono, mut v, mut stage, "repo", REPO, Ink { x: 480.0 - f.mono.advance(REPO, 21.0) * 0.5, y: 404.0 + 8.0 * (1.0 - d), pt: 21.0, ink: faded(f.look.quiet, d * (1.0 - ramp(t, q.end - 400, 300))) })
+}
+
+// ── The libraries ────────────────────────────────────────────────────────────────────────────────
+
+/// What works today and what is being made, as in docs/libraries.md.
+priv fn libraries(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64) {
+    let q = f.cues
+    if !is_after(t, q.libs) || is_after(t, q.cover) { return }
+    let k = f.look
+    // It goes when the flood has covered it.
+    let on = 1.0 - ramp(t, q.cover - 140, 140)
+    let left: f32 = 120.0
+    // A chip begins each group; then the kind, the names and where they stand.
+    let chips: [(str, u64, f32); 3] = [("Works today", 0, 58.0), ("Tested, almost there", 4, 276.0), ("In progress", 5, 370.0)]
+    for n in 0..3 {
+        let (say, row, y) = chips[n].clone()
+        let u = snap(t, q.libs + row * 170, 420) * on
+        let tone = if n == 0 { (BLOOD, BLOOD, BONE) } else { (k.card, k.edge, k.ink) }
+        chip(f, mut v, mut stage, "chip$n", say, (left, y), tone, u)
+    }
+    let rows: [(str, str, f32); 6] = [
+        ("Web pages", "blood-web · blood-clot · VeinJs", 122.0)
+        ("ui", "ui · ui.kit · SerumUI · PoraUI", 160.0)
+        ("", "BloodlineUI · bloodmagic · Hemocharts", 194.0)
+        ("Terminals", "tui · eddacraft-tui · batatui", 232.0)
+        ("", "Oxy · bloodcn · TOTEMui · Harmo · Pulse · Plasma", 335.0)
+        ("", "ichor · blood-native · rubro · bloodcell · Vein", 429.0)
+    ]
+    for i in 0..6 {
+        let (kind, names, y) = rows[i].clone()
+        let u = snap(t, q.libs + 120 + i * 170, 420)
+        let size: f32 = if i < 4 { 28.0 } else { 22.0 }
+        if kind != "" { put(f.text, mut v, mut stage, "kind$i", kind, Ink { x: left, y: y + 8.0 * (1.0 - u), pt: 22.0, ink: faded(k.quiet, u * on) }) }
+        put(f.bold, mut v, mut stage, "names$i", names, Ink { x: if i < 4 { left + 136.0 } else { left }, y: y + 8.0 * (1.0 - u), pt: size, ink: faded(k.ink, u * on) })
+    }
+}
+
+priv fn chip(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, say: str, at: (f32, f32), tone: (ui.Color, ui.Color, ui.Color), a: f32) {
+    let w = f.bold.advance(say, 20.0) + 28.0
+    framed(mut v, mut stage, key, ui.Rect.new(at.0, at.1, w, 34.0), 17.0, faded(tone.0, a * 1.2), faded(tone.1, a))
+    put(f.bold, mut v, mut stage, "${key}t", say, Ink { x: at.0 + 14.0, y: at.1 + 17.0, pt: 20.0, ink: faded(tone.2, a) })
+}
+
+priv fn title(f: Film, mut stage: bloodshot.Stage, t: u64) {
+    let q = f.cues
+    if q.name == NEVER { return }
+    if !is_after(t, q.open) {
+        name(f, mut stage, t, -0.3, 0.0, drop_end(q) + bloodshot.secs(t) * 1.7, 1.0 - ramp(t, q.open - 300, 250))
+        return
+    }
+    if !is_after(t, q.cover) { return }
+    let melt = eased(t, q.fall, 850, bloodshot.Ease.CubicIn)
+    if melt < 1.0 {
+        let p = bloodshot.gpu.CustomParams.zero().vec4(0, HEAD_X, HEAD_Y, HEAD_EM, melt).vec4(4, since(t, q.cover), HEAD_MAP.0, HEAD_MAP.1, 0.0)
+        stage.shader(ui.Rect.new(HEAD_X - 24.0, HEAD_Y - 14.0, 544.0, 540.0 - HEAD_Y + 14.0), f.title.stamp(p), bloodshot.secs(t), 1.0)
+    }
+    if is_after(t, q.name) {
+        // As `fill` in the site's styles: it rises until all of the logo is red.
+        let up = eased(t, q.name + 50, 1900, bloodshot.Ease.Bezier { x1: 0.35, y1: 0.0, x2: 0.25, y2: 1.0 })
+        let drift = -1.7 + 1.7 * eased(t, q.name, 2000, bloodshot.Ease.QuadOut)
+        name(f, mut stage, t, between(1.1, -0.3, up), drift, since(t, q.name + 200) * 1.7, ramp(t, q.name, 220))
+    }
+}
+
+priv fn name(f: Film, mut stage: bloodshot.Stage, t: u64, level: f32, drift: f32, drop: f32, a: f32) {
+    if a <= 0.004 { return }
+    let p = bloodshot.gpu.CustomParams.zero().vec4(0, NAME_X, NAME_Y, NAME_EM, level)
+        .vec4(4, drift, NAME_MAP.0, NAME_MAP.1, drop).vec4(8, a, f.look.light, 0.0, 0.0)
+    stage.shader(ui.Rect.new(NAME_X - 24.0, NAME_Y - 24.0, 740.0, 270.0), f.name.stamp(p), bloodshot.secs(t), 1.0)
+}
+
+impl bloodshot.Painter for Film {
+    fn draw(f: Film, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let q = f.cues
+        let root_st = v.style(ui.Style { bg: .Some(f.look.back) })
+        v.stack("root", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let c = camera(q, t)
+            // The page is there from the opening to the libraries; in a clip, always.
+            let there = (if q.open == NEVER { 1.0 } else { ramp(t, q.open, 350) }) * (1.0 - ramp(t, q.libs - 300, 250))
+            let far = there * (1.0 - ui.clamp01(closeness(q, t) * 2.0)) * (1.0 - ui.clamp01(pushed(q, t) * 1.5))
+            if there > 0.004 {
+                stage.bleed_begin(v)
+                page_boxes(f, mut v, mut stage, c, there, far)
+                stage.bleed_end(v)
+            }
+            ending(f, mut v, mut stage, t)
+            libraries(f, mut v, mut stage, t)
+            title(f, mut stage, t)
+            if there > 0.004 {
+                // The panel's shader covers this box: with it the verifier knows what is behind the words.
+                if panel_now(q, t) is .Some(p) {
+                    let (seen, n) = panel_view(q, t, p, c)
+                    stage.bleed_begin(v)
+                    let fill = rgb(104u8, 9u8, 21u8)
+                    slab(mut v, mut stage, "behind${p.at}", n.rect(p.r), (if p.kind == MENU { 12.0 } else { 10.0 }) * n.k, faded(fill, seen * ramp(t, p.at, 60) * 1.15))
+                    let old = 1.0 - ramp(t, p.at, 140)
+                    if old > 0.004 {
+                        if panel_at(q, bloodshot.ms(p.at) - 1) is .Some(was) {
+                            slab(mut v, mut stage, "behind${was.at}", c.rect(if p.kind == MENU { was.r } else { p.r }), 10.0 * c.k, faded(fill, old))
+                        }
+                    }
+                    stage.bleed_end(v)
+                }
+                outline(f, mut stage, t, c, true)
+                panel(f, mut stage, t, c, 1.0)
+                toolbar(f, mut stage, t, c, far, 1.0)
+                page_words(f, mut v, mut stage, t, c, there, far)
+                stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+                outline(f, mut stage, t, c, false)
+                panel(f, mut stage, t, c, 0.0)
+                sheet(f, mut stage, t)
+                toolbar(f, mut stage, t, c, far, 0.0)
+                keys(f, mut v, mut stage, t)
+                stage.layer_end(v)
+                panel_words(f, mut v, mut stage, t, c)
+                stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+                pointer(q, mut stage, t, c)
+                stage.layer_end(v)
+                agent(f, mut v, mut stage, t)
+            } else { sheet(f, mut stage, t) }
+            flood(f, mut v, mut stage, t)
+        }
+    }
+}
+
+// ── The liquid ───────────────────────────────────────────────────────────────────────────────────
+// The surface is kept as the square of its height over the page: a parabola across a round edge, so two
+// bodies join smoothly by adding a little where they meet. The site's blood is made the same way.
+
+priv const WET: str = "
+constant float UNIT = 80.0f;
+inline float hf_join(float a, float b, float k) {
+    float h = max(k - abs(a - b), 0.0f) / k;
+    return max(a, b) + h * h * k * 0.25f;
+}
+inline float hf_soft(float2 r, float2 at, float2 size, float soft) {
+    float2 d = abs(r - at) - size;
+    return smoothstep(soft, -soft, max(d.x, d.y));
+}
+// A flat body with a round edge: s is how far inside its edge a point is.
+inline float hf_body(float s, float r) {
+    return s < r ? 2.0f * r * s - s * s : r * r;
+}
+// A drip that hangs from `top` to `tip`: a bead on a thread, with a wide foot. `edge` is where the film
+// that it hangs from ends at this place.
+inline float hf_drip(float2 p, float x, float top, float tip, float bead, float thread, float foot, float edge) {
+    float reach = max(tip - top, 0.001f);
+    float middle = tip - bead;
+    float up = max(middle - p.y, 0.0f);
+    float down = max(p.y - edge, 0.0f) / foot;
+    float runs = smoothstep(0.24f, 2.0f, reach / foot);
+    float dome = foot * sqrt(max(1.0f - down * foot / reach, 0.0f));
+    float u = up / (bead * 2.3f);
+    float w = thread + (bead - thread) * exp(-u * u);
+    float flare = exp(-down * down * 0.9f - down * 1.1f) + 0.55f * exp(-down * 7.0f);
+    w = max(w, thread + (foot - thread) * flare);
+    w = mix(dome, w, runs);
+    float below = max(p.y - middle, 0.0f) * runs;
+    float over = max(p.y - tip, 0.0f);
+    float above = max(edge - p.y, 0.0f);
+    float dx = p.x - x - 0.02f * (sin(p.y * 1.7f + x * 9.0f) - sin(top * 1.7f + x * 9.0f));
+    return w * w - dx * dx - below * below - above * above * 2.0f - over * over;
+}
+inline float hf_low(float q, float most) { return q > 0.0f ? most * (1.0f - exp(-q / most)) : q; }
+// Blood with this height over the page, leaning this way. `gloss` is how much of the lamps it mirrors.
+inline float3 hf_wet(float h, float2 lean, float soft, float gloss) {
+    float3 n = normalize(float3(-lean.x, -lean.y, 1.0f));
+    float3 r = float3(2.0f * n.z * n.x, 2.0f * n.z * n.y, 2.0f * n.z * n.z - 1.0f);
+    float f = 1.0f - n.z;
+    float fresnel = 0.035f + 0.965f * f * f * f * f * f;
+    float key = hf_soft(r.xy, float2(-0.30f, -0.56f), float2(0.34f, 0.13f), soft);
+    float strip = hf_soft(r.xy, float2(0.72f, 0.0f), float2(0.045f, 0.55f), soft);
+    float low = hf_soft(r.xy, float2(-0.05f, 0.74f), float2(0.42f, 0.045f), soft);
+    float sky = smoothstep(0.3f, -1.0f, r.y);
+    float thick = 1.0f - exp(-h / 0.05f);
+    float3 thin = float3(0.753f, 0.012f, 0.027f);
+    float3 deep = float3(0.165f, 0.0f, 0.006f);
+    float shade = 0.72f + 0.5f * dot(n, normalize(float3(-0.35f, -0.75f, 0.55f)));
+    float3 c = mix(thin, deep, thick) * shade;
+    float under = max(n.y, 0.0f);
+    c += thin * 0.35f * under * under;
+    c += mix(float3(1.0f, 0.36f, 0.34f), float3(1.0f, 0.93f, 0.9f), gloss)
+        * (gloss * (key * 0.8f + strip * 0.18f * smoothstep(0.02f, 0.06f, h) + low * 0.22f) + sky * fresnel * mix(0.05f, 0.22f, gloss));
+    c = c / (1.0f + 0.12f * c);
+    return pow(clamp(c, 0.0f, 1.0f), float3(1.0f / 2.2f));
+}
+inline float2 hf_lean(float2 slope, float q) { return slope * 0.85f / (2.0f * sqrt(max(q, 0.0f) + 0.0003f)); }
+inline float3 hf_under(uchar4 raw) { return float3(float(raw.z), float(raw.y), float(raw.x)) / 255.0f; }
+inline uchar4 hf_over(uchar4 raw, float3 c, float cover, float2 g) {
+    float3 o = mix(hf_under(raw), c, cover);
+    o = clamp(o + (bm_ign(g) - 0.5f) / 255.0f * cover, 0.0f, 1.0f) * 255.0f + 0.5f;
+    float a = (cover + float(raw.w) / 255.0f * (1.0f - cover)) * 255.0f + 0.5f;
+    return uchar4(uchar(o.z), uchar(o.y), uchar(o.x), uchar(clamp(a, 0.0f, 255.0f)));
+}
+"
+
+// 0 the film's clock 0..1, 1 the flood's lower edge, 2 its upper edge, 3 how long the drips are,
+// 4 whether it hangs from the top, 5 to 7 the camera: points per CSS pixel, and where the page begins
+priv const SHEET_MSL: str = "
+inline float hs_lip(float x, float turn) {
+    float gutter = 1.0f - smoothstep(0.9f, 2.0f, x) * (1.0f - smoothstep(10.0f, 11.1f, x));
+    return 0.19f + 0.30f * gutter + 0.075f * sin(x * 1.5f + 0.6f + 0.5f * sin(turn)) + 0.05f * sin(x * 3.4f + 2.0f - 0.6f * cos(turn))
+        + 0.02f * sin(x * 7.2f + 0.8f * sin(turn * 2.0f));
+}
+inline float hs_foot(float x) {
+    return 0.42f * sin(x * 0.83f + 1.0f) + 0.30f * sin(x * 1.71f + 4.0f) + 0.16f * sin(x * 3.6f + 0.4f);
+}
+inline float4 hs_run(int i) {
+    // x, length, bead, foot
+    if (i == 0) return float4(0.22f, 2.3f, 0.075f, 0.22f);
+    if (i == 1) return float4(0.56f, 5.1f, 0.112f, 0.32f);
+    if (i == 2) return float4(0.9f, 1.45f, 0.070f, 0.22f);
+    if (i == 3) return float4(1.21f, 3.35f, 0.088f, 0.24f);
+    if (i == 4) return float4(5.2f, 0.32f, 0.052f, 0.2f);
+    if (i == 5) return float4(10.86f, 1.75f, 0.074f, 0.22f);
+    if (i == 6) return float4(11.17f, 4.25f, 0.098f, 0.28f);
+    if (i == 7) return float4(11.47f, 0.95f, 0.066f, 0.2f);
+    return float4(11.8f, 5.7f, 0.115f, 0.31f);
+}
+inline float4 hs_tongue(int i) {
+    if (i == 0) return float4(0.55f, 1.10f, 0.20f, 0.62f);
+    if (i == 1) return float4(1.90f, 1.95f, 0.26f, 0.70f);
+    if (i == 2) return float4(3.10f, 0.95f, 0.18f, 0.56f);
+    if (i == 3) return float4(4.55f, 1.55f, 0.24f, 0.66f);
+    if (i == 4) return float4(6.05f, 2.30f, 0.29f, 0.76f);
+    if (i == 5) return float4(7.40f, 1.05f, 0.19f, 0.58f);
+    if (i == 6) return float4(8.75f, 1.75f, 0.25f, 0.68f);
+    if (i == 7) return float4(10.15f, 0.90f, 0.18f, 0.55f);
+    return float4(11.35f, 2.05f, 0.27f, 0.72f);
+}
+inline float hs_depth(float2 p, constant BmCustomUni &u) {
+    float turn = u.params[0] * 6.2831853f;
+    float q = -1.0f;
+    float end = hs_lip(p.x, turn);
+    if (u.params[4] > 0.5f && p.y < end + 6.2f) {
+        float bend = (hs_lip(p.x + 0.02f, turn) - end) / 0.02f;
+        q = hf_body((end - p.y) / sqrt(1.0f + bend * bend), 0.15f);
+        for (int i = 0; i < 9; i++) {
+            float4 d = hs_run(i);
+            if (abs(p.x - d.x) < d.w * 2.2f + 0.2f) {
+                float top = hs_lip(d.x, turn);
+                float len = d.y * u.params[3];
+                q = hf_join(q, hf_low(hf_drip(p, d.x, top, top + len, d.z, d.z * 0.31f, d.w, end), 0.016f), 0.018f);
+            }
+        }
+    }
+    float front = u.params[1] / UNIT;
+    if (front > -1.8f) {
+        float foot = front + hs_foot(p.x);
+        float bend = (hs_foot(p.x + 0.02f) - hs_foot(p.x)) / 0.02f;
+        float f = hf_body((foot - p.y) / sqrt(1.0f + bend * bend), 0.24f);
+        for (int i = 0; i < 9; i++) {
+            float4 d = hs_tongue(i);
+            if (abs(p.x - d.x) < d.w * 1.8f + 0.3f) {
+                float top = front + hs_foot(d.x);
+                f = hf_join(f, hf_low(hf_drip(p, d.x, top, top + d.y, d.z, d.z * 0.55f, d.w, foot), 0.0576f), 0.05f);
+            }
+        }
+        float up = u.params[2] / UNIT;
+        if (up > -1.0f) {
+            float wave = 0.20f * sin(p.x * 1.1f + 2.0f) + 0.12f * sin(p.x * 2.7f) + 0.05f * sin(p.x * 5.9f + 1.0f);
+            float inside = p.y - up - wave;
+            f = min(f, hf_body(inside, 0.24f));
+        }
+        q = hf_join(q, f, 0.03f);
+    }
+    return q;
+}
+kernel void veintap_sheet(device uchar4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]],
+                           uint2 gid [[thread_position_in_grid]]) {
+    uint gx = u.x0 + gid.x; uint gy = u.y0 + gid.y;
+    if (gx >= u.w || gy >= u.h) return;
+    uint at = gy * u.stride + gx;
+    float pixel = 1.0f / (u.scale * u.params[5] * 60.0f);
+    float2 p = ((float2(float(gx), float(gy)) + 0.5f) / u.scale - float2(u.params[6], u.params[7])) / (u.params[5] * 60.0f);
+    float q = hs_depth(p, u);
+    if (q < -0.012f) return;
+    float e = 0.012f;
+    float2 slope = float2(hs_depth(p + float2(e, 0.0f), u) - hs_depth(p - float2(e, 0.0f), u),
+                          hs_depth(p + float2(0.0f, e), u) - hs_depth(p - float2(0.0f, e), u)) / (2.0f * e);
+    float cover = clamp(0.5f + q / max(length(slope), 0.004f) / pixel, 0.0f, 1.0f);
+    if (cover <= 0.0f) return;
+    float turn = u.params[0] * 6.2831853f;
+    float front = u.params[1] / UNIT;
+    float2 lean = hf_lean(slope, q);
+    float end = hs_lip(p.x, turn);
+    float deep = front > -1.8f ? smoothstep(0.05f, 0.6f, front + hs_foot(p.x) - p.y) * smoothstep(0.0f, 0.3f, p.y - u.params[2] / UNIT) : 0.0f;
+    float ran = mix(p.y - u.params[0] * 0.838f, p.y * 0.55f - front * 0.03f, deep);
+    float2 fold = float2(0.16f * cos(p.x * 6.0f + 1.3f * sin(ran * 2.1f + p.x)) + 0.05f * cos(p.x * 17.0f + ran * 3.0f),
+                         0.30f * cos(ran * 7.5f + 2.2f * sin(p.x * 1.3f) + 0.9f * sin(p.x * 3.7f)) - 0.10f);
+    lean += fold * smoothstep(0.0f, 0.006f, q);
+    float height = sqrt(max(q, 0.0f));
+    float hangs = max(smoothstep(0.1f, 0.4f, p.y - end) * (1.0f - deep), 0.0f);
+    float3 c = hf_wet(height, lean, 0.12f, 0.85f * hangs);
+    float band = 1.0f - cos(ran * 7.5f + 1.5f * sin(p.x * 1.3f) + 0.7f * sin(p.x * 3.1f));
+    float room = max(smoothstep(0.06f, 0.30f, end - p.y), deep * (0.32f + 0.3f * sin(p.x * 1.9f - ran * 1.3f + 2.0f * sin(ran * 0.9f))));
+    c += (float3(0.26f, 0.07f, 0.07f) * exp(-band / 0.16f) + float3(0.22f, 0.13f, 0.12f) * exp(-band / 0.012f)) * room * (0.6f + 0.4f * sin(p.x * 2.3f + 1.0f));
+    float rim = (height - 0.078f) / max(0.012f, 0.7f * length(slope) * pixel / max(height, 0.01f));
+    c += float3(0.55f, 0.24f, 0.22f) * exp(-rim * rim) * 0.75f * (1.0f - hangs) * (1.0f - deep);
+    float side = (lean.x - 0.5f) / 0.16f;
+    c += float3(0.42f, 0.17f, 0.16f) * exp(-side * side) * hangs;
+    img[at] = hf_over(img[at], c, cover, float2(float(gx), float(gy)));
+}
+"
+
+// ── The widget ──────────────────────────────────────────────────────────────────────────────────
+// Its shapes, sizes and colours are those of packages/web/style.blood and draw.blood, in CSS pixels.
+// The camera turns them into points.
+
+priv const WIDGET: str = "
+constant float3 VT_TOP = float3(0.4706f, 0.0431f, 0.0980f);
+constant float3 VT_LOW = float3(0.3529f, 0.0275f, 0.0667f);
+constant float3 VT_FRESH = float3(0.8118f, 0.0863f, 0.1647f);
+constant float3 VT_TEXT = float3(1.0f, 0.9451f, 0.9373f);
+constant float3 VT_SOFT = float3(0.9373f, 0.7255f, 0.7020f);
+constant float3 VT_EDGE = float3(1.0f, 0.6157f, 0.5882f);
+inline float vt_box(float2 p, float4 b, float r) {
+    float2 h = b.zw * 0.5f;
+    float2 q = abs(p - b.xy - h) - h + r;
+    return length(max(q, float2(0.0f))) + min(max(q.x, q.y), 0.0f) - r;
+}
+inline float vt_seg(float2 p, float2 a, float2 b) {
+    float2 d = b - a;
+    float t = clamp(dot(p - a, d) / max(dot(d, d), 0.0001f), 0.0f, 1.0f);
+    return length(p - a - d * t);
+}
+// Lays a colour over; `px` is how many pixels a CSS pixel has.
+inline uchar4 vt_over(uchar4 raw, float3 c, float a) {
+    float3 o = clamp(mix(hf_under(raw), c, clamp(a, 0.0f, 1.0f)), 0.0f, 1.0f) * 255.0f + 0.5f;
+    float w = (a + float(raw.w) / 255.0f * (1.0f - a)) * 255.0f + 0.5f;
+    return uchar4(uchar(o.z), uchar(o.y), uchar(o.x), uchar(clamp(w, 0.0f, 255.0f)));
+}
+// The same in a layer over text: the layer is laid over in linear light, so the colour is raised to match.
+inline uchar4 vt_wash(uchar4 raw, float3 c, float a) { return vt_over(raw, c * pow(max(a, 0.001f), -0.5455f), a); }
+inline float vt_in(float d, float px) { return clamp(0.5f - d * px, 0.0f, 1.0f); }
+"
+
+// 0 to 3 the element's box, 4 its corner, 5 to 7 the camera, 8 to 11 the wake's box, 12 how much of the wake,
+// A corner below 0 is the pass under the text: the tint only.
+// 13 how high the flood stands, 14 how much of it, 15 how much of everything
+priv const RING_MSL: str = "
+kernel void veintap_ring(device uchar4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]],
+                         uint2 gid [[thread_position_in_grid]]) {
+    uint gx = u.x0 + gid.x; uint gy = u.y0 + gid.y;
+    if (gx >= u.w || gy >= u.h) return;
+    uint at = gy * u.stride + gx;
+    float k = u.params[5];
+    float px = k * u.scale;
+    float2 p = ((float2(float(gx), float(gy)) + 0.5f) / u.scale - float2(u.params[6], u.params[7])) / k;
+    float4 b = float4(u.params[0], u.params[1], u.params[2], u.params[3]);
+    float r = abs(u.params[4]);
+    bool is_under = u.params[4] < 0.0f;
+    float d = vt_box(p, b, r);
+    float all = u.params[15];
+    uchar4 raw = img[at];
+    if (is_under) {
+        raw = vt_over(raw, float3(0.882f, 0.114f, 0.180f), vt_in(d, px) * 0.1f * all);
+        raw = vt_over(raw, float3(0.361f, 0.024f, 0.067f), vt_in(abs(d - 1.5f) - 0.5f, px) * 0.5f * all);
+        img[at] = vt_over(raw, VT_TEXT, vt_in(abs(d - 0.5f) - 0.5f, px) * 0.85f * all);
+        return;
+    }
+    if (u.params[12] > 0.001f) {
+        float4 w = float4(u.params[8], u.params[9], u.params[10], u.params[11]);
+        raw = vt_wash(raw, float3(0.765f, 0.071f, 0.165f), vt_in(vt_box(p, w, r), px) * u.params[12] * all);
+    }
+    raw = vt_over(raw, float3(0.882f, 0.114f, 0.180f), vt_in(abs(d + 0.75f) - 0.75f, px) * all);
+    if (u.params[14] > 0.001f) {
+        float top = b.y + b.w * (1.0f - u.params[13]);
+        raw = vt_wash(raw, float3(0.831f, 0.086f, 0.169f), vt_in(max(d, top - p.y), px) * u.params[14] * all);
+    }
+    img[at] = raw;
+}
+"
+
+// 0 to 3 the panel's box, 4 its corner, 5 to 7 the camera, 8 where the arrow points, or -1, 9 what it is:
+// 0 the label, 1 the menu, 2 the comment, 3 copied, 4 the toolbar; 10 how much of it is there.
+// 11 to 14 are the kind's own: the menu's highlight (row, strength), the comment's button (strength), seconds
+// 15 is 1 for the pass under the text: the shadow only.
+// since the copy, and the toolbar's drip (length, clock 0..1), button (strength) and icon (angle).
+priv const PANEL_MSL: str = "
+inline float vt_wave(float x, float turn) {
+    return 4.6f + 1.9f * sin(x * 0.075f + turn) + 1.3f * sin(x * 0.171f + turn * 2.1f) + 0.6f * sin(x * 0.31f + 1.0f);
+}
+inline float vt_rise(float t, float dur) {
+    float x = clamp((t / dur - 0.12f) / 0.88f, 0.0f, 1.0f);
+    float y = 1.0f - x;
+    // Close to cubic-bezier(.35, .1, .3, 1).
+    return mix(x * x * (3.0f - 2.0f * x), 1.0f - y * y * y, 0.55f);
+}
+inline float vt_select(float2 p) {
+    // The select icon in its 24-unit box: four corners, rounded by 2.
+    float2 v[4] = { float2(20.0f, 4.0f), float2(4.2f, 9.7f), float2(11.6f, 12.4f), float2(13.4f, 19.4f) };
+    float d = dot(p - v[0], p - v[0]);
+    float s = 1.0f;
+    for (int i = 0; i < 4; i++) {
+        int j = i == 0 ? 3 : i - 1;
+        float2 e = v[j] - v[i];
+        float2 w = p - v[i];
+        float2 b = w - e * clamp(dot(w, e) / dot(e, e), 0.0f, 1.0f);
+        d = min(d, dot(b, b));
+        bool c1 = p.y >= v[i].y;
+        bool c2 = p.y < v[j].y;
+        bool c3 = e.x * w.y > e.y * w.x;
+        if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s;
+    }
+    return s * sqrt(d) - 2.0f;
+}
+inline float vt_key(float t, float a, float b, float c, float d, float e) {
+    // The keyframes of `swell`: 0, 44, 66, 76, 84, 92 and 100 percent.
+    if (t < 0.44f) return mix(a, b, smoothstep(0.0f, 0.44f, t));
+    if (t < 0.66f) { float x = (t - 0.44f) / 0.22f; return mix(b, c, x * (0.6f + 0.4f * x)); }
+    if (t < 0.76f) { float x = (t - 0.66f) / 0.10f; return mix(c, d, x * x); }
+    if (t < 0.84f) { float x = 1.0f - (t - 0.76f) / 0.08f; return mix(e, d, x * x); }
+    return mix(e, a, smoothstep(0.84f, 0.92f, t));
+}
+kernel void veintap_panel(device uchar4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]],
+                          uint2 gid [[thread_position_in_grid]]) {
+    uint gx = u.x0 + gid.x; uint gy = u.y0 + gid.y;
+    if (gx >= u.w || gy >= u.h) return;
+    uint at = gy * u.stride + gx;
+    float k = u.params[5];
+    float px = k * u.scale;
+    float2 p = ((float2(float(gx), float(gy)) + 0.5f) / u.scale - float2(u.params[6], u.params[7])) / k;
+    float4 b = float4(u.params[0], u.params[1], u.params[2], u.params[3]);
+    int kind = int(u.params[9] + 0.5f);
+    float all = u.params[10];
+    float d = vt_box(p, b, u.params[4]);
+    uchar4 raw = img[at];
+    float2 o = p - b.xy;
+    bool is_under = u.params[15] > 0.5f;
+    // The toolbar's drip hangs behind it.
+    if (!is_under && kind == 4 && u.params[11] > 0.01f) {
+        float t = u.params[12];
+        float2 g = float2(o.x - 24.0f, (o.y - 25.0f) / u.params[11]);
+        float fall = clamp((t - 0.76f) / 0.16f, 0.0f, 1.0f);
+        if (t > 0.76f && t < 0.93f) {
+            float2 f = float2(g.x, o.y - 25.0f - 15.6f - 34.0f * fall * fall);
+            float tail = f.y < 0.0f ? length(float2(f.x * (1.0f + f.y * -0.24f), f.y * 0.55f)) : length(f);
+            raw = vt_over(raw, VT_FRESH, vt_in(tail - 2.5f, px) * all * smoothstep(1.0f, 0.93f, fall));
+        }
+        float cy = vt_key(t, 4.6f, 7.4f, 8.7f, 10.3f, 6.2f);
+        float br = vt_key(t, 4.3f, 5.0f, 5.2f, 4.7f, 4.9f);
+        float neck = vt_key(t, 4.0f, 3.8f, 2.7f, 1.5f, 3.6f);
+        float foot = vt_key(t, 9.5f, 12.0f, 11.5f, 9.0f, 11.0f);
+        float bead = length(g - float2(0.0f, cy)) - br;
+        float wide = neck + (foot - neck) * exp(-max(g.y, 0.0f) / (0.22f * cy));
+        float stem = max(max(abs(g.x) - wide, g.y - cy), -g.y - 1.0f);
+        float h = max(1.6f - abs(bead - stem), 0.0f) / 1.6f;
+        float drip = min(bead, stem) - h * h * 0.4f;
+        float v = clamp(g.y / (cy + br), 0.0f, 1.0f);
+        float3 c = mix(float3(0.369f, 0.027f, 0.071f), float3(0.561f, 0.051f, 0.110f), clamp(v / 0.3f, 0.0f, 1.0f));
+        c = mix(c, float3(0.831f, 0.086f, 0.169f), clamp((v - 0.3f) / 0.45f, 0.0f, 1.0f));
+        c = mix(c, float3(0.702f, 0.0f, 0.106f), clamp((v - 0.75f) / 0.25f, 0.0f, 1.0f));
+        raw = vt_over(raw, c, vt_in(drip, px) * all);
+        float2 s = g - float2(-2.0f, cy - 0.6f);
+        float shine = max(abs(length(s - float2(1.4f, 0.4f)) - 2.1f) - 0.5f, dot(s, float2(0.8f, 0.35f)) + 0.3f);
+        raw = vt_over(raw, float3(1.0f, 0.788f, 0.769f), vt_in(shine, px) * 0.7f * all);
+    }
+    // The arrow: eight high, with a tip rounded by one.
+    float tri = 1000.0f;
+    if (u.params[8] >= 0.0f) {
+        float2 a = float2(abs(p.x - u.params[8]), p.y - (b.y - 7.0f));
+        tri = max((a.x - a.y) * 0.70711f, a.y - 9.0f);
+        tri = max(tri, length(a - float2(0.0f, 1.41f)) - 1.0f - max(a.y - 0.7f, 0.0f) * 9.0f);
+    }
+    float body = min(d, tri);
+    float drop = vt_box(p, float4(b.x + 6.0f, b.y + 14.0f, b.z - 12.0f, b.w - 12.0f), u.params[4]);
+    float shade = smoothstep(18.0f, -14.0f, drop);
+    if (is_under) {
+        raw = vt_over(raw, float3(0.165f, 0.008f, 0.027f), shade * 0.45f * all * step(0.0f, body));
+        raw = vt_over(raw, float3(0.165f, 0.008f, 0.027f), vt_in(body - 0.5f, px) * 0.7f * all);
+        img[at] = vt_over(raw, float3(0.102f, 0.024f, 0.027f), smoothstep(1.6f, 0.0f, vt_box(p - float2(0.0f, 1.0f), b, u.params[4])) * 0.25f * all);
+        return;
+    }
+    if (body < 1.0f) {
+        float v = clamp(o.y / b.w, 0.0f, 1.0f);
+        float3 c = mix(VT_TOP, VT_LOW, v);
+        float edge = 1.0f;
+        if (kind == 3) {
+            float t = u.params[11];
+            if (tri < d) c = mix(VT_TOP, VT_FRESH, clamp(t / 0.1f, 0.0f, 1.0f));
+            // It runs in under the arrow, and rises from below.
+            float down = clamp(t / 0.18f, 0.0f, 1.0f);
+            float thin = 1.0f - clamp((t - 0.39f) / 0.21f, 0.0f, 1.0f);
+            float stream = max(abs(p.x - u.params[8]) - 1.5f * thin, o.y - b.w * down);
+            if (thin > 0.0f && t > 0.0f) c = mix(c, VT_FRESH, vt_in(stream, px));
+            float back = o.y + 9.0f - (1.0f - vt_rise(t, 0.82f)) * 44.0f - vt_wave(o.x, 1.0f - 2.2f * t);
+            c = mix(c, float3(0.796f, 0.086f, 0.161f), vt_in(-back, px));
+            float front = o.y + 9.0f - (1.0f - vt_rise(t, 0.96f)) * 44.0f - vt_wave(o.x, 3.4f + 2.8f * t);
+            c = mix(c, mix(VT_FRESH, float3(0.690f, 0.059f, 0.129f), clamp((front + 4.0f) / 60.0f, 0.0f, 1.0f)), vt_in(-front, px));
+            edge = 1.0f - 0.85f * vt_in(-front, px);
+        }
+        raw = vt_over(raw, c, vt_in(body, px) * all);
+        raw = vt_over(raw, VT_EDGE, vt_in(abs(body + 0.5f) - 0.5f, px) * 0.22f * edge * all);
+        if (kind == 1 && u.params[12] > 0.001f) {
+            float on = u.params[12];
+            float2 grow = float2((b.z - 8.0f) * 0.02f, 2.8f) * (1.0f - on);
+            float4 rail = float4(b.x + 4.0f + grow.x, b.y + 34.0f + 28.0f * u.params[11] + grow.y, b.z - 8.0f - grow.x * 2.0f, 28.0f - grow.y * 2.0f);
+            raw = vt_over(raw, VT_FRESH, vt_in(vt_box(p, rail, 8.0f), px) * on * all);
+        }
+        if (kind == 1) {
+            // Enter, eight pixels wide.
+            float2 g = (o - float2(b.z - 20.0f, 72.0f)) * 3.0f;
+            float e = min(vt_seg(g, float2(18.0f, 3.5f), float2(18.0f, 12.5f)), vt_seg(g, float2(16.0f, 14.5f), float2(4.0f, 14.5f)));
+            e = min(e, vt_seg(g, float2(18.0f, 12.5f), float2(16.0f, 14.5f)));
+            e = min(e, min(vt_seg(g, float2(4.0f, 14.5f), float2(10.0f, 8.5f)), vt_seg(g, float2(4.0f, 14.5f), float2(10.0f, 20.5f))));
+            raw = vt_over(raw, mix(VT_SOFT, VT_TEXT, u.params[13]), vt_in((e - 1.0f) / 3.0f, px) * all * u.params[14]);
+        }
+        if (kind == 2) {
+            float on = u.params[11];
+            float2 g = o - float2(b.z - 18.0f, 42.0f);
+            raw = vt_over(raw, VT_TEXT, vt_in(length(g) - 11.0f, px) * mix(0.11f, 1.0f, on) * all * u.params[12]);
+            float e = min(vt_seg(g, float2(0.0f, -3.3f), float2(0.0f, 3.33f)), min(vt_seg(g, float2(0.0f, -3.33f), float2(-3.33f, 0.0f)), vt_seg(g, float2(0.0f, -3.33f), float2(3.33f, 0.0f))));
+            raw = vt_over(raw, mix(VT_SOFT, float3(0.561f, 0.051f, 0.110f), on), vt_in(e - 0.42f, px) * all * u.params[12]);
+        }
+        if (kind == 3) {
+            float t = u.params[11];
+            float say = clamp(t / 0.16f, 0.0f, 1.0f);
+            float x = clamp((t - 0.3f) / 0.34f, 0.0f, 1.0f);
+            float go = 1.0f - (1.0f - x) * (1.0f - x) * (1.0f - x);
+            float2 g = o - float2(10.0f, 8.0f);
+            float2 q0 = float2(2.6f, 7.6f); float2 q1 = float2(5.7f, 10.6f); float2 q2 = float2(11.4f, 3.9f);
+            float e = vt_seg(g, q0, mix(q0, q1, clamp(go / 0.33f, 0.0f, 1.0f)));
+            if (go > 0.33f) e = min(e, vt_seg(g, q1, mix(q1, q2, (go - 0.33f) / 0.67f)));
+            if (go > 0.0f) raw = vt_over(raw, VT_TEXT, vt_in(e - 0.95f, px) * all);
+            float2 m = o - float2(b.z - 16.0f, 15.0f);
+            float dots = length(float2(abs(m.x) > 2.04f ? abs(m.x) - 4.08f : m.x, m.y)) - 1.46f;
+            raw = vt_over(raw, VT_TEXT, vt_in(dots, px) * all * say);
+        }
+        if (kind == 4) {
+            float on = u.params[13];
+            float size = 11.0f * mix(0.4f, 1.0f, on);
+            raw = vt_over(raw, VT_FRESH, vt_in(vt_box(o, float4(15.0f - size, 13.0f - size, size * 2.0f, size * 2.0f), 9.0f * size / 11.0f), px) * on * all);
+            float cs = cos(u.params[14]); float sn = sin(u.params[14]);
+            float2 g = o - float2(15.0f, 13.0f);
+            g = float2(cs * g.x + sn * g.y, -sn * g.x + cs * g.y);
+            raw = vt_over(raw, VT_TEXT, vt_in(vt_select(g * (24.0f / 14.0f) + 12.0f) * (14.0f / 24.0f), px) * all);
+            float2 c2 = o - float2(35.0f, 13.0f);
+            float e = min(vt_seg(c2, float2(0.0f, 1.5f), float2(-3.0f, -1.5f)), vt_seg(c2, float2(0.0f, 1.5f), float2(3.0f, -1.5f)));
+            raw = vt_over(raw, VT_SOFT, vt_in(e - 0.75f, px) * all);
+        }
+    }
+    img[at] = raw;
+}
+"
+
+// 0, 1 where the letters begin, 5, 6 the size of their map, 3 how far they have run away, 4 seconds since the flood left
+priv const TITLE_MSL: str = "
+inline float4 ht_drip(int i) {
+    // x and top in points from the letters' corner, when it starts, how long it gets
+    if (i == 0) return float4(12.7f, 368.0f, 0.55f, 24.0f);
+    if (i == 1) return float4(102.7f, 368.0f, 0.95f, 10.0f);
+    if (i == 2) return float4(177.0f, 368.0f, 0.35f, 35.0f);
+    if (i == 3) return float4(233.0f, 368.0f, 0.75f, 14.0f);
+    if (i == 4) return float4(325.0f, 368.0f, 1.05f, 19.0f);
+    if (i == 5) return float4(365.0f, 368.0f, 0.6f, 9.0f);
+    if (i == 6) return float4(448.0f, 368.0f, 0.25f, 40.0f);
+    return float4(483.5f, 368.0f, 0.45f, 17.0f);
+}
+inline float ht_far(float2 p, constant BmCustomUni &u, texture2d<float> letters) {
+    constexpr sampler near(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 at = (p - float2(u.params[0], u.params[1]) + 24.0f) / float2(u.params[5], u.params[6]);
+    float4 t = letters.sample(near, at, level(0.0f));
+    return ((t.x * 65280.0f + t.y * 255.0f) / 65535.0f - 0.5f) * 64.0f;
+}
+inline float ht_depth(float2 p, constant BmCustomUni &u, texture2d<float> letters) {
+    float s = ht_far(p, u, letters) + 0.6f;
+    float2 o = p - float2(u.params[0], u.params[1]);
+    // It leaves as it came: down, unevenly.
+    float melt = u.params[3];
+    if (melt > 0.0f) {
+        float gone = melt * 450.0f - 40.0f + 16.0f * sin(o.x * 0.045f + 1.0f) + 11.0f * sin(o.x * 0.11f) + 5.0f * sin(o.x * 0.21f);
+        s = min(s, (o.y - gone) * 0.6f);
+    }
+    float q = s > -8.0f ? hf_body(s / UNIT, 0.15f) : -1.0f;
+    for (int i = 0; i < 8; i++) {
+        float4 d = ht_drip(i);
+        if (abs(o.x - d.x) < 26.0f && o.y > d.y - 30.0f) {
+            float age = max(u.params[4] - d.z, 0.0f);
+            float len = d.w * (1.0f - exp(-age * 1.1f)) * (1.0f + 0.10f * age) + melt * melt * (160.0f + d.w * 4.0f);
+            if (len > 0.5f) {
+                float bead = (2.6f + d.w * 0.075f) * (1.0f - 0.35f * melt) / UNIT;
+                float top = d.y + max(melt * 450.0f - 420.0f, 0.0f);
+                float t = hf_low(hf_drip(o / UNIT, d.x / UNIT, top / UNIT, (d.y + len) / UNIT, bead, bead * 0.42f, 0.10f, top / UNIT), 0.012f);
+                q = hf_join(q, t, 0.006f);
+            }
+        }
+    }
+    return q;
+}
+kernel void veintap_title(device uchar4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]],
+                           texture2d<float> letters [[texture(0)]], uint2 gid [[thread_position_in_grid]]) {
+    uint gx = u.x0 + gid.x; uint gy = u.y0 + gid.y;
+    if (gx >= u.w || gy >= u.h) return;
+    uint at = gy * u.stride + gx;
+    float2 p = (float2(float(gx), float(gy)) + 0.5f) / u.scale;
+    float q = ht_depth(p, u, letters);
+    if (q < -0.02f) return;
+    float e = 0.7f;
+    float2 slope = float2(ht_depth(p + float2(e, 0.0f), u, letters) - ht_depth(p - float2(e, 0.0f), u, letters),
+                          ht_depth(p + float2(0.0f, e), u, letters) - ht_depth(p - float2(0.0f, e), u, letters)) * UNIT / (2.0f * e);
+    float cover = clamp(0.5f + q / max(length(slope), 0.004f) * UNIT * u.scale, 0.0f, 1.0f);
+    if (cover <= 0.0f) return;
+    float2 o = (p - float2(u.params[0], u.params[1])) / 160.0f;
+    float2 lean = hf_lean(slope, q);
+    float2 fold = float2(0.10f * cos(o.x * 17.0f + 1.3f * sin(o.y * 3.1f + o.x * 2.0f)) + 0.05f * cos(o.x * 41.0f + o.y * 5.0f),
+                         0.09f * cos((o.y - u.params[4] * 0.035f) * 7.0f + 1.7f * sin(o.x * 4.3f)) + 0.08f - 0.14f * o.y);
+    lean += fold * smoothstep(0.0f, 0.004f, q);
+    // Lit from inside a little, so that the letters are red and not nearly black.
+    float3 c = hf_wet(sqrt(max(q, 0.0f)) * 0.32f, lean, 0.04f, 1.0f);
+    img[at] = hf_over(img[at], c, cover, float2(float(gx), float(gy)));
+}
+"
+
+// 0, 1 where the letters begin, 2 points in an em, 3 how high the blood stands, in ems from the top, 4 how far its
+// surface has drifted, 5, 6 the size of the letters' map, 7 seconds of the drop, 8 how much of it all is there
+priv const NAME_MSL: str = "
+kernel void veintap_name(device uchar4 *img [[buffer(0)]], constant BmCustomUni &u [[buffer(1)]],
+                         texture2d<float> letters [[texture(0)]], uint2 gid [[thread_position_in_grid]]) {
+    uint gx = u.x0 + gid.x; uint gy = u.y0 + gid.y;
+    if (gx >= u.w || gy >= u.h) return;
+    uint at = gy * u.stride + gx;
+    constexpr sampler near(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 o = (float2(float(gx), float(gy)) + 0.5f) / u.scale - float2(u.params[0], u.params[1]);
+    float4 t = letters.sample(near, (o + 24.0f) / float2(u.params[5], u.params[6]), level(0.0f));
+    float inside = ((t.x * 65280.0f + t.y * 255.0f) / 65535.0f - 0.5f) * 64.0f;
+    float cover = clamp(0.5f + inside * u.scale, 0.0f, 1.0f) * u.params[8];
+    uchar4 raw = img[at];
+    float em = u.params[2];
+    float2 e = o / em;
+    if (cover > 0.0f) {
+        float turn = (e.x - u.params[4]) * 3.69599f;
+        float top = u.params[3] + 0.07f - 0.045f * sin(turn) + 0.008f * sin(turn * 2.0f);
+        float deep = (e.y - top) * em;
+        float3 c = mix(float3(0.984f, 0.933f, 0.918f), float3(0.102f, 0.024f, 0.027f), u.params[9]);
+        float v = clamp((e.y - u.params[3]) / 0.5f, 0.0f, 1.0f);
+        c = mix(c, mix(float3(0.882f, 0.114f, 0.180f), float3(0.827f, 0.078f, 0.176f), v), clamp(0.5f + deep * u.scale, 0.0f, 1.0f));
+        c = mix(c, float3(1.0f, 0.541f, 0.525f), clamp(0.5f + (0.0065f * em - abs(deep - 0.004f * em)) * u.scale, 0.0f, 1.0f));
+        raw = vt_over(raw, c, cover);
+    }
+    // The drop under the P swells, stretches and falls.
+    float s = u.params[7] / 5.2f;
+    s = s - floor(s);
+    if (u.params[7] > 0.0f && s < 0.74f) {
+        float a = clamp(s / 0.58f, 0.0f, 1.0f);
+        a = a * a * (3.0f - 2.0f * a);
+        float b = clamp((s - 0.58f) / 0.12f, 0.0f, 1.0f);
+        float c = clamp((s - 0.70f) / 0.04f, 0.0f, 1.0f);
+        float2 size = float2(mix(mix(0.5f, 1.0f, a), 0.9f, b), mix(0.85f * a, 1.1f, b * b));
+        float fall = 0.13f * b * b + 0.07f * c;
+        float2 p = (e - float2(3.699f, 0.83f + fall)) / max(size, float2(0.02f));
+        float2 g = p - float2(0.0f, 0.105f);
+        float w = g.y < 0.0f ? 0.045f * pow(clamp(1.0f + g.y / 0.105f, 0.0f, 1.0f), 0.8f) : sqrt(max(0.045f * 0.045f - g.y * g.y, 0.0f));
+        float d = (w - abs(g.x)) * em;
+        if (g.y > 0.045f || g.y < -0.105f) d = -9.0f;
+        raw = vt_over(raw, float3(0.722f, 0.059f, 0.141f), clamp(0.5f + d * u.scale * 0.8f, 0.0f, 1.0f) * (1.0f - c) * u.params[8]);
+        float shine = max(abs(length(g - float2(0.004f, 0.0f)) - 0.028f) - 0.004f, max(g.x + 0.008f, -g.y - 0.004f));
+        raw = vt_over(raw, float3(1.0f, 0.616f, 0.588f), clamp(0.5f - shine * em * u.scale, 0.0f, 1.0f) * (1.0f - c) * a * u.params[8]);
+    }
+    img[at] = raw;
+}
+"
+
+// ── The name ─────────────────────────────────────────────────────────────────────────────────────
+
+/// Anton's capitals (SIL Open Font License) as lines, y up, in units of 1/2048 em, 1760 high: a letter, its
+/// advance, then its loops. The star is the logo's drop.
+priv const LETTERS: str = "W 1458 216,0 27,1760 371,1760 468,649 567,1760 895,1760 989,649 1083,1760 1431,1760 1239,0 817,0 729,847 645,0
+R 976 78,0 78,1760 618,1760 701,1753 769,1733 822,1698 863,1652 894,1595 914,1526 928,1449 935,1362 938,1267 934,1177 922,1101 902,1037 870,986 824,946 764,918 814,901 853,874 880,836 899,788 910,731 914,666 914,0 567,0 567,689 564,734 553,766 536,784 510,795 476,801 434,803 434,0 / 436,1108 521,1108 562,1126 586,1179 594,1267 592,1328 587,1373 578,1402 564,1420 544,1430 518,1434 436,1434
+I 464 62,0 62,1760 402,1760 402,0
+T 810 229,0 229,1422 20,1422 20,1760 790,1760 790,1422 581,1422 581,0
+E 843 78,0 78,1760 782,1760 782,1420 436,1420 436,1077 768,1077 768,746 436,746 436,343 805,343 805,0
+N 1020 78,0 78,1760 440,1760 602,917 602,1760 942,1760 942,0 598,0 422,880 422,0
+B 980 78,0 78,1760 555,1760 671,1750 765,1718 834,1666 883,1591 912,1488 922,1358 922,1281 917,1204 902,1137 878,1080 843,1035 798,1001 742,979 813,950 866,903 902,838 924,759 938,670 942,569 938,460 928,360 910,270 883,191 844,125 794,71 730,32 650,8 555,0 / 422,1097 494,1097 523,1101 544,1114 557,1135 565,1162 569,1192 571,1226 571,1403 563,1450 538,1479 496,1488 422,1488 / 457,310 533,324 579,368 594,440 594,660 592,706 584,746 572,778 552,803 524,817 487,822 422,822 422,312 436,311 447,310 457,310
+F 817 78,0 78,1760 782,1760 782,1417 432,1417 432,1137 764,1137 764,798 432,798 432,0
+U 970 485,-16 351,-2 243,39 161,108 103,203 69,324 57,471 57,1760 399,1760 399,485 400,456 401,428 404,400 409,375 416,353 427,334 441,320 461,311 485,308 510,311 529,319 544,334 555,352 562,374 566,400 569,428 570,456 571,485 571,1760 913,1760 913,471 901,324 867,203 809,108 727,39 619,-2
+L 814 78,0 78,1760 430,1760 430,300 792,300 792,0
+O 996 498,-16 368,-2 261,41 176,112 114,209 76,332 64,480 64,1316 76,1455 113,1569 174,1659 260,1724 367,1763 498,1776 629,1763 736,1724 822,1659 883,1569 920,1455 932,1316 932,480 920,332 882,209 820,112 735,41 628,-2 498,-16 / 501,308 545,325 572,377 581,463 581,1322 572,1394 546,1438 503,1452 454,1437 425,1393 415,1319 415,461 417,412 424,372 435,344 451,324 473,312 501,308
+D 1010 78,0 78,1760 562,1760 678,1748 774,1713 848,1654 901,1573 933,1470 944,1346 944,522 934,368 905,239 856,136 784,60 681,15 550,0 / 432,311 493,311 547,321 579,353 590,405 590,1313 587,1365 580,1403 566,1426 545,1441 514,1449 471,1452 432,1452
+V 961 240,0 23,1761 358,1761 487,563 602,1761 937,1761 720,0 240,0
+A 994 30,0 200,1760 797,1760 964,0 631,0 606,284 394,284 372,0 30,0 / 419,565 579,565 502,1460 486,1460 419,565
+P 967 78,0 78,1760 543,1760 590,1758 634,1753 674,1744 711,1731 744,1715 774,1695 801,1672 826,1646 848,1616 867,1584 883,1548 897,1510 908,1469 918,1425 925,1379 930,1330 933,1278 934,1224 933,1172 931,1122 926,1074 920,1029 912,986 903,945 891,907 877,872 860,840 840,811 817,785 792,762 764,742 732,726 696,713 657,704 614,699 567,697 424,697 424,0 78,0 / 424,1013 444,1013 475,1015 501,1019 523,1027 541,1037 555,1051 564,1068 571,1088 576,1110 581,1136 584,1164 585,1196 586,1230 585,1262 584,1292 581,1319 576,1343 571,1365 564,1384 555,1401 543,1415 528,1425 510,1433 488,1437 463,1439 424,1439 424,1013
+* 2073 844,1992 875,1953 905,1915 934,1875 963,1836 991,1796 1018,1755 1044,1713 1069,1671 1093,1629 1116,1585 1137,1541 1156,1496 1173,1450 1188,1403 1201,1356 1210,1308 1218,1259 1222,1211 1223,1162 1221,1113 1216,1064 1208,1016 1198,968 1185,921 1169,874 1152,828 1132,783 1111,739 1089,696 1065,653 1040,611 1014,569 987,528 959,488 930,448 901,409 871,370 848,386 828,431 809,476 789,521 770,566 751,611 732,656 713,701 693,746 672,790 650,834 625,876 597,916 565,953 527,984 484,1008 437,1019 388,1018 340,1007 295,989 252,965 212,937 174,906 138,873 103,838 70,803 36,767 6,735 24,781 41,827 59,872 77,918 97,963 118,1007 142,1050 167,1092 193,1133 220,1175 247,1215 275,1255 303,1295 332,1335 361,1374 391,1413 421,1452 451,1491 481,1529 511,1568 542,1606 572,1645 603,1683 633,1721 664,1760 694,1798 725,1836 755,1875 785,1914 815,1952 / 1259,1454 1289,1415 1319,1377 1349,1338 1379,1299 1408,1260 1437,1221 1465,1181 1493,1141 1519,1099 1544,1058 1568,1015 1590,971 1611,927 1629,882 1645,836 1659,789 1670,741 1678,693 1683,644 1685,595 1684,547 1680,498 1673,449 1663,402 1649,355 1633,309 1614,264 1592,220 1567,178 1540,137 1510,99 1478,62 1444,26 1408,-7 1370,-38 1331,-66 1290,-93 1247,-117 1204,-139 1159,-159 1113,-176 1066,-190 1019,-202 971,-211 922,-217 874,-221 825,-221 776,-219 727,-214 679,-206 632,-195 585,-181 539,-165 494,-145 450,-124 408,-99 367,-72 328,-43 290,-12 255,22 221,57 189,94 160,133 132,174 108,216 85,259 65,304 48,350 34,397 23,444 14,492 8,541 7,589 14,638 32,683 60,723 93,759 130,791 171,818 214,841 261,855 309,859 357,851 401,828 436,795 464,755 488,712 509,668 527,623 545,577 561,531 578,485 595,439 612,394 630,348 649,303 671,259 695,217 724,178 758,143 801,119 849,111 896,123 937,148 974,181 1007,217 1037,255 1065,295 1091,337 1116,379 1140,421 1163,464 1185,508 1206,552 1227,596 1246,641 1264,687 1280,733 1294,780 1307,827 1316,875 1323,923 1328,972 1329,1021 1328,1070 1325,1118 1319,1167 1312,1215 1303,1263 1293,1311 1282,1359 1271,1406"
+
+/// A line of letters: where it begins and its baseline, in ems of the block, its size, and the room between letters.
+priv struct Line { text: str, x: f32 = 0.0, base: f32, size: f32 = 1.0, room: f32 = 0.0 }
+
+priv const HEAD_EM: f32 = 150.0
+priv const NAME_EM: f32 = 170.0
+/// Around the letters in their map, in points; the map has two dots to a point.
+priv const MAP_ROOM: f32 = 24.0
+
+/// The headline, as on the site: the last line is as wide as the one before.
+priv fn headline() -> Vec<Line> {
+    [
+        Line { text: "WRITTEN", x: 0.0925, base: 0.8594 }
+        Line { text: "IN BLOOD", base: 1.7994 }
+        Line { text: "FOR BLOOD UI", base: 2.4622, size: 0.67742 }
+    ]
+}
+
+priv fn name_line() -> Vec<Line> { [Line { text: "*VEINTAP", base: 0.8594, room: 0.012 }] }
+
+@derive(Copy)
+priv struct Side { ax: f32, ay: f32, bx: f32, by: f32 }
+
+priv fn letter_line(letter: str) -> str {
+    for line in LETTERS.split("\n") { if line.starts_with(letter) { return line.clone() } }
+    ""
+}
+
+/// Every side of every letter, in points from the block's upper left corner.
+priv fn letter_sides(lines: Vec<Line>, em: f32) -> Vec<Side> {
+    let out: Vec<Side> = []
+    for l in lines {
+        let k = em * l.size / 2048.0
+        let left = l.x * em
+        for n in 0..l.text.len() {
+            let line = letter_line(l.text[n..n + 1])
+            if line == "" { left += 480.0 * k; continue }
+            // The one pair that Anton sets closer.
+            if n > 0 && l.text[n - 1..n + 1] == "TA" { left -= 26.0 * k }
+            let parts = line.split(" ")
+            let dots: Vec<(f32, f32)> = []
+            for i in 2..parts.len() + 1 {
+                if i == parts.len() || parts[i] == "/" {
+                    for j in 0..dots.len() {
+                        let (ax, ay) = dots[j]
+                        let (bx, by) = dots[(j + 1) % dots.len()]
+                        if ax != bx || ay != by { out.push(Side { ax, ay, bx, by }) }
+                    }
+                    dots.clear()
+                    continue
+                }
+                let xy = parts[i].split(",")
+                dots.push((left + number(xy[0]) * k, l.base * em - number(xy[1]) * k))
+            }
+            left += number(parts[1]) * k + l.room * em
+        }
+    }
+    out
+}
+
+priv fn number(s: str) -> f32 {
+    let n: f32 = 0.0
+    let is_minus = false
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == '-' { is_minus = true } else { n = n * 10.0 + (c - '0').to_f32() }
+    }
+    if is_minus { -n } else { n }
+}
+
+/// How far each point is inside the letters, 32 points either way, in the red and green of a picture.
+priv fn bake_letters(path: str, sides: Vec<Side>, size: (f32, f32)) needs { std.sys.Fs } fails { bloodshot.Error } {
+    let (w, h) = ((size.0 * 2.0).to_u64(), (size.1 * 2.0).to_u64())
+    let rgba = Vec.filled<u8>(w * h * 4, 255u8)
+    for y in 0..h {
+        for x in 0..w {
+            let px = (x.to_f32() + 0.5) * 0.5 - MAP_ROOM
+            let py = (y.to_f32() + 0.5) * 0.5 - MAP_ROOM
+            let best: f32 = 1.0e9
+            let is_in = false
+            for s in sides {
+                let (dx, dy) = (s.bx - s.ax, s.by - s.ay)
+                let u = ui.clamp01(((px - s.ax) * dx + (py - s.ay) * dy) / (dx * dx + dy * dy))
+                let (ex, ey) = (px - s.ax - dx * u, py - s.ay - dy * u)
+                best = std.num.min<f32>(best, ex * ex + ey * ey)
+                if (s.ay > py) != (s.by > py) && px < s.ax + dx * (py - s.ay) / dy { is_in = !is_in }
+            }
+            let far = std.f32.sqrt(best) * (if is_in { 1.0 } else { -1.0 })
+            let code = (ui.clamp01(far / 64.0 + 0.5) * 65535.0 + 0.5).to_u32()
+            let i = (y * w + x) * 4
+            rgba[i] = (code / 256u32).to_u8()
+            rgba[i + 1] = (code % 256u32).to_u8()
+            rgba[i + 2] = 0u8
+        }
+    }
+    bloodshot.save_rgba_png(path, w.to_u32(), h.to_u32(), rgba)?
+}
+
+// ── The sound ────────────────────────────────────────────────────────────────────────────────────
+
+priv fn has(at: u64) -> bool { at < NEVER }
+
+/// A heartbeat under everything, one low chord to a scene, and one small sound for each thing that happens.
+priv fn sound(q: Cues) -> audio.Buffer {
+    let tr = audio.sfx.Track.new(bloodshot.ms(q.end), 48000u32)
+    for i in 0..q.end / 1000 {
+        let at = i * 1000
+        if i == 0 || (at >= q.flood && at < q.cover + 1000) { continue }
+        tr.sub_lock(bloodshot.ms(at), 74.0, 46.0, 260.0, 0.34)
+        tr.sub_lock(bloodshot.ms(at + 250), 62.0, 42.0, 220.0, 0.20)
+    }
+    // D minor, B flat, F, C: four seconds each, and they overlap.
+    let chords: [[f64; 3]; 4] = [[146.83, 220.0, 349.23], [116.54, 233.08, 293.66], [174.61, 261.63, 349.23], [130.81, 196.0, 329.63]]
+    for i in 0..q.end / 4000 + 1 {
+        let at = i * 4000
+        let long = std.num.min<u64>(5200, q.end - std.num.min<u64>(at, q.end))
+        if long < 1500 { continue }
+        for n in 0..3 {
+            let hz = chords[i % 4][n]
+            let pan: f32 = if n == 0 { 0.0 } else if n == 1 { -0.35 } else { 0.35 }
+            tr.glide_tone(bloodshot.ms(at), long.to_f64(), hz, hz, pan, -pan, 0.050)
+            tr.glide_tone(bloodshot.ms(at), long.to_f64(), hz * 1.004, hz * 1.004, -pan, pan, 0.035)
+        }
+    }
+    for at in [q.on, q.on2] {
+        if !has(at) { continue }
+        tr.key_tick(bloodshot.ms(at - 90), -0.1, 0.5)
+        tr.key_tick(bloodshot.ms(at - 40), 0.1, 0.45)
+        tr.chime(bloodshot.ms(at), 587.33, 420.0, 0.2, 0.0, 0.16)
+    }
+    if has(q.card) { tr.strike(bloodshot.ms(q.card), audio.sfx.ModalMaterial.Wood, 293.66, 260.0, 0.5, 0.1, 0.42) }
+    if has(q.number) { tr.strike(bloodshot.ms(q.number), audio.sfx.ModalMaterial.Wood, 440.0, 260.0, 0.6, -0.05, 0.42) }
+    if has(q.menu) { tr.mouse_click(bloodshot.ms(q.menu - 40), 0.0, 0.55) }
+    for at in [q.rail, q.comment, q.path, q.back] { if has(at) { tr.key_tick(bloodshot.ms(at), 0.05, 0.22) } }
+    if has(q.ask) { tr.mouse_click(bloodshot.ms(q.ask - 40), 0.0, 0.24) }
+    if has(q.typing) {
+        let step = (q.send - q.typing - 420) / 16
+        for i in 0..16 { tr.key_tick(bloodshot.ms(q.typing + i * step + (i * 37) % 23), 0.12, 0.13 + (i % 3).to_f64() * 0.02) }
+    }
+    let picks = [q.one, q.two, q.three]
+    let notes = [440.0f64, 523.25, 587.33]
+    for i in 0..3 {
+        if !has(picks[i]) { continue }
+        let pan = (i.to_f32() - 1.0) * 0.35
+        tr.mouse_click(bloodshot.ms(picks[i] - 20), pan, 0.5)
+        tr.strike(bloodshot.ms(picks[i]), audio.sfx.ModalMaterial.Wood, notes[i], 260.0, 0.6, pan, 0.38)
+    }
+    // Copied: it fills, two notes up.
+    for at in [q.send, q.done] {
+        if !has(at) { continue }
+        tr.mouse_click(bloodshot.ms(at - 20), 0.0, 0.5)
+        tr.glide_tone(bloodshot.ms(at + 60), 800.0, 146.83, 293.66, -0.2, 0.2, 0.16)
+        tr.chime(bloodshot.ms(at + 300), 587.33, 700.0, 0.25, -0.1, 0.22)
+        tr.chime(bloodshot.ms(at + 500), 880.0, 900.0, 0.2, 0.1, 0.20)
+    }
+    if has(q.paste) {
+        tr.key_tick(bloodshot.ms(q.paste - 60), -0.1, 0.5)
+        tr.key_tick(bloodshot.ms(q.paste), 0.1, 0.5)
+        tr.strike(bloodshot.ms(q.paste + 20), audio.sfx.ModalMaterial.Felt, 146.83, 500.0, 0.4, 0.0, 0.5)
+        tr.chime(bloodshot.ms(q.place), 698.46, 700.0, 0.2, 0.2, 0.16)
+    }
+    if has(q.old) { tr.strike(bloodshot.ms(q.old), audio.sfx.ModalMaterial.Wood, 220.0, 220.0, 0.4, -0.1, 0.34) }
+    if has(q.new) { tr.strike(bloodshot.ms(q.new), audio.sfx.ModalMaterial.Wood, 329.63, 240.0, 0.5, 0.1, 0.36) }
+    if has(q.grow) { for i in 0..3 { tr.chime(bloodshot.ms(q.grow + i * 90), notes[i], 900.0, 0.25, (i.to_f32() - 1.0) * 0.4, 0.2) } }
+    if has(q.libs) { for i in 0..7 { tr.key_tick(bloodshot.ms(q.libs + (if i == 0 { 0 } else { 510 + i * 90 })), (i % 3).to_f32() * 0.2 - 0.2, 0.2) } }
+    if has(q.flood) {
+        tr.glide_tone(bloodshot.ms(q.flood - 400), 2100.0, 55.0, 110.0, -0.3, 0.3, 0.34)
+        tr.add_cinema_impact(q.cover.to_f64() / 1000.0, 0.8, -8.0)
+        tr.glide_tone(bloodshot.ms(q.fall), 900.0, 146.83, 73.42, 0.0, 0.0, 0.24)
+        tr.strike(bloodshot.ms(q.name + 1000), audio.sfx.ModalMaterial.Bell, 293.66, 2600.0, 0.35, 0.0, 0.34)
+        tr.chime(bloodshot.ms(q.name + 1000), 440.0, 2000.0, 0.2, -0.2, 0.16)
+        tr.chime(bloodshot.ms(q.address), 587.33, 1400.0, 0.2, 0.2, 0.14)
+    }
+    tr.master_clean(-18.0, -2.0)
+}
+
+// ── The film ─────────────────────────────────────────────────────────────────────────────────────
+
+priv fn face(name: str, slot: u8) -> bloodshot.FaceTable needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    let path = "$HOME/fonts/$name.ttf"
+    if !bloodshot.register_font_file(path, slot) { fail bloodshot.err(bloodshot.ErrorKind.Host, "cannot read $path") }
+    let .Some(table) = bloodshot.FaceTable.measure(slot) else { fail bloodshot.err(bloodshot.ErrorKind.Host, "cannot measure $path") }
+    table
+}
+
+priv fn shader(mut table: bloodshot.gpu.ShaderTable, name: str, entry: str, msl: str) -> bloodshot.gpu.ShaderId fails { bloodshot.Error } {
+    table.add(bloodshot.gpu.CustomShaderSpec { id: 0u32, name: name.clone(), entry: entry.clone(), msl: msl.clone() })?
+}
+
+pub fn veintap_film_scene(clip: str, theme: str) -> bloodshot.Scene<Film> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let q = match clip {
+        "loop" => loop_cues()
+        "pick" => pick_cues()
+        "several" => several_cues()
+        "comment" => comment_cues()
+        "menu" => menu_cues()
+        _ => main_cues()
+    }
+    let head_map = "$HOME/headline.png"
+    let name_map = "$HOME/name.png"
+    bake_letters(head_map, letter_sides(headline(), HEAD_EM), HEAD_MAP)?
+    bake_letters(name_map, letter_sides(name_line(), NAME_EM), NAME_MAP)?
+    let shaders = bloodshot.gpu.ShaderTable {}
+    let sheet = shader(mut shaders, "sheet", "veintap_sheet", "$WET$SHEET_MSL")?
+    let ring = shader(mut shaders, "ring", "veintap_ring", "$WET$WIDGET$RING_MSL")?
+    let panel = shader(mut shaders, "panel", "veintap_panel", "$WET$WIDGET$PANEL_MSL")?
+    let title = shaders.add(bloodshot.gpu.CustomShaderSpec { id: 0u32, name: "title", entry: "veintap_title", msl: "$WET$TITLE_MSL", data_map: head_map })?
+    let name = shaders.add(bloodshot.gpu.CustomShaderSpec { id: 0u32, name: "name", entry: "veintap_name", msl: "$WET$WIDGET$NAME_MSL", data_map: name_map })?
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Page")
+    let marks: [(u64, str); 13] = [
+        (q.card, "Latch"), (q.number, "Number"), (q.menu, "Menu"), (q.ask, "Comment"), (q.send, "Copied"), (q.paste, "Source")
+        (q.old, "Edit"), (q.grow, "Bigger"), (q.one, "Several"), (q.done, "Copied again"), (q.libs, "Libraries"), (q.flood, "Flood"), (q.name, "Name")
+    ]
+    for m in marks { if m.0 != NEVER { seq.seek(bloodshot.ms(m.0)); let _ = seq.beat(m.1) } }
+    seq.seek(bloodshot.ms(q.end))
+    let path = "$HOME/sound-$clip.wav"
+    bloodshot.write_wav_i16(path, sound(q))?
+    bloodshot.Scene<Film> {
+        title: "Veintap", duration_ns: bloodshot.ms(q.end), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec { shutter_samples: bloodshot.SubSamples(1u8), ..bloodshot.CanvasSpec.hd1080p60() }
+        rig: Film {
+            cues: q, look: if theme == "light" { light() } else { dark() }
+            text: face("Geist-Medium", FACE_TEXT)?, bold: face("Geist-SemiBold", FACE_BOLD)?, mono: face("GeistMono-Medium", FACE_MONO)?
+            sheet, ring, panel, title, name
+        }
+        shaders: move shaders
+        fonts: [
+            bloodshot.FontSpec { slot: FACE_TEXT, spec: "$HOME/fonts/Geist-Medium.ttf" }
+            bloodshot.FontSpec { slot: FACE_BOLD, spec: "$HOME/fonts/Geist-SemiBold.ttf" }
+            bloodshot.FontSpec { slot: FACE_MONO, spec: "$HOME/fonts/GeistMono-Medium.ttf" }
+        ]
+        auto_glide: true, audio: [bloodshot.AudioClip.single(path)]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        let params = try { bloodshot.FilmParams.parse(std.os.args())? } catch { u => return cli.report(u) }
+        try {
+            params.apply_cli_overrides()?
+            let clip = params.choice(bloodshot.ChoiceParam { name: "clip", initial: "film", choices: ["film", "loop", "pick", "several", "comment", "menu"], help: "The launch film, or one of the short clips" })?
+            let theme = params.choice(bloodshot.ChoiceParam { name: "theme", initial: "dark", choices: ["dark", "light"], help: "The colours of the page" })?
+            match params.finish()? {
+                .Some(opts) => bloodshot.run_scene_cli(veintap_film_scene(clip, theme)?, opts)
+                .None => 0u8
+            }
+        } catch {
+            e => { std.sys.Stdio.eprintln("Veintap: ${e.detail}"); 1u8 }
+        }
+    }
+}
