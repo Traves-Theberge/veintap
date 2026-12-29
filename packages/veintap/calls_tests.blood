@@ -465,6 +465,12 @@ test "a component without a key is told from another by what its own source draw
     let alone = veintap.Resolver.new(veintap.index.Index { sites: [site.clone() for site in index.sites] })
     let guess = alone.format([alone.element(w, bars.to_u64())], "", 0)
     std.test.assert_eq(guess, guess.contains("app.blood:3:49") && guess.contains("app.blood:3:84"), true)
+    // The source of one of the two doesn't say that the other isn't it.
+    let half = veintap.index.Index { sites: [site.clone() for site in index.sites] }
+    veintap.index.scan_library("lib.blood", LIBRARY.replace("heading", "other"), mut half)
+    let one = veintap.Resolver.new(move half)
+    let both = one.format([one.element(w, bars.to_u64())], "", 0)
+    std.test.assert_eq(both, both.contains("app.blood:3:49") && both.contains("app.blood:3:84"), true)
     veintap.index.scan_library("lib.blood", LIBRARY, mut index)
     let r = veintap.Resolver.new(move index)
     let said = r.format([r.element(w, bars.to_u64())], "", 0)

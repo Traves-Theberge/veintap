@@ -53,16 +53,23 @@ fn surely_draws(library: Resolver, d: ui.engine.Decl, node: u64, call: str, dept
     false
 }
 
+fn is_written_in(library: Resolver, call: str) -> bool {
+    for site in library.index.sites { if site.library && is_call_of(call, site.owner) { return true } }
+    false
+}
+
 /// Only the components whose source has the key of `node`, if any has. Not every call in a library can be
-/// read, so one whose source doesn't have it is left out only for one that does.
+/// read, so one whose source doesn't have it is left out only for one that does, and never one whose
+/// source isn't there.
 fn by_library(r: Resolver, d: ui.engine.Decl, node: u64, move sites: Vec<u32>) -> Vec<u32> {
     if r.library.is_empty() || sites.len() < 2 { return sites }
     let left: Vec<u32> = []
+    let is_any = false
     for site in sites {
         let s = r.index.sites[site.to_u64()]
-        if s.component && surely_draws(r.library[0], d, node, s.call, 0) { left.push(site) }
+        if s.component && surely_draws(r.library[0], d, node, s.call, 0) { is_any = true; left.push(site) } else if !s.component || !is_written_in(r.library[0], s.call) { left.push(site) }
     }
-    if left.is_empty() { sites } else { left }
+    if is_any { left } else { sites }
 }
 
 /// Whether the node holds one that is written in the block of `site`.
