@@ -116,8 +116,11 @@ pub fn App.wait_gone(app: App, text: str) needs { std.sys.Clock, std.sys.Process
     fail Failed { message: "\"$text\" stayed" }
 }
 
-/// The cell where `text` starts on the screen, counted from 1.
-pub fn App.at(app: App, text: str) -> (u64, u64) needs { std.sys.Process } fails { Failed } { cell_of(app.screen()?, text)? }
+/// The cell where `text` starts on the screen, counted from 1. Waits for it, because blood can run over it.
+pub fn App.at(app: App, text: str) -> (u64, u64) needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    app.wait_for(text)?
+    cell_of(app.screen()?, text)?
+}
 
 /// The place in the source of the first line that has `call`.
 pub fn App.place(app: App, call: str) -> str fails { Failed } { place_in(app.source, call)? }
@@ -161,7 +164,8 @@ pub fn App.left(app: App, status: u64) needs { std.sys.Clock, std.sys.Process } 
     // Once as typed and once as printed.
     app.wait_for("\nkept")?
     let before = output(["cat", "${app.folder}/before"])?
-    let after = output(["cat", "${app.folder}/after"])?
+    // macOS itself sets PENDIN, 0x20000000, when a terminal goes back to reading lines.
+    let after = output(["cat", "${app.folder}/after"])?.replace("lflag=20000", "lflag=")
     if before != after { fail Failed { message: "the terminal's settings changed from\n${before}to\n$after" } }
     app.expect_restored()?
 }
