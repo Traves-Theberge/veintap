@@ -32,7 +32,9 @@ built="$(bin/vein build veintapshop)"
 echo "built $built"
 cd "$shots"
 echo "nothing yet" | pbcopy
-"$vein/${built#"$vein/"}/Contents/MacOS/veintapshop" 2> stderr.txt & trap 'kill %1 2>/dev/null; cat stderr.txt' EXIT
+# Started by its file, it would stay behind Finder, which has Cmd+Shift+C too.
+open -n --stderr "$PWD/stderr.txt" "$vein/${built#"$vein/"}"
+trap 'pkill -x veintapshop; cat stderr.txt' EXIT
 sleep 6
 swift "$root/tests/screen/drive.swift" veintapshop "${VEIN_X:-45}" "${VEIN_Y:-105}" chord
 copied="$(pbpaste)"
