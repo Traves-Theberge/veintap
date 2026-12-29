@@ -12,6 +12,8 @@ pub struct Dialect {
     pub ignored: Vec<str> = []
     /// Methods whose first argument is a key, however it is written: `v.row(order.id, ..)`.
     pub keyed: Vec<str> = []
+    /// Functions of the app that draw don't all take the view first: `row(state, mut v)`.
+    pub takes_view_late: bool = false
 }
 
 /// An app's call sites, and which of them take a block to draw in.
@@ -27,6 +29,8 @@ pub struct Source {
     pub texts: Vec<str> = []
     /// What the first argument starts with when it is a text with holes: `Row ` of `"Row $n"`.
     pub starts: Vec<str> = []
+    /// The texts in each call's arguments, in order; one with holes in it as it is written. For a call without a key also those in its block.
+    pub said: Vec<Vec<str>> = []
     /// Every function that was read, with its namespace.
     pub functions: Vec<str> = []
 }
@@ -145,6 +149,17 @@ fn Reader.declare(mut r: Reader, mut out: Source, file: str, from: u64, last: u6
     out.draws.push(draws)
     out.texts.push(if has_args { r.literal(open + 1) } else { "" })
     out.starts.push(if has_args { r.start_of(open + 1) } else { "" })
+    let said: Vec<str> = []
+    let at = open + 1
+    let until = if has_args { r.pairs[open] } else { at }
+    if kind is .Auto && last_brace != NONE { until = std.num.max(until, r.pairs[last_brace]) }
+    while at < until {
+        // What is in a block of an element that holds others is theirs.
+        if at == last_brace && !(kind is .Auto) { at = r.pairs[at] }
+        if r.is_text(at) { let raw = r.text[r.tokens[at].lo..r.tokens[at].hi]; said.push(veintap.index.plain_text(raw) ?? raw.clone()) }
+        at += 1
+    }
+    out.said.push(move said)
     out.args_end.push(if has_args { r.tokens[r.pairs[open]].lo } else { r.tokens[open].lo })
     let count: u64 = 0
     let labels: Option<u64> = .None
@@ -187,6 +202,17 @@ fn Reader.start_of(r: Reader, at: u64) -> str {
     ""
 }
 
+/// Whether one of the arguments between the bracket at `open` and its partner is the view.
+fn Reader.passes_view(r: Reader, open: u64) -> bool {
+    if r.mark(open) != '(' { return false }
+    let at = open + 1
+    while at < r.pairs[open] {
+        if r.word(at) == "mut" && has(r.names, r.word(at + 1)) && (r.mark(at + 2) == ',' || at + 2 == r.pairs[open]) { return true }
+        at = if has(["(", "[", "{"], r.text[r.tokens[at].lo..r.tokens[at].hi]) && r.pairs[at] != NONE { r.pairs[at] + 1 } else { at + 1 }
+    }
+    false
+}
+
 /// Reads the call whose path starts at `at`; returns the next token to visit.
 fn Reader.call(mut r: Reader, mut out: Source, file: str, dialect: Dialect, at: u64) -> u64 {
     let last = r.path_end(at)
@@ -205,7 +231,7 @@ fn Reader.call(mut r: Reader, mut out: Source, file: str, dialect: Dialect, at: 
         let next = open + 3
         let key = if r.mark(next) == ',' && r.is_key(next + 1) { r.literal(next + 1) } else { "" }
         r.declare(mut out, file, at, last, open, key, .Named, true)
-    }
+    } else if dialect.takes_view_late && r.passes_view(open) { r.declare(mut out, file, at, last, open, "", .Named, true) }
     last + 1
 }
 

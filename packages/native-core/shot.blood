@@ -205,6 +205,12 @@ pub fn Shot.finish(mut s: Shot, source: Source) {
         if nested.is_empty() && called.is_empty() && s.items[i].sites.len() == 1 && !is_owned_by_one_of(source, s.items[i].sites[0], around) && !source.index.sites[s.items[i].sites[0].to_u64()].key.is_empty() { continue }
         s.items[i].sites = if nested.is_empty() { move called } else { move nested }
     }
+    s.agree(source)
+}
+
+/// The second half of `finish`, for an adapter that rules out the calls that do not fit by itself: neighbours and
+/// what is around each other decide between the calls that are left.
+pub fn Shot.agree(mut s: Shot, source: Source) {
     s.pair_in_order()
     // Equal outer calls are decided by what was found inside them.
     let i = s.items.len()

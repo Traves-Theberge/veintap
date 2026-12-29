@@ -1,0 +1,256 @@
+namespace veintap.native_vein.app.tests
+
+const FILE: str = "app.blood"
+const HOUR_MS: u64 = 3600000
+
+struct Window {
+    t: vein.Probe<veintap.native_vein.Inspected<veintap.native_vein.app.Shop>, veintap.native_vein.app.Msg>
+    text: str
+    copied: str = ""
+}
+
+fn open(platform: vein.Platform = .Mac) -> Window needs { std.test.Asserts } {
+    let text = veintap.native_vein.app.sources.FILES[0].1.clone()
+    let source = veintap.native.Source {}
+    source.scan(FILE, text, veintap.native_vein.dialect())
+    let env = vein.Env { w: 480.0, h: 640.0, platform, now_ms: HOUR_MS }
+    let app = veintap.native_vein.inspect(veintap.native_vein.app.Shop {}, move source)
+    let w = Window { t: vein.Probe.open<veintap.native_vein.Inspected<veintap.native_vein.app.Shop>, veintap.native_vein.app.Msg>(move app, env), text: move text }
+    // The picker learns the window's size from the events, which `Probe.open` sends past it.
+    let start = std.bytes.Bytes.new()
+    vein.event_env(mut start, vein.EV_ENV, env)
+    w.send(start)
+    w
+}
+
+/// Sends events the way the host's go in `veintap.native_vein.send`.
+fn Window.send(mut w: Window, events: std.bytes.Bytes) needs { std.test.Asserts } {
+    let next = veintap.native_vein.hear(mut w.t.app, events.view_of())
+    if !w.t.app.state.outgoing.is_empty() { w.copied = w.t.app.state.outgoing.clone() }
+    for _ in 0..3 {
+        w.t.run(next)
+        next = veintap.native_vein.settle(mut w.t.app)
+        if next.is_empty() { return }
+    }
+}
+
+fn Window.at(w: Window, key: str) -> Option<u64> {
+    let f = w.t.app.frame()
+    for i in 0..f.nodes.len() { if f.nodes[i].key == vein.key_hash(key) { return .Some(i) } }
+    .None
+}
+
+fn Window.emit(mut w: Window, at: u64, kind: u32, code: u32, body: [u8]) needs { std.test.Asserts } {
+    let out = std.bytes.Bytes.new()
+    vein.event(mut out, kind, w.t.app.frame().nodes[at].slot, code.to_f32(), 0.0, body)
+    w.send(out)
+}
+
+fn Window.toggle(mut w: Window) needs { std.test.Asserts } {
+    let key = if w.t.env.touch() { veintap.native_vein.PANEL } else { veintap.native_vein.SHORTCUT }
+    w.emit(w.at(key) ?? 0, vein.EV_TAP, 0, [])
+}
+
+/// What the host says of the pointer: where it is in the view that hears it.
+fn Window.point(mut w: Window, cover: u64, phase: u32, x: f32, y: f32) needs { std.test.Asserts } {
+    let body = std.bytes.Bytes.new()
+    body.push_u32_le(phase)
+    for n in [x, y, w.t.env.w, w.t.env.h, 0.0f32, 0.0, 0.0, 0.0] { body.push_u32_le(n.to_bits()) }
+    for _ in 0..3 { body.push_u32_le(0) }
+    w.emit(cover, vein.EV_CUSTOM, vein.ON_POINTER, body)
+}
+
+fn Window.key(mut w: Window, chord: str) needs { std.test.Asserts } { w.emit(w.at(veintap.native_vein.COVER) ?? 0, vein.EV_CUSTOM, vein.ON_KEY, chord) }
+
+fn Window.shot(w: Window, surface: Option<u64>) -> veintap.native.Shot { w.t.app.state.shot(w.t.app.frame(), surface) }
+
+/// Points at the middle of what `label` names, moves there and copies.
+fn Window.copy_at(mut w: Window, label: str, surface: Option<u64> = .None) -> str needs { std.test.Asserts } {
+    if !w.t.app.state.picker.is_active { w.toggle() }
+    let shot = w.shot(surface)
+    let found: Option<ui.Rect> = .None
+    for i in 0..shot.items.len() { if shot.items[i].label == label && shot.items[i].is_painted && found is .None { found = shot.visible(i) } }
+    let rect = found ?? ui.Rect.zero()
+    std.test.assert_eq("$label shows", rect.w > 0.0, true)
+    let cover = if surface is .Some(at) { w.t.app.frame().nodes[at].end.to_u64() - 1 } else { w.at(veintap.native_vein.COVER) ?? 0 }
+    if surface is .Some(at) { for i in at..w.t.app.frame().nodes[at].end.to_u64() { if w.t.app.frame().nodes[i].key == vein.key_hash(veintap.native_vein.COVER) { cover = i } } }
+    let x = rect.x + rect.w / 2.0
+    let y = rect.y + rect.h / 2.0
+    w.point(cover, vein.POINT_HOVER, x, y)
+    w.point(cover, vein.POINT_DOWN, x, y)
+    w.point(cover, vein.POINT_UP, x, y)
+    w.copied.clone()
+}
+
+fn Window.line_of(w: Window, needle: str) -> str {
+    let at = w.text.find(needle) ?? 0
+    let line: u64 = 1
+    let start: u64 = 0
+    for i in 0..at { if w.text.byte(i) == '\n' { line += 1; start = i + 1 } }
+    "$FILE:$line:${at - start + 1}"
+}
+
+test "a part of the window copies the line that made it" {
+    let w = open()
+    for (label, needle) in [
+        ("Shopping", "v.text(text, vein.Style { font"), ("Add", "v.primary(\"add\""), ("6 things", "v.text(\"$${s.rows"), ("cart", "v.icon(\"cart\"")
+        ("About", "base.button("), ("Bread", "v.text(name"), ("Bought", "v.text(\"Bought\""), ("ellipsis", "v.icon(\"ellipsis\"")
+    ] {
+        let text = w.copy_at(label)
+        std.test.assert_eq("$label should be at ${w.line_of(needle)}:\n$text", text.lines()[0].contains(w.line_of(needle)) && !text.contains("\n  or "), true)
+    }
+    assert w.t.app.state.app.rows.len() == 6
+    assert !w.t.app.state.app.has_about
+}
+
+fn Window.rect_of(w: Window, label: str) -> ui.Rect {
+    let shot = w.shot(.None)
+    for i in 0..shot.items.len() { if shot.items[i].label == label && shot.items[i].is_painted { return shot.visible(i) ?? ui.Rect.zero() } }
+    ui.Rect.zero()
+}
+
+/// The place of the outline and of its label, as they are laid out in the cover.
+fn Window.outline(w: Window) -> (ui.Rect, ui.Rect) {
+    let out = (ui.Rect.zero(), ui.Rect.zero())
+    let f = w.t.app.frame()
+    for node in f.nodes {
+        if node.parent == 0xffff_ffff || f.nodes[node.parent.to_u64()].key != vein.key_hash(veintap.native_vein.COVER) { continue }
+        let rect = ui.Rect { x: node.x, y: node.y, w: node.w, h: node.h }
+        if node.key == vein.key_hash("outline") { out.0 = rect } else { out.1 = rect }
+    }
+    out
+}
+
+fn Window.hover(mut w: Window, x: f32, y: f32) needs { std.test.Asserts } { w.point(w.at(veintap.native_vein.COVER) ?? 0, vein.POINT_HOVER, x, y) }
+
+test "the outline has the element's place and the label stands under it" {
+    let w = open()
+    w.toggle()
+    for label in ["Shopping", "Add", "cart", "About", "Bread"] {
+        let rect = w.rect_of(label)
+        w.hover(rect.x + 1.0, rect.y + 1.0)
+        let (outline, tag) = w.outline()
+        std.test.assert_eq("$label", outline, rect)
+        std.test.assert_eq("the label of $label", (tag.x, tag.y, tag.h), (rect.x, rect.bottom() + 4.0, veintap.native.LABEL_HEIGHT_PX))
+    }
+}
+
+test "a scrolled list is picked where it shows" {
+    let w = open()
+    let before = w.rect_of("Milk")
+    let body = std.bytes.Bytes.new()
+    for n in [0.0f32, 448.0] { body.push_u32_le(n.to_bits()) }
+    let events = std.bytes.Bytes.new()
+    vein.event(mut events, vein.EV_SCROLL, w.t.app.frame().nodes[w.at("rows") ?? 0].slot, 36.0, 120.0, body)
+    w.send(events)
+    std.test.assert_eq("moved up", w.rect_of("Milk").y, before.y - 36.0)
+    assert w.rect_of("Apples").h < before.h
+    assert w.copy_at("Milk").contains(w.line_of("v.text(name"))
+}
+
+test "the outline follows an element that the app moves" {
+    let w = open()
+    w.toggle()
+    let rect = w.rect_of("Add")
+    w.hover(rect.x + 1.0, rect.y + 1.0)
+    let words = w.rect_of("6 things")
+    w.hover(words.x + 1.0, words.y + 1.0)
+    let events = std.bytes.Bytes.new()
+    for _ in 0..4 { vein.event_named(mut events, vein.EV_TAP, "add", 0.0, "") }
+    w.send(events)
+    let wider = w.rect_of("10 things")
+    assert wider.w > words.w
+    std.test.assert_eq("outline", w.outline().0, wider)
+}
+
+test "arrow keys go around and into an element, Return copies and Escape stops" {
+    let w = open()
+    w.toggle()
+    let rect = w.rect_of("Bread")
+    w.hover(rect.x + 1.0, rect.y + 1.0)
+    w.key("up")
+    w.key("return")
+    assert w.copied.lines()[0].contains(w.line_of("v.row(\"row"))
+    assert !w.t.app.state.picker.is_active
+    w.copied = ""
+    w.toggle()
+    w.hover(rect.x + 1.0, rect.y + 1.0)
+    w.key("esc")
+    assert !w.t.app.state.picker.is_active
+    assert w.copied.is_empty()
+    assert w.at(veintap.native_vein.COVER) is .None
+}
+
+test "the app hears no taps while picking, and all of them after" {
+    let w = open()
+    w.toggle()
+    w.emit(w.at("add") ?? 0, vein.EV_TAP, 0, [])
+    assert w.t.app.state.app.rows.len() == 6
+    w.key("esc")
+    w.emit(w.at("add") ?? 0, vein.EV_TAP, 0, [])
+    assert w.t.app.state.app.rows.len() == 7
+}
+
+test "without picking, only the shortcut is added to the window" {
+    let w = open()
+    let plain = vein.Probe.open<veintap.native_vein.app.Shop, veintap.native_vein.app.Msg>(veintap.native_vein.app.Shop {}, w.t.env)
+    std.test.assert_eq("nodes", w.t.app.frame().nodes.len(), plain.app.frame().nodes.len() + 1)
+}
+
+test "what is in a sheet is picked in the sheet" {
+    let w = open()
+    w.t.tap("about")
+    let sheet = w.at("sheet") ?? 0
+    assert sheet > 0
+    w.toggle()
+    for (label, needle) in [("About this list", "v.text(\"About this list\""), ("Close", "v.button(\"close\"")] {
+        let text = w.copy_at(label, .Some(w.at("sheet") ?? 0))
+        std.test.assert_eq("$label:\n$text", text.contains(w.line_of(needle)) && text.contains(w.line_of("v.sheet(")), true)
+    }
+    assert w.t.app.state.app.has_about
+}
+
+test "on a phone a button starts picking, and another copies what is around" {
+    let w = open(.Ios)
+    let text = w.copy_at("Bread")
+    assert text.contains(w.line_of("v.text(name"))
+    w.emit(w.at("up") ?? 0, vein.EV_TAP, 0, [])
+    std.test.assert_eq(w.copied, w.copied.lines()[0].contains(w.line_of("v.row(\"row")), true)
+    assert w.t.app.state.app.rows.len() == 6
+    w.toggle()
+    assert w.t.app.state.picker.is_active
+    w.toggle()
+    assert !w.t.app.state.picker.is_active
+}
+
+fn call(app: u64, events: std.bytes.Bytes) -> str {
+    let n = provide { vein.Measure.Grid } {
+        veintap.native_vein.send<veintap.native_vein.app.Shop, veintap.native_vein.app.Msg>(app, events.view_of(), veintap.native_vein.app.init, veintap.native_vein.app.view, veintap.native_vein.app.on)
+    }
+    let out = Vec.zeroed_u8(n)
+    let got = veintap.native_vein.take<veintap.native_vein.app.Shop, veintap.native_vein.app.Msg>(app, mut out)
+    std.text.from_utf8_lossy(out.view_of()[..got])
+}
+
+test "the functions that the host calls copy to its clipboard" {
+    let source = veintap.native.Source {}
+    source.scan(FILE, veintap.native_vein.app.sources.FILES[0].1, veintap.native_vein.dialect())
+    let app = veintap.native_vein.open<veintap.native_vein.app.Shop, veintap.native_vein.app.Msg>(veintap.native_vein.app.Shop {}, move source)
+    let w = open()
+    let start = std.bytes.Bytes.new()
+    vein.event_env(mut start, vein.EV_START, w.t.env)
+    let shown = call(app, start)
+    assert shown.contains("Shopping")
+    // A second window with the same steps knows the slots, which the host has from the operations.
+    let events = std.bytes.Bytes.new()
+    vein.event(mut events, vein.EV_TAP, w.t.app.frame().nodes[w.at(veintap.native_vein.SHORTCUT) ?? 0].slot, 0.0, 0.0, [])
+    let _ = call(app, events)
+    w.toggle()
+    let rect = w.rect_of("cart")
+    let body = std.bytes.Bytes.new()
+    body.push_u32_le(vein.POINT_UP); body.push_u32_le((rect.x + 1.0).to_bits()); body.push_u32_le((rect.y + 1.0).to_bits())
+    events.clear()
+    vein.event(mut events, vein.EV_CUSTOM, w.t.app.frame().nodes[w.at(veintap.native_vein.COVER) ?? 0].slot, vein.ON_POINTER.to_f32(), 0.0, body)
+    let copied = call(app, events)
+    std.test.assert_eq(copied, copied.contains("[<icon \"cart\"> in veintap.native_vein.app.view (at ${w.line_of("v.icon(\"cart\"")})]"), true)
+}
