@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Builds the shop of app/ with the picker around it as a real Mac app, and picks in its window.
+# Usage, on a Mac with Xcode: mac.sh FOLDER. It builds and runs Vein's native code, which test.sh doesn't.
+# The keyboard and the mouse are used, so leave them alone until it's done. Pictures go to ./shots.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; root="$(cd "$here/../.." && pwd)"
+mkdir -p "$1" shots; work="$(cd "$1" && pwd)"; shots="$PWD/shots"
+export VEINTAP_NATIVE_WORK="$work"
+version="$(blood -V | awk '{ print $2 }')"
+VEIN_BLOOD="$(dirname "$(command -v blood)")"; export VEIN_BLOOD
+source="$(bash "$root/packages/native-core/fetch.sh" https://github.com/atresnjo/vein bfe17d649b64ff2b8c93aa4e828cf355cd895f9c)"
+vein="$work/vein"
+rm -rf "$vein"; mkdir -p "$vein"
+rsync -a --exclude .git --exclude package.lock --exclude /apps "$source/" "$vein/"
+cd "$vein"
+# The gallery and marrowui aren't built here, so what the patch says about them is left out.
+awk '/^diff /{ skip = /apps\// } !skip' "$here/patch/newer-blood.patch" > "$work/vein.patch"
+patch -s -p1 < "$work/vein.patch"
+BLOOD_VERSION="$version" bash -c '. "$1"' _ "$here/patch/older.sh"
+sed -i '' "s/^BLOOD=0\.0\.23/BLOOD=$version/" bin/vein
+app=apps/veintapshop
+mkdir -p "$app" build
+for package in veintap index native-core native-vein; do rsync -a --exclude package.lock --exclude '*_tests.blood' --exclude /app "$root/packages/$package/" "packages/$package/"; done
+sed 's/^namespace veintap\.native_vein\.app/namespace veintapshop/' "$here/app/app.blood" > "$app/app.blood"
+cp "$here/mac/"* "$app/"
+(cd "$app" && bash "$here/embed.sh" veintapshop.sources app.blood) > "$work/sources.blood"; mv "$work/sources.blood" "$app/"
+sed -i '' 's#"apps/\*\*"#"apps/**", "packages/veintap", "packages/index", "packages/native-core", "packages/native-vein/adapter"#; s/^Workspace { /Workspace { toolchain: "'"$version"'", /' workspace.blood
+blood pkg lock
+built="$(bin/vein build veintapshop)"
+echo "built $built"
+cd "$shots"
+echo "nothing yet" | pbcopy
+"$vein/${built#"$vein/"}/Contents/MacOS/veintapshop" 2> stderr.txt & trap 'kill %1 2>/dev/null; cat stderr.txt' EXIT
+sleep 6
+swift "$root/tests/screen/drive.swift" veintapshop "${VEIN_X:-45}" "${VEIN_Y:-105}" chord
+copied="$(pbpaste)"
+echo "copied: $copied"
+[[ "$copied" == *'app.blood:'* ]]
