@@ -2,7 +2,7 @@
 /// elements to them, picking, and the outline's place.
 Package {
     name: "veintap.native"
-    version: "0.2.1"
+    version: "0.2.2"
     caps: []
     deps: [
         Dep { name: "veintap" }
