@@ -10,6 +10,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 - Picking is tested on a Linux screen (X11), in a window of an app made with `ui`.
 
+### Fixed
+
+- A component whose own box has no size, but which draws past it, such as `outside` in bloodcn, now has an outline, and the arrow keys reach it.
+
 ## [0.2.1] - 2026-12-28
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.1)

@@ -136,3 +136,26 @@ test "neighbours follow the tree and skip what can't be seen" {
     assert veintap.neighbour(w, 2, .In, none) is .None
     assert d.id[veintap.neighbour(w, 0, .In, none) ?? 0] == ui.key("root").index(2)
 }
+
+test "a container without a size is where what it holds is" {
+    let w = scene({ (_s: State, mut v: ui.View<Msg>) -> () =>
+        v.col("root", ui.Box { h: .Fill }) { mut v =>
+            v.col("whole", box(0.0, 0.0)) { mut v =>
+                v.rect("a", filled(mut v, 40.0, 30.0))
+                v.rect("b", filled(mut v, 60.0, 20.0))
+            }
+            v.col("empty", box(0.0, 0.0)) { mut v => v.col("in", box(0.0, 0.0)) { mut _v => } }
+            v.scroll("closed", box(80.0, 0.0)) { mut v => v.rect("c", filled(mut v, 80.0, 30.0)) }
+        }
+    })
+    let d = w.slab.v.decl
+    let root = ui.key("root")
+    let whole = (d.find(root.child("whole")) ?? 0u32).to_u64()
+    let part = (d.find(root.child("whole").child("b")) ?? 0u32).to_u64()
+    let rect = veintap.visible_rect(w, whole) ?? ui.Rect.zero()
+    assert [rect.x, rect.y, rect.w, rect.h] == [0.0, 0.0, 60.0, 50.0]
+    assert veintap.neighbour(w, part, .Out, ui.Id.none()) == .Some(whole)
+    assert id_at(w, 50.0, 40.0) == root.child("whole").child("b")
+    assert veintap.visible_rect(w, (d.find(root.child("empty")) ?? 0u32).to_u64()) is .None
+    assert veintap.visible_rect(w, (d.find(root.child("closed")) ?? 0u32).to_u64()) is .None
+}
