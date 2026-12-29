@@ -15,7 +15,7 @@ Points at elements of an app written with [ichor](https://github.com/pc-style/ic
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.25 in `~/toolchains/blood-0.0.25`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.26 in `~/toolchains`:
 
 ```sh
 ./scripts/blood.sh exec bash packages/native-ichor/test.sh --show-output
@@ -49,7 +49,7 @@ Until ichor builds with 0.0.25, this only works in a copy changed by `patch/patc
 
 ## Tested
 
-On 28 December 2026, with ichor `9efb932` as a **changed copy**, Blood 0.0.25 on Linux: 13 of 13 tests pass.
+On 28 December 2026, with ichor `9efb932` as a **changed copy**, on Linux: 13 of 13 tests pass with Blood 0.0.25 and with 0.0.26.
 
 | Sample | Parts that show | Picked by themselves | Under something else | Missed |
 |---|---|---|---|---|

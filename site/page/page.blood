@@ -68,6 +68,11 @@ pub fn home_page(links: Links) -> web.Document {
                 v.text(":")
             }
             install_command(mut v)
+            v.p { v =>
+                v.text("Or ")
+                link("$REPOSITORY/releases/latest", "download it", mut v)
+                v.text(" for Linux, macOS or Windows.")
+            }
         }
         v.div { v => v.class("staged"); island(links, .Story, "", .Load, "", mut v) }
         if links.has_uses { uses(links, mut v) }
@@ -256,12 +261,12 @@ priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
         v.class("section")
         v.id("quick-start")
         v.h2 { v => v.text("Quick start") }
-        v.p { v => whole_names("For websites, and for apps made with ui. You need Blood 0.0.25 or newer, Clang, wasm-ld, Git and curl, on Linux, WSL or a Mac with Apple Silicon. After the install command above, make a development copy:", mut v) }
+        v.p { v => whole_names("For websites, and for apps made with ui. To build your app you need Blood 0.0.25 or newer, Clang and wasm-ld. Installing Veintap from source also needs Git and curl. Then make a development copy:", mut v) }
         code_block(QUICK_START, true, mut v)
         v.p { v =>
             v.text("Build and open the copy as you do your own. Hold Ctrl+C (⌘C on a Mac), click an element, and paste into your agent. Your own source never changes, and nothing of Veintap is in what you publish. The ")
             v.a("${links.home}guide/") { v => v.class("link"); v.text("guide") }
-            v.text(" has every step, and tells how to install on Windows itself, and how to add the picker to a terminal app.")
+            v.text(" has every step and what each system needs, and tells how to add the picker to a terminal app.")
         }
     }
 }

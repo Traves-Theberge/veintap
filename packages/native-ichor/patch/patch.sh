@@ -18,6 +18,8 @@ sed -i -E '/^\s*test_deps:/d; s/test_caps: \[[^]]*\]/test_caps: []/' ./*/package
 sed -i -E 's/^(\s+)priv (held|first|place|ring|traps|behind|order|bindings|before|older|went|shown|key|stack|exits|buffer|waiting|entries|deadline|cells)(\s*:)/\1\2\3/' {input,edit,tree,state,motion}/*.blood
 # It checks at run time that `@caller` works, which it doesn't here.
 sed -i -E 's/^    require_sites\(\)$//' ichor/ui.blood
+# 0.0.26 lends a value on as `mut` only when its type says that it can be stored.
+sed -i -E 's/^(pub fn Ui\.local<T: ichor\.state\.Local \+ std\.Default)>/\1 + std.Storable>/' ichor/ui.blood
 # In a folder of its own, because the workspace that holds the copy doesn't build before this.
 rm -rf "$to.sites"; cp -r "$here/sites" "$to.sites"
 (cd "$to.sites" && printf 'Workspace { members: ["."], toolchain: "0.0.25" }\n' > workspace.blood && blood pkg lock && blood check && blood lint && blood run . -- "$to/pkg")
