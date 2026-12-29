@@ -92,7 +92,7 @@ jobs:
   sample:
     name: sample ${{ matrix.sample }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -115,7 +115,7 @@ jobs:
           "$HOME/.local/bin/veintap" serve dist/examples --port 8800 &
           sleep 1
           export CHROME_ARGS="--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan --disable-vulkan-surface --use-angle=vulkan"
-          node examples/sweep.mjs ${{ matrix.sample }}
+          UNPAINTED=1 node examples/sweep.mjs ${{ matrix.sample }}
           node examples/live.mjs ${{ matrix.sample }}
 
   page:

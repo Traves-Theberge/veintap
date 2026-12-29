@@ -23,7 +23,7 @@ const joinLetters = (runs) => {
 };
 
 // Without a scale, the page has the one that the browser was started with.
-export const openSample = async (browser, name, scale = 1, base = "http://127.0.0.1:8800/") => {
+export const openSample = async (browser, name, scale = 1, base = "http://127.0.0.1:8800/", isPainted = true) => {
   const context = await browser.newContext({ ...(scale ? { viewport: { width: 720, height: 760 }, deviceScaleFactor: scale } : { viewport: null }), permissions: ["clipboard-read", "clipboard-write"] });
   // The computer has one clipboard, so each page keeps its own last copy.
   await context.addInitScript(() => {
@@ -53,6 +53,8 @@ export const openSample = async (browser, name, scale = 1, base = "http://127.0.
       return { x: +x, y: +y, w: +w, h: +h, component, tag, source, isKnown: isKnown === "true" };
     };
   });
+  // The sweep reads what a frame holds, not its pixels. Without a graphics card, painting them takes most of its time.
+  if (!isPainted) await context.addInitScript(() => { GPUQueue.prototype.submit = () => {}; });
   const page = await context.newPage(), errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
