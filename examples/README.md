@@ -69,7 +69,7 @@ The run on GitHub of 29 December 2026: everything passes on Blood 0.0.25 and on 
 | TOTEMui | 337 of 337 | 180 of 180 | 41 of 41 | 1 |
 | Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |
 
-On Blood 0.0.26, all nine build too. All 2,611 parts can be picked there, every outline is within 0.5 px, and the live checks pass, with the same two known limits.
+Together that is 2,611 parts. The known limits:
 
-- bloodcn: the check "a checkbox says whether it's checked" can't pass, because shadcn.checkbox gives its state to a row, and ui takes it from a button only.
+- bloodcn, on Blood 0.0.25: the check "a checkbox says whether it's checked" can't pass, because shadcn.checkbox gives its state to a row, and ui takes it from a button only.
 - TOTEMui: the check "a disabled button says so" can't pass, because totem.button says nothing to screen readers when it is off.
