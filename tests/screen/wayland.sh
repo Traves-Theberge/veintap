@@ -42,17 +42,20 @@ swaymsg -q '[title="Prefs"] focus'
 point() { swaymsg -q "seat - cursor set $1 $2"; }
 switch_x=$((x + w - 38)); switch_y=$((y + 20))
 point $((switch_x - 2)) "$switch_y"
-# Held down, a key repeats.
+sleep 1
+shot still
+# Held down, a key repeats. The picker then shows its toolbar, which a processor can take seconds to draw.
+is_picking() { shot picking && ! cmp -s <(convert shots/still.png rgb:-) <(convert shots/picking.png rgb:-); }
 wtype -M ctrl -P c -s 1600 -p c -m ctrl
-sleep 0.5
+wait_for is_picking
 point "$switch_x" "$switch_y"
 sleep 1
 shot picking
 swaymsg -q 'seat - cursor press button1'
 sleep 0.1
 swaymsg -q 'seat - cursor release button1'
-sleep 1
+has_copy() { copied="$(timeout 5 wl-paste --no-newline)" && [ "$copied" != "nothing yet" ]; }
+wait_for has_copy
 shot copied
-copied="$(timeout 5 wl-paste --no-newline)"
 echo "copied: $copied"
 [[ "$copied" == *'ui.kit.switch "s"'* ]]
