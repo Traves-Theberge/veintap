@@ -3,11 +3,11 @@ description: What the tests of UI libraries need on Linux beside Blood - a sandb
 runs:
   using: composite
   steps:
-    - name: Install the sandbox, tmux and headers
+    - name: Install the sandbox, tmux, headers and what Chrome draws with in place of a graphics card
       shell: bash
       run: |
         sudo apt-get install --yes --no-install-recommends bubblewrap tmux libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev \
-          libfreetype-dev libharfbuzz-dev libfontconfig-dev fonts-dejavu-core
+          libfreetype-dev libharfbuzz-dev libfontconfig-dev fonts-dejavu-core libvulkan1 mesa-vulkan-drivers
         # Ubuntu 24.04 lets no program but its own make a sandbox without this.
         sudo sysctl --quiet --write kernel.apparmor_restrict_unprivileged_userns=0
         bwrap --unshare-all --ro-bind / / true
