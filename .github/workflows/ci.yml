@@ -71,7 +71,7 @@ jobs:
         env:
           VERSION: ${{ matrix.blood }}
         run: |
-          grep -rlF --include='*.blood' 'toolchain: "0.0.25"' . | xargs perl -pi -e 's/toolchain: "0\.0\.25"/toolchain: "$ENV{VERSION}"/'
+          grep -rlF --include='*.blood' --include='test.sh' 'toolchain: "0.0.25"' . | xargs perl -pi -e 's/toolchain: "0\.0\.25"/toolchain: "$ENV{VERSION}"/'
           rm package.lock
       - run: blood pkg lock
       - run: blood check
@@ -93,3 +93,9 @@ jobs:
         run: ./tests/guide/command.sh
       - name: Pack the command as a release does, and use what was packed
         run: ./scripts/pack.sh "$INSTALLED" veintap-test dist && ./tests/guide/packed.sh dist
+      # Real key presses and clicks, in tmux.
+      - name: Use the terminal pickers
+        if: runner.os == 'macOS'
+        run: |
+          brew install --quiet tmux
+          for test in packages/tui packages/eddatui adapters/batatui; do bash "$test/test.sh" test; bash "$test/test.sh" terminal; done
