@@ -71,6 +71,14 @@ const check = async ({ site, path = "/", selector, file, written, csp, isQuiet }
     const point = [box.x + box.width / 2, box.y + box.height / 2];
     await page.mouse.move(...point);
     await page.waitForTimeout(100);
+    if (isQuiet) {
+      const asked = page.waitForRequest("**/open?*", { timeout: 5000 });
+      await page.route("**/open?*", (route) => route.fulfill({ status: 204 }));
+      await page.keyboard.press("Control+o");
+      const line = (await placeOf(site, file, written)).split(":")[1];
+      assert.equal(new URL((await asked).url()).search, `?file=${file}&line=${line}`, "editor-url");
+      assert.equal(await page.evaluate(() => /native code/.test(String(requestAnimationFrame))), true, "freezes=false");
+    }
     await page.mouse.click(...point);
     await page.locator("veintap-picker .label .where", { hasText: "Copied" }).waitFor({ timeout: 5000 });
     const text = await page.evaluate(() => navigator.clipboard.readText());

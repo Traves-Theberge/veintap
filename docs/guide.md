@@ -193,6 +193,8 @@ The copy keeps its build cache. Files that you delete from your site stay in the
 
 ## Use the picker
 
+While you pick, a web page stands still: animations stop, and a menu that shows only while you hover over it stays open. Afterwards everything goes on from there. Timers and videos don't stop.
+
 **Pick one element.** Hold **Ctrl+C**, point, and click. A short press is still an ordinary copy. In a text field, or with text selected, hold a little longer.
 
 [![A number on a page is outlined, copied, and pasted into a coding agent with its file and line.](../film/clips/pick-one.webp)](https://traves-theberge.github.io/veintap/guide/#pick-one)
@@ -213,6 +215,8 @@ The copy keeps its build cache. Files that you delete from your site stay in the
 
 [![The menu of a picked element opens with Copy, Comment and Copy path; Copy is chosen.](../film/clips/open-menu.webp)](https://traves-theberge.github.io/veintap/guide/#open-menu)
 
+**Open the source in your editor.** Press **Ctrl+O** (**⌘O**), choose Open in the menu, or click the name at the top of the menu. This needs the option `editor-url`, [below](#options).
+
 **Use the toolbar.** Its button starts and stops picking. Right-click the button to choose what a click does: copy or comment. Drag the toolbar to any edge. Its arrow folds it, and while it is folded the picker is off.
 
 | Key | While picking |
@@ -227,6 +231,7 @@ The copy keeps its build cache. Files that you delete from your site stay in the
 | **Enter** | Write a comment |
 | **Shift** + **Enter** | Start a new line in the comment |
 | Right-click, or **Shift** + **F10** | Open the menu |
+| **Ctrl+O** or **⌘O** | Open the source in your editor, with `editor-url` |
 | **Esc** | Stop |
 
 Put `data-veintap-ignore` on an element that must not be picked.
@@ -270,13 +275,28 @@ veintap dev my-site --option toolbar=off --option context-lines=0
 | `allow-activation-inside-input=false` | Ignore the keys in text fields | `true` |
 | `context-lines=0` | How many enclosing elements to list, 0 to 20 | `3` |
 | `hue=120` | Turn the colours by this many degrees, -360 to 360: 120 is green, 240 blue. Only for apps made with `ui` | `0` |
-| `freezes=false` | Let the app go on while you pick. Only for apps made with `ui` | `true` |
+| `freezes=false` | Let the page or the app go on while you pick | `true` |
 | `shortcut=Alt+K` | Other keys to hold. Only for apps made with `ui` | **Ctrl+C**, **⌘C** |
-| `editor-url=vscode://file/home/me/my-app/{file}:{line}:{col}` | Adds "Open" to the menu. Only for apps made with `ui`, in a browser | none |
+| `editor-url=vscode://file/home/me/my-site/{file}:{line}:{col}` | The address that opens a source in your editor. For pages, and for apps made with `ui` in a browser | none: no Open |
 | `runtime=/assets/app.js` | The address of your page's blood-web script, if its name lacks `blood-dom`. Only for pages | found by name |
 | `wasm=/other/veintap.wasm` | The address of `veintap.wasm`, if you moved it. Only for pages | beside `veintap.js` |
 
+Put quotes around `editor-url`, and write the full path of `my-site` in it, because the paths of the sources start there. If VS Code runs on Windows and your site is in WSL, use this:
+
+```sh
+veintap dev my-site \
+  --option 'editor-url=vscode://vscode-remote/wsl+Ubuntu/home/me/my-site/{file}:{line}:{col}'
+```
+
+If your development server opens files by itself, give its address, such as `/__open-in-editor?file={file}&line={line}`. Veintap opens only web addresses, paths on your own server, and links to VS Code, VSCodium, Cursor, Windsurf, Zed, JetBrains editors, Sublime Text, TextMate, MacVim, Emacs and Nova.
+
 If you add the script by hand, each option is an attribute with `data-` before it, such as `data-toolbar="off"`. Pages that your own server writes can't take `--option`.
+
+## From your page's own script
+
+On a web page, `window.__VEINTAP__` starts and stops picking, copies elements, tells where an element is written and changes options. Events on `window`, such as `veintap:copied`, tell what happened. All of it is in [the picker's README](../packages/web/README.md#from-your-own-script).
+
+Use it only in scripts of the development copy, or check that it is there first: your published site has no picker.
 
 ## Content security policy
 
@@ -306,6 +326,8 @@ grep -ril veintap my-site/dist
 
 **The console says that the picker did not start.** A file could not be loaded. Check in the Network tab that `veintap.js`, `veintap.wasm` and a `blood-dom` file are found, and check your content security policy. Open the page through a server, not as a `file://` address.
 
+**Blood 0.0.26 refuses an island with `service_wiring`.** It no longer lets the island's `root` call its other exports, such as `bw_open`, once a page uses the package. Blood has [fixed this](https://github.com/anomalyco/blood/pull/11148) for a version after 0.0.26. On 0.0.26, take those calls out of `root`: the exports stay in the `.wasm` without them.
+
 **The line is wrong after an edit.** The page is from before the edit. Run `veintap dev` again, build the copy again, and reload.
 
 **An island starts twice, or acts twice on one click.** Two copies of blood-web's script are running, because yours has a name without `blood-dom`. Give its address with `--option runtime=/your/script.js`.
@@ -322,6 +344,6 @@ grep -ril veintap my-site/dist
 
 - These blood-web elements have no mark of their own, so you get the element around them: `v.br()`, `v.hr()`, `v.wbr()`, `v.svg_path(..)`, islands themselves, elements opened with `v.open(..)`, and elements whose block is a named function.
 - Elements that JavaScript adds have no mark either. The text then names the nearest marked element around them.
-- Closed shadow roots can't be entered.
+- Closed shadow roots can't be entered, and neither can frames of another origin. Frames of the same origin can.
 - While you pick, touch can't scroll the page.
 - `veintap dev` does not watch your files. Run it after each edit.
