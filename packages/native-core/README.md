@@ -6,7 +6,7 @@ It holds three things:
 
 - **`Source`** reads an app's source and finds the calls that declare elements. A `Dialect` says what the library's view and methods are called.
 - **`Shot`** is one drawn frame: each element with its place, its parent and the calls that could have made it. `finish` rules out the calls that don't fit. `pick` finds the innermost visible part at a point, `neighbour` steps to the part around it, in it or beside it, and `survey` counts which visible parts can be picked.
-- **`Picker`** hears the pointer and keys, and says what to outline and copy. It draws nothing. What it copies is worded by [`veintap.term`](../term/README.md), as in the terminal pickers.
+- **`Picker`** hears the pointer and keys, and says what to outline and copy. It draws nothing. What it copies is worded by [`veintap.term`](../term), as in the terminal pickers.
 
 ```blood
 let source = veintap.native.Source {}
