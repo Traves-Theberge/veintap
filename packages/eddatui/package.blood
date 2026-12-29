@@ -1,7 +1,7 @@
 /// Veintap for apps that draw into a `terminal.Grid`, as eddatui's widgets do.
 Package {
     name: "veintap.eddatui"
-    version: "0.1.0"
+    version: "0.2.0"
     ffi: Ffi {}
     deps: [
         Dep { name: "veintap.term", caps: [] }

@@ -57,7 +57,7 @@ git clone https://github.com/Traves-Theberge/veintap.git
 powershell -ExecutionPolicy Bypass -File veintap\scripts\install.ps1
 ```
 
-[What each system needs](docs/guide.md#what-you-need) is in the guide.
+Or download it ready-made from the [latest release](https://github.com/Traves-Theberge/veintap/releases/latest), for Linux, macOS and Windows. [What each system needs](docs/guide.md#what-you-need) is in the guide.
 
 ### A website
 
