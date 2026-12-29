@@ -161,6 +161,7 @@ Blood keeps no data about components while an app runs, so Veintap has two ways 
 | [`veintap.editor`](packages/editor) | Makes the addresses that open a source in an editor, for the web picker |
 | [`veintap.overlay`](packages/overlay) | The picker for `ui` apps |
 | [`veintap.tui`](packages/tui), [`veintap.eddatui`](packages/eddatui), [`veintap.batatui`](adapters/batatui) | The pickers for terminal apps |
+| [`veintap.term`](packages/term) | The toolbar, labels and menu that the terminal pickers share |
 | [`veintap.cli`](packages/cli) | The `veintap` command |
 
 ## Contributing

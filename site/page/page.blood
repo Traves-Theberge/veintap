@@ -213,6 +213,7 @@ priv fn uses(links: Links, mut v: web.View<web.NoMsg>) {
         use_case(links, "point", "Point, copy, paste", "Your agent gets the file, the line and the function, so it doesn’t have to search.", mut v)
         use_case(links, "comment", "Say what you want, right there", "Write a comment on an element. It is copied with the source.", mut v)
         use_case(links, "several", "Take several at once", "Drag over them, or hold Shift and click each one.", mut v)
+        v.p { v => whole_names("The page stands still while you pick, so a moving part or a hover menu can’t slip away. Ctrl+O opens the source in your editor, once you set its address.", mut v) }
     }
 }
 

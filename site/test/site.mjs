@@ -778,7 +778,10 @@ test("with less motion, without JavaScript, or if its video fails, a clip is its
     for (const name of CLIPS) {
       await page.locator(`#${name}`).scrollIntoViewIfNeeded();
       await page.waitForTimeout(300);
-      assert.equal(await page.locator(`#${name} :is(video, button:visible)`).count(), 0, JSON.stringify(options));
+      const players = page.locator(`#${name} :is(video, button:visible)`);
+      // A video that is blocked is there until the browser says so.
+      for (let tries = 0; options.block && tries < 30 && (await players.count()); tries++) await page.waitForTimeout(100);
+      assert.equal(await players.count(), 0, JSON.stringify(options));
       const { isThere, ratio } = await page.locator(`#${name} img`).evaluate((el) => ({ isThere: el.naturalWidth === 1280, ratio: el.clientWidth / el.clientHeight }));
       assert.ok(isThere && Math.abs(ratio - 16 / 9) < 0.02, `${name}: ${ratio}`);
     }
