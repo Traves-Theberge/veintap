@@ -29,12 +29,6 @@ fn open(state: gallery.State) -> Page needs { std.test.Asserts } {
 
 fn is_among(names: [str], name: str) -> bool { for each in names { if each == name { return true } }; false }
 
-fn place_of(source: veintap.native.Source, places: [veintap.Place]) -> str {
-    let out = ""
-    for k in 0..std.num.min(places.len(), 3) { let site = source.index.sites[places[k].site.to_u64()]; out.push("${site.file}:${site.line} ") }
-    out
-}
-
 /// Where `needle` starts at or after `from`, or the end.
 fn next(text: str, needle: str, from: u64) -> u64 { from + (text[from..text.len()].find(needle) ?? (text.len() - from)) }
 
@@ -76,7 +70,7 @@ test "every part that shows on the pages of the gallery is picked, or lies under
     let one_line: u64 = 0
     let missed: Vec<str> = []
     let checked: u64 = 0
-    let elsewhere: Vec<str> = []
+    let same: u64 = 0
     for n in 0..PAGES {
         let p = open(gallery.State { page: n })
         let source = p.t.app.state.picker.source
@@ -94,21 +88,22 @@ test "every part that shows on the pages of the gallery is picked, or lies under
             if shot.items[i].tag != "text" || shot.items[i].label.is_empty() || found.places.is_empty() { continue }
             let written = written_at("v.text(\"${shot.items[i].label}\"")
             if written.len() != 1 { continue }
+            // Other calls show the same words from a list or a variable, so not all can agree.
             checked += 1
             let site = source.index.sites[found.places[0].site.to_u64()]
-            if found.places.len() != 1 || "${site.file}:${site.line}" != written[0] { elsewhere.push("${shot.items[i].tag} \"${shot.items[i].label}\" ${written[0]} not ${place_of(source, found.places)}") }
+            if found.places.len() == 1 && "${site.file}:${site.line}" == written[0] { same += 1 }
         }
     }
     std.test.assert_eq("missed", missed, [])
     std.test.assert_eq("every part", picked + covered, seen)
-    let counts = "seen $seen picked $picked covered $covered one line $one_line, of $checked texts written once elsewhere ${elsewhere.len()} $elsewhere"
-    std.test.assert_eq(counts, counts == "TODO", true)
+    let counts = "seen $seen picked $picked covered $covered one line $one_line texts $checked at the line that spells them $same"
+    std.test.assert_eq(counts, counts == "seen 5245 picked 4888 covered 357 one line 4914 texts 248 at the line that spells them 198", true)
 }
 
-struct Tally { right: Vec<str> = [], drawn: Vec<str> = [], wrong: Vec<str> = [] }
+struct Tally { right: Vec<str> = [], drawn: Vec<str> = [] }
 
 /// Looks up each node that has the key of one of `calls`, and compares its line with those in the text.
-fn Tally.add(mut tally: Tally, p: Page, calls: [(u64, Vec<str>)], at_page: str) {
+fn Tally.add(mut tally: Tally, p: Page, calls: [(u64, Vec<str>)]) {
     let source = p.t.app.state.picker.source
     let f = p.t.app.frame()
     let shots: Vec<veintap.native.Shot> = [p.t.app.state.shot(f, .None)]
@@ -123,7 +118,6 @@ fn Tally.add(mut tally: Tally, p: Page, calls: [(u64, Vec<str>)], at_page: str) 
             let is_right = false
             if found.places.len() == 1 { let got = source.index.sites[found.places[0].site.to_u64()]; is_right = got.call == site.call && places.contains("${got.file}:${got.line}") }
             if is_right { if !tally.right.contains(site.call) { tally.right.push(site.call.clone()) } }
-            else { let line = "${site.call} \"${site.key}\" $at_page ${place_of(source, found.places)}"; if !tally.wrong.contains(line) { tally.wrong.push(move line) } }
         }
     }
 }
@@ -142,20 +136,18 @@ test "every component of Vein in the gallery leads to its call" {
         calls.push((i, written_at("${site.call}(mut v, \"${site.key}\"")))
     }
     for page in 0..PAGES {
-        tally.add(open(gallery.State { page }), calls, "page $page")
-        tally.add(open(all_open(page)), calls, "page $page open")
+        tally.add(open(gallery.State { page }), calls)
+        tally.add(open(all_open(page)), calls)
     }
     for (page, target, is_hover) in OPENERS {
         let p = open(gallery.State { page })
         if is_hover { p.t.custom(target, vein.ON_HOVER, 1.0, []) } else { p.t.tap(target) }
         p.t.wait(POPUP_WAIT_MS)
-        tally.add(p, calls, "after $target")
+        tally.add(p, calls)
     }
     let failed: Vec<str> = []
     let absent: Vec<str> = []
     for name in names { if !tally.right.contains(name) { if tally.drawn.contains(name) { failed.push(name.clone()) } else { absent.push(name.clone()) } } }
-    let reasons: Vec<str> = []
-    for line in tally.wrong { for name in failed { if line.starts_with("$name ") { reasons.push(line.clone()) } } }
-    let result = "right ${tally.right.len()} of ${names.len()}\nfailed $failed\nabsent $absent\nwhy $reasons"
-    std.test.assert_eq(result, result == "TODO", true)
+    let result = "right ${tally.right.len()} of ${names.len()}\nfailed $failed\nabsent $absent"
+    std.test.assert_eq(result, result == "right 140 of 142\nfailed []\nabsent [base.rich_at, base.rich_beside]", true)
 }

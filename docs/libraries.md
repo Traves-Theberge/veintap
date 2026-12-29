@@ -39,7 +39,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [Harmo](https://github.com/windrunner21/harmo-blood) | Tested | With [an update](https://github.com/windrunner21/harmo-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet |
 | [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part. [An update](https://github.com/lpturmel/hemlock/pull/14) for Blood 0.0.25 is with its author |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | In progress | Has its own copy of `ui`. [An update](https://github.com/QuillDev/nako-ui/pull/50) for Blood 0.0.25 is with its author |
-| [Vein](https://github.com/jersco/vein) | In progress | Has its own copy of `ui` |
+| [Vein](https://github.com/jersco/vein), by jersco | In progress | Has its own copy of `ui` |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. [An update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 is with its author. Not on Blood 0.0.26 yet |
 | [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery. Not on Blood 0.0.26 yet |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16), and [an update](https://github.com/NoxLoveYa/blood-ui-kit/pull/1) for Blood 0.0.25 |
@@ -60,6 +60,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [ichor](https://github.com/pc-style/ichor), by pc-style | In progress | [What works in our tests](../packages/native-ichor/README.md). Needs [changes](https://github.com/Traves-Theberge/veintap/issues/2) for Blood 0.0.25 |
 | [blood-native](https://github.com/erkamyaman/blood-native), with [rubro](https://github.com/caionunespn/rubro) | In progress | [What works in our tests](../packages/native-blood-native/README.md). Not tried on a phone yet. Needs [a way to hear touches](https://github.com/Traves-Theberge/veintap/issues/4) |
 | [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | [What works in our tests](../packages/native-bloodcell/README.md). Needs [a way in for tools](https://github.com/Traves-Theberge/veintap/issues/3) |
+| [Vein](https://github.com/atresnjo/vein), by atresnjo | In progress | [What works in our tests](../packages/native-vein/README.md). Not tried on a Mac or a phone yet. [An update](https://github.com/atresnjo/vein/pull/16) for Blood 0.0.26 is with its author |
 | [bone-native](https://github.com/tuancookiez-hub/bone-native) | Planned | |
 | [ichor](https://github.com/flazouh/ichor), by flazouh | In progress | Our tests pass on a changed copy. Needs [changes](https://github.com/Traves-Theberge/veintap/issues/7) for Blood 0.0.25 |
 | [Oxy](https://github.com/mysbryce/oxy), native windows | In progress | From Oxy 0.7.16, which runs on Blood 0.0.25 |
