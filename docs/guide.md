@@ -6,15 +6,20 @@ You work on a development copy. For websites and most apps made with `ui`, your 
 
 ## What you need
 
-- Linux, or Windows with WSL. macOS and Windows itself [come next](https://github.com/Traves-Theberge/veintap/issues/18).
+- Linux, Windows with WSL, macOS 15 or newer on Apple Silicon, or Windows 10 or 11 itself on x86-64. Blood calls its own support for Windows experimental.
 - [Blood](https://github.com/anomalyco/blood) 0.0.25 or newer as `blood` on your `PATH`.
-- Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`.
-- One of these: a site made with [blood-web](https://github.com/anomalyco/blood-web) or [blood-clot](https://github.com/ChandlerBaskins/blood-clot), plain `.html` pages, an app made with Blood's `ui`, or a terminal app. [Every library](libraries.md) has its status in our list.
+- Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`. On macOS: Xcode's Command Line Tools, and `brew install llvm lld`, because Apple's Clang builds no WebAssembly.
+- On Windows itself: Git, [LLVM](https://github.com/llvm/llvm-project/releases), and Visual Studio Build Tools with the C++ desktop workload and a Windows SDK.
+- One of these: a site made with [blood-web](https://github.com/anomalyco/blood-web) or [blood-clot](https://github.com/ChandlerBaskins/blood-clot), a [VeinJs](https://github.com/tsiresymila1/vein) app, plain `.html` pages, an app made with Blood's `ui`, or a terminal app. [Every library](libraries.md) has its status in our list.
 - For web pages, Chrome. Veintap is tested there.
 
 On WSL, keep Veintap and your site in your Linux home folder, not under `/mnt/c`. Blood does not build there.
 
+On macOS and Windows itself, we test the `veintap` command and a website made with it. Terminal pickers and `ui` windows aren't tried there yet.
+
 ## Install
+
+On Linux, WSL and macOS:
 
 ```sh
 git clone https://github.com/Traves-Theberge/veintap.git
@@ -28,16 +33,26 @@ This builds Veintap and puts the `veintap` command in `~/.local/bin`. If that fo
 veintap help
 ```
 
-To update, run `git pull` and `./scripts/install.sh` again.
+On Windows itself, in PowerShell:
 
-To uninstall, delete the two things that the script wrote, then your clone and your development copies:
+```powershell
+git clone https://github.com/Traves-Theberge/veintap.git
+cd veintap
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+This puts everything in `%LOCALAPPDATA%\Programs\Veintap`. Add that folder to your `PATH`. The other commands in this guide are the same; where one builds a program, give it a name that ends in `.exe`.
+
+To update, run `git pull` and the install script again.
+
+To uninstall, delete what the script wrote, then your clone and your development copies. On Windows itself, that is the `Veintap` folder. Elsewhere:
 
 ```sh
 rm ~/.local/bin/veintap
 rm -r ~/.local/share/veintap
 ```
 
-The folder holds the program `veintap`, `veintap.js`, `veintap.wasm`, `blood-dom.min.js`, `LICENSE`, and the source of the picker for apps made with `ui` in `packages`.
+The folder holds the program, `veintap.js`, `veintap.wasm`, `blood-dom.min.js`, `LICENSE`, and the source of the picker for apps made with `ui` in `packages`.
 
 ## Set up a blood-web site
 
@@ -74,7 +89,7 @@ veintap serve dist
 
 A small toolbar appears at the bottom of the page. Hold **Ctrl+C** (**⌘C** on a Mac) for a moment, point at an element, and click. Its source is on your clipboard.
 
-`veintap dev` does not copy `dist`, `target`, `.git`, `.blood`, `*_tests.blood` or symbolic links. Files that your build expects in `dist` or `target` must be built again in the copy.
+`veintap dev` does not copy `dist`, `target`, `.git`, `.blood`, `*_tests.blood` or symbolic links, nor VeinJs's own `gen`, `out` and `.vein`. Files that your build expects in `dist` or `target` must be built again in the copy.
 
 ## Other kinds of Blood site
 
@@ -85,6 +100,7 @@ The command is the same for each. It prints what it did, and what it left alone.
 | `web_build.Site`, also below a path such as `/docs` | Each page gets the picker when the site is built | Build and serve the copy |
 | `.html` files | Each page gets the picker, from a `veintap` folder beside it | Serve the copy |
 | blood-clot | Its templates are marked, and its page gets the picker | Build and serve the copy |
+| VeinJs | Its `.bloodx` files are marked, and its root layout gets the picker | Run `vein dev` in the copy. [See below](#a-veinjs-app) |
 | `web.Document`, written by your own server | Each `web.Head.new(..)` gets the picker's script | Also serve the copy's `veintap` folder as `/veintap/` |
 | HTML that you write as text in Blood | No page is found | Serve the copy's `veintap` folder as `/veintap/`, and add the line below |
 
@@ -106,6 +122,34 @@ To mark the elements without adding the picker, use `--no-picker`:
 ```sh
 veintap dev my-site --no-picker
 ```
+
+## A VeinJs app
+
+Give `veintap dev` the folder that holds `workspace.blood`:
+
+```sh
+veintap dev my-app
+```
+
+```txt
+Copied 15 files to my-app-dev and marked the elements in 7 of them.
+Added the picker to every page of the VeinJs app, in web/app/layout.bloodx.
+```
+
+Then work in the copy as you do in your app, and leave it running:
+
+```sh
+cd my-app-dev/web
+vein dev
+```
+
+Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app` again: `vein dev` sees the new files, and the open page changes in place.
+
+- **Blood:** VeinJs 0.12.11 pins Blood 0.0.24, and Veintap needs 0.0.25 or newer. Set `toolchain` in your `workspace.blood` to the version that you have, and run `blood pkg lock`. VeinJs itself needs no change for it, except its package `auth` on 0.0.26.
+- **Security policy:** if `config.blood` has `security()`, leave it as it is. It allows the picker, which comes from your own site.
+- **Proxy:** if `proxy.blood` answers requests, let those for `/veintap/` through.
+- **No line of their own:** `<vein.Image>`, `<vein.Field>`, pages in Markdown, React components in `.tsx` files, and `html"..."` in `.blood` files. You get the element around them.
+- What you copy names functions, not tags: `<TodoRow />` is `app.todos.todo_row`.
 
 ## Apps made with `ui`
 
@@ -178,6 +222,8 @@ The copy keeps its build cache. Files that you delete from your site stay in the
 
 ## Use the picker
 
+While you pick, a web page stands still: animations stop, and a menu that shows only while you hover over it stays open. Afterwards everything goes on from there. Timers and videos don't stop.
+
 **Pick one element.** Hold **Ctrl+C**, point, and click. A short press is still an ordinary copy. In a text field, or with text selected, hold a little longer.
 
 [![A number on a page is outlined, copied, and pasted into a coding agent with its file and line.](../film/clips/pick-one.webp)](https://traves-theberge.github.io/veintap/guide/#pick-one)
@@ -198,6 +244,8 @@ The copy keeps its build cache. Files that you delete from your site stay in the
 
 [![The menu of a picked element opens with Copy, Comment and Copy path; Copy is chosen.](../film/clips/open-menu.webp)](https://traves-theberge.github.io/veintap/guide/#open-menu)
 
+**Open the source in your editor.** Press **Ctrl+O** (**⌘O**), choose Open in the menu, or click the name at the top of the menu. This needs the option `editor-url`, [below](#options).
+
 **Use the toolbar.** Its button starts and stops picking. Right-click the button to choose what a click does: copy or comment. Drag the toolbar to any edge. Its arrow folds it, and while it is folded the picker is off.
 
 | Key | While picking |
@@ -212,6 +260,7 @@ The copy keeps its build cache. Files that you delete from your site stay in the
 | **Enter** | Write a comment |
 | **Shift** + **Enter** | Start a new line in the comment |
 | Right-click, or **Shift** + **F10** | Open the menu |
+| **Ctrl+O** or **⌘O** | Open the source in your editor, with `editor-url` |
 | **Esc** | Stop |
 
 Put `data-veintap-ignore` on an element that must not be picked.
@@ -255,13 +304,28 @@ veintap dev my-site --option toolbar=off --option context-lines=0
 | `allow-activation-inside-input=false` | Ignore the keys in text fields | `true` |
 | `context-lines=0` | How many enclosing elements to list, 0 to 20 | `3` |
 | `hue=120` | Turn the colours by this many degrees, -360 to 360: 120 is green, 240 blue. Only for apps made with `ui` | `0` |
-| `freezes=false` | Let the app go on while you pick. Only for apps made with `ui` | `true` |
+| `freezes=false` | Let the page or the app go on while you pick | `true` |
 | `shortcut=Alt+K` | Other keys to hold. Only for apps made with `ui` | **Ctrl+C**, **⌘C** |
-| `editor-url=vscode://file/home/me/my-app/{file}:{line}:{col}` | Adds "Open" to the menu. Only for apps made with `ui`, in a browser | none |
+| `editor-url=vscode://file/home/me/my-site/{file}:{line}:{col}` | The address that opens a source in your editor. For pages, and for apps made with `ui` in a browser | none: no Open |
 | `runtime=/assets/app.js` | The address of your page's blood-web script, if its name lacks `blood-dom`. Only for pages | found by name |
 | `wasm=/other/veintap.wasm` | The address of `veintap.wasm`, if you moved it. Only for pages | beside `veintap.js` |
 
+Put quotes around `editor-url`, and write the full path of `my-site` in it, because the paths of the sources start there. If VS Code runs on Windows and your site is in WSL, use this:
+
+```sh
+veintap dev my-site \
+  --option 'editor-url=vscode://vscode-remote/wsl+Ubuntu/home/me/my-site/{file}:{line}:{col}'
+```
+
+If your development server opens files by itself, give its address, such as `/__open-in-editor?file={file}&line={line}`. Veintap opens only web addresses, paths on your own server, and links to VS Code, VSCodium, Cursor, Windsurf, Zed, JetBrains editors, Sublime Text, TextMate, MacVim, Emacs and Nova.
+
 If you add the script by hand, each option is an attribute with `data-` before it, such as `data-toolbar="off"`. Pages that your own server writes can't take `--option`.
+
+## From your page's own script
+
+On a web page, `window.__VEINTAP__` starts and stops picking, copies elements, tells where an element is written and changes options. Events on `window`, such as `veintap:copied`, tell what happened. All of it is in [the picker's README](../packages/web/README.md#from-your-own-script).
+
+Use it only in scripts of the development copy, or check that it is there first: your published site has no picker.
 
 ## Content security policy
 
@@ -291,6 +355,8 @@ grep -ril veintap my-site/dist
 
 **The console says that the picker did not start.** A file could not be loaded. Check in the Network tab that `veintap.js`, `veintap.wasm` and a `blood-dom` file are found, and check your content security policy. Open the page through a server, not as a `file://` address.
 
+**Blood 0.0.26 refuses an island with `service_wiring`.** It no longer lets the island's `root` call its other exports, such as `bw_open`, once a page uses the package. Blood has [fixed this](https://github.com/anomalyco/blood/pull/11148) for a version after 0.0.26. On 0.0.26, take those calls out of `root`: the exports stay in the `.wasm` without them.
+
 **The line is wrong after an edit.** The page is from before the edit. Run `veintap dev` again, build the copy again, and reload.
 
 **An island starts twice, or acts twice on one click.** Two copies of blood-web's script are running, because yours has a name without `blood-dom`. Give its address with `--option runtime=/your/script.js`.
@@ -299,7 +365,7 @@ grep -ril veintap my-site/dist
 
 **`no call of its build() was found`.** Veintap looks for `site.build()` in the file that makes the `web_build.Site`. Call it there on a plain variable, or add the script by hand.
 
-**The copy has no picker, because a file is not beside the program.** Run `./scripts/install.sh` again. Don't move the `veintap` program out of its folder.
+**The copy has no picker, because a file is not beside the program.** Run the install script again. Don't move the `veintap` program out of its folder.
 
 **Blood does not build on WSL.** The site is on a Windows disk. Move it from `/mnt/c/...` to your Linux home folder, such as `~/my-site`. Chrome on Windows can still open `http://localhost:8000`.
 
@@ -307,6 +373,6 @@ grep -ril veintap my-site/dist
 
 - These blood-web elements have no mark of their own, so you get the element around them: `v.br()`, `v.hr()`, `v.wbr()`, `v.svg_path(..)`, islands themselves, elements opened with `v.open(..)`, and elements whose block is a named function.
 - Elements that JavaScript adds have no mark either. The text then names the nearest marked element around them.
-- Closed shadow roots can't be entered.
+- Closed shadow roots can't be entered, and neither can frames of another origin. Frames of the same origin can.
 - While you pick, touch can't scroll the page.
 - `veintap dev` does not watch your files. Run it after each edit.

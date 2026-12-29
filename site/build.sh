@@ -69,6 +69,7 @@ blood build veintap.web.root -o "$parts/veintap.wasm" "${island[@]}"
 # Only site/ is copied, from a folder that holds nothing else, so that places read `site/page/...`.
 cp -r "$root/site" "$source/"
 workspace "$source" site/page site/demo
+(cd "$source" && blood pkg lock && blood test site/page)
 "$work/veintap" instrument "$source" -o "$copy" --no-picker # the demo page loads it by itself
 cd "$copy"
 blood pkg lock

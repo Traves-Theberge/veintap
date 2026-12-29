@@ -1,0 +1,17 @@
+namespace app
+
+pub fn layout_metadata() -> vein.Metadata {
+    vein.Metadata { title: "Harbor", extra: <link rel="stylesheet" href="/style.css" /> }
+}
+
+pub fn layout(move children: html.Html) -> html.Html {
+    <html lang="en">
+        <body>
+            <nav class="top">
+                <vein.Link href="/">Home</vein.Link>{" "}<vein.Link href="/tasks" class="to-tasks">Tasks</vein.Link>
+            </nav>
+            <main>{children}</main>
+            <footer>Made with <em>VeinJs</em></footer>
+        </body>
+    </html>
+}

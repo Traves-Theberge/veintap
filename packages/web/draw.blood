@@ -266,6 +266,10 @@ priv fn draw_outlines(p: Picker, mut v: web.View<Msg>) {
         v.class("outlines")
         v.aria_hidden()
         if p.mode == .Dragging { draw_drag(mut v, p.drag); return }
+        if p.notice is .Some(n) && n.can_retry && !p.is_active() {
+            for e in n.picked { v.svg_g { v => v.key("set-${e.id}"); v.class("set"); draw_outline(mut v, e) } }
+            return
+        }
         if p.notice is .Some(n) && n.ok {
             let class = if p.label_at().is_above { "drain up" } else { "drain" }
             for e in n.picked { v.svg_g { v => v.key("done-${e.id}"); v.class(class); draw_outline(mut v, e); draw_box(mut v, "flood", e.exact, e.corner, 0) } }
@@ -338,6 +342,18 @@ priv fn draw_tag(p: Picker, mut v: web.View<Msg>) {
     v.span { v => v.class("name")
         v.span { v => v.class("owner"); v.text(owner) }
         v.span { v => v.class("tag"); v.text(tag) }
+    }
+}
+
+/// The name opens its source where it can be clicked.
+priv fn draw_name(p: Picker, mut v: web.View<Msg>) {
+    if p.source_url() is .None { draw_tag(p, mut v); return }
+    v.button { v =>
+        v.type_attr("button")
+        v.id("source")
+        v.aria_label("Open ${paths([p.group()[0].clone()])}")
+        v.on_click(.OpenName)
+        draw_tag(p, mut v)
     }
 }
 
@@ -422,7 +438,7 @@ priv fn draw_comment(p: Picker, is_covered: bool, mut v: web.View<Msg>) {
         v.class(if is_covered { "ask covered" } else { "ask" })
         v.role("dialog")
         v.aria_label("Comment on $what")
-        v.div { v => v.class("line top"); draw_tag(p, mut v) }
+        v.div { v => v.class("line top"); draw_name(p, mut v) }
         v.div { v =>
             v.class("below write")
             v.el("textarea") { v =>
@@ -519,7 +535,7 @@ priv fn draw_menu(p: Picker, mut v: web.View<Msg>) {
             v.div { v =>
                 v.class("panel")
                 v.span { v => v.class("skin") }
-                v.div { v => v.class("line top"); draw_tag(p, mut v) }
+                v.div { v => v.class("line top"); draw_name(p, mut v) }
                 v.div { v =>
                     v.id("menu-list")
                     v.class("below list")
@@ -532,6 +548,7 @@ priv fn draw_menu(p: Picker, mut v: web.View<Msg>) {
                     draw_item(p, mut v, 0, "Copy", "C", .CopyItem)
                     draw_item(p, mut v, 1, "Comment", "Enter", .CommentItem)
                     draw_item(p, mut v, 2, path_text, "", .PathItem)
+                    if p.menu_rows() > 3 { draw_item(p, mut v, 3, "Open", "O", .OpenItem) }
                 }
             }
         }

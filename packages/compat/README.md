@@ -49,18 +49,19 @@ Measured on 28 December 2026.
 | [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |
 
-On Blood 0.0.26, `ui.kit`, SerumUI, bloodmagic, Hemocharts, TOTEMui and Harmo pass the same tests. BloodHeroUI, BloodlineUI,
+On Blood 0.0.26, `ui.kit`, bloodmagic, Hemocharts, TOTEMui and Harmo pass the same tests. SerumUI, BloodHeroUI, BloodlineUI,
 Plasma, Pulse and bloodcn don't compile there yet.
 
 The changed copies of bloodcn, TOTEMui, Harmo and ichor rename `ui.motion.X` to `motion.X`, which Blood 0.0.24
 moved. bloodcn's `table` is also split into functions, because 0.0.25 rejects it.
 
-HTML templates are tested by `blood_clot` and `oxy_webview`:
+HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and `veinjs`:
 
 | Library | Revision | How | Result |
 |---|---|---|---|
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | `afe99ef` | as published | 5 of 5 browser tests. It has no loops or child components |
 | Oxy, webview | `31f4709` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
+| [VeinJs](https://github.com/tsiresymila1/vein) | `3ff4a4c`, 0.12.11 | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. Its package `react`, which is C, and `.tsx` components are untested |
 
 SerumUI, nako-blood-ui and blood-clot have no licence file for their own code, so none of it is copied here.
 

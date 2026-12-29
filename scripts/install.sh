@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds Veintap and installs it for this user: the program and the picker's files in
 # ~/.local/share/veintap, and the command in ~/.local/bin. PREFIX names another place than ~/.local.
+# For Linux and macOS. On Windows itself, use install.ps1.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -9,7 +10,9 @@ share="$prefix/share/veintap"
 
 die() { echo "install.sh: $1" >&2; exit 1; }
 case "$PWD" in /mnt/?/*) die "Blood can't build on a Windows disk: clone Veintap into your Linux home folder" ;; esac
-for tool in blood clang wasm-ld curl sha256sum; do command -v "$tool" >/dev/null || die "$tool is not on your PATH"; done
+for tool in blood clang wasm-ld curl; do command -v "$tool" >/dev/null || die "$tool is not on your PATH"; done
+# macOS has shasum instead.
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d " " -f 1; }
 
 # Veintap is built with the Blood that builds your apps.
 oldest=0.0.25
@@ -40,9 +43,9 @@ rev=$(sed -n 's/.*rev: "\([0-9a-f]*\)".*/\1/p' packages/web/package.blood)
 sum=ee7a888f44edfa51099a4505876afb41029f27dbbcd28f45e6d875e64fe4b393
 dom="$work/built/blood-dom.min.js"
 if [ -f target/blood-dom.min.js ]; then cp target/blood-dom.min.js "$dom"; fi
-if ! echo "$sum  $dom" | sha256sum --check --status 2>/dev/null; then
+if [ ! -f "$dom" ] || [ "$(sha256 "$dom")" != "$sum" ]; then
   curl -fsSL --retry 3 -o "$dom" "https://raw.githubusercontent.com/anomalyco/blood-web/$rev/js/blood-dom.min.js"
-  echo "$sum  $dom" | sha256sum --check --quiet
+  [ "$(sha256 "$dom")" = "$sum" ] || die "blood-dom.min.js is not the file that Veintap expects"
 fi
 cp packages/web/js/veintap.js LICENSE "$work/built/"
 

@@ -1,0 +1,80 @@
+namespace veintap.cli
+
+const VEIN_LAYOUT: str = "namespace app\npub fn layout(move children: html.Html) -> html.Html {\n    <html>\n        <body><main>{children}</main></body>\n    </html>\n}\n"
+const VEIN_PAGE: str = "namespace app\npub fn page() -> html.Html { <h1>Hi</h1> }\n"
+const PICKER_TAG: str = "<script type=\"module\" src=\"/veintap/veintap.js\"></script>"
+
+test "a VeinJs app: its markup is marked, and its layout loads the picker" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/shop/web/package.blood", "")?
+        put("/shop/web/app/layout.bloodx", VEIN_LAYOUT)?
+        put("/shop/web/app/page.bloodx", VEIN_PAGE)?
+        put("/shop/web/public/style.css", "")?
+        for made in ["gen/app/page.blood", "out/index.html", ".vein/server"] { put("/shop/web/$made", "made")? }
+        let before = files("/shop")?
+        assert run(["dev", "/shop"]) == 0
+        std.test.assert_eq("page", std.sys.Fs.read_text("/shop-dev/web/app/page.bloodx")?, VEIN_PAGE.replace("<h1>", "<h1 data-veintap=\"web/app/page.bloodx:2:30|app.page\">"))
+        std.test.assert_eq("layout", std.sys.Fs.read_text("/shop-dev/web/app/layout.bloodx")?, VEIN_LAYOUT.replace("<main>", "<main data-veintap=\"web/app/layout.bloodx:4:15|app.layout\">").replace("</body>", "$PICKER_TAG</body>"))
+        for name in PICKER_FILES { assert std.sys.Fs.exists("/shop-dev/web/public/veintap/$name")? }
+        for made in ["gen", "out", ".vein"] { assert !std.sys.Fs.exists("/shop-dev/web/$made")? }
+        assert files("/shop")? == before
+        assert said()?.contains("every page of the VeinJs app, in web/app/layout.bloodx.")
+    }
+}
+
+test "a VeinJs app without a layout gets one in the copy" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/web/package.blood", "")?
+        put("/web/app/page.bloodx", VEIN_PAGE)?
+        put("/web/proxy.blood", "")?
+        assert run(["dev", "/web", "--option", "toolbar=off"]) == 0
+        assert std.sys.Fs.read_text("/web-dev/app/layout.bloodx")?.contains("<body>{children}<script type=\"module\" src=\"/veintap/veintap.js\" data-toolbar=\"off\"></script></body>")
+        assert !std.sys.Fs.exists("/web/app/layout.bloodx")?
+        assert said()?.contains("proxy.blood sees requests before VeinJs does")
+    }
+}
+
+test "a VeinJs layout without a body is reported" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/web/package.blood", "")?
+        put("/web/app/layout.bloodx", "namespace app\npub fn layout(move children: html.Html) -> html.Html { <main>{children}</main> }")?
+        assert run(["dev", "/web"]) == 0
+        assert said()?.contains("no </body> was found in a .bloodx file")
+    }
+}
+
+test "a VeinJs app keeps the picker that it has, and gets none when asked" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/web/package.blood", "")?
+        put("/web/app/layout.bloodx", VEIN_LAYOUT)?
+        assert run(["dev", "/web", "-o", "/plain", "--no-picker"]) == 0
+        assert !std.sys.Fs.read_text("/plain/app/layout.bloodx")?.contains("veintap.js")
+        assert !std.sys.Fs.exists("/plain/public")?
+        put("/web/app/page.bloodx", "fn page() { <script src=\"/x/veintap.js\"></script> }")?
+        assert run(["dev", "/web", "-o", "/hand"]) == 0
+        assert said()?.contains("app/page.bloodx already names veintap.js")
+        assert !std.sys.Fs.exists("/hand/public")?
+    }
+}
+
+test "a second run writes only what changed" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        put("/a", "one")?
+        copy_new("/a", "/b")?
+        assert std.sys.Fs.read_text("/b")? == "one"
+        put("/a", "two")?
+        copy_new("/a", "/b")?
+        assert std.sys.Fs.read_text("/b")? == "two"
+        write_new("/b", "three")?
+        write_new("/c", "")?
+        assert std.sys.Fs.read_text("/b")? == "three" && std.sys.Fs.exists("/c")?
+    }
+}
+
+test "gen and out are only left out beside a VeinJs app" {
+    std.test.assert_eq("kept", std.text.join(without_generated(["app/web/app/a.bloodx", "app/web/gen/x", "app/web/package.blood", "gen/x", "out/x", "ui/a.bloodx"]), " "), "app/web/app/a.bloodx app/web/package.blood gen/x out/x ui/a.bloodx")
+}

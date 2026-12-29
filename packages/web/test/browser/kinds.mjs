@@ -50,7 +50,7 @@ const pointOn = (id) =>
     const el = document.getElementById(id);
     const box = el.getBoundingClientRect();
     for (let y = box.top + 1; y < box.bottom; y += 3)
-      for (let x = box.left + 1; x < box.right; x += 3) if (document.elementFromPoint(x, y) === el) return [Math.round(x), Math.round(y)];
+      for (let x = box.left + 1; x < box.right; x += 3) if (document.elementsFromPoint(x, y).find((other) => other.localName !== "veintap-picker") === el) return [Math.round(x), Math.round(y)];
     return null;
   }, id);
 

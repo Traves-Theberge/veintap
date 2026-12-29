@@ -1,0 +1,119 @@
+namespace veintap.html
+
+const FILE: str = "app/page.bloodx"
+
+/// Checks that an attribute goes to each `~` in `expected` and nowhere else. `places` are `line:col|owner`, in order.
+fn check_markup(what: str, expected: str, places: [str]) needs { std.test.Asserts } {
+    let parts = expected.split("~")
+    std.test.assert_eq("$what: places", places.len(), parts.len() - 1)
+    let out = parts[0].clone()
+    for i in 0..places.len() { out.push(" data-veintap=\"$FILE:${places[i]}\"${parts[i + 1]}") }
+    std.test.assert_eq(what, instrument_markup(FILE, expected.replace("~", "")), out)
+}
+
+test "elements in a function have its name, and their own place" {
+    check_markup("page", "namespace app.todos\n\npub fn page() -> html.Html {\n    <main~ class=\"é\">\n        <h1~>Hi <b~>é</b><i~>x</i></h1>\r\n    </main>\n}\n\npriv fn todo_row(t: web.Todo) -> html.Html { <li~>{t.text}</li> }\n",
+        ["4:5|app.todos.page", "5:9|app.todos.page", "5:16|app.todos.page", "5:24|app.todos.page", "9:46|app.todos.todo_row"])
+    check_markup("two namespaces", "namespace a\nfn x() { <p~/> }\nnamespace b\nfn y() { <p~/> }", ["2:10|a.x", "4:10|b.y"])
+    check_markup("a layer", "namespace a\nlayer L: S {\n    fn draw() -> html.Html { <p~/> }\n}", ["3:30|a.draw"])
+}
+
+test "code in braces can hold markup, which can hold code" {
+    check_markup("for", "fn p() {\n    <ul~>\n        {for t in todos { <li~ class={if t.done { \"a > b\" } else { \"<i>\" }}>{t.text}</li> }}\n    </ul>\n}", ["2:5|p", "3:27|p"])
+    check_markup("if", "fn p() { <div~>{if ok { <p~>Yes</p> } else if x <b { <p~>Maybe</p> } else { <p~>No</p> }}{ok && <b~>Saved</b>}</div> }", ["1:10|p", "1:24|p", "1:52|p", "1:74|p", "1:93|p"])
+    check_markup("match", "fn p() { <p~>{match s { .Open => <b~>Open</b>, _ => <i~>{f(\"}\", '}', [1, 2])}</i> }}</p> }", ["1:10|p", "1:33|p", "1:51|p"])
+    check_markup("statements", "fn p() { <ul~>{for x in xs { let y = x + 1; <li~>{y}</li> }}</ul> }", ["1:10|p", "1:44|p"])
+}
+
+test "markup is a value wherever one can start" {
+    check_markup("values", "fn p() {\n    let a = <a~/>\n    out.push(<b~/>)\n    f(x, <i~/>)\n    let all = [<p~/>, <p~/>]\n    let extra = Meta { icon: <p~/> }\n    each({ x => <p~/> })\n    return <u~/>\n}",
+        ["2:13|p", "3:14|p", "4:10|p", "5:16|p", "5:22|p", "6:30|p", "7:17|p", "8:12|p"])
+}
+
+test "fragments and components are no elements" {
+    check_markup("fragment", "fn p() { <><h1~>A</h1><><p~>B</p></></> }", ["1:12|p", "1:24|p"])
+    check_markup("components", "fn p() {\n    <>\n        <TodoRow todo={t} />\n        <ui.Card title=\"<b>\" wide icon={<i~/>}><p~>x</p></ui.Card>\n        <vein.Image src=\"/a.png\" />\n    </>\n}", ["4:41|p", "4:47|p"])
+}
+
+test "VeinJs's own links and forms pass the attribute on" {
+    check_markup("link", "fn p() { <nav~><vein.Link~ href=\"/\">Home</vein.Link><vein.Form~ action=\"/s\"><vein.Retry~>x</vein.Retry></vein.Form></nav> }", ["1:10|p", "1:15|p", "1:51|p", "1:74|p"])
+}
+
+test "less-than and type arguments are no tags" {
+    for text in [
+        "fn p() { if a <b && c <d { x() } }"
+        "fn p() -> Vec<str> { Map.new<str, u64>() }"
+        "fn p<T: std.Json>(x: Option<T>) {}"
+        "const N: Vec<u64> = []"
+        "fn p() { (a) <b }"
+        "fn p() { a[1] <b }"
+        "fn p() { 1 <2 }"
+    ] { std.test.assert_eq(text, instrument_markup(FILE, text), text) }
+    check_markup("in braces", "fn p() { <p~ hidden={a <b}>{n <m}</p> }", ["1:10|p"])
+    check_markup("after an element", "fn p() { <p~/> <b }", ["1:10|p"])
+}
+
+test "strings and comments are not touched" {
+    for text in [
+        "// <p>\nfn p() {}"
+        "fn p() { f(\"<p>\", \"\\\"<p>\", r#\"\"<p>\"#, '<', \"$${g(\"<p>\")}<p>\") }"
+        "const T: str = \"\"\"\n    <p>\n    \"\"\""
+        "\"use client\"\nnamespace a"
+        "// it's <p>"
+    ] { std.test.assert_eq(text, instrument_markup(FILE, text), text) }
+    check_markup("comments", "fn p() {\n    // <b> isn't here\n    <p~>{/* <b> } */}<!-- <b> { -->it's // <i~>\"</i>\n    {/* two\n    lines */}<u~/></p>\n}", ["3:5|p", "3:43|p", "5:14|p"])
+}
+
+test "attributes of every kind" {
+    check_markup("lines", "fn p() {\n    <a~\n        href=\"/x\"\n        title='<b> { }'\n        {...attrs}\n        onClick={() => set_n(n + 1)}\n        disabled\n    ><b~/></a>\n}", ["2:5|p", "8:6|p"])
+    check_markup("empty elements", "fn p() { <p~><br~><input~ value={n}><img~ src=\"a\"/><wbr~/>x</p> }", ["1:10|p", "1:13|p", "1:17|p", "1:34|p", "1:48|p"])
+    check_markup("names", "fn p() { <my-box~ data-x:y=\"1\" @z/> }", ["1:10|p"])
+}
+
+test "the braces of a script or a style are not Blood" {
+    check_markup("raw", "fn p() { <div~><style>p { color: red } <b></style><script>if (a <b) { x(\"<p>\") }</script><p~/></div> }", ["1:10|p", "1:89|p"])
+}
+
+test "the parts of a page that can't be seen have no mark" {
+    check_markup("layout", "fn layout() { <html lang=\"en\"><head><title>x</title><link href=\"/a\" /></head><body><main~>{children}</main></body></html> }", ["1:84|layout"])
+}
+
+test "a picture is marked like any markup" {
+    check_markup("svg", "fn icon() { <svg~ width=\"9\"><path~ d=\"M0\" /></svg> }", ["1:13|icon", "1:28|icon"])
+}
+
+test "marking a .bloodx file twice changes nothing" {
+    let once = instrument_markup(FILE, "fn p() { <p title={<b/>}>{x}</p> }")
+    assert once.count("data-veintap=") == 2
+    std.test.assert_eq("twice", instrument_markup(FILE, once), once)
+}
+
+test "a mistake in the markup ends the marks, and changes no text" {
+    for text in ["fn p() { <p", "fn p() { <p>", "fn p() { <p a=b><i/></p> }", "fn p() { <p>a < b<i/></p> }", "fn p() { <p>{", "fn p() { ) <p/>", "<", "<>", "", "{", "}", "\""] {
+        let out = instrument_markup(FILE, text)
+        std.test.assert_eq(text, out.replace(" data-veintap=\"$FILE:1:10|p\"", ""), text)
+    }
+}
+
+test "the path of a .bloodx file is written as an attribute value" {
+    assert instrument_markup("app/(docs)/[id]/a&\"b.bloodx", "fn p() { <p/> }").contains("=\"app/(docs)/[id]/a&amp;&quot;b.bloodx:1:10|p\"")
+    assert instrument_markup("a\"b.bloodx", "fn p() { <vein.Link/> }").contains("='a\"b.bloodx:1:10|p'")
+}
+
+test "deep markup doesn't use up the stack" {
+    let text: str = "fn p() { "
+    for _ in 0..20000 { text.push("<p>{") }
+    assert instrument_markup(FILE, text).count("data-veintap=") == 20000
+}
+
+test "text goes before the end of the body" {
+    let text = "// </body>\nfn layout() {\n    <html>\n        <body class={\"</body>\"}><!-- </body> -->\n            {children}\n        </body>\n    </html>\n}"
+    std.test.assert_eq("body", add_to_body(text, "<i/>") ?? "", text.replace("\n        </body>", "\n        <i/></body>"))
+    assert add_to_body("fn p() { <p>x</p> }", "<i/>").is_none()
+}
+
+test "line numbers of a .bloodx file stay the same" {
+    let text = "fn p() {\r\n    <p\r\n        class=\"a\"\r\n    >\r\n        <b/>\r\n    </p>\r\n}\r\n"
+    assert instrument_markup(FILE, text).count("\n") == text.count("\n")
+    assert is_markup("web/app/page.bloodx") && !is_markup("page.blood") && !is_markup("page.md")
+}

@@ -19,6 +19,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web) | **Works** | |
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | **Works** | HTML templates |
+| [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. On Blood 0.0.26, its package `auth` needs [an update](https://github.com/tsiresymila1/vein/pull/5) that its author hasn't merged yet |
 | [Oxy](https://github.com/mysbryce/oxy), web pages | Tested | HTML files. Not tried in Oxy's own window yet |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | In progress | Its `html"…"` pages have no source yet |
 | [Lyn](https://github.com/lynjsx/lyn-blood) | In progress | [An update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 is with its author. Has its own markup files. [What is missing](https://github.com/Traves-Theberge/veintap/issues/17) |
@@ -28,7 +29,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | Library | Status | Notes |
 | --- | --- | --- |
 | [`ui`, `ui.kit`, `ui.web`](https://github.com/anomalyco/blood) | **Works** | |
-| [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | Use commit `aa92375`. Later ones can't be a dependency, since the package was renamed and its namespaces weren't. `mechanical_keyboard` doesn't compile there |
+| [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | Use commit `aa92375`. Later ones can't be a dependency, since the package was renamed and its namespaces weren't. `mechanical_keyboard` doesn't compile there. Not on Blood 0.0.26 yet |
 | [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI) | **Works** | Not on Blood 0.0.26 yet |
 | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | **Works** | Not on Blood 0.0.26 yet |
 | [bloodmagic](https://github.com/voidfab/bloodmagic) | **Works** | Its glass parts |

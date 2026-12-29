@@ -3,12 +3,14 @@ namespace veintap.web
 
 priv const SAVED_KEY: str = "veintap-toolbar"
 
-priv fn send(effects: Vec<Effect>, p: Picker, mut cmds: web.Cmds<Msg>) {
+priv fn send(effects: Vec<Effect>, p: Picker, before: Seen, mut cmds: web.Cmds<Msg>) {
     // Styles come first: a `Hit` or `Focus` must see the UI where it is about to be.
     for (selector, property, value) in styles(p) { cmds.set_style_sel(selector, property, value) }
     // The adapter answers only if a size differs, so this ends as soon as the sizes are right.
     for (name, size) in floats(p) { cmds.port("", "size $name,${size.w},${size.h}") }
     cmds.port("", "track ${ids(p.followed())}")
+    cmds.port("", "state ${p.state_line()}")
+    for item in p.news(before) { cmds.port("", "news $item") }
     for e in effects {
         match e {
             .Timer { id, ms } => cmds.timeout(id, ms),
@@ -21,9 +23,10 @@ priv fn send(effects: Vec<Effect>, p: Picker, mut cmds: web.Cmds<Msg>) {
 priv fn on(mut p: Picker, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
     let effects: Vec<Effect> = []
     let before = p.shape()
+    let seen = p.seen()
     p.on_msg(msg, ev.value, mut effects)
     p.flow_from(before)
-    send(effects, p, mut cmds)
+    send(effects, p, seen, mut cmds)
     msg != .Typed
 }
 
@@ -44,7 +47,7 @@ pub fn bw_mount(handle: u64, mut out: [u8]) -> u32 {
     if !h.state.is_demo { h.cmds.storage_get(0, SAVED_KEY) }
     let effects: Vec<Effect> = []
     h.state.start(mut effects)
-    send(effects, h.state, mut h.cmds)
+    send(effects, h.state, h.state.seen(), mut h.cmds)
     let v = web.View.new<Msg>()
     draw(h.state, mut v)
     let n = h.mount(move v, mut out)
@@ -75,9 +78,10 @@ pub fn bw_notify(handle: u64, kind: u32, req_id: u32, payload: [u8], mut out: [u
     h.cmds.clear()
     let effects: Vec<Effect> = []
     let before = h.state.shape()
+    let seen = h.state.seen()
     h.state.on_fact(move fact, mut effects)
     h.state.flow_from(before)
-    send(effects, h.state, mut h.cmds)
+    send(effects, h.state, seen, mut h.cmds)
     let n = h.settle(true, on, draw, mut out)
     let _ = std.hot.try_box_put<web.IslandHost<Picker, Msg>>(handle, move h)
     n

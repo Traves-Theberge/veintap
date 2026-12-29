@@ -1,0 +1,20 @@
+namespace app.tasks
+
+pub fn page() -> html.Html needs { web.Tasks } {
+    let tasks = web.Tasks.all()
+    <>
+        <h1>Tasks</h1>
+        <form class="add" action={action.tasks.add}>
+            <input name="text" placeholder="What next?" required />
+            <button>Add</button>
+        </form>
+        <ol>{for task in tasks { <TaskRow task={task} /> }}</ol>
+        <app.tasks.counter.Counter start={1} />
+    </>
+}
+
+priv fn task_row(task: web.Task) -> html.Html {
+    <li class="task">
+        {if task.is_done { <del>{task.text}</del> } else { <strong>{task.text}</strong> }}
+    </li>
+}

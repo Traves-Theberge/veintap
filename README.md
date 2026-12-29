@@ -24,7 +24,7 @@
 Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, and paste it into your coding agent. The agent gets the file, the line and the function that drew it, so it doesn't have to search. It works on web pages, in apps made with Blood's `ui`, and in terminal apps.
 
 > [!WARNING]
-> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25** and newer, tested up to 0.0.26.
+> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25** and newer, tested up to 0.0.26. Some libraries [aren't on 0.0.26 yet](docs/libraries.md).
 
 ## How it works
 
@@ -43,16 +43,25 @@ What you paste is the element, the function that draws it, and where that is wri
 
 ## Quick start
 
-You need Blood 0.0.25 or newer, Clang, `wasm-ld`, Git and curl, on Linux or in WSL. On WSL, work in your Linux home folder, not in `/mnt/c`. macOS and Windows itself [come next](https://github.com/Traves-Theberge/veintap/issues/18).
+You need Blood 0.0.25 or newer, Clang, `wasm-ld`, Git and curl, on Linux, WSL or a Mac with Apple Silicon. On WSL, work in your Linux home folder, not in `/mnt/c`.
 
 ```bash
 git clone https://github.com/Traves-Theberge/veintap.git
 ./veintap/scripts/install.sh
 ```
 
+On Windows itself, for which Blood is still experimental, use PowerShell:
+
+```powershell
+git clone https://github.com/Traves-Theberge/veintap.git
+powershell -ExecutionPolicy Bypass -File veintap\scripts\install.ps1
+```
+
+[What each system needs](docs/guide.md#what-you-need) is in the guide.
+
 ### A website
 
-For pages made with blood-web or blood-clot, or plain `.html` pages.
+For pages made with blood-web, blood-clot or [VeinJs](docs/guide.md#a-veinjs-app), or plain `.html` pages.
 
 **1. Make a development copy.** This writes `my-site-dev` beside your site. It has the picker on its pages. Your own source never changes. Run this again after each edit.
 
@@ -95,7 +104,7 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 
 | Libraries | Draw | Status |
 | --- | --- | --- |
-| [blood-web](https://github.com/anomalyco/blood-web), [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | Web pages | **Works** |
+| [blood-web](https://github.com/anomalyco/blood-web), [blood-clot](https://github.com/ChandlerBaskins/blood-clot), [VeinJs](https://github.com/tsiresymila1/vein) | Web pages | **Works** |
 | [Oxy](https://github.com/mysbryce/oxy)'s web pages | Web pages | Tested |
 | `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [BloodHeroUI](https://github.com/Porabuild/BloodHeroUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts) | Canvas and native windows | **Works** |
 | [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Harmo](https://github.com/windrunner21/harmo-blood), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/zomlit/plasma-ui) | Canvas and native windows | Tested |
@@ -120,6 +129,7 @@ Picking in `ui` apps is tested in Chrome and in windows without a screen. We hav
 | Arrow keys | Move to the parent, child or neighbour |
 | **Enter** | Add a comment for your agent, above the source |
 | Right-click | Copy, copy the path, or comment |
+| **⌘O** / **Ctrl+O** | Open the source in your editor, on web pages and in `ui` apps in a browser, once you [set its address](docs/guide.md#options) |
 | **Esc** | Go back, then stop |
 | Drag the toolbar | Move it to any edge, or fold it away |
 
@@ -148,8 +158,10 @@ Blood keeps no data about components while an app runs, so Veintap has two ways 
 | [`veintap.index`](packages/index) | Scans Blood source for UI calls; reads and writes the index; marks blood-web elements |
 | [`veintap.html`](packages/html) | Marks the elements of plain `.html` pages |
 | [`veintap.web`](packages/web) | The picker for blood-web pages |
+| [`veintap.editor`](packages/editor) | Makes the addresses that open a source in an editor, for the web picker |
 | [`veintap.overlay`](packages/overlay) | The picker for `ui` apps |
 | [`veintap.tui`](packages/tui), [`veintap.eddatui`](packages/eddatui), [`veintap.batatui`](adapters/batatui) | The pickers for terminal apps |
+| [`veintap.term`](packages/term) | The toolbar, labels and menu that the terminal pickers share |
 | [`veintap.cli`](packages/cli) | The `veintap` command |
 
 ## Contributing
@@ -160,7 +172,7 @@ Found a bug? [Open an issue](https://github.com/Traves-Theberge/veintap/issues/n
 
 Veintap is a port of [React Grab](https://github.com/aidenybai/react-grab) to Blood and its UI libraries. Written in Blood, for Blood UI.
 
-React Grab, and the design and behaviour that Veintap follows, are by Aiden Bai. The goal is to do everything that React Grab does, in the same way. Not here yet: plugins, and the `init` and `watch` commands. On web pages, opening in your editor, freezing the page while you pick, a public API and picking inside frames are coming next.
+React Grab, and the design and behaviour that Veintap follows, are by Aiden Bai. The goal is to do everything that React Grab does, in the same way. Not here yet: plugins, and the `init` and `watch` commands.
 
 Veintap is not affiliated with React Grab or with Blood's authors.
 
