@@ -60,7 +60,7 @@ before(async () => {
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, channel: process.env.CHANNEL });
   // A new Chromium can take seconds to draw its first frame, and until then no animation moves.
   const first = await browser.newPage();
   await first.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));

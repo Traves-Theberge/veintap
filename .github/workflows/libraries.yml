@@ -1,0 +1,163 @@
+name: Libraries
+
+# Every UI library that Veintap supports, on every Blood that it supports. This builds other people's code, so it only
+# reads, has no secrets and is apart from CI. No page is kept: each holds the source of its library.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+  push:
+    branches: [libraries]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: libraries-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  library:
+    name: ${{ matrix.library }}, Blood ${{ matrix.blood }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        blood: [0.0.25, 0.0.26]
+        library: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, pulse, plasma, buk, ichor, nako, vein, oxy, bloodshad, bugs, shapes]
+    env:
+      BLOOD_VERSION: ${{ matrix.blood }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: ${{ matrix.blood }}
+      - uses: ./.github/actions/libraries
+      - run: ./scripts/blood.sh exec bash packages/compat/test.sh ${{ matrix.library }}
+
+  adapter:
+    name: ${{ matrix.adapter }}, Blood ${{ matrix.blood }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        blood: [0.0.25, 0.0.26]
+        adapter: [native-vein, native-ichor, native-blood-native, native-bloodcell, native-hemlock]
+    env:
+      BLOOD_VERSION: ${{ matrix.blood }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: ${{ matrix.blood }}
+      - uses: ./.github/actions/libraries
+      - run: ./scripts/blood.sh exec bash packages/${{ matrix.adapter }}/test.sh
+
+  terminal:
+    name: ${{ matrix.picker }}, Blood ${{ matrix.blood }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        blood: [0.0.25, 0.0.26]
+        picker: [packages/tui, packages/eddatui, adapters/batatui]
+    env:
+      BLOOD_VERSION: ${{ matrix.blood }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: ${{ matrix.blood }}
+      - uses: ./.github/actions/libraries
+      - run: ./scripts/blood.sh exec bash ${{ matrix.picker }}/test.sh test
+      - name: Pick in tmux
+        run: ./scripts/blood.sh exec bash ${{ matrix.picker }}/test.sh terminal
+
+  sample:
+    name: sample ${{ matrix.sample }}, Blood ${{ matrix.blood }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        blood: [0.0.25, 0.0.26]
+        sample: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo]
+    env:
+      BLOOD_VERSION: ${{ matrix.blood }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: ${{ matrix.blood }}
+      - uses: ./.github/actions/libraries
+      - run: ./scripts/install.sh
+      - run: VEINTAP_EXAMPLES_OUT="$PWD/dist/examples" ./scripts/blood.sh exec bash examples/build.sh ${{ matrix.sample }}
+      - name: Pick every part, then use the picker as a person would, in Chrome
+        run: |
+          "$HOME/.local/bin/veintap" serve dist/examples --port 8800 &
+          sleep 1
+          node examples/sweep.mjs ${{ matrix.sample }}
+          node examples/live.mjs ${{ matrix.sample }}
+
+  page:
+    name: ${{ matrix.page }}, Blood ${{ matrix.blood }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        blood: [0.0.25, 0.0.26]
+        page: [web, guide, ui, blood_clot, oxy_webview, veinjs]
+    env:
+      BLOOD_VERSION: ${{ matrix.blood }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: ${{ matrix.blood }}
+      - uses: ./.github/actions/libraries
+      - name: Fetch what is built from a checkout
+        run: |
+          fetch() { git init -q "$RUNNER_TEMP/$1"; git -C "$RUNNER_TEMP/$1" fetch -q --depth 1 "https://github.com/$2" "$3"; git -C "$RUNNER_TEMP/$1" checkout -q FETCH_HEAD; }
+          case "${{ matrix.page }}" in
+            guide | blood_clot) fetch clot ChandlerBaskins/blood-clot afe99ef9a5b99b6fd0a185f69c77cab217bbb5c0; echo "CLOT=$RUNNER_TEMP/clot" >> "$GITHUB_ENV" ;;
+            oxy_webview) fetch oxy mysbryce/oxy 31f470958d7cf7925a2eb1ee538c8b6904d9b842; echo "OXY=$RUNNER_TEMP/oxy" >> "$GITHUB_ENV" ;;
+            ui) fetch blood anomalyco/blood "refs/tags/v$BLOOD_VERSION"; echo "BLOOD_REPO=$RUNNER_TEMP/blood" >> "$GITHUB_ENV" ;;
+          esac
+      - name: Build
+        run: |
+          case "${{ matrix.page }}" in
+            web) ./scripts/install.sh; echo "TARGET=$HOME/.local/share/veintap" >> "$GITHUB_ENV" ;;
+            guide) ./scripts/blood.sh exec bash tests/guide/build.sh ;;
+            ui) ./scripts/blood.sh exec bash tests/ui/build.sh ;;
+            *) ./scripts/install.sh; ./scripts/blood.sh exec bash packages/compat/${{ matrix.page }}/build.sh ;;
+          esac
+          # What a newer Blood builds stays in its mirror.
+          built="$HOME/.cache/veintap-mirror-$BLOOD_VERSION/target"
+          if [ -d "$built" ]; then rsync -a "$built/" target/; fi
+          mkdir -p target; if [ -d "$HOME/.local/share/veintap" ]; then cp "$HOME/.local/share/veintap/"{veintap.wasm,blood-dom.min.js} target/; fi
+      - name: Pick in Chrome
+        run: |
+          case "${{ matrix.page }}" in
+            web) node packages/web/test/browser.mjs ;;
+            guide) node --test tests/guide/browser.mjs ;;
+            ui) ./scripts/blood.sh exec bash tests/ui/browser.sh ;;
+            *) node --test packages/compat/${{ matrix.page }}/browser.mjs ;;
+          esac
