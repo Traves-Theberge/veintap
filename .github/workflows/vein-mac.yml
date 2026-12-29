@@ -3,8 +3,8 @@ name: Vein on a Mac
 # Builds and runs native code of a library that isn't ours, so it has no secrets, reads only, and is apart from CI.
 on:
   workflow_dispatch:
-  push:
-    branches: [vein-mac]
+  pull_request:
+    paths: [packages/native-vein/**, packages/native-core/**, packages/index/**, packages/term/**, tests/screen/drive.swift, .github/workflows/vein-mac.yml]
 permissions:
   contents: read
 jobs:

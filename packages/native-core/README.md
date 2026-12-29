@@ -6,13 +6,15 @@ It holds three things:
 
 - **`Source`** reads an app's source and finds the calls that declare elements. A `Dialect` says what the library's view and methods are called.
 - **`Shot`** is one drawn frame: each element with its place, its parent and the calls that could have made it. `finish` rules out the calls that don't fit. `pick` finds the innermost visible part at a point, `neighbour` steps to the part around it, in it or beside it, and `survey` counts which visible parts can be picked.
-- **`Picker`** hears the pointer and keys, and says what to outline and copy. It draws nothing.
+- **`Picker`** hears the pointer and keys, and says what to outline and copy. It draws nothing. What it copies is worded by [`veintap.term`](../term/README.md), as in the terminal pickers.
 
 ```blood
 let source = veintap.native.Source {}
 source.scan("src/app.blood", TEXT, veintap.native.Dialect { views: ["native.View"] })
 let picker = veintap.native.Picker.new(move source)
 ```
+
+It doesn't need Blood's `ui`, because an app with windows of its own can't be linked with it. Places are `veintap.native.Rect`.
 
 An adapter turns each frame into a `Shot`, passes events to `Picker.hear`, draws `Picker.mark` and hands `Picker.take_copy` to the clipboard.
 
@@ -27,7 +29,7 @@ An adapter turns each frame into a `Shot`, passes events to `Picker.hear`, draws
 
 ## Tested
 
-Through those adapters, with Blood 0.0.25 and 0.0.26 on Linux. It has no tests of its own.
+Through those adapters, with Blood 0.0.25 and 0.0.26 on Linux, and through Vein's in a real Mac app. It has no tests of its own.
 
 `fetch.sh` downloads a library at a fixed commit for their tests. It needs git and a network the first time, and runs nothing from the library.
 

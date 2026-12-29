@@ -2,7 +2,7 @@
 
 Points at the views of an app made with [Vein, by atresnjo](https://github.com/atresnjo/vein) and copies where they come from. Development only.
 
-**It hasn't run in a real app yet.** Vein shows UIKit and AppKit views, and we have no Mac to try it on. It runs in Vein's own test host, `vein.Probe`, on Linux.
+It works in a real Mac app, on macOS 15: the outline, a click, the keys, a sheet and the clipboard. It hasn't been tried on an iPhone or an iPad.
 
 This is not the [Vein by jersco](https://github.com/jersco/vein), which has [tests of its own](../compat/README.md), nor VeinJs.
 
@@ -25,32 +25,44 @@ From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.2
 ./scripts/blood.sh exec bash packages/native-vein/test.sh
 ```
 
-This downloads Vein to `~/.cache/veintap-native`, changes a copy for these versions of Blood ([sent to its author](https://github.com/atresnjo/vein/pull/16)) and runs the tests there. It builds none of Vein's native code, and opens no window.
+This runs the picker in Vein's own test host, `vein.Probe`. It downloads Vein to `~/.cache/veintap-native`, changes a copy for these versions of Blood ([sent to its author](https://github.com/atresnjo/vein/pull/16)) and runs the tests there. It builds none of Vein's native code, and opens no window.
+
+On a Mac with Xcode, Blood and Clang, this builds the small shop from [`app`](app/app.blood) as a real app and picks in its window. It uses the mouse and the keyboard, so leave them alone until it's done:
+
+```sh
+bash packages/native-vein/mac.sh /tmp/vein
+```
 
 ## In an app
 
 Do this in a package for development that uses your app's package, so that what you publish has nothing of Veintap.
 
-1. Write your source into a Blood file. An app on a phone can't read it from your disk:
+1. Add the packages `veintap.index`, `veintap.term`, `veintap.native` and `veintap.native_vein` to your workspace, and the last two to the `deps` of that package, `veintap.native_vein` with `allow_ffi: true`.
+
+2. Write your source into a Blood file. An app on a phone can't read it from your disk:
 
    ```sh
    bash packages/native-vein/embed.sh my.dev.sources main.blood page.blood > sources.blood
    ```
 
-2. Read it:
+3. Read it:
 
    ```blood
    let source = veintap.native.Source {}
    for file in my.dev.sources.FILES { source.scan(file.0, file.1, veintap.native_vein.dialect()) }
    ```
 
-3. Where the app calls `vein.open`, `vein.take` and `vein.send`, call `veintap.native_vein.open`, `take` and `send`. `open` takes `source` as a second argument, and the others are the same.
+4. Where the app calls `vein.open`, `vein.take` and `vein.send`, call `veintap.native_vein.open`, `take` and `send`. `open` takes `source` as a second argument, and the others are the same.
 
-The tests go through the same code, but no built app has used these steps yet.
+[`mac/main.blood`](mac/main.blood) is a whole app that does this, and [`mac.sh`](mac.sh) has the commands.
 
 ## Tested
 
-On 28 December 2026, with Vein `bfe17d6` as a changed copy, on Linux: 12 of 12 tests pass with Blood 0.0.25 and with 0.0.26. Ten use a small shop, and two use Vein's own gallery:
+On 29 December 2026, with Vein `bfe17d6` as a changed copy and Blood 0.0.25 and 0.0.26.
+
+**In a real app on macOS 15**, `mac.sh` passes. A click on a text field copies the line of its `v.field`, and the app doesn't get the click. In an open sheet, Up and Return copy the line of its `v.sheet`.
+
+**In the test host on Linux**, 13 of 13 tests pass. Eleven use the same shop, and two use Vein's own gallery:
 
 | Gallery, 40 pages | Result |
 |---|---|
@@ -67,8 +79,7 @@ On 28 December 2026, with Vein `bfe17d6` as a changed copy, on Linux: 12 of 12 t
 
 ## Missing
 
-- A real app: how the outline sits on native views, the keyboard and the clipboard are unknown.
+- A try on an iPhone and an iPad, and in a large app on a Mac.
 - One line for each part. The rest get several possible lines or the line of the part around. That happens to rows and texts that one function draws from a list, and to table cells with an `if` on one line.
 - Views inside a text all stand in its corner in the test host, so their places are untested.
-- After a copy on a computer, "Copied" stays until you start picking again.
 - Dragging, picking several elements, comments and menus.

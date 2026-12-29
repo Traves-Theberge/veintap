@@ -46,6 +46,18 @@ BLOOD_REPO=/path/to/blood ./scripts/blood.sh exec bash tests/ui/build.sh
 CHROME=/path/to/chrome ./scripts/blood.sh exec bash tests/ui/browser.sh
 ```
 
+The adapters for libraries with a renderer of their own each have a test, which downloads the library:
+
+```bash
+./scripts/blood.sh exec bash packages/native-vein/test.sh
+./scripts/blood.sh exec bash packages/native-ichor/test.sh
+./scripts/blood.sh exec bash packages/native-blood-native/test.sh
+./scripts/blood.sh exec bash packages/native-bloodcell/test.sh
+./scripts/blood.sh exec bash packages/native-hemlock/test.sh
+```
+
+CI also picks in real windows, on Linux under X11 and Wayland, on macOS and on Windows. The scripts are in [`tests/screen`](tests/screen), and the first lines of each say what it needs. Those for macOS and Windows use your mouse and keyboard. A change to the adapter for Vein is also tried in [a real Mac app](packages/native-vein/README.md#try-it).
+
 The site builds to `dist/site`:
 
 ```bash

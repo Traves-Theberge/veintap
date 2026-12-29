@@ -16,4 +16,5 @@ cd "$work"
 rm -f package.lock; blood pkg lock
 blood check packages/native-core packages/native-vein/adapter packages/native-vein/app
 blood lint packages/native-core packages/native-vein/adapter packages/native-vein/app
-blood test packages/native-vein/app "$@"
+# The gallery takes about 30 seconds, which is where Blood stops a test.
+blood test packages/native-vein/app '--timeout=veintap.native_vein.gallery.tests.every component of Vein in the gallery leads to its call=120' "$@"

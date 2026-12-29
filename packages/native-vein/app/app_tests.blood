@@ -254,3 +254,12 @@ test "the functions that the host calls copy to its clipboard" {
     let copied = call(app, events)
     std.test.assert_eq(copied, copied.contains("[<icon \"cart\"> in veintap.native_vein.app.view (at ${w.line_of("v.icon(\"cart\"")})]"), true)
 }
+
+test "\"Copied\" leaves when the app is used again" {
+    let w = open()
+    let _ = w.copy_at("About")
+    assert w.at(veintap.native_vein.PANEL) is .Some(_)
+    w.emit(w.at("about") ?? 0, vein.EV_TAP, 0, [])
+    assert w.t.app.state.app.has_about
+    assert w.at(veintap.native_vein.PANEL) is .None
+}

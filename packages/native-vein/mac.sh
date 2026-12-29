@@ -33,8 +33,8 @@ echo "built $built"
 cd "$shots"
 echo "nothing yet" | pbcopy
 # Started by its file, it would stay behind Finder, which has Cmd+Shift+C too.
-open -n --stderr "$PWD/stderr.txt" "$vein/${built#"$vein/"}"
-trap 'pkill -x veintapshop; cat stderr.txt' EXIT
+open -n --stderr "$shots/stderr.txt" "$vein/${built#"$vein/"}"
+trap 'pkill -x veintapshop; cat "$shots/stderr.txt"' EXIT
 sleep 6
 drive() { swift "$root/tests/screen/drive.swift" veintapshop "$@"; copied="$(pbpaste)"; echo "copied: $copied"; }
 drive 45 105 chord
