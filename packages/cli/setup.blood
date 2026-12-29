@@ -1,7 +1,7 @@
 /// Puts the picker in a copy made by `veintap dev`: its files, and a script on each page.
 namespace veintap.cli
 
-/// Built and put beside the program by `scripts/install.sh`. The last one draws the picker on pages
+/// Built and put beside the program by the install scripts. The last one draws the picker on pages
 /// that don't load blood-web's own copy of it.
 const PICKER_FILES: [str; 3] = ["veintap.js", "veintap.wasm", "blood-dom.min.js"]
 
@@ -116,11 +116,14 @@ fn note_unused(settings: Vec<Setting>, targets: Targets) needs { std.sys.Stdio }
     }
 }
 
-/// The folder of the running program, where `scripts/install.sh` puts what a copy needs.
-fn program_folder() -> str needs { std.sys.Fs } { std.path.parent(std.sys.Fs.resolve("/proc/self/exe") ?? "") ?? "" }
+/// What puts them there, for the messages about a missing file.
+fn installer() -> str { if std.os.windows() { "scripts\\install.ps1" } else { "scripts/install.sh" } }
+
+/// The folder of the running program, where the install scripts put what a copy needs.
+fn program_folder() -> str needs { std.sys.Process } { std.path.parent_in(std.path.host_flavor(), std.sys.Process.self_path() ?? "") ?? "" }
 
 /// Adds the picker to the pages of `target`, the copy of `files`, but not to those of `others`. Returns whether there were any.
-fn add_picker(target: str, files: Vec<str>, settings: Vec<Setting>, others: Vec<str>) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+fn add_picker(target: str, files: Vec<str>, settings: Vec<Setting>, others: Vec<str>) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let attributes = page_attributes(settings)
     let blood: Vec<str> = []
     let pages: Vec<str> = []
@@ -194,7 +197,7 @@ fn add_picker(target: str, files: Vec<str>, settings: Vec<Setting>, others: Vec<
             std.sys.Stdio.eprintln("No page was found to add the picker to.")
             return false
         }
-        fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run scripts/install.sh in Veintap's folder, or use --no-picker" }
+        fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" }
     }
     for folder in folders {
         let to = std.path.join(target, folder)

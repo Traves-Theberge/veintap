@@ -44,7 +44,7 @@ struct Layouts {
 /// `.bloodx` files, which are written after this. A running `vein dev` would build a file that is written twice, twice.
 ///
 /// VeinJs serves `public/`, and its content security policy lets a page load scripts and WebAssembly from there.
-fn add_layout_picker(target: str, files: Vec<str>, mut markup: Vec<Change>, settings: Vec<Setting>) -> Layouts needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+fn add_layout_picker(target: str, files: Vec<str>, mut markup: Vec<Change>, settings: Vec<Setting>) -> Layouts needs { std.sys.Fs, std.sys.Process } fails { Failed, std.sys.IoError } {
     let apps = vein_apps(files)
     let done = Layouts { is_found: !apps.is_empty() }
     if apps.is_empty() { return done }
@@ -56,7 +56,7 @@ fn add_layout_picker(target: str, files: Vec<str>, mut markup: Vec<Change>, sett
     }
     let from = program_folder()
     for name in PICKER_FILES {
-        if !std.sys.Fs.exists(std.path.join(from, name))? { fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run scripts/install.sh in Veintap's folder, or use --no-picker" } }
+        if !std.sys.Fs.exists(std.path.join(from, name))? { fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" } }
     }
     let tag = script_tag("/veintap/veintap.js", page_attributes(settings))
     for app in apps {

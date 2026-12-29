@@ -38,7 +38,7 @@ pub fn main() -> u8 {
 }
 
 /// Runs one command and returns the exit status: 0 done, 1 failed, 2 called wrongly.
-pub fn run(args: [str]) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+pub fn run(args: [str]) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     try {
         match parse(args)? {
             .Help => std.sys.Stdio.write_out("$HELP\n")?,
@@ -177,13 +177,15 @@ priv const MARKER: str = ".veintap-copy"
 
 /// `my-app-dev` for `my-app`.
 priv fn beside(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
-    let path = dir.clone()
-    while path.ends_with("/") { path = path[0..path.len() - 1].clone() }
-    if path.is_empty() || path == "." || path == ".." || path.ends_with("/.") || path.ends_with("/..") { path = std.sys.Fs.resolve(dir)? }
+    let flavor = std.path.host_flavor()
+    let path = if has_name(flavor, dir) { std.path.trim_dir_in(flavor, dir) } else { std.sys.Fs.resolve(dir)? }
     "$path-dev"
 }
 
-priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Setting>>) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+/// Whether the path ends in a folder's own name, and not in `.` or `..`.
+fn has_name(flavor: std.path.PathFlavor, dir: str) -> bool { std.path.file_name_view_in(flavor, std.path.trim_dir_in(flavor, dir)) is .Some(_) }
+
+priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Setting>>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let root = source_dir(dir)?
     let out = if chosen is .Some(path) { path.clone() } else { beside(dir)? }
     let target = std.sys.Fs.resolve(out)?
@@ -269,9 +271,13 @@ priv fn mark_html(root: str, file: str, files: Vec<str>) -> Option<str> needs { 
     if copy == text { .None } else { .Some(copy) }
 }
 
-priv fn overlap(a: str, b: str) -> bool {
-    let flavor = std.path.host_flavor()
-    a == b || std.path.is_under_in(flavor, a, b) || std.path.is_under_in(flavor, b, a)
+priv fn overlap(a: str, b: str) -> bool { overlap_in(std.path.host_flavor(), std.os.windows() || std.os.target() is .MacOs, a, b) }
+
+/// `ignores_case` is for systems on which `App` and `app` are one folder.
+fn overlap_in(flavor: std.path.PathFlavor, ignores_case: bool, a: str, b: str) -> bool {
+    let one = if ignores_case { std.text.ascii_lower_str(a) } else { a.clone() }
+    let two = if ignores_case { std.text.ascii_lower_str(b) } else { b.clone() }
+    one == two || std.path.is_under_in(flavor, one, two) || std.path.is_under_in(flavor, two, one)
 }
 
 priv fn source_dir(dir: str) -> str needs { std.sys.Fs } fails { Failed, std.sys.IoError } {

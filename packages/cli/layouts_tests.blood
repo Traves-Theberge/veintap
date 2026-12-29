@@ -5,7 +5,7 @@ const VEIN_PAGE: str = "namespace app\npub fn page() -> html.Html { <h1>Hi</h1> 
 const PICKER_TAG: str = "<script type=\"module\" src=\"/veintap/veintap.js\"></script>"
 
 test "a VeinJs app: its markup is marked, and its layout loads the picker" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         install()?
         put("/shop/web/package.blood", "")?
         put("/shop/web/app/layout.bloodx", VEIN_LAYOUT)?
@@ -24,7 +24,7 @@ test "a VeinJs app: its markup is marked, and its layout loads the picker" {
 }
 
 test "a VeinJs app without a layout gets one in the copy" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         install()?
         put("/web/package.blood", "")?
         put("/web/app/page.bloodx", VEIN_PAGE)?
@@ -37,7 +37,7 @@ test "a VeinJs app without a layout gets one in the copy" {
 }
 
 test "a VeinJs layout without a body is reported" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         install()?
         put("/web/package.blood", "")?
         put("/web/app/layout.bloodx", "namespace app\npub fn layout(move children: html.Html) -> html.Html { <main>{children}</main> }")?
@@ -47,7 +47,7 @@ test "a VeinJs layout without a body is reported" {
 }
 
 test "a VeinJs app keeps the picker that it has, and gets none when asked" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         install()?
         put("/web/package.blood", "")?
         put("/web/app/layout.bloodx", VEIN_LAYOUT)?
@@ -62,7 +62,7 @@ test "a VeinJs app keeps the picker that it has, and gets none when asked" {
 }
 
 test "a second run writes only what changed" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         put("/a", "one")?
         copy_new("/a", "/b")?
         assert std.sys.Fs.read_text("/b")? == "one"

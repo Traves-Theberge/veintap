@@ -6,15 +6,20 @@ You work on a development copy. For websites and most apps made with `ui`, your 
 
 ## What you need
 
-- Linux, or Windows with WSL. macOS and Windows itself [come next](https://github.com/Traves-Theberge/veintap/issues/18).
+- Linux, Windows with WSL, macOS 15 or newer on Apple Silicon, or Windows 10 or 11 itself on x86-64. Blood calls its own support for Windows experimental.
 - [Blood](https://github.com/anomalyco/blood) 0.0.25 or newer as `blood` on your `PATH`.
-- Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`.
+- Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`. On macOS: Xcode's Command Line Tools, and `brew install llvm lld`, because Apple's Clang builds no WebAssembly.
+- On Windows itself: Git, [LLVM](https://github.com/llvm/llvm-project/releases), and Visual Studio Build Tools with the C++ desktop workload and a Windows SDK.
 - One of these: a site made with [blood-web](https://github.com/anomalyco/blood-web) or [blood-clot](https://github.com/ChandlerBaskins/blood-clot), a [VeinJs](https://github.com/tsiresymila1/vein) app, plain `.html` pages, an app made with Blood's `ui`, or a terminal app. [Every library](libraries.md) has its status in our list.
 - For web pages, Chrome. Veintap is tested there.
 
 On WSL, keep Veintap and your site in your Linux home folder, not under `/mnt/c`. Blood does not build there.
 
+On macOS and Windows itself, we test the `veintap` command and a website made with it. Terminal pickers and `ui` windows aren't tried there yet.
+
 ## Install
+
+On Linux, WSL and macOS:
 
 ```sh
 git clone https://github.com/Traves-Theberge/veintap.git
@@ -28,16 +33,26 @@ This builds Veintap and puts the `veintap` command in `~/.local/bin`. If that fo
 veintap help
 ```
 
-To update, run `git pull` and `./scripts/install.sh` again.
+On Windows itself, in PowerShell:
 
-To uninstall, delete the two things that the script wrote, then your clone and your development copies:
+```powershell
+git clone https://github.com/Traves-Theberge/veintap.git
+cd veintap
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+This puts everything in `%LOCALAPPDATA%\Programs\Veintap`. Add that folder to your `PATH`. The other commands in this guide are the same; where one builds a program, give it a name that ends in `.exe`.
+
+To update, run `git pull` and the install script again.
+
+To uninstall, delete what the script wrote, then your clone and your development copies. On Windows itself, that is the `Veintap` folder. Elsewhere:
 
 ```sh
 rm ~/.local/bin/veintap
 rm -r ~/.local/share/veintap
 ```
 
-The folder holds the program `veintap`, `veintap.js`, `veintap.wasm`, `blood-dom.min.js`, `LICENSE`, and the source of the picker for apps made with `ui` in `packages`.
+The folder holds the program, `veintap.js`, `veintap.wasm`, `blood-dom.min.js`, `LICENSE`, and the source of the picker for apps made with `ui` in `packages`.
 
 ## Set up a blood-web site
 
@@ -328,7 +343,7 @@ grep -ril veintap my-site/dist
 
 **`no call of its build() was found`.** Veintap looks for `site.build()` in the file that makes the `web_build.Site`. Call it there on a plain variable, or add the script by hand.
 
-**The copy has no picker, because a file is not beside the program.** Run `./scripts/install.sh` again. Don't move the `veintap` program out of its folder.
+**The copy has no picker, because a file is not beside the program.** Run the install script again. Don't move the `veintap` program out of its folder.
 
 **Blood does not build on WSL.** The site is on a Windows disk. Move it from `/mnt/c/...` to your Linux home folder, such as `~/my-site`. Chrome on Windows can still open `http://localhost:8000`.
 

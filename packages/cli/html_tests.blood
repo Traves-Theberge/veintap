@@ -1,7 +1,7 @@
 namespace veintap.cli
 
 test "instrument marks pages and templates, and leaves the source alone" {
-    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
         put("/web/page/index.html", "<p>x</p>")?
         put("/web/board/board.html", "<p>{{ a <b }}</p>")?
         put("/web/board/board.blood", "namespace board\npub struct Board { a: u64 }\n")?

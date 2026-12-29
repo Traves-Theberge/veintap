@@ -43,12 +43,21 @@ What you paste is the element, the function that draws it, and where that is wri
 
 ## Quick start
 
-You need Blood 0.0.25 or newer, Clang, `wasm-ld`, Git and curl, on Linux or in WSL. On WSL, work in your Linux home folder, not in `/mnt/c`. macOS and Windows itself [come next](https://github.com/Traves-Theberge/veintap/issues/18).
+You need Blood 0.0.25 or newer, Clang, `wasm-ld`, Git and curl, on Linux, WSL or a Mac with Apple Silicon. On WSL, work in your Linux home folder, not in `/mnt/c`.
 
 ```bash
 git clone https://github.com/Traves-Theberge/veintap.git
 ./veintap/scripts/install.sh
 ```
+
+On Windows itself, for which Blood is still experimental, use PowerShell:
+
+```powershell
+git clone https://github.com/Traves-Theberge/veintap.git
+powershell -ExecutionPolicy Bypass -File veintap\scripts\install.ps1
+```
+
+[What each system needs](docs/guide.md#what-you-need) is in the guide.
 
 ### A website
 
