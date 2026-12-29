@@ -6,13 +6,17 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-### Added
+## [0.2.2] - 2026-12-28
 
-- Picking is tested on a Linux screen (X11), in a window of an app made with `ui`.
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.2)
 
 ### Fixed
 
 - A component whose own box has no size, but which draws past it, such as `outside` in bloodcn, now has an outline, and the arrow keys reach it.
+
+### Added
+
+- Picking is tested on a Linux screen, under X11 and under Wayland, in a window of an app made with `ui`.
 
 ## [0.2.1] - 2026-12-28
 
@@ -139,6 +143,7 @@ The first public version, as Hemostat.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.1...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.2...main
+[0.2.2]: https://github.com/Traves-Theberge/veintap/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/Traves-Theberge/veintap/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Traves-Theberge/veintap/compare/v0.1.0...v0.2.0

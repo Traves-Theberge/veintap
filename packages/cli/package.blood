@@ -1,7 +1,7 @@
 /// The `veintap` program: writes a source index, or a copy of a web app whose elements say where they were written.
 Package {
     name: "veintap.cli"
-    version: "0.2.1"
+    version: "0.2.2"
     entry: "veintap.cli.main"
     caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio, .Tty]
     deps: [

@@ -1,7 +1,7 @@
 /// Veintap for pc-style/ichor.
 Package {
     name: "veintap.ichor"
-    version: "0.2.1"
+    version: "0.2.2"
     caps: []
     deps: [
         Dep { name: "veintap.native" }

@@ -1,7 +1,7 @@
 /// Points at the views of a blood-native app by touch and copies their source location.
 Package {
     name: "veintap.blood_native"
-    version: "0.2.1"
+    version: "0.2.2"
     caps: []
     deps: [
         Dep { name: "veintap" }
