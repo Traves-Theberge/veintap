@@ -1,4 +1,4 @@
-/// A notes page drawn with nako-blood-ui, with a popup menu.
+/// A notes page drawn with nako-ui, with a popup menu.
 namespace veintap.compat.nako
 
 @derive(Copy, Eq)

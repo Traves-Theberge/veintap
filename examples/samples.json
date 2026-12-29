@@ -1,7 +1,7 @@
 {
   "samples": [
     { "name": "ui_kit", "title": "ui.kit", "by": "Blood's own library" },
-    { "name": "serum", "title": "SerumUI", "by": "rishabhx29", "note": "No licence file, so it stays a dependency." },
+    { "name": "serum", "title": "SerumUI", "by": "rishabhx29", "note": "MIT licence." },
     { "name": "bloodline", "title": "BloodlineUI", "by": "boomytc" },
     { "name": "hero", "title": "PoraUI", "by": "Porabuild" },
     { "name": "bloodmagic", "title": "bloodmagic", "by": "voidfab", "note": "Its glass parts. The rest draws with Metal or its own shaders." },
@@ -11,6 +11,6 @@
     { "name": "harmo", "title": "Harmo", "by": "windrunner21", "note": "A copy with names changed for Blood 0.0.25." }
   ],
   "left_out": [
-    { "title": "ichor, Oxy, Vein, nako-blood-ui", "why": "They have C code of their own, or a fork of ui, and run only in the test sandbox." }
+    { "title": "ichor, Oxy, Vein, nako-ui", "why": "They have C code of their own, or a fork of ui, and run only in the test sandbox." }
   ]
 }

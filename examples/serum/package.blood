@@ -1,4 +1,4 @@
-/// SerumUI. Its README says MIT, but it has no licence file, so it is only a dependency and never copied here.
+/// SerumUI (MIT), as a dependency.
 Package {
     name: "example"
     version: "0.1.0"

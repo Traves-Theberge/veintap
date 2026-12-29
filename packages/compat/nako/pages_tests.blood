@@ -2,7 +2,7 @@ namespace veintap.compat.nako.pages.tests
 
 const FILE: str = "packages/compat/nako/pages.blood"
 
-test "every component of nako-blood-ui is named, wherever it is picked" {
+test "every component of nako-ui is named, wherever it is picked" {
     provide { std.sys.Host } {
         let source = std.sys.Fs.read_text(FILE)?
         // As `veintap dev` does it: a component without a key is known by what its source draws.

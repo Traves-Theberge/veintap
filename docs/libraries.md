@@ -9,7 +9,7 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 - **In progress**: being built and tested. Expect gaps.
 - **Planned**: not started.
 
-**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. The results below are from 0.0.25. Where one doesn't yet, its row links to the update or to what is missing.
+**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. We test them on both 0.0.25 and 0.0.26, every week. Where a library doesn't build with one yet, its row links to the update or to what is missing.
 
 We test the libraries that draw with `ui` one component at a time, in Chrome and in windows without a screen. On a real screen we try one app, made with `ui.kit`, on Linux (X11 and Wayland), macOS and Windows. [The results](../packages/compat/README.md) say what fails.
 
@@ -31,15 +31,15 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [`ui`, `ui.kit`, `ui.web`](https://github.com/anomalyco/blood) | **Works** | |
 | [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | Use the commit of [our update](https://github.com/rishabhx29/serumui/pull/5), which its author hasn't merged yet. Without it, its newest commits can't be a dependency |
 | [PoraUI](https://github.com/Porabuild/PoraUI) | **Works** | Was BloodHeroUI. On Blood 0.0.26 with [an update](https://github.com/Porabuild/PoraUI/pull/24) that its author hasn't merged yet |
-| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | **Works** | On Blood 0.0.26 with [an update](https://github.com/boomytc/BloodlineUI/pull/1) that its author hasn't merged yet |
+| [BloodlineUI](https://github.com/boomytc/BloodlineUI) | **Works** |  |
 | [bloodmagic](https://github.com/voidfab/bloodmagic) | **Works** | Its glass parts |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | **Works** | Charts lead to the box around them |
 | [bloodcn](https://github.com/dazacode/bloodcn) | Tested | With [an update](https://github.com/dazacode/bloodcn/pull/2) for Blood 0.0.25 and 0.0.26 that its author hasn't merged yet |
 | [TOTEMui](https://github.com/neiii/blood-totem) | Tested | With [an update](https://github.com/neiii/blood-totem/pull/6) for Blood 0.0.25 that its author hasn't merged yet |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | Tested | With [an update](https://github.com/windrunner21/harmo-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet |
 | [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part. [An update](https://github.com/lpturmel/hemlock/pull/14) for Blood 0.0.25 is with its author. Blood 0.0.26 needs one change more |
-| [nako-ui](https://github.com/QuillDev/nako-ui) | In progress | Has its own copy of `ui`. [An update](https://github.com/QuillDev/nako-ui/pull/50) for Blood 0.0.25 is with its author |
-| [Vein](https://github.com/jersco/vein), by jersco | In progress | Has its own copy of `ui` |
+| [nako-ui](https://github.com/QuillDev/nako-ui) | Tested | Has its own copy of `ui`. Every component is named in our tests. [An update](https://github.com/QuillDev/nako-ui/pull/50) for Blood 0.0.25 is with its author |
+| [Vein](https://github.com/jersco/vein), by jersco | In progress | Has its own copy of `ui`, which doesn't build on Blood 0.0.26 yet: `ui.authority` and `ui` need each other |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. [An update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 and 0.0.26 is with its author |
 | [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery. On Blood 0.0.26 with [an update](https://github.com/zomlit/plasma-ui/pull/43) that its author hasn't merged yet |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16), and [an update](https://github.com/NoxLoveYa/blood-ui-kit/pull/1) for Blood 0.0.25 |

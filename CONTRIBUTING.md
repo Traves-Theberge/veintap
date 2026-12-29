@@ -67,7 +67,7 @@ bash site/build.sh
 ## Before you open a pull request
 
 - Add a test that fails without your change.
-- If you change how elements are picked or named, also test the libraries, one at a time: `./scripts/blood.sh exec bash packages/compat/test.sh hero`. [What each one tests](packages/compat/README.md).
+- If you change how elements are picked or named, also test the libraries, one at a time: `./scripts/blood.sh exec bash packages/compat/test.sh hero`. [What each one tests](packages/compat/README.md). The [Libraries workflow](.github/workflows/libraries.yml) tests every library, sample and picker on every supported Blood, each week and when it is started by hand: `gh workflow run libraries.yml --ref BRANCH`.
 - If people will notice the change, add a line to [the changelog](CHANGELOG.md) under "Unreleased".
 - Write it in Blood where Blood can do it.
 - Don't copy code from a library that has no licence.

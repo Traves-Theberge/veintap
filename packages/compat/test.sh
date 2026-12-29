@@ -7,6 +7,7 @@
 # `url`, `rev` and `members`, and its `change` function edits a throwaway checkout in vendor/.
 # With `sandbox=yes` the library's own C is compiled and run without network, session or home.
 # `own_ui` is the folder of the library's own copy of `ui`, which Veintap is then built against.
+# `slow` is a test that may take three minutes.
 # `declares=yes` adds the dependencies that a newer Blood wants to see.
 # NAME/known.txt has the tests that are known to fail.
 # `core=yes` leaves the overlay out, where that copy can't run it: only picking is tested.
@@ -61,7 +62,7 @@ declare_deps() {
 
 is_newer=no
 if [ "${BLOOD_VERSION:-0.0.25}" != 0.0.25 ]; then is_newer=yes; fi
-sandbox=no own_ui="" core=no declares=no members="" url="" rev=""
+sandbox=no slow="" own_ui="" core=no declares=no members="" url="" rev=""
 if [ -f "$from/copy.sh" ]; then
     . "$from/copy.sh"
     source="${VEINTAP_COMPAT_WORK:-$HOME/.cache/veintap-compat}/sources/$rev"
@@ -143,13 +144,15 @@ sandboxed() {
         --chdir "$work" "$@"
 }
 
+limits=()
+if [ -n "$slow" ]; then limits=("--timeout=$slow=180"); fi
 started=$SECONDS
 status=0
 said="$work.txt"
 if [ "$sandbox" = yes ]; then
-    sandboxed blood test "packages/compat/$name" "$@" 2>&1 | tee "$said" || status=$?
+    sandboxed blood test "packages/compat/$name" "${limits[@]}" "$@" 2>&1 | tee "$said" || status=$?
 else
-    blood test "packages/compat/$name" "$@" 2>&1 | tee "$said" || status=$?
+    blood test "packages/compat/$name" "${limits[@]}" "$@" 2>&1 | tee "$said" || status=$?
 fi
 # NAME/known.txt has the tests that fail because of a limit that is written down, one to a line. The kit
 # passes when exactly those fail: a new failure shows, and so does one that is over.

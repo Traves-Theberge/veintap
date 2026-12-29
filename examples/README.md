@@ -18,7 +18,7 @@ Nine small apps, one for each Blood UI library, with Veintap in them. Each has t
 
 Two libraries are too old for Blood 0.0.25. The build fetches them and changes some names. `packages/compat/NAME/copy.sh` shows each change.
 
-ichor, Oxy, Vein and nako-blood-ui aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
+ichor, Oxy, Vein and nako-ui aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
 
 ## Build one
 
@@ -40,7 +40,7 @@ Open <http://localhost:8800/> and choose a sample that you built. Hold Ctrl+C or
 
 ## Don't put a page online without a check
 
-A built page contains the library's source, so that a copy can name the line that draws a part. SerumUI has no licence, so a page made with it isn't to be put online. For the others, read the library's licence first.
+A built page contains the library's source, so that a copy can name the line that draws a part. Read the library's licence before you put such a page online.
 
 ## Test them
 

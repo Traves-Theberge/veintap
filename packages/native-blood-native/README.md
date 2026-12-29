@@ -41,7 +41,7 @@ This downloads blood-native and rubro to `~/.cache/veintap-native` and runs the 
 
 ## Tested
 
-On 28 December 2026, with blood-native `d59710d` and rubro `a717f55` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25 and with 0.0.26.
+On 29 December 2026, with blood-native `9784cc1` and rubro `025ac71` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25 and with 0.0.26.
 
 | Sample | Parts that show | Picked by themselves | Missed |
 |---|---|---|---|

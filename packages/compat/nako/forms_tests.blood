@@ -2,7 +2,7 @@ namespace veintap.compat.nako.forms.tests
 
 const FILE: str = "packages/compat/nako/forms.blood"
 
-test "a action of nako-blood-ui leads to its call in a loop, in each branch and in a helper" {
+test "a action of nako-ui leads to its call in a loop, in each branch and in a helper" {
     provide { std.sys.Host } {
         let source = std.sys.Fs.read_text(FILE)?
         let report = veintap.compat.Report {}

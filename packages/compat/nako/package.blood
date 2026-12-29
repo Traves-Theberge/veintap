@@ -1,4 +1,4 @@
-/// nako-blood-ui, with its own copy of `ui`. It has no licence file for its own code.
+/// nako-ui, with its own copy of `ui`. It has no licence file for its own code.
 Package {
     name: "veintap.compat.nako"
     version: "0.1.0"

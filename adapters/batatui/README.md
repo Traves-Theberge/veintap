@@ -42,7 +42,7 @@ While you pick, the app gets no ticks and no keys.
 
 ## Tested
 
-On 28 December 2026, with batatui `148b86c` as published and Blood 0.0.25 on Linux: 16 of 16 tests, and 4 of 4 in tmux, with full-screen and inline apps.
+On 29 December 2026, with batatui `95bb3ad` as published, on Linux with Blood 0.0.25 and 0.0.26: 16 of 16 tests, and 4 of 4 in tmux, with full-screen and inline apps.
 
 ```bash
 ./scripts/blood.sh exec bash adapters/batatui/test.sh

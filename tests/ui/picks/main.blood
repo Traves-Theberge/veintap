@@ -34,7 +34,10 @@ fn checks(mut page: veintap.chrome.Page) needs { std.sys.Clock, std.sys.Net, std
     let _ = pick(mut page, CLEANUP)?
     let cleanup = "[<ui.kit.switch \"Clean up speech\" key=\"cleanup\" role=\"switch\" on> in preview.draw (at switches.blood:32:9)]$COLUMN"
     expect(pick(mut page, CLEANUP)?, cleanup)?
-    expect(pick(mut page, REVERSE)?, "[<switch \"Reverse rows\" off> inside <ui.kit.switch \"reorder\"> in preview.draw (at switches.blood:34:9)]\n  drawn at ui.kit/switch.blood:135:21$COLUMN")?
+    // Where `ui.kit` draws it changes with Blood's version.
+    let reverse = pick(mut page, REVERSE)?
+    let drawn = if reverse.contains("switch.blood:137:21") { "137:21" } else { "135:21" }
+    expect(reverse, "[<switch \"Reverse rows\" off> inside <ui.kit.switch \"reorder\"> in preview.draw (at switches.blood:34:9)]\n  drawn at ui.kit/switch.blood:$drawn$COLUMN")?
     // Still on: the picks didn't click the app. A click of its own does.
     expect(pick(mut page, CLEANUP)?, cleanup)?
     page.click(on_surface(mut page, CLEANUP)?)?

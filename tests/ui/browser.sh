@@ -15,7 +15,7 @@ blood pkg lock
 blood build picks -o veintap-picks
 
 profile="$(mktemp -d)"
-trap 'kill $(jobs -p) 2>/dev/null || true; wait; rm -rf "$profile"' EXIT
+trap 'kill $(jobs -p) 2>/dev/null || true; wait; rm -rf "$profile" 2>/dev/null || true' EXIT
 "$work/local/bin/veintap" serve "$root/target/ui/web" --port "$port" 2>"$profile/serve.log" &
 "${CHROME:-google-chrome}" --headless --remote-debugging-port=0 --user-data-dir="$profile/chrome" --no-first-run --enable-unsafe-swiftshader about:blank 2>"$profile/chrome.log" &
 for _ in $(seq 100); do [ -s "$profile/chrome/DevToolsActivePort" ] && break; sleep 0.1; done

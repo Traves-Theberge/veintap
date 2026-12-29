@@ -1,6 +1,7 @@
 url=https://github.com/jersco/vein
 rev=35647d455bd61bfa4c6519c9ccde95b8cea2c347
 members="pkg/**"
+slow="veintap.compat.vein.pages.tests.every component of Vein is named, wherever it is picked"
 own_ui=pkg/ui core=yes sandbox=yes declares=${is_newer:-no}
 # Its components, with the packages that they need and without its tools, plugins, apps and tests.
 # `words_made` holds an app's translations: `vein` writes it for each app, and this one has none.
