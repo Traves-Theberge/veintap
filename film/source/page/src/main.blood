@@ -1,0 +1,42 @@
+namespace desk
+
+priv fn stat_card(mut v: web.View<web.NoMsg>, name: str, count: str) {
+    v.article { v =>
+        v.class("card")
+        v.h2 { v => v.text(name) }
+        v.strong { v => v.class("count"); v.text(count) }
+    }
+}
+
+priv fn donate(mut v: web.View<web.NoMsg>) {
+    v.header { v =>
+        v.h1 { v => v.text("Give blood today") }
+        v.button { v => v.type_attr("button"); v.class("main"); v.text("Donate") }
+    }
+}
+
+fn page() -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    v.main_el { v =>
+        donate(mut v)
+        v.section { v =>
+            stat_card(mut v, "In stock", "96")
+            stat_card(mut v, "Donors", "1,284")
+            stat_card(mut v, "Next drive", "9:00")
+        }
+    }
+    let head = web.Head.new("Donor desk")
+    head.stylesheet("desk.css")
+    web.Document.from_view(move head, v)
+}
+
+fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let site = web_build.Site.new("dist")
+    site.runtime_file = "blood-dom.min.js"
+    site.add_page("/", page())
+    std.sys.Stdio.write_out(site.build()?.format_table())?
+}
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } { build()? }
+}
