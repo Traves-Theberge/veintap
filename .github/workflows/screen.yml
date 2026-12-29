@@ -66,7 +66,7 @@ jobs:
       - name: Use the board in a console
         if: always() && runner.os == 'Windows'
         shell: powershell
-        run: .\tests\screen\drive.ps1 -Program "$env:RUNNER_TEMP\board\board.exe" -X 60 -Y 60 -Mode terminal -Out shots-terminal
+        run: .\tests\screen\drive.ps1 -Program "$env:RUNNER_TEMP\board\board.exe" -X 40 -Y 58 -Mode terminal -Out shots-terminal
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

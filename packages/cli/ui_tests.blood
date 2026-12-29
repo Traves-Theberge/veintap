@@ -45,7 +45,7 @@ fn install_ui() needs { std.sys.Fs } fails { std.sys.IoError } {
     install()?
     put("/tools/packages/index/package.blood", "Package { name: \"veintap.index\" }\n")?
     put("/tools/packages/veintap/package.blood", "Package { name: \"veintap\" }\n")?
-    put("/tools/packages/overlay/package.blood", "Package {\n    deps: [\n        Dep { name: \"ui\" }\n        Dep { name: \"ui.web\" }\n    ]\n}\n")?
+    put("/tools/packages/overlay/package.blood", "Package {\n    deps: [\n        Dep { name: \"ui\" }\n        Dep { name: \"ui.web\" }\n    ]\n    test_deps: [Dep { name: \"motion\" }]\n}\n")?
     put("/tools/packages/overlay/native.blood", "native")?
     put("/tools/packages/overlay/surface.blood", "surface")?
     put("/tools/packages/overlay/js/overlay.js", "overlay")?
@@ -70,7 +70,8 @@ test "an app with ui.app.run gets the picker in its window" {
         assert manifest.contains("Dep { name: \"veintap.overlay\" }, Dep { name: \"veintap.setup\" },Dep { name: \"hero\" }]")
         assert !manifest.contains("grants") && !manifest.contains("toolchain")
         assert !std.sys.Fs.exists("/app-dev/veintap/overlay/surface.blood")?
-        assert !read("/app-dev/veintap/overlay/package.blood")?.contains("ui.web")
+        let overlay = read("/app-dev/veintap/overlay/package.blood")?
+        assert !overlay.contains("ui.web") && !overlay.contains("motion")
         let setup = read("/app-dev/veintap/setup/setup.blood")?
         assert setup.contains("veintap.overlay.Options { toolbar: .Never, hue: 120.0 }")
         assert setup.contains("main.blood") && setup.contains("hero/button.blood") && setup.contains("ui.kit/switch.blood")

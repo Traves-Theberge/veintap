@@ -20,7 +20,9 @@ $before = (Get-Process | Where-Object MainWindowHandle -ne 0).Id
 if ($Mode -eq "terminal") { $p = Start-Process conhost.exe -ArgumentList $Program -PassThru } else { $p = Start-Process $Program -PassThru -RedirectStandardError "$Out\stderr.txt" }
 Start-Sleep 6
 $p.Refresh(); "exited: $($p.HasExited) $(if ($p.HasExited) { $p.ExitCode })"
-$h = $p.MainWindowHandle
+$name = [IO.Path]::GetFileNameWithoutExtension($Program)
+$h = (Get-Process $name | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1).MainWindowHandle
+if (!$h) { "no window"; Get-Content "$Out\stderr.txt" -ErrorAction SilentlyContinue; exit 1 }
 Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "$($_.ProcessName) '$($_.MainWindowTitle)' $($_.MainWindowHandle)" }
 $r = New-Object U+R; [void][U]::GetWindowRect($h, [ref]$r); "window $($r.L),$($r.T) - $($r.Rr),$($r.B)"
 "foreground: $([U]::SetForegroundWindow($h)) $([U]::GetForegroundWindow() -eq $h)"

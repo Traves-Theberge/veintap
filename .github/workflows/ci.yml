@@ -40,6 +40,8 @@ jobs:
         run: |
           ./scripts/install.sh
           VEINTAP="$HOME/.local/bin/veintap" ./tests/guide/command.sh
+      - name: Build the copies of apps made with ui, and pick in them
+        run: ./scripts/blood.sh exec bash tests/ui/build.sh
 
   # The command on the other systems that Blood has releases for.
   systems:
