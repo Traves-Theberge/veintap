@@ -68,9 +68,9 @@ fn Window.shot(w: Window, surface: Option<u64>) -> veintap.native.Shot { w.t.app
 fn Window.copy_at(mut w: Window, label: str, surface: Option<u64> = .None) -> str needs { std.test.Asserts } {
     if !w.t.app.state.picker.is_active { w.toggle() }
     let shot = w.shot(surface)
-    let found: Option<ui.Rect> = .None
+    let found: Option<veintap.native.Rect> = .None
     for i in 0..shot.items.len() { if shot.items[i].label == label && shot.items[i].is_painted && found is .None { found = shot.visible(i) } }
-    let rect = found ?? ui.Rect.zero()
+    let rect = found ?? veintap.native.Rect.zero()
     std.test.assert_eq("$label shows", rect.w > 0.0, true)
     let cover = if surface is .Some(at) { w.t.app.frame().nodes[at].end.to_u64() - 1 } else { w.at(veintap.native_vein.COVER) ?? 0 }
     if surface is .Some(at) { for i in at..w.t.app.frame().nodes[at].end.to_u64() { if w.t.app.frame().nodes[i].key == vein.key_hash(veintap.native_vein.COVER) { cover = i } } }
@@ -103,19 +103,19 @@ test "a part of the window copies the line that made it" {
     assert !w.t.app.state.app.has_about
 }
 
-fn Window.rect_of(w: Window, label: str) -> ui.Rect {
+fn Window.rect_of(w: Window, label: str) -> veintap.native.Rect {
     let shot = w.shot(.None)
-    for i in 0..shot.items.len() { if shot.items[i].label == label && shot.items[i].is_painted { return shot.visible(i) ?? ui.Rect.zero() } }
-    ui.Rect.zero()
+    for i in 0..shot.items.len() { if shot.items[i].label == label && shot.items[i].is_painted { return shot.visible(i) ?? veintap.native.Rect.zero() } }
+    veintap.native.Rect.zero()
 }
 
 /// The place of the outline and of its label, as they are laid out in the cover.
-fn Window.outline(w: Window) -> (ui.Rect, ui.Rect) {
-    let out = (ui.Rect.zero(), ui.Rect.zero())
+fn Window.outline(w: Window) -> (veintap.native.Rect, veintap.native.Rect) {
+    let out = (veintap.native.Rect.zero(), veintap.native.Rect.zero())
     let f = w.t.app.frame()
     for node in f.nodes {
         if node.parent == 0xffff_ffff || f.nodes[node.parent.to_u64()].key != vein.key_hash(veintap.native_vein.COVER) { continue }
-        let rect = ui.Rect { x: node.x, y: node.y, w: node.w, h: node.h }
+        let rect = veintap.native.Rect { x: node.x, y: node.y, w: node.w, h: node.h }
         if node.key == vein.key_hash("outline") { out.0 = rect } else { out.1 = rect }
     }
     out

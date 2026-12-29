@@ -17,14 +17,16 @@ cd "$vein"
 awk '/^diff /{ skip = /apps\// } !skip' "$here/patch/newer-blood.patch" > "$work/vein.patch"
 patch -s -p1 < "$work/vein.patch"
 BLOOD_VERSION="$version" bash -c '. "$1"' _ "$here/patch/older.sh"
+# What 0.0.26 refuses in the host too.
+perl -pi -e 's/get_view(\(want\[i\]\)) \{ \.Some\(p\) => p\.to_owned\(\)/lookup$1 { .Some(p) => p/' host/shared/order.blood
 sed -i '' "s/^BLOOD=0\.0\.23/BLOOD=$version/" bin/vein
 app=apps/veintapshop
 mkdir -p "$app" build
-for package in veintap index native-core native-vein; do rsync -a --exclude package.lock --exclude '*_tests.blood' --exclude /app "$root/packages/$package/" "packages/$package/"; done
+for package in index term native-core native-vein; do rsync -a --exclude package.lock --exclude '*_tests.blood' --exclude /app "$root/packages/$package/" "packages/$package/"; done
 sed 's/^namespace veintap\.native_vein\.app/namespace veintapshop/' "$here/app/app.blood" > "$app/app.blood"
 cp "$here/mac/"* "$app/"
 (cd "$app" && bash "$here/embed.sh" veintapshop.sources app.blood) > "$work/sources.blood"; mv "$work/sources.blood" "$app/"
-sed -i '' 's#"apps/\*\*"#"apps/**", "packages/veintap", "packages/index", "packages/native-core", "packages/native-vein/adapter"#; s/^Workspace { /Workspace { toolchain: "'"$version"'", /' workspace.blood
+sed -i '' 's#"apps/\*\*"#"apps/**", "packages/index", "packages/term", "packages/native-core", "packages/native-vein/adapter"#; s/^Workspace { /Workspace { toolchain: "'"$version"'", /' workspace.blood
 blood pkg lock
 built="$(bin/vein build veintapshop)"
 echo "built $built"

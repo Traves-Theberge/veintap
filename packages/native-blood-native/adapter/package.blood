@@ -4,10 +4,8 @@ Package {
     version: "0.2.2"
     caps: []
     deps: [
-        Dep { name: "veintap" }
         Dep { name: "veintap.index" }
         Dep { name: "veintap.native" }
         Dep { name: "native", source: .Path { path: "../../../library" } }
-        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]
 }

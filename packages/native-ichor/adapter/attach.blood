@@ -7,7 +7,7 @@ const FILL: ichor.Color = ichor.Color { rgba: 0x14d3132c }
 
 fn id_of(node: ichor.core.NodeId) -> u64 { node.slot.to_u64() | (node.gen.to_u64() << 32) }
 
-fn rect_of(r: ichor.Rect) -> ui.Rect { ui.Rect { x: r.x, y: r.y, w: r.w, h: r.h } }
+fn rect_of(r: ichor.Rect) -> veintap.native.Rect { veintap.native.Rect { x: r.x, y: r.y, w: r.w, h: r.h } }
 
 fn tag_of(app: ichor.Ui, slot: u32) -> str {
     let role = app.role_of(slot)
@@ -59,7 +59,7 @@ fn add(mut shot: veintap.native.Shot, app: ichor.Ui, slot: u32, parent: Option<u
 
 /// What the last `paint` of `app` put where. The site of each node is certain, so there is nothing to match.
 pub fn shot(app: ichor.Ui, size: ichor.Size) -> veintap.native.Shot {
-    let out = veintap.native.Shot { window: ui.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h } }
+    let out = veintap.native.Shot { window: veintap.native.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h } }
     add(mut out, app, app.tree.root().slot, .None)
     out
 }
@@ -117,7 +117,7 @@ fn is_same(a: ichor.scene.Bounds, b: ichor.scene.Bounds) -> bool {
 
 /// Where the picture has `box`, whole and as far as it shows. `Ui.rect` says where a box comes to rest, and
 /// `Ui.animate` draws it elsewhere until then, which only the picture tells. `.None` when it can't be told.
-fn drawn(app: ichor.Ui, scene: ichor.scene.Scene, box: ichor.Rect, clip: ichor.Rect) -> Option<(ui.Rect, ui.Rect)> {
+fn drawn(app: ichor.Ui, scene: ichor.scene.Scene, box: ichor.Rect, clip: ichor.Rect) -> Option<(veintap.native.Rect, veintap.native.Rect)> {
     let found: Option<(ichor.scene.Bounds, ichor.scene.Bounds)> = .None
     let is_exact = false
     let is_unclear = false
@@ -134,8 +134,8 @@ fn drawn(app: ichor.Ui, scene: ichor.scene.Scene, box: ichor.Rect, clip: ichor.R
     if is_unclear { return .None }
     if found is .Some(it) {
         return .Some((
-            ui.Rect { x: it.0.x0, y: it.0.y0, w: it.0.x1 - it.0.x0, h: it.0.y1 - it.0.y0 },
-            ui.Rect { x: it.1.x0, y: it.1.y0, w: it.1.x1 - it.1.x0, h: it.1.y1 - it.1.y0 }
+            veintap.native.Rect { x: it.0.x0, y: it.0.y0, w: it.0.x1 - it.0.x0, h: it.0.y1 - it.0.y0 },
+            veintap.native.Rect { x: it.1.x0, y: it.1.y0, w: it.1.x1 - it.1.x0, h: it.1.y1 - it.1.y0 }
         ))
     }
     if app.dirty { .None } else { .Some((rect_of(box), rect_of(clip))) }
