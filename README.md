@@ -1,3 +1,5 @@
+[![BloodPkg](https://bloodpkg.org/badge/traves-theberge/veintap.svg)](https://bloodpkg.org/pkg/traves-theberge/veintap/)
+
 <h1 align="center">
   <a href="https://traves-theberge.github.io/veintap/"><img src="site/public/logo.svg" width="520" alt="Veintap"></a>
 </h1>
