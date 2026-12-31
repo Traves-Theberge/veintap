@@ -101,7 +101,7 @@ fn build_site(work: str, folder: str, name: str) needs { std.sys.Env, std.sys.Fs
 
 /// Follows "Apps made with ui" for two apps, and picks in their copies on a window without a screen. With "page", it also builds the copy
 /// of Blood's own browser example into target/ui/web, where "chrome" picks in it.
-fn ui_apps(root: str, what: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn ui_apps(root: str, what: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let work = work_folder("ui")?
     if what == "chrome" {
         let page = std.path.join(root, "target/ui/web")

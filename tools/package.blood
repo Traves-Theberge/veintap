@@ -4,5 +4,5 @@ Package {
     version: "0.4.0"
     entry: "tools.main"
     deps: [Dep { name: "regex", source: .Blood }]
-    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Process, .Scheduler, .Stdio]
 }

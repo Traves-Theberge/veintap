@@ -1,0 +1,79 @@
+/// The pages that the web picker is tested in. Those in the folder have the strictest policy that still lets a page run wasm at all;
+/// the ones here are for frames, and some come late.
+namespace server
+
+const POLICY: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; frame-src 'self' http://localhost:*; font-src 'self'"
+const FONT_MS: i64 = 150
+const SLOW_MS: i64 = 700
+const FILE_MAX_BYTES: u64 = 16_777_216
+const PAGES: [(str, str); 5] = [
+    ("/inner.html", "<style>body{margin:9px}</style><h1 id=\"one\" data-veintap=\"src/b.blood:1:1|b.page\">Framed</h1>")
+    ("/slow.html", "<input id=slow>")
+    ("/own.html", "<script type=\"module\" src=\"/veintap/veintap.js\"></script><button id=\"own\" data-veintap=\"src/c.blood:1:1|c.page\">Own</button>")
+    ("/frame.html", "<button>Framed</button>")
+    // Its script never comes, so it never finishes loading.
+    ("/never.html", "<p>Not done</p><script src=\"http://localhost:HANGS/\"></script>")
+]
+
+layer Pages(folder: str, root: std.path.OsPath, hangs: str): http.App needs { std.sys.Fs, std.sys.Clock } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/*path", 1)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        let path = std.text.from_utf8_lossy(req.path())
+        if path == "/late.woff2" { std.sys.Clock.sleep(std.time.millis(FONT_MS)) }
+        if path == "/slow.html" { std.sys.Clock.sleep(std.time.millis(SLOW_MS)) }
+        for (name, text) in PAGES { if name == path { return page(text.replace("HANGS", hangs)) } }
+        let file = match path { "/" => "/fixture.html", "/kinds" => "/kinds.html", "/demo" => "/demo.html", "/follow" => "/follow.html", _ => path.clone() }
+        let answer = http.serve_file(root, file, req, http.FileOptions { cache_control: .Some("no-store"), max_buffered_bytes: FILE_MAX_BYTES })
+        if path == "/" {
+            // The picker's script gets what is asked for as attributes.
+            let asked = std.text.from_utf8_lossy(req.query())
+            if !asked.is_empty() {
+                let text = std.sys.Fs.read_text(std.path.join(folder, "fixture.html")) catch { _ => return http.Response.status(404) }
+                answer = page(text.replace("veintap.js\"", "veintap.js\" ${asked.replace("=", "=\"").replace("&", "\" ")}\""))
+            }
+        }
+        answer.with_header("content-security-policy", POLICY)
+    }
+}
+
+fn page(text: str) -> http.Response { http.Response.bytes(200, std.bytes.of_str(text)).with_header("content-type", "text/html; charset=utf-8") }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 2 { return refuse("give a folder and a port") }
+        let port = std.num.parse_u16(args[1]) catch { _ => return refuse("${args[1]} is no port") }
+        try {
+            // Takes connections and never answers.
+            let hangs = http.listen(port + 1)?
+            defer { std.sys.Net.close(move hangs) ?? () }
+            let folder = std.sys.Fs.resolve(args[0])?
+            provide { Pages(folder, std.path.OsPath.from_str(folder), "${port + 1}") } {
+                let listener = http.listen(port)?
+                defer { std.sys.Net.close(move listener) ?? () }
+                let signals = std.sys.Signals.open([.Int, .Term])?
+                defer signals.close() ?? ()
+                http.serve_on_signals(listener, signals, http.ServeOptions { drain_ms: 100 }, { _ => .Continue })?
+            }
+            0
+        } catch {
+            std.sys.IoError { path, kind } => refuse("$path: ${kind.message()}")
+            http.RouteConflict.Duplicate
+                | http.RouteConflict.AmbiguousParam
+                | http.RouteConflict.AmbiguousAffix
+                | http.RouteConflict.DuplicateRouteId
+                | http.RouteConflict.InvalidPattern
+                | http.RouteConflict.BacktrackLimitExceeded => refuse("the server couldn't start")
+        }
+    }
+}
+
+fn refuse(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("server: $message")
+    1
+}
