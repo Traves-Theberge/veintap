@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28]
+        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     permissions:
@@ -56,7 +56,7 @@ jobs:
       fail-fast: false
       matrix:
         system: [macos-15, windows-2025]
-        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28]
+        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29]
     env:
       BLOOD_TOOLCHAIN: local
     permissions:
@@ -73,7 +73,7 @@ jobs:
           version: ${{ matrix.blood }}
       # As scripts/blood.sh does on Linux: Blood builds only what is pinned to its own version.
       - name: Pin Blood ${{ matrix.blood }}
-        if: matrix.blood != '0.0.28'
+        if: matrix.blood != '0.0.29'
         env:
           VERSION: ${{ matrix.blood }}
         run: |
@@ -129,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28]
+        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29]
     env:
       BLOOD_TOOLCHAIN: local
       BLOOD_CC: clang-19
@@ -155,7 +155,7 @@ jobs:
           sudo cp wgpu/lib/libwgpu_native.so /usr/local/lib/
           sudo ldconfig
       - name: Pin Blood ${{ matrix.blood }}
-        if: matrix.blood != '0.0.28'
+        if: matrix.blood != '0.0.29'
         env:
           VERSION: ${{ matrix.blood }}
         run: |

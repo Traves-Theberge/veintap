@@ -115,6 +115,8 @@ fn Bench.ichor(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process
     let _ = sync(std.path.join(from, "pkg"), pkg, ["*_tests.blood"], .All)?
     for entry in std.sys.Fs.list(pkg)? { if !has(ICHOR, entry.name) { std.sys.Fs.remove_tree(std.path.join(pkg, entry.name))? } }
     edit_all(pkg, "/package.blood", [("(?m)^[ \\t]*test_deps:.*\\n", ""), ("test_caps: \\[[^\\]]*\\]", "test_caps: []")])?
+    // 0.0.29 refuses `pub` on an `impl`, which never meant anything.
+    edit_all(pkg, ".blood", [("(?m)^pub impl\\b", "impl")])?
     // 0.0.25 enforces `priv` on fields between packages.
     for part in ["input", "edit", "tree", "state", "motion"] {
         edit_all(std.path.join(pkg, part), ".blood", [("(?m)^([ \\t]+)priv (held|first|place|ring|traps|behind|order|bindings|before|older|went|shown|key|stack|exits|buffer|waiting|entries|deadline|cells)([ \\t]*:)", "$${1}$${2}$${3}")])?

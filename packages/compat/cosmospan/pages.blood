@@ -145,7 +145,7 @@ impl ui.App<Msg> for Pages {
                 123 => cosmospan.vein_trace_steps(mut v, "the_vein_trace_steps", t, ["One", "Two"], ["One", "Two"], 1, .Some(0), { _x => .Go })
                 124 => cosmospan.vein_typography(mut v, "the_vein_typography", t, "Name", "Name", 24.0)
                 125 => cosmospan.vein_typography_heading(mut v, "the_vein_typography_heading", t, "Name", 1)
-                126 => if editor() is .Some(document) { cosmospan.vein_textarea_editor(mut v, "the_vein_textarea_editor", t, "Name", 90.0, document, ui.key("the_pane")) }
+                126 => if editor() is .Some(document) { cosmospan.vein_textarea_editor(mut v, "the_vein_textarea_editor", t, "Name", 90.0, document, ui.key("the_pane"), { _ => .Go }) }
                 127 => t.label(mut v, "Name")
                 128 => t.action(mut v, "the_action", "Name", false, .Go)
                 129 => t.frame(mut v, "the_frame", { mut v => v.text("in_frame", "Inside", ui.StyleId.none()) })

@@ -51,7 +51,7 @@ fn copied(name: str, is_newer: bool, version: str) -> Option<Copied> fails { Fai
 }
 
 /// Changes the copy of library `name` in folder `at`.
-fn change(root: str, name: str, at: str, is_newer: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn change(root: str, name: str, at: str, is_newer: bool, version: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     match name {
         "bloody" => {
             for gone in ["gallery", "www", "web", "lib/native"] { std.sys.Fs.remove_tree(std.path.join(at, gone))? }
@@ -69,7 +69,7 @@ fn change(root: str, name: str, at: str, is_newer: bool) needs { std.sys.Env, st
             for file in ["bar", "list"] { edit(std.path.join(at, "kit/$file.blood"), [("(?m)^pub fn (bar|list)<M>", "pub fn $${1}<M: std.Storable>")])? }
             add_dep(std.path.join(at, "kit"), "Dep { name: \"ui.doc\", source: .Blood }")?
         }
-        "cosmospan" => change_cosmospan(at)?
+        "cosmospan" => change_cosmospan(at, version)?
         "ichor" => {
             rename_motion(std.path.join(at, "ichor"))?
             // `Rig`, its tool for tests, keeps the scene to itself, and an inspector has to see that.
@@ -94,7 +94,7 @@ fn change(root: str, name: str, at: str, is_newer: bool) needs { std.sys.Env, st
 }
 
 /// Vein is copied into an app, in the app's own namespace. Here its files are a package, so that they stay out of this repository.
-fn change_cosmospan(at: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+fn change_cosmospan(at: str, version: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
     let to = std.path.join(at, "cosmospan")
     std.sys.Fs.make_dir_all(to)?
     let _ = std.sys.Fs.copy_file(std.path.join(at, "official/theme.blood"), std.path.join(to, "theme.blood"))?
@@ -102,6 +102,14 @@ fn change_cosmospan(at: str) needs { std.sys.Fs } fails { Failed, std.sys.IoErro
     for entry in std.sys.Fs.list(from)? { if entry.name.ends_with(".blood") { let _ = std.sys.Fs.copy_file(std.path.join(from, entry.name), std.path.join(to, entry.name))? } }
     keep_only(at, ["cosmospan"])?
     edit_all(to, ".blood", [("(?m)^namespace app$$", "namespace cosmospan")])?
+    // 0.0.29 has one `View.editor`, which wants a message for what was typed, and this component takes none. It takes one here.
+    let textarea = std.path.join(to, "textarea.blood")
+    edit(textarea, [("(?m)^(pub fn vein_textarea_editor<Msg)(>.*pane: ui\\.Id)\\)", "$${1}: std.Storable$${2}, typed: |u64| -> Msg)")])?
+    if !is_before(version, "0.0.29")? {
+        edit(textarea, [
+            ("v\\.editor_in_styled\\(key, label, \\.Fill, \\.Fixed \\{ pt: height \\}, st, document, binding\\.target\\.owner\\)", "v.editor(key, label, document, binding.target.owner, ui.EditorSpec { h: .Fixed { pt: height }, style: st }, { move _ => typed(0u64) })")
+        ])?
+    }
     write(std.path.join(to, "package.blood"), COSMOSPAN)?
 }
 const COSMOSPAN: str = "Package {\n    name: \"cosmospan\"\n    version: \"0.5.0\"\n    deps: [\n        Dep { name: \"ui\", source: .Blood, allow_ffi: true, allow_callbacks: [\"blood_ui_live_relayout_cb\"] }\n    ]\n}\n"

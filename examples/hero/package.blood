@@ -3,7 +3,7 @@ Package {
     name: "example"
     version: "0.1.0"
     deps: [
-        Dep { name: "poraui", source: .Git { url: "https://github.com/Porabuild/PoraUI", rev: "4fb221b48191dc69ff61a87c824db82a01c0e844", path: "bindings/blood/packages/components" }, caps: [] }
+        Dep { name: "poraui", source: .Git { url: "https://github.com/Porabuild/PoraUI", rev: "4fb221b48191dc69ff61a87c824db82a01c0e844", path: "bindings/blood/packages/components" }, allow_ffi: true, caps: [] }
         Dep { name: "poraui.core", source: .Git { url: "https://github.com/Porabuild/PoraUI", rev: "4fb221b48191dc69ff61a87c824db82a01c0e844", path: "bindings/blood/packages/core" }, caps: [] }
         Dep { name: "poraui.theme", source: .Git { url: "https://github.com/Porabuild/PoraUI", rev: "4fb221b48191dc69ff61a87c824db82a01c0e844", path: "bindings/blood/packages/theme" }, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
