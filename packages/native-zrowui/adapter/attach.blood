@@ -31,7 +31,8 @@ pub fn Veintap.of(files: [veintap.zrowui.mark.File]) -> Veintap {
 /// Points at everything that `s` shows, and says what of it can be picked.
 pub fn survey<Msg>(mut s: zrowui_ui.AppSession<Msg>, source: veintap.native.Source) -> veintap.native.Survey {
     let frame = shot(mut s)
-    frame.survey(source, { x, y => under(mut s, x, y) })
+    // As the picker does, it takes the label of a control for the control.
+    frame.survey(source, { x, y => if under(mut s, x, y) is .Some(id) && frame.find(id) is .Some(at) { .Some(frame.items[frame.control_of(at)].id) } else { .None } })
 }
 
 fn id_of(handle: zrowui_core_wire.Handle) -> u64 { handle.to_u64() }
