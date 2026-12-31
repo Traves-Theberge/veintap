@@ -147,6 +147,7 @@ pub fn floats(p: Picker) -> Vec<(str, Size)> {
     if p.label_kind() is .Some(_) { out.push(("label", p.label_size)) }
     if p.mode == .Menu { out.push(("menu", p.menu_size)) }
     if p.bar.menu != .Shut { out.push(("barmenu", p.bar_menu_size)) }
+    if p.has_tip() { out.push(("tip", p.tip_size)) }
     if p.comments.is_open { out.push(("notes", p.comments.size)) }
     out
 }
@@ -184,6 +185,10 @@ pub fn styles(p: Picker) -> Vec<(str, str, str)> {
     if p.bar.menu != .Shut {
         let m = p.bar.menu_spot(p.bar_menu_size, p.view)
         out.push(("#barmenu", "translate", "${m.x}px ${m.y}px"))
+    }
+    if p.has_tip() {
+        let m = p.bar.menu_spot(p.tip_size, p.view)
+        out.push(("#tip", "translate", "${m.x}px ${m.y}px"))
     }
     if p.comments.is_open {
         let m = p.bar.menu_spot(p.comments.size, p.view)
@@ -676,6 +681,40 @@ priv fn draw_count(p: Picker, mut v: web.View<Msg>) {
     }
 }
 
+pub fn Picker.has_tip(p: Picker) -> bool { p.has_toolbar && p.bar.is_tip && !p.is_active() && !p.comments.is_open }
+
+/// What the picker can do, and how: `(what, how)`.
+pub fn Picker.tips(p: Picker) -> Vec<(str, str)> {
+    let command: str = if p.is_mac { "⌘" } else { "Ctrl+" }
+    let is_copy = p.bar.action == .Copy
+    let list: Vec<(str, str)> = [
+        ("Start", "Click, or hold ${command}C")
+        (p.bar.action.name(), "Click an element")
+        (if is_copy { "Comment" } else { "Copy" }, if is_copy { "Enter" } else { "${command}C" })
+        ("Take several", "Drag, or Shift+click")
+        ("More", "Right-click an element")
+    ]
+    if !p.editor_url.is_empty() { list.push(("Open the source", "${command}O")) }
+    list.push(("Stop", "Esc"))
+    list.push((if is_copy { "Comment by click" } else { "Copy by click" }, "Right-click here"))
+    list
+}
+
+/// Shown while the pointer rests on the toolbar's button.
+priv fn draw_tip(p: Picker, mut v: web.View<Msg>) {
+    if !p.has_tip() { return }
+    v.div { v =>
+        v.key("tip")
+        v.id("tip")
+        v.class(if p.bar.is_tip_quick { "tip" } else { "tip slow" })
+        v.role("tooltip")
+        for (what, how) in p.tips() {
+            v.span { v => v.class("what"); v.text(what) }
+            v.span { v => v.class("how"); v.text(how) }
+        }
+    }
+}
+
 priv fn bar_class(p: Picker) -> str {
     let b = p.bar
     let out: str = "bar ${b.edge.name()}"
@@ -721,15 +760,9 @@ priv fn draw_bar(p: Picker, mut v: web.View<Msg>) {
                         v.aria("pressed", if is_on { "true" } else { "false" })
                         v.aria("keyshortcuts", "Control+C Meta+C")
                         v.aria("haspopup", "menu")
+                        if p.has_tip() { v.aria("describedby", "tip") }
                         v.on_click(.Toggle)
                         v.span { v => v.class("icon"); draw_icon(mut v, 14, SELECT_ICON) }
-                    }
-                    if b.is_tip && !p.is_active() {
-                        v.span { v =>
-                            v.class(if b.is_tip_quick { "tip" } else { "tip slow" })
-                            v.role("tooltip")
-                            v.text(b.action.name())
-                        }
                     }
                 }
             }
@@ -752,6 +785,7 @@ pub fn draw(p: Picker, mut v: web.View<Msg>) {
     draw_menu(p, mut v)
     draw_bar(p, mut v)
     draw_bar_menu(p, mut v)
+    draw_tip(p, mut v)
     draw_comments(p, mut v)
     v.div { v =>
         v.key("say")

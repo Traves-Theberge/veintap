@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RESET, bar, clean, click, clipboard, context, copied, dragBar, events, hold, inner, isPicking, near, open, page, settled, shown, start, ui } from "../harness.mjs";
+import { RESET, bar, clean, click, clipboard, context, copied, dragBar, events, frame, hold, inner, isPicking, near, open, page, settled, shown, start, ui } from "../harness.mjs";
 
 test("works by keyboard alone, from the toolbar", async () => {
   await ui("#toggle").focus();
@@ -131,11 +131,29 @@ test("right-click on the toolbar's button chooses the default action", async () 
   assert.equal(await isPicking(), false);
 });
 
-test("the tooltip waits, then names the action", async () => {
+test("the tooltip waits, then lists what the picker can do, inside the window at every edge", async () => {
   await shown();
   await ui("#toggle").hover();
   await page.waitForTimeout(200);
   assert.equal(await ui(".tip").count(), 0);
   await ui(".tip").waitFor();
-  assert.equal(await ui(".tip").textContent(), "Copy");
+  const what = await ui(".tip .what").allTextContents();
+  assert.deepEqual(what, ["Start", "Copy", "Comment", "Take several", "More", "Stop", "Comment by click"]);
+  assert.deepEqual((await ui(".tip .how").allTextContents()).slice(0, 3), ["Click, or hold Ctrl+C", "Click an element", "Enter"]);
+  assert.equal(await ui("#toggle").getAttribute("aria-describedby"), "tip");
+  await ui("#toggle").click();
+  assert.equal(await ui(".tip").count(), 0);
+  await ui("#toggle").click();
+  for (const [x, y] of [[5, 5], [895, 5], [5, 690], [895, 690], [5, 350]]) {
+    await dragBar(x, y);
+    await page.mouse.move(450, 350);
+    await page.waitForTimeout(900);
+    await ui("#toggle").hover();
+    await ui(".tip").waitFor();
+    await frame();
+    const [tip, box] = [await ui(".tip").boundingBox(), await bar()];
+    assert.ok(tip.x >= 0 && tip.y >= 0 && tip.x + tip.width <= 900 && tip.y + tip.height <= 700, `${x},${y}: ${JSON.stringify(tip)}`);
+    const isApart = tip.x >= box.x + box.width || tip.x + tip.width <= box.x || tip.y >= box.y + box.height || tip.y + tip.height <= box.y;
+    assert.ok(isApart, `it covers the toolbar at ${x},${y}`);
+  }
 });

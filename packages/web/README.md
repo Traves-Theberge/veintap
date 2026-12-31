@@ -25,7 +25,7 @@ The first line shows the element with its own text and up to 8 attributes: first
 | Ctrl/Cmd+O, or a click on the name in the menu or over a comment | Open the source in an editor, once `data-editor-url` is set |
 | Escape | Off |
 
-The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `veintap-toolbar`. Up to 100 comments are kept in `sessionStorage` under `veintap-comments`, for the tab only; without storage they last as long as the page. The picker looks the same on every page: each panel and outline has a light and a dark edge, so that it shows on any background.
+The toolbar can be dragged to any edge and folded; folded, the picker is off. Rest the pointer on its button to see what the picker can do. Right-click the button to choose the default action. Its place, fold and action are kept in `localStorage` under `veintap-toolbar`. Up to 100 comments are kept in `sessionStorage` under `veintap-comments`, for the tab only; without storage they last as long as the page. The picker looks the same on every page: each panel and outline has a light and a dark edge, so that it shows on any background.
 
 Put `data-veintap-ignore` on anything that must not be picked.
 

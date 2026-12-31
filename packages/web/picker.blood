@@ -108,6 +108,7 @@ pub struct Picker {
     pub label_size: Size = Size {}
     pub menu_size: Size = Size {}
     pub bar_menu_size: Size = Size {}
+    pub tip_size: Size = Size {}
     pub notice: Option<Notice> = .None
     pub flow: Flow = Flow {}
     /// Read out by the live region.
@@ -978,6 +979,7 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
             "label" => p.label_size = size,
             "menu" => p.menu_size = size,
             "barmenu" => p.bar_menu_size = size,
+            "tip" => p.tip_size = size,
             "notes" => p.comments.size = size,
             _ => {}
         },

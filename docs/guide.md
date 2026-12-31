@@ -250,7 +250,7 @@ While you pick, a web page stands still: animations stop, and a menu that shows 
 
 **Open the source in your editor.** Press **Ctrl+O** (**⌘O**), choose Open in the menu, or click the name at the top of the menu. This needs the option `editor-url`, [below](#options).
 
-**Use the toolbar.** Its button starts and stops picking. Right-click the button to choose what a click does: copy or comment. Drag the toolbar to any edge. Its arrow folds it, and while it is folded the picker is off.
+**Use the toolbar.** Its button starts and stops picking, and lists the keys when you rest the pointer on it. Right-click the button to choose what a click does: copy or comment. Drag the toolbar to any edge. Its arrow folds it, and while it is folded the picker is off.
 
 | Key | While picking |
 |---|---|
