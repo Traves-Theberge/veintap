@@ -29,4 +29,6 @@ export const CHECKS = {
   // Its buttons take touches on 48 px and paint 40.
   material: { ...COMMON, isTouchTaller: true, inComponent: "O negative, gave in May" },
   dracula: { ...COMMON, inComponent: "No donors today", cellAt: "dracula.table(", numberAt: "dracula.table(" },
+  bloody: { ...COMMON, cellAt: 'v.text("cell"', numberAt: 'v.text("cell"' },
+  cosmospan: { ...COMMON, cellAt: 'v.text("cell"', numberAt: 'v.text("cell"' },
 };

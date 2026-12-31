@@ -46,6 +46,8 @@ Measured on 30 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28, with t
 | [Harmo](https://github.com/windrunner21/harmo-blood) | `8ed8783` | as published | 56 of 56 | 6 of 6 | |
 | [Blood Material](https://github.com/sargunv/blood-material) | `c3a970c` | as published | 176 of 177 | 18 of 18 | From Blood 0.0.26: it needs `ui.InputMask`. `clickable_surface` only draws in an app whose messages are its own `PressAction`s |
 | [Dracula](https://github.com/sinhong2011/dracula) | `40e9636` | as published | 58 of 58 | 5 of 5 | From Blood 0.0.26: it needs `ui.InputMask` |
+| [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) | `6e3c4cf` | changed copy, without its C code | 83 of 84 | 6 of 6 | From Blood 0.0.26: it needs `ui.InputMask`. `collapsible` can't be called from the `draw` of a `ui.App` (`view_escapes`), so only its sample has it |
+| [Vein](https://github.com/cosmospan/vein), by cosmospan | `8faace1` | the files that its tool copies into an app, as a package | 130 of 130 | 15 of 15 | From Blood 0.0.26: it needs `View.describe_label` |
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | `e61dc90` | with its own `ui`, in the sandbox; changed copy from 0.0.26 | 24 of 24 | 5 of 5 | `drag_window` and `window_edges` draw nothing |
 | [Vein](https://github.com/jersco/vein), by jersco | `35647d4` | with its own `ui`, in the sandbox, without the overlay | 149 of 150 | 3 of 3 | 3: `move_buttons`. Only on Blood 0.0.25: from 0.0.26 its own `ui` doesn't build |
@@ -69,7 +71,7 @@ HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and
 | Oxy, webview | `99cca4e` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
 | [VeinJs](https://github.com/tsiresymila1/vein) | `f0f979e` | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. From 0.0.27 this version of VeinJs doesn't build. Its package `react`, which is C, and `.tsx` components are untested |
 
-nako-ui and blood-clot have no licence file for their own code, so none of it is copied here.
+nako-ui, blood-clot and cosmospan's Vein have no licence file for their own code, so none of it is copied here.
 
 [Lyn](https://github.com/lynjsx/lyn-blood) has no test yet: it is a web framework whose `.lynb` pages
 Veintap doesn't mark yet.

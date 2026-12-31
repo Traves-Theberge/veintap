@@ -39,6 +39,8 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [Harmo](https://github.com/windrunner21/harmo-blood) | **Works** | |
 | [Blood Material](https://github.com/sargunv/blood-material) | **Works** | From Blood 0.0.26, because it needs `ui.InputMask`. Every component but `clickable_surface`, which only draws in an app whose messages are its own `PressAction`s |
 | [Dracula](https://github.com/sinhong2011/dracula) | **Works** | From Blood 0.0.26, because Dracula needs `ui.InputMask` |
+| [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) | **Works** | From Blood 0.0.26, because it needs `ui.InputMask`. We test it without its own C code, which opens and drags windows and blurs what is behind them |
+| [Vein](https://github.com/cosmospan/vein), by cosmospan | **Works** | From Blood 0.0.26. Its tool copies the components into your app. A copied component leads to your call, and also to its own line where that line has a key |
 | [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part. [An update](https://github.com/lpturmel/hemlock/pull/14) for Blood 0.0.25 is with its author. From Blood 0.0.26, it needs one change more |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | Tested | Has its own copy of `ui`. Every component is named in our tests. [An update](https://github.com/QuillDev/nako-ui/pull/50) for Blood 0.0.25 is with its author |
 | [Vein](https://github.com/jersco/vein), by jersco | In progress | Has its own copy of `ui`, which doesn't build on Blood 0.0.26 yet: `ui.authority` and `ui` need each other |
