@@ -26,6 +26,7 @@ export const CHECKS = {
   bloodcn: { ...PEOPLE, limits: { "a checkbox says whether it's checked": "shadcn.checkbox gives its state to a row, and ui takes it from a button only" }, cellAt: 'shadcn.table_text(mut v, "number"', numberAt: 'shadcn.table_text(mut v, "amount"', itemAt: 'shadcn.item_content(mut v, "name"' },
   totem: { ...COMMON, count: /^\d+ CLICKS$/, button: "DEFAULT", second: "Secondary", disabled: "DISABLED", checked: "ACCEPT TERMS", tab: "ACCOUNT", field: "EMAIL", inComponent: "VENOUS RETURN", dialog: "DIALOG", answer: "KEEP", menu: "MENU", cellAt: 'cell("customer"', numberAt: 'cell("amount"', itemAt: 'cell("name"' },
   harmo: { ...COMMON, inComponent: "No donors today", cellAt: 'harmo.table_cell(mut v, "customer"', numberAt: 'harmo.table_cell(mut v, "amount"' },
-  material: COMMON,
+  // Its buttons take touches on 48 px and paint 40.
+  material: { ...COMMON, isTouchTaller: true, inComponent: "O negative, gave in May" },
   dracula: { ...COMMON, inComponent: "No donors today", cellAt: "dracula.table(", numberAt: "dracula.table(" },
 };
