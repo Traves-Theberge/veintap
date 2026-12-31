@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.4.0)
+
 ### Added
 
 - [nako-ui](https://github.com/QuillDev/nako-ui) is tested at its newest code, with a sample app. What an app writes on a `Paper`, as [Nako Native](https://github.com/QuillDev/nako-native) does, leads to the call that wrote it.
@@ -221,7 +225,8 @@ The first public version.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.3.1...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.4.0...main
+[0.4.0]: https://github.com/Traves-Theberge/veintap/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Traves-Theberge/veintap/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Traves-Theberge/veintap/compare/v0.2.5...v0.3.0
 [0.2.5]: https://github.com/Traves-Theberge/veintap/compare/v0.2.4...v0.2.5

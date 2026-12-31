@@ -71,8 +71,8 @@ const drive = async (name) => {
     check("a checkbox says whether it's checked", /\s(un)?checked[ >]|\s(on|off)[ >]/.test(checked.split("\n")[0]), checked, 4);
     const tab = look.tab && (await pick(look.tab));
     if (look.tab) check("a tab says that it's selected", /\sselected[ >]/.test(tab.split("\n")[0]), tab, 4);
-    const inside = await pick(look.inComponent);
-    check("a text in a component is picked alone, with its component", names(inside, look.inComponent) && /inside <|<[\w]+\.[\w.]+ /.test(inside.split("\n")[0]), inside, 5);
+    const inside = look.inComponent && (await pick(look.inComponent));
+    if (look.inComponent) check("a text in a component is picked alone, with its component", names(inside, look.inComponent) && /inside <|<[\w]+\.[\w.]+ /.test(inside.split("\n")[0]), inside, 5);
     const innermost = await pick(look.innermost);
     check("the innermost text is picked, with the cards around it", names(innermost, look.innermost) && leadsTo(innermost, `"${look.innermost}"`) && innermost.split("\n").length > 2, innermost, 7);
     const cell = await pick(look.cell);
