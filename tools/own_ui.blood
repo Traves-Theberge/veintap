@@ -12,7 +12,7 @@ fn OwnUi.read(folder: str) -> OwnUi needs { std.sys.Fs } fails { std.sys.IoError
 
 fn OwnUi.has(u: OwnUi, words: str) -> bool { u.text.contains(words) }
 
-fn OwnUi.has_line(u: OwnUi, pattern: str) -> bool fails { Failed } { matcher("(?m)^$pattern")?.find(u.text).is_some() }
+fn OwnUi.has_line(u: OwnUi, pattern: str) -> bool fails { Failed } { matcher("(?m)^$pattern")?.captures(u.text).is_some() }
 
 /// Fits the packages in `work`/packages to the library's `ui`.
 fn OwnUi.fit(u: OwnUi, work: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {

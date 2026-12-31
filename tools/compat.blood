@@ -140,7 +140,7 @@ fn declare_deps(work: str) needs { std.sys.Fs, std.sys.Process } fails { Failed,
             last = each.clone()
             let words = each.split(" ")
             for path in files(std.path.join(work, "vendor"), [])? {
-                if !path.ends_with("/package.blood") || !matcher("(?m)^ *name: \"${words[0]}\"")?.find(std.sys.Fs.read_text(path)?).is_some() { continue }
+                if !path.ends_with("/package.blood") || !matcher("(?m)^ *name: \"${words[0]}\"")?.captures(std.sys.Fs.read_text(path)?).is_some() { continue }
                 if !std.sys.Fs.read_text(path)?.contains(DEPS) { edit(path, [("(?m)^( *name: \"${words[0]}\")", "$${1}\n    deps: [\n    ]")])? }
                 add_dep(parent(path), "Dep { name: \"${words[1]}\" }")?
                 break
