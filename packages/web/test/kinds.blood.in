@@ -1,4 +1,4 @@
-/// One element of each kind, for test/browser/kinds.mjs. Each stands on one line, which starts with
+/// One element of each kind, for test/checks/kinds.blood. Each stands on one line, which starts with
 /// its call and holds its id: the test reads line, column and function from here.
 namespace shop.kinds
 

@@ -4,6 +4,8 @@ namespace veintap.chrome
 pub layer Driven = { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls }
 
 const ANSWER_MS: u64 = 20_000
+/// Room for a large picture in Base64.
+const ANSWER_MAX_BYTES: u64 = 67_108_864
 const STEP_MS: i64 = 25
 const WAIT_STEPS: u64 = 400
 
@@ -51,7 +53,7 @@ pub fn Page.go(mut page: Page, url: str) needs { Driven } fails { Failed } { let
 
 /// An empty tab, for what has to be set before the page loads. It may use the clipboard.
 pub fn Page.blank(browser: str) -> Page needs { Driven, std.sys.TlsRoots } fails { Failed } {
-    let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true }
+    let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true, client: http.WsClientConfig { max_frame_bytes: ANSWER_MAX_BYTES, max_message_bytes: ANSWER_MAX_BYTES } }
     let socket = provide { http.LiteralLookup } { try { http.WsConn.connect(browser, [], .None, config)? } catch { problem => fail Failed { message: "can't reach Chrome: $problem" } } }
     let page = Page { socket }
     page.fresh() catch { Failed { message } => {

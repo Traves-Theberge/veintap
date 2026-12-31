@@ -198,7 +198,7 @@ jobs:
       - name: Build
         run: |
           case "${{ matrix.page }}" in
-            web) ./scripts/install.sh; echo "TARGET=$HOME/.local/share/veintap" >> "$GITHUB_ENV" ;;
+            web) ;;
             guide) ./scripts/blood.sh guide ;;
             ui) ./scripts/blood.sh ui page ;;
             *) ./scripts/install.sh; ./scripts/blood.sh pkg lock; ./scripts/blood.sh exec bash packages/compat/${{ matrix.page }}/build.sh ;;
@@ -210,7 +210,7 @@ jobs:
       - name: Pick in Chrome
         run: |
           case "${{ matrix.page }}" in
-            web) SHARDS=2 TIMEOUT_MS=300000 node packages/web/test/browser.mjs ;;
+            web) ./scripts/blood.sh web ;;
             guide) node --test tests/guide/browser.mjs ;;
             ui) ./scripts/blood.sh ui chrome; ./scripts/blood.sh overlay ;;
             *) node --test packages/compat/${{ matrix.page }}/browser.mjs ;;

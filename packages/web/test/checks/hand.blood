@@ -39,6 +39,8 @@ globalThis.hand = (() => {
 struct Hand {
     page: veintap.chrome.Page
     origin: str
+    /// What runs in every page before the page's own scripts, after `hand`.
+    scripts: Vec<str> = []
     done: u64 = 0
     failed: u64 = 0
     /// The check that runs, and why it can't.
@@ -46,10 +48,12 @@ struct Hand {
 }
 
 /// Starts a check in a new window with the test page. If that fails, the check does.
-fn Hand.begins(mut h: Hand, name: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
+fn Hand.begins(mut h: Hand, name: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } { h.begins_at(name, "") }
+
+fn Hand.begins_at(mut h: Hand, name: str, query: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
     h.done += 1
     h.name = name.clone()
-    let opened = try h.fresh("")
+    let opened = try h.fresh(query)
     if opened is .Err(problem) { h.ends(.Err(problem)); return false }
     true
 }
@@ -79,6 +83,7 @@ fn Hand.reopen(mut h: Hand, query: str) needs { veintap.chrome.Driven } fails { 
 fn Hand.load(mut h: Hand, query: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
     h.page.look(veintap.chrome.Look { width: 900, height: 700 })?
     h.page.start_with(HELPERS)?
+    for script in h.scripts { h.page.start_with(script)? }
     h.visit(query)?
 }
 
@@ -86,7 +91,7 @@ fn Hand.load(mut h: Hand, query: str) needs { veintap.chrome.Driven } fails { ve
 fn Hand.visit(mut h: Hand, query: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
     h.page.go("${h.origin}/$query")?
     h.wait("document.readyState === 'complete' && hand.ui('.say')")?
-    let _ = h.js("import('/veintap/veintap.js').then(({ ready }) => ready).then(() => navigator.clipboard.writeText('untouched')).then(() => '')")?
+    let _ = h.js("import(document.querySelector('script[src$$=\"veintap.js\"]')?.src ?? '/veintap/veintap.js').then(({ ready }) => ready).then(() => navigator.clipboard.writeText('untouched')).then(() => '')")?
 }
 
 /// What an expression of JavaScript gives, or its promise. Anything but a text comes as JSON.

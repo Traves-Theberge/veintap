@@ -1,0 +1,163 @@
+/// Pictures of every state, each on a light, a dark, a red and an uneven page, for a person to look at.
+namespace checks
+
+const THEMES: [str; 4] = ["light", "dark", "red", "photo"]
+/// How much of the page around a part is in its picture.
+const AROUND_PX: i64 = 24
+/// Moments of the drip and of "Copied" at which their shapes differ most.
+const DRIPS_MS: [i64; 6] = [0, 1200, 2100, 3100, 3570, 3950]
+const COPIED_MS: [i64; 5] = [100, 250, 450, 700, 1500]
+/// Copying waits until the test refuses it.
+const REFUSABLE: str = "window.real = document.execCommand.bind(document); document.execCommand = () => false; navigator.clipboard.writeText = () => new Promise((_, reject) => (window.refuse = reject))"
+
+/// The pictures of one window go to `folder`.
+struct Album {
+    folder: str
+    /// How the name of each starts.
+    named: str
+    width: u32
+    height: u32
+}
+
+fn pictures(mut h: Hand, size: str, width: u32, height: u32) needs { veintap.chrome.Driven, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let folder = std.sys.Env.var_non_empty("SHOTS") ?? "."
+    for scale in 1..3 {
+        for theme in THEMES {
+            if !h.begins("screenshots: $size, $theme, ${scale}x") { continue }
+            let album = Album { folder: folder.clone(), named: "$size-$theme-${scale}x", width, height }
+            let taken = try {
+                h.page.hide_scrollbars()?
+                h.page.look(veintap.chrome.Look { width, height, scale: scale.to_f64() })?
+                h.run("document.documentElement.className = '$theme'")?
+                of_toolbar(mut h, album)?
+                of_comments(mut h, album)?
+                of_menus(mut h, album)?
+                of_failure(mut h, album)?
+            }
+            h.ends(taken)
+        }
+    }
+}
+
+fn Album.keep(album: Album, mut h: Hand, name: str, at: (i64, i64), size: (i64, i64)) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let picture = h.page.picture(at, size)?
+    try {
+        std.sys.Fs.make_dir_all(album.folder)?
+        std.sys.Fs.write(std.path.join(album.folder, "${album.named}-$name.png"), std.enc.base64_decode_vec(std.bytes.of_str(picture), .Standard)?)?
+    } catch { _ => fail veintap.chrome.Failed { message: "$name can't be written to ${album.folder}" } }
+}
+
+/// Cuts out these parts and their surroundings. `parts` is a list in JavaScript.
+fn Album.shot(album: Album, mut h: Hand, name: str, parts: str) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let cut = h.js("((boxes) => {
+        const x = Math.floor(Math.max(0, Math.min(...boxes.map((box) => box.x)) - $AROUND_PX)), y = Math.floor(Math.max(0, Math.min(...boxes.map((box) => box.y)) - $AROUND_PX))
+        const right = Math.ceil(Math.min(${album.width}, Math.max(...boxes.map((box) => box.x + box.width)) + $AROUND_PX)), bottom = Math.ceil(Math.min(${album.height}, Math.max(...boxes.map((box) => box.y + box.height)) + $AROUND_PX))
+        return x + ' ' + y + '|' + (right - x) + ' ' + (bottom - y)
+    })([$parts].map(hand.box))")?
+    let middle = cut.find("|") ?? fail veintap.chrome.Failed { message: "$cut is no part of the page" }
+    album.keep(mut h, name, place(cut[0..middle])?, place(cut[middle + 1..cut.len()])?)?
+}
+
+const BAR: str = "hand.ui('#bar')"
+const ON_RESET: str = "hand.ui('#label'), document.querySelector('#reset')"
+
+fn of_toolbar(mut h: Hand, album: Album) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.shown()
+    h.settled()
+    album.shot(mut h, "bar-rest", BAR)?
+    h.hover_ui("#toggle")?
+    album.shot(mut h, "bar-hover", BAR)?
+    let at = h.middle_of_ui("#toggle")?
+    h.page.press_mouse(at, .Left)?
+    pause(90)
+    album.shot(mut h, "bar-press", BAR)?
+    h.page.release_mouse(at, .Left)?
+    h.page.press("Escape")?
+    h.run("hand.ui('#fold').focus()")?
+    h.page.press("Shift+Tab")?
+    album.shot(mut h, "bar-focus", BAR)?
+    h.run("document.activeElement.blur()")?
+    h.start()?
+    h.hover("#reset")?
+    h.settled()
+    album.shot(mut h, "label", ON_RESET)?
+    pause(800)
+    for ms in DRIPS_MS {
+        freeze_at(mut h, ".drip", ms)?
+        album.shot(mut h, "drip-$ms", BAR)?
+    }
+    album.keep(mut h, "page", (0, 0), (album.width.to_i64(), album.height.to_i64()))?
+}
+
+fn of_comments(mut h: Hand, album: Album) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.page.press("Enter")?
+    h.appears("textarea")?
+    album.shot(mut h, "comment-empty", ON_RESET)?
+    h.page.type_text("Make it round")?
+    h.settled()
+    album.shot(mut h, "comment", ON_RESET)?
+    h.page.type_text(" and wider than the other two, so that a thumb can hit it")?
+    h.settled()
+    album.shot(mut h, "comment-long", ON_RESET)?
+    h.click("#title")?
+    h.settled()
+    album.shot(mut h, "discard", ON_RESET)?
+    h.page.press("Enter")?
+    h.start()?
+    h.page.key_down("Shift")?
+    h.click("#add")?
+    h.click("#title")?
+    h.frame()?
+    album.shot(mut h, "several", "hand.ui('#label'), document.querySelector('#title'), document.querySelector('#add')")?
+    h.page.press("Escape")?
+    h.page.key_up("Shift")?
+}
+
+fn of_menus(mut h: Hand, album: Album) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.click_with("#add", .Right)?
+    h.settled()
+    album.shot(mut h, "menu", "hand.ui('#menu'), document.querySelector('#add')")?
+    h.page.press("ArrowDown")?
+    h.settled()
+    album.shot(mut h, "menu-row", "hand.ui('#menu'), document.querySelector('#add')")?
+    h.page.press("Enter")?
+    h.appears(".pool")?
+    h.hover_ui(".done")?
+    for ms in COPIED_MS {
+        freeze_at(mut h, "#label", ms)?
+        album.shot(mut h, "copied-$ms", "hand.ui('#label'), document.querySelector('#add')")?
+    }
+    h.page.move_to((5, 5))?
+    h.goes("#label")?
+    h.press_ui_with("#toggle", .Right)?
+    h.hover_ui("#choice-1")?
+    h.settled()
+    album.shot(mut h, "bar-menu", "hand.ui('#barmenu'), $BAR")?
+    h.page.press("Escape")?
+}
+
+fn of_failure(mut h: Hand, album: Album) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.run(REFUSABLE)?
+    h.start()?
+    h.click("#reset")?
+    h.appears(".loader")?
+    pause(250)
+    album.shot(mut h, "copying", ON_RESET)?
+    h.run("window.refuse(new Error('refused'))")?
+    h.appears("#retry")?
+    h.settled()
+    album.shot(mut h, "error", ON_RESET)?
+    h.run("document.execCommand = window.real")?
+    h.page.press("Escape")?
+    h.page.press("Escape")?
+    h.drag_bar((album.width.to_i64() - 10, 350))?
+    h.start()?
+    h.settled()
+    pause(1500)
+    album.shot(mut h, "bar-right", BAR)?
+    h.press_ui("#fold")?
+    h.page.move_to((100, 500))?
+    h.settled()
+    album.shot(mut h, "bar-folded", BAR)?
+}

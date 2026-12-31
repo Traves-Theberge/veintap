@@ -24,12 +24,10 @@ Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scrip
 ./scripts/blood.sh lint
 ```
 
-The picker's browser tests need the picker built first. `PLAYWRIGHT` is the folder of `playwright-core`:
+The web picker is tested in Chrome:
 
 ```bash
-./scripts/blood.sh build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
-./scripts/blood.sh build veintap.hands.root -o target/hands.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
-PLAYWRIGHT=/path/to/playwright-core node packages/web/test/browser.mjs
+CHROME=/path/to/chrome ./scripts/blood.sh web
 ```
 
 The terminal pickers are tested in tmux:
