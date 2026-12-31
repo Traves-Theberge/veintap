@@ -179,3 +179,8 @@ fn Hand.clean(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrom
     h.run("")?
     if !h.page.problems.is_empty() { fail veintap.chrome.Failed { message: "the page has errors: ${std.text.join(h.page.problems, "\n")}" } }
 }
+
+/// A condition in JavaScript is true. If not, `told` is what to show.
+fn Hand.holds(mut h: Hand, condition: str, told: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.is("($condition) ? 'yes' : 'no: ' + JSON.stringify($told)", "yes")? }
+
+fn Hand.close_picker(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.run("(await (await import('/veintap/veintap.js')).ready).close()")? }

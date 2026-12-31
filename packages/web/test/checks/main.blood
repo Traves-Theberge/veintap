@@ -22,6 +22,9 @@ pub fn main() -> u8 {
                 "keys" => keys(mut h)
                 "page" => page_checks(mut h)
                 "presence" => presence(mut h)
+                "frames" => frames(mut h)
+                "freeze" => freeze(mut h)
+                "demo" => demo(mut h)
                 _ => { std.sys.Stdio.eprintln("FAIL there are no checks called ${args[i]}"); h.failed += 1 }
             }
         }

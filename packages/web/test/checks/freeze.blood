@@ -1,0 +1,344 @@
+/// The page stands still while picking, and goes on afterwards as if nothing had been.
+namespace checks
+
+/// Something of every kind that moves. `window.at()` tells how far each is.
+const MOVE_THINGS: str = "
+    const byId = (id) => document.getElementById(id)
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    const rect = svg.appendChild(document.createElementNS(svg.namespaceURI, 'rect'))
+    const move = rect.appendChild(document.createElementNS(svg.namespaceURI, 'animate'))
+    for (const [name, value] of Object.entries({ attributeName: 'x', from: '0', to: '100', dur: '4s' })) move.setAttribute(name, value)
+    document.body.append(svg)
+    const fade = (el) => el.animate([{ opacity: 1 }, { opacity: 0.5 }], { duration: 4000 })
+    const script = fade(byId('add')), paused = fade(byId('off'))
+    paused.pause()
+    const inner = fade(byId('frame').contentDocument.querySelector('button'))
+    byId('prose').getBoundingClientRect()
+    byId('prose').style.marginLeft = '100px'
+    window.things = { style: byId('title').getAnimations()[0], transition: byId('prose').getAnimations()[0], script, paused, inner }
+    window.at = () => ({ ...Object.fromEntries(Object.entries(window.things).map(([name, animation]) => [name, animation.currentTime])), svg: svg.getCurrentTime() * 1000 })
+"
+const AT: str = "window.at()"
+const LOOK: str = "#reset:hover{background:rgb(1,2,3)} #field:focus{outline:3px solid rgb(4,5,6)} #dropped{display:none} #buttons:hover #dropped:hover,#buttons.open #dropped{display:block}"
+const STYLES: str = "[...document.querySelectorAll('body *')].map((el) => el.getAttribute('style'))"
+const RESET_BACK: str = "getComputedStyle(document.querySelector('#reset')).backgroundColor"
+const START_LOOP: str = "window.runs = 0; requestAnimationFrame(function loop() { window.runs++; window.last = requestAnimationFrame(loop) })"
+
+fn freeze(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("animations, transitions and drawings stand still while picking, and go on from there") { h.ends(try things_stand_still(mut h)) }
+    if h.begins("the page's own animation-play-state still works afterwards") { h.ends(try play_state_works(mut h)) }
+    if h.begins("the picker's own interface goes on moving") { h.ends(try picker_moves(mut h)) }
+    if h.begins("loops stop while picking and go on after it; callbacks that run once still run") { h.ends(try loops_stop(mut h)) }
+    if h.begins("a held loop can be cancelled, by the number that it had") { h.ends(try loop_is_cancelled(mut h)) }
+    if h.begins("hover and focus keep their look, and the page hears nothing of the pointer") { h.ends(try look_stays(mut h)) }
+    if h.begins("a style that the page writes meanwhile stays") { h.ends(try written_style_stays(mut h)) }
+    if h.begins("what only hovering shows can be picked") { h.ends(try picks_dropped(mut h)) }
+    if h.begins("the wheel scrolls what is under the pointer, also in a frame, and else the page") { h.ends(try wheel_scrolls(mut h)) }
+    if h.begins("with freezes=false everything goes on") { h.ends(try goes_on(mut h)) }
+    if h.begins("if a part can't be held, all of it is let go and picking goes on") { h.ends(try part_breaks(mut h)) }
+    if h.begins("closing the picker while the page is held lets it go") { h.ends(try close_lets_go(mut h)) }
+    if h.begins("two thousand animations are held without a long wait") { h.ends(try holds_many(mut h)) }
+    if h.begins("a picker that crashes while the page is held lets it go") { h.ends(try crash_lets_go(mut h)) }
+}
+
+/// Rules for the page, which its strict policy lets only a script add.
+fn add_css(mut h: Hand, rules: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("const sheet = new CSSStyleSheet(); sheet.replaceSync(${std.json.encode(rules)}); document.adoptedStyleSheets.push(sheet)")?
+}
+
+fn move_things(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    add_css(mut h, "@keyframes slide{to{translate:100px}} #title{animation:slide 4s linear infinite} #prose{transition:margin-left 4s linear}")?
+    h.run(MOVE_THINGS)?
+}
+
+fn things_stand_still(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let title = "hand.box(document.querySelector('#title'))"
+    move_things(mut h)?
+    pause(150)
+    h.start()?
+    let held = h.js(AT)?
+    let at = h.js(title)?
+    pause(400)
+    h.is(AT, held)?
+    h.is(title, at)?
+    h.holds("Object.keys($held).join() === 'style,transition,script,paused,inner,svg' && Object.entries($held).every(([name, time]) => name === 'paused' || time > 0)", held)?
+    let jumps = h.js("(async () => {
+        const before = window.at()
+        dispatchEvent(new Event('blur'))
+        const { ready } = await import('/veintap/veintap.js');
+        (await ready).deactivate()
+        const after = window.at()
+        return Object.keys(before).map((name) => after[name] - before[name])
+    })()")?
+    h.holds("$jumps.length === 6 && $jumps.every((jump) => Math.abs(jump) < 20)", jumps)?
+    pause(200)
+    let later = h.js(AT)?
+    h.holds("Object.entries($later).every(([name, time]) => { const gone = time - ($held)[name]; return name === 'paused' ? gone === 0 : gone > 100 && gone < 390 })", "[$held, $later]")?
+    h.clean()?
+}
+
+fn play_state_works(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    move_things(mut h)?
+    h.start()?
+    h.page.press("Escape")?
+    add_css(mut h, "#title{animation-play-state:paused}")?
+    h.frame()?
+    let held = h.js("window.at().style")?
+    let _ = number(held)?
+    pause(150)
+    h.is("window.at().style", held)?
+    h.is("window.things.style.playState", "paused")?
+}
+
+fn picker_moves(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#reset")?
+    let rates = h.js("hand.root().getAnimations().map((animation) => animation.playbackRate)")?
+    h.holds("$rates.length > 0 && $rates.every((rate) => rate === 1)", rates)?
+}
+
+fn loops_stop(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    // The second is as blood-web asks for the frames of an island: a new function each time.
+    h.run("
+        window.runs = { named: 0, made: 0 }
+        requestAnimationFrame(function loop() {
+            window.runs.named++
+            window.last = requestAnimationFrame(loop)
+        })
+        const again = () => requestAnimationFrame(() => (window.runs.made++, again()))
+        again()
+    ")?
+    pause(150)
+    for _ in 0..3 {
+        h.start()?
+        h.frame()?
+        let held = h.js("window.runs")?
+        pause(150)
+        h.is("window.runs", held)?
+        h.is("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done('ran'))))", "ran")?
+        h.page.press("Escape")?
+        // Each goes on once in a frame, not twice.
+        let gone = h.js("(async () => {
+            const before = { ...window.runs }
+            for (let i = 0; i < 10; i++) await new Promise((done) => requestAnimationFrame(done))
+            return [window.runs.named - before.named, window.runs.made - before.made]
+        })()")?
+        h.holds("$gone.every((runs) => runs >= 9 && runs <= 14)", gone)?
+    }
+    h.clean()?
+}
+
+fn loop_is_cancelled(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run(START_LOOP)?
+    pause(150)
+    h.start()?
+    h.frame()?
+    h.run("cancelAnimationFrame(window.last)")?
+    h.page.press("Escape")?
+    let runs = h.js("window.runs")?
+    pause(100)
+    h.is("window.runs", runs)?
+    // Also right after it was let go, before its next frame.
+    h.run(START_LOOP)?
+    pause(150)
+    h.start()?
+    h.frame()?
+    let around = h.js("(async () => {
+        const picker = await (await import('/veintap/veintap.js')).ready
+        picker.deactivate()
+        cancelAnimationFrame(window.last)
+        const before = window.runs
+        await new Promise((done) => setTimeout(done, 100))
+        return [before, window.runs]
+    })()")?
+    h.holds("$around[0] > 0 && $around[0] === $around[1]", around)?
+}
+
+fn look_stays(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    add_css(mut h, LOOK)?
+    h.run("
+        document.querySelector('#reset').style.cssText = 'border-left-color: red; opacity: 0.9'
+        window.heard = []
+        for (const type of 'mouseenter mouseleave mouseover mouseout pointerenter pointerleave pointerover pointerout focus blur focusin focusout'.split(' ')) {
+            for (const el of document.querySelectorAll('#reset, #title, #field')) el.addEventListener(type, () => window.heard.push(type + ' ' + el.id))
+        }
+    ")?
+    let before = h.js(STYLES)?
+    h.run("document.querySelector('#field').focus()")?
+    let reset = h.middle("#reset")?
+    h.page.move_to(reset)?
+    h.run("window.heard.length = 0")?
+    h.start_after(650)?
+    h.hover("#title")?
+    h.page.press("Enter")?
+    h.page.type_text("Red")?
+    h.is(RESET_BACK, "rgb(1, 2, 3)")?
+    h.is("getComputedStyle(document.querySelector('#field')).outlineColor", "rgb(4, 5, 6)")?
+    h.is("document.querySelector('#reset').matches(':hover')", "false")?
+    h.is("window.heard", "[]")?
+    h.page.press("Escape")?
+    h.frame()?
+    // Then it learns where the pointer is now, and that it left the button.
+    let heard = h.js("window.heard")?
+    h.holds("$heard.slice(0, 4).join() === 'pointerout reset,pointerleave reset,mouseout reset,mouseleave reset' && $heard.slice(4).every((event) => event.endsWith('title'))", heard)?
+    h.is(STYLES, before)?
+    h.holds("$RESET_BACK !== 'rgb(1, 2, 3)'", RESET_BACK)?
+    h.is("document.activeElement.id", "field")?
+    h.clean()?
+}
+
+fn written_style_stays(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    add_css(mut h, LOOK)?
+    let reset = h.middle("#reset")?
+    h.page.move_to(reset)?
+    h.start()?
+    h.run("const { style } = document.querySelector('#reset'); style.color = 'rgb(7, 8, 9)'; style.marginTop = '3px'")?
+    h.page.press("Escape")?
+    h.is("document.querySelector('#reset').getAttribute('style')", "color: rgb(7, 8, 9); margin-top: 3px;")?
+}
+
+fn picks_dropped(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let is_visible = "((el) => el.checkVisibility({ visibilityProperty: true }) && el.offsetWidth > 0 && el.offsetHeight > 0)(document.querySelector('#dropped'))"
+    add_css(mut h, LOOK)?
+    h.run("
+        const drop = document.querySelector('#buttons').appendChild(document.createElement('button'))
+        drop.id = 'dropped'
+        drop.textContent = 'Dropped'
+        drop.dataset.veintap = 'src/main.blood:28:1|counter.drop'
+        document.querySelector('#buttons').classList.add('open')
+    ")?
+    let at = h.middle("#dropped")?
+    h.page.move_to(at)?
+    h.run("document.querySelector('#buttons').classList.remove('open')")?
+    h.frame()?
+    h.start()?
+    h.hover("#title")?
+    h.is(is_visible, "true")?
+    h.page.click(at)?
+    h.copied("[<button id=\"dropped\">Dropped</button> in counter.drop (at src/main.blood:28:1)]\n  in counter.draw <div> (at src/main.blood:16:9)$PAGE_LINE")?
+    h.page.move_to((5, 5))?
+    h.is(is_visible, "false")?
+}
+
+fn turn_wheel_over(mut h: Hand, selector: str, by: i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let at = h.middle(selector)?
+    h.hover(selector)?
+    h.page.turn_wheel(at, (0, by))?
+}
+
+fn wheel_scrolls(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let tops = "[document.querySelector('#scroller').scrollTop, document.querySelector('#frame').contentWindow.scrollY, window.scrollY]"
+    h.run("document.body.style.height = '3000px'; document.querySelector('#frame').contentDocument.body.style.cssText = 'height:900px'")?
+    h.start()?
+    turn_wheel_over(mut h, "#scroller", 10)?
+    pause(100)
+    h.is(tops, "[10,0,0]")?
+    turn_wheel_over(mut h, "#frame", 30)?
+    pause(100)
+    h.is(tops, "[10,30,0]")?
+    turn_wheel_over(mut h, "#title", 40)?
+    pause(200)
+    h.is(tops, "[10,30,40]")?
+}
+
+fn goes_on(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.reopen("?data-freezes=false")?
+    h.is("/native code/.test(String(window.requestAnimationFrame))", "true")?
+    add_css(mut h, LOOK)?
+    move_things(mut h)?
+    h.start()?
+    let before = h.js(AT)?
+    pause(150)
+    let after = h.js(AT)?
+    h.holds("['style', 'transition', 'script', 'inner', 'svg'].every((name) => ($after)[name] > ($before)[name])", "[$before, $after]")?
+    h.hover("#reset")?
+    h.is("document.querySelector('#reset').matches(':hover')", "true")?
+    h.click("#reset")?
+    h.copied(RESET)?
+}
+
+fn part_breaks(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    move_things(mut h)?
+    h.run("SVGSVGElement.prototype.pauseAnimations = () => { throw new Error('broken on purpose') }")?
+    h.start()?
+    let before = h.js("window.at().style")?
+    pause(150)
+    h.holds("window.at().style > $before", "[$before, window.at()]")?
+    h.click("#reset")?
+    h.copied(RESET)?
+    h.clean()?
+}
+
+fn close_lets_go(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    move_things(mut h)?
+    h.start()?
+    let before = h.js("window.at().style")?
+    h.close_picker()?
+    pause(150)
+    h.holds("window.at().style > $before", "[$before, window.at()]")?
+    h.is("/native code/.test(String(window.requestAnimationFrame))", "true")?
+    h.click("#reset")?
+    let heard = h.events()?
+    if !heard.contains("\"click:reset:\"") { fail veintap.chrome.Failed { message: "the page heard $heard" } }
+    h.clean()?
+}
+
+fn holds_many(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    add_css(mut h, "@keyframes slide{to{translate:100px}} .many{position:absolute;width:4px;height:4px;animation:slide 2s linear infinite}")?
+    let times = h.js("(async () => {
+        for (let i = 0; i < 2000; i++) document.body.appendChild(document.createElement('i')).className = 'many'
+        const picker = await (await import('/veintap/veintap.js')).ready
+        await new Promise((done) => setTimeout(done, 300))
+        return [picker.activate, picker.deactivate].map((step) => {
+            const from = performance.now()
+            step()
+            return performance.now() - from
+        })
+    })()")?
+    std.sys.Stdio.eprintln("     held, and let go, in ms: $times")
+    h.holds("$times.length === 2 && $times.every((ms) => ms < 250)", times)?
+    h.is_picking(false)?
+    h.wait("!hand.ui('#label')")?
+}
+
+fn crash_lets_go(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.again()?
+    // The second program that starts is the picker; the first one is its guard, which cleans up.
+    h.page.start_with("{
+        const real = WebAssembly.instantiateStreaming
+        let count = 0
+        WebAssembly.instantiateStreaming = async (...args) => {
+            const { instance } = await real(...args)
+            if (!instance.exports.page_called || ++count !== 2) return { instance }
+            const page_called = (...given) => {
+                if (window.isBroken) throw new WebAssembly.RuntimeError('unreachable')
+                return instance.exports.page_called(...given)
+            }
+            return { instance: { exports: { ...instance.exports, page_called } } }
+        }
+    }")?
+    h.load("")?
+    add_css(mut h, LOOK)?
+    h.run("window.frames_seen = 0; const next = () => (window.frames_seen++, requestAnimationFrame(next)); next()")?
+    let before = h.js(STYLES)?
+    let sheets = h.js("document.adoptedStyleSheets.length")?
+    h.hover("#reset")?
+    pause(200)
+    h.start()?
+    let held = h.js("window.frames_seen")?
+    pause(100)
+    h.is("window.frames_seen", held)?
+    h.run("window.isBroken = true")?
+    h.page.move_to((5, 5))?
+    pause(150)
+    h.is("document.querySelectorAll('veintap-picker').length", "0")?
+    h.is("'__VEINTAP__' in window", "false")?
+    h.is("document.adoptedStyleSheets.length", sheets)?
+    h.is(STYLES, before)?
+    h.holds("window.frames_seen > $held", "[$held, window.frames_seen]")?
+    if h.page.problems.is_empty() { fail veintap.chrome.Failed { message: "the page didn't say that the picker stopped" } }
+    for problem in h.page.problems { if !problem.contains("the picker stopped") { fail veintap.chrome.Failed { message: "another problem: $problem" } } }
+    let _ = h.events()?
+    h.click("#reset")?
+    if h.events()? == "[]" { fail veintap.chrome.Failed { message: "the page didn't hear of the click" } }
+}
