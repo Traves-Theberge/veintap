@@ -1,4 +1,4 @@
-/// ZrowUI has an engine of its own, with C code, so everything of it runs in a sandbox. It needs Blood 0.0.28.
+/// ZrowUI has an engine of its own, with C code, so everything of it runs in a sandbox. It needs Blood 0.0.28 or newer.
 namespace tools
 
 const ZROWUI: str = "packages/native-zrowui"

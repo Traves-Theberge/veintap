@@ -60,7 +60,7 @@ fn clot_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys
     try_sites(root, work, out, "blood_clot")?
 }
 
-/// The sample of ZrowUI, which draws on a canvas and is built with Blood 0.0.28 only.
+/// The sample of ZrowUI, which draws on a canvas and is built with Blood 0.0.28 or newer.
 fn zrowui_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let work = work_folder("zrowui-site")?
     let _ = own_veintap(root, work)?
