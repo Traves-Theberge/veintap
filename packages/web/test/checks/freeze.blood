@@ -37,8 +37,12 @@ fn freeze(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
     if h.begins("with freezes=false everything goes on") { h.ends(try goes_on(mut h)) }
     if h.begins("if a part can't be held, all of it is let go and picking goes on") { h.ends(try part_breaks(mut h)) }
     if h.begins("closing the picker while the page is held lets it go") { h.ends(try close_lets_go(mut h)) }
-    if h.begins("two thousand animations are held without a long wait") { h.ends(try holds_many(mut h)) }
     if h.begins("a picker that crashes while the page is held lets it go") { h.ends(try crash_lets_go(mut h)) }
+}
+
+/// What takes a measured time, so nothing else may run beside it.
+fn speed(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("two thousand animations are held without a long wait") { h.ends(try holds_many(mut h)) }
 }
 
 /// Rules for the page, which its strict policy lets only a script add.
