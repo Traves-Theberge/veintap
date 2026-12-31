@@ -128,7 +128,7 @@ fn Bench.ichor(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process
     sites.blood(["run", ".", "--", pkg])?
     std.sys.Fs.make_dir_all(b.at("original"))?
     for file in ["app", "gallery"] { let _ = std.sys.Fs.copy_file(b.at("$app/$file.blood"), b.at("original/$file.blood"))? }
-    for more in ["packages/native-ichor/adapter", "packages/native-ichor/marker", app, "library/pkg/*"] { b.members.push(more.clone()) }
+    for more in ["packages/native-ichor/adapter", "packages/native-ichor/marker", app.clone(), "library/pkg/*"] { b.members.push(more.clone()) }
     b.start()?
     // The app that is built is the marked copy; tests look lines up in the original.
     for file in ["app", "gallery"] { b.blood(["run", "packages/native-ichor/marker", "--", "ichor.Site", "src/$file.blood", "original/$file.blood", "$app/$file.blood"])? }
@@ -193,7 +193,7 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
     gallery.sort()
     write(b.at("$app/sources.blood"), embedded("veintap.native_vein.app.sources", b.at(app), ["app.blood"])?)?
     write(b.at("$app/gallery_sources.blood"), embedded("veintap.native_vein.gallery.sources", b.at("library/apps/gallery"), gallery)?)?
-    for more in ["packages/native-vein/adapter", app] { b.members.push(more.clone()) }
+    for more in ["packages/native-vein/adapter", app.clone()] { b.members.push(more.clone()) }
     for part in VEIN { b.members.push("library/$part") }
     b.members.push("library/apps/gallery")
     b.start()?
