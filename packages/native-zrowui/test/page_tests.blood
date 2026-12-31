@@ -108,7 +108,7 @@ test "every component can be picked, on the page and over it" {
         let absent: Vec<str> = []
         for name in COMPONENTS { if !seen.contains("zrowui_ui.$name") { absent.push(name.clone()) } }
         for name in LISTS { if !seen.contains("zrowui_ui.$name") { absent.push(name.clone()) } }
-        std.test.assert_eq("not on the screen", absent, [])
+        std.test.assert_eq("not on the screen: ${std.text.join(absent, " ")}", absent.len(), 0)
     }
 }
 
