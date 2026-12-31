@@ -33,13 +33,17 @@ fn grants_of(settings: str) -> str fails { Failed } {
     if matcher("(?m)^    grants: \\[[\\s\\S]*?^    \\]")?.captures(settings) is .Some(found) && found.get(0) is .Some(at) { settings[at.lo..at.hi].clone() } else { "" }
 }
 
-/// Makes `to` a workspace with copies of these packages.
-fn package_workspace(root: str, to: str, names: [str]) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+/// Makes `to` a workspace with copies of these packages, and of those in `others`, which are folders.
+fn package_workspace(root: str, to: str, names: [str], others: [str] = []) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
     let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
     let members: Vec<str> = []
     for name in names {
         let _ = sync(std.path.join(root, "packages/$name"), std.path.join(to, "packages/$name"), ["package.lock"])?
         members.push("packages/$name")
+    }
+    for path in others {
+        let _ = sync(std.path.join(root, path), std.path.join(to, path), ["package.lock"])?
+        members.push(path.clone())
     }
     write(std.path.join(to, "workspace.blood"), workspace_text(members, pinned(settings)?, grants_of(settings)?))?
 }

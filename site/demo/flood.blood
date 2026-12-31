@@ -132,8 +132,12 @@ pub fn Flood.start(mut f: Flood, mut cmds: web.Cmds<Msg>) {
     shade("flood", TILE_VERT, "$WET$FLOOD_MAIN", mut cmds)
 }
 
-/// What page.js says: the shader is ready, or where the pointer is over the pool.
+/// What the page's program says: the shader is ready, or where the pointer is over the pool.
 pub fn Flood.told(mut f: Flood, text: str, mut cmds: web.Cmds<Msg>) -> bool {
+    if text == ANYONE {
+        if !f.is_shaded { shade("flood", TILE_VERT, "$WET$FLOOD_MAIN", mut cmds) }
+        return false
+    }
     if text != SHADED { return f.stir(number(text), mut cmds) }
     f.is_shaded = true
     f.wake(mut cmds)

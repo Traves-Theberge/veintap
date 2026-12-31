@@ -8,6 +8,7 @@ pub extern service Page {
     fn set(of: u32, name: [u8], to: u32) -> i32 = "page_set"
     fn call(of: u32, name: [u8], args: [Value]) -> i32 = "page_call"
     fn make(kind: u32, args: [Value]) -> i32 = "page_new"
+    fn load(url: [u8]) -> i32 = "page_import"
     fn text(words: [u8]) -> u32 = "page_text"
     fn number(value: f64) -> u32 = "page_number"
     fn flag(value: u32) -> u32 = "page_flag"
@@ -57,6 +58,9 @@ pub fn find(selector: str) -> Option<Value> needs { Page } fails { Thrown } {
 
 /// The same, for an element that has to be there.
 pub fn must_find(selector: str) -> Value needs { Page } fails { Thrown } { find(selector)? ?? fail Thrown { message: "the page has no $selector" } }
+
+/// A promise of a JavaScript module, which is what `import()` gives.
+pub fn load(url: str) -> Value needs { Page } fails { Thrown } { checked(Page.load(std.bytes.of_str(url)))? }
 
 fn checked(got: i32) -> Value needs { Page } fails { Thrown } {
     if got >= 0 { return Value { at: got.to_u32() } }

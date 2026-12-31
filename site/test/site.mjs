@@ -735,7 +735,7 @@ test("the guide's clips stand by their steps, say what they show, and load only 
   assert.deepEqual(asked, []);
   assert.equal(await page.locator("video").count(), 0);
   const steps = await page.locator(".clip").evaluateAll((all) => all.map((el) => [el.id, el.previousElementSibling.querySelector("strong").textContent, el.querySelector("img").alt.length > 40]));
-  assert.deepEqual(steps, [["pick-one", "Pick one element.", true], ["pick-several", "Pick several.", true], ["add-comment", "Add a comment.", true], ["open-menu", "Open the menu.", true]]);
+  assert.deepEqual(steps, [["pick-one", "Pick one element.", true], ["pick-several", "Pick several.", true], ["add-comment", "Comment on several things.", true], ["open-menu", "Open the menu.", true]]);
   await watch("pick-one");
   assert.ok(!asked.includes("open-menu"), String(asked));
   for (const name of CLIPS) await watch(name);
@@ -891,6 +891,22 @@ test("the hand goes from the first demo to a use case without an error, whenever
       clean();
       await context.close();
     }
+  }
+});
+
+test("the stage and the page's program find each other, whichever is there first", async () => {
+  for (const late of ["program/site.wasm", "assets/demo"]) {
+    await open({ path: "404.html" });
+    await page.route(`**/${late}*`, async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      await route.continue();
+    });
+    await page.goto(`${origin}/veintap/`);
+    // The button is there when the stage has heard of the program. The blood is drawn when its shader is ready.
+    await page.locator("#stage").locator("xpath=ancestor::*[contains(@class, 'staged')]").locator("..").locator(".round").first().waitFor();
+    await page.waitForFunction(() => document.querySelector("veintap-demo"));
+    assert.deepEqual(problems.filter((problem) => !problem.includes("404")), [], late);
+    await context.close();
   }
 });
 

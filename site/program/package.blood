@@ -1,0 +1,10 @@
+/// The site's own program: what its islands can't do, because an island can't reach the page outside it, the frame of the staged demo,
+/// the picker's copy event, or a clock.
+Package {
+    name: "veintap.site_program"
+    version: "0.4.0"
+    entry: "veintap.site_program.root"
+    caps: []
+    deps: [Dep { name: "veintap.page", allow_ffi: true, caps: [] }]
+    ffi: Ffi { symbols: ["page_start", "page_called", "page_root"] }
+}

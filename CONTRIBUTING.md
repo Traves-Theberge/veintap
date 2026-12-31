@@ -46,6 +46,12 @@ The setup of apps made with `ui` is tested with Blood's own browser example, whi
 CHROME=/path/to/chrome ./scripts/blood.sh ui chrome
 ```
 
+[`veintap.page`](packages/page) is tested in Chrome too:
+
+```bash
+CHROME=/path/to/chrome ./scripts/blood.sh page
+```
+
 The adapters for libraries with a renderer of their own each have a test, which downloads the library:
 
 ```bash

@@ -1,0 +1,120 @@
+/// The guide's clips: a video loads near the window, over its still, and plays only while it is seen.
+namespace veintap.site_program
+
+@derive(Copy)
+enum ClipMsg { Press, Near, Seen, Run, Calm, Loaded, Failed, Refused }
+
+struct Clip {
+    element: veintap.page.Value
+    button: veintap.page.Value
+    /// Whether the visitor wants less motion.
+    calm: veintap.page.Value
+    near: veintap.page.Value = veintap.page.NONE
+    video: Option<veintap.page.Value> = .None
+    is_near: bool = false
+    is_seen: bool = false
+    loaded: veintap.page.Value
+    failed: veintap.page.Value
+    refused: veintap.page.Value
+}
+
+fn clips(mut calls: veintap.page.Callbacks<Msg>) -> Vec<Clip> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out: Vec<Clip> = []
+    let found = all("[data-clip]")?
+    if found.is_empty() { return out }
+    let calm = veintap.page.WINDOW.call("matchMedia", [veintap.page.text("(prefers-reduced-motion: reduce)")])?.keep()
+    for i in 0..found.len() {
+        let element = found[i]
+        let clip = Clip {
+            element, calm, button: element.call("querySelector", [veintap.page.text("button")])?.keep()
+            loaded: calls.add(.Clip(i, .Loaded)), failed: calls.add(.Clip(i, .Failed)), refused: calls.add(.Clip(i, .Refused))
+        }
+        clip.button.on("click", calls.add(.Clip(i, .Press)))?
+        clip.near = seen(element, calls.add(.Clip(i, .Near)), "rootMargin", veintap.page.text("400px"))?.keep()
+        let _ = seen(element, calls.add(.Clip(i, .Seen)), "threshold", veintap.page.number(0.25))?
+        veintap.page.WINDOW.get("document")?.on("visibilitychange", calls.add(.Clip(i, .Run)))?
+        calm.on("change", calls.add(.Clip(i, .Calm)))?
+        out.push(move clip)
+    }
+    out
+}
+
+/// Calls back when an element comes into view or leaves it.
+fn seen(element: veintap.page.Value, callback: veintap.page.Value, option: str, value: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let observer = veintap.page.WINDOW.get("IntersectionObserver")?.make([callback, veintap.page.object([(option.clone(), value)])?])?
+    let _ = observer.call("observe", [element])?
+    observer
+}
+
+fn Clip.on(mut c: Clip, what: ClipMsg, args: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match what {
+        .Press => {
+            c.pause(!c.is_paused()?)?
+            c.run()?
+        }
+        .Near => {
+            c.is_near = is_seen(args)?
+            c.load()?
+        }
+        .Seen => {
+            c.is_seen = is_seen(args)?
+            c.run()?
+        }
+        .Run => c.run()?
+        .Calm => if c.calm.get("matches")?.flag() { c.unload()? } else { c.load()? }
+        .Loaded => {
+            let _ = c.element.get("classList")?.call("add", [veintap.page.text("is-loaded")])?
+            c.button.set("hidden", veintap.page.flag(false))?
+        }
+        .Failed => {
+            let _ = c.near.call("disconnect", [])?
+            c.unload()?
+        }
+        // A browser may want a click first, and then the button is there for it.
+        .Refused => if args.get("0")?.get("name")?.text()? == "NotAllowedError" { c.pause(true)? }
+    }
+}
+
+fn is_seen(args: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { args.get("0")?.get("0")?.get("isIntersecting")?.flag() }
+
+fn Clip.is_paused(c: Clip) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { c.element.get("classList")?.call("contains", [veintap.page.text("is-paused")])?.flag() }
+
+fn Clip.pause(c: Clip, is_paused: bool) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = c.element.get("classList")?.call("toggle", [veintap.page.text("is-paused"), veintap.page.flag(is_paused)])?
+    let _ = c.button.call("setAttribute", [veintap.page.text("aria-label"), veintap.page.text(if is_paused { "Play the clip" } else { "Pause the clip" })])?
+}
+
+fn Clip.run(c: Clip) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let video = c.video ?? return
+    if !c.is_seen || veintap.page.WINDOW.get("document")?.get("hidden")?.flag() || c.is_paused()? {
+        let _ = video.call("pause", [])?
+        return
+    }
+    let _ = video.call("play", [])?.call("catch", [c.refused])?
+}
+
+fn Clip.unload(mut c: Clip) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if c.video is .Some(video) {
+        let _ = video.call("remove", [])?
+        video.forget()
+    }
+    c.video = .None
+    c.button.set("hidden", veintap.page.flag(true))?
+    let _ = c.element.get("classList")?.call("remove", [veintap.page.text("is-loaded")])?
+}
+
+fn Clip.load(mut c: Clip) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if c.video.is_some() || !c.is_near || c.calm.get("matches")?.flag() { return }
+    let video = veintap.page.WINDOW.get("document")?.call("createElement", [veintap.page.text("video")])?.keep()
+    for name in ["muted", "loop", "playsInline"] { video.set(name, veintap.page.flag(true))? }
+    video.set("preload", veintap.page.text("auto"))?
+    video.set("tabIndex", veintap.page.number(-1.0))?
+    // The still's text says what it shows.
+    let _ = video.call("setAttribute", [veintap.page.text("aria-hidden"), veintap.page.text("true")])?
+    video.on("loadeddata", c.loaded)?
+    video.on("error", c.failed)?
+    video.set("src", c.element.get("dataset")?.get("clip")?)?
+    let _ = c.button.call("before", [video])?
+    c.video = .Some(video)
+    c.run()?
+}

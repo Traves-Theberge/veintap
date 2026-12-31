@@ -74,6 +74,7 @@ export const start = async (url, onCrash = (error) => console.error("page.js: th
     page_set: (of, name, length, to) => guard(() => ((at(of)[word(name, length)] = at(to)), 0)),
     page_call: (of, name, length, args, count) => guard(() => give(at(of)[word(name, length)](...list(args, count)))),
     page_new: (kind, args, count) => guard(() => give(new (at(kind))(...list(args, count)))),
+    page_import: (from, length) => guard(() => give(import(new URL(word(from, length), document.baseURI)))),
     page_text: (from, length) => give(word(from, length)),
     page_number: give,
     page_flag: (value) => give(Boolean(value)),

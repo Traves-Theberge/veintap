@@ -1,0 +1,72 @@
+/// See `shade` in demo/film.blood. The first WebGL context waits for the browser's graphics process, and a shader for its compiler, so
+/// both are done in a worker first. The browser keeps the result for blood-gpu. The worker runs this program too.
+namespace veintap.site_program
+
+const SPLIT: str = "\n//----\n"
+
+struct Shade {
+    inbox: str
+    said: veintap.page.Value
+    failed: veintap.page.Value
+    /// The worker, and the two sources for it.
+    work: Option<(veintap.page.Value, veintap.page.Value)> = .None
+}
+
+fn shades(mut calls: veintap.page.Callbacks<Msg>) -> Vec<Shade> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out: Vec<Shade> = []
+    for (canvas, inbox) in [("#flood", "#stir"), ("#blood", "#told")] {
+        let found = veintap.page.find(canvas)? ?? continue
+        let i = out.len()
+        out.push(Shade { inbox: inbox.clone(), said: calls.add(.ShadeSaid(i)), failed: calls.add(.ShadeFailed(i)) })
+        found.on("bw-port", calls.add(.Shade(i)))?
+    }
+    out
+}
+
+fn Shade.begin(mut s: Shade, sources: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    // The island can ask twice when it was there before this program.
+    if s.work.is_some() { return }
+    let program = veintap.page.must_find("script[src$='program/start.js']")?.get("src")?
+    let worker = veintap.page.WINDOW.get("Worker")?.make([program, veintap.page.object([("type", veintap.page.text("module"))])?])?.keep()
+    worker.set("onmessage", s.said)?
+    worker.set("onerror", s.failed)?
+    s.work = .Some((worker, sources.keep()))
+}
+
+fn Shade.on_said(mut s: Shade, words: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if words != "ready" { return s.end()? }
+    if s.work is .Some((worker, sources)) { let _ = worker.call("postMessage", [sources])? }
+}
+
+fn Shade.end(mut s: Shade) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if s.work is .Some((worker, sources)) {
+        let _ = worker.call("terminate", [])?
+        worker.forget()
+        sources.forget()
+    }
+    s.work = .None
+    tell(s.inbox, "shaded")?
+}
+
+/// In the worker.
+fn compile(sources: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    try { link(sources.split(SPLIT))? } catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }) } }
+    let _ = veintap.page.WINDOW.call("postMessage", [veintap.page.text("done")])?
+}
+
+fn link(sources: [str]) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let options = veintap.page.object([("antialias", veintap.page.flag(false)), ("depth", veintap.page.flag(false)), ("premultipliedAlpha", veintap.page.flag(true))])?
+    let gl = veintap.page.WINDOW.get("OffscreenCanvas")?.make([veintap.page.number(1.0), veintap.page.number(1.0)])?.call("getContext", [veintap.page.text("webgl2"), options])?
+    // The page says itself what it does without WebGL2.
+    if !gl.is_there() || sources.len() != 2 { return }
+    let program = gl.call("createProgram", [])?
+    for (name, source) in [("VERTEX_SHADER", sources[0].clone()), ("FRAGMENT_SHADER", sources[1].clone())] {
+        let shader = gl.call("createShader", [gl.get(name)?])?
+        let _ = gl.call("shaderSource", [shader, veintap.page.text(source)])?
+        let _ = gl.call("compileShader", [shader])?
+        let _ = gl.call("attachShader", [program, shader])?
+    }
+    let _ = gl.call("linkProgram", [program])?
+    // Asking waits until it is done.
+    let _ = gl.call("getProgramParameter", [program, gl.get("LINK_STATUS")?])?
+}

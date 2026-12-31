@@ -74,7 +74,7 @@ pub fn draw_readout(r: Readout, mut v: web.View<Msg>) {
     }
 }
 
-/// page.js writes text here: an input event is how a page can hand an island a string.
+/// The page's program writes text here: an input event is how a page can hand an island a string.
 pub fn draw_inbox(id: str, msg: Msg, mut v: web.View<Msg>) {
     v.textarea { v =>
         v.id(id)

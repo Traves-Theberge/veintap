@@ -1,11 +1,11 @@
 /// When a staged demo plays. The picker's demo driver has one hand, so the stages of a page take turns:
-/// page.js keeps the queue, and tells a stage when the hand is its own.
+/// The page's program keeps the queue, and tells a stage when the hand is its own.
 namespace veintap.demo
 
 pub struct Cue {
-    /// The stage's id, which is also its port to page.js.
+    /// The stage's id, which is also its port to the page's program.
     pub id: str = ""
-    /// page.js is there.
+    /// The page's program is there.
     pub is_ready: bool = false
     pub is_playing: bool = false
     pub is_still: bool = false
@@ -24,9 +24,13 @@ pub fn Cue.start(mut c: Cue, id: str, view: u32, mut cmds: web.Cmds<Msg>) {
     cmds.port(id, "hello")
 }
 
-/// What page.js says: `here`, `ready` when the hand is this stage's, `lost` when another took it, or `gone`
+/// What the page's program says: `here`, `ready` when the hand is this stage's, `lost` when another took it, or `gone`
 /// when there is no hand because the picker did not load.
 pub fn Cue.told(mut c: Cue, text: str, mut cmds: web.Cmds<Msg>) -> Cued {
+    if text == ANYONE {
+        cmds.port(c.id, "hello")
+        return .Nothing
+    }
     if text == "here" {
         c.is_ready = true
         c.ask(mut cmds)

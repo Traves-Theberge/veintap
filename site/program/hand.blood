@@ -1,0 +1,317 @@
+/// The staged demos: their islands say what the hand does, and the picker's own demo driver does it. That driver has one hand, so the
+/// stages take turns with it.
+namespace veintap.site_program
+
+const STAGES: [(str, str); 4] = [("#stage", "#told"), ("#point-stage", "#point-told"), ("#comment-stage", "#comment-told"), ("#several-stage", "#several-told")]
+/// How far outside an element its corner is for the hand.
+const CORNER_PX: f64 = 7.0
+/// Another stage has to be this much nearer to take the hand.
+const NEARER_PX: f64 = 40.0
+
+@derive(Copy)
+enum HandMsg { Said(u64), Came, Gone, Made(u64), Failed(u64), Copied(u64), RowReached, RowPressed, Scrolled }
+
+struct Stage {
+    element: veintap.page.Value
+    inbox: str
+    /// The driver, while the hand is here.
+    demo: Option<veintap.page.Value> = .None
+    is_told: bool = false
+    has_played: bool = false
+    is_greeting: bool = false
+    made: veintap.page.Value
+    failed: veintap.page.Value
+    copied: veintap.page.Value
+}
+
+@derive(Copy, Eq)
+enum Driver { None, Loading, Here, Gone }
+
+struct Hand {
+    stages: Vec<Stage> = []
+    driver: Driver = .None
+    module: veintap.page.Value = veintap.page.NONE
+    waiting: Vec<u64> = []
+    current: Option<u64> = .None
+    /// Whose turn it will be once the changes under way are done.
+    chosen: Option<u64> = .None
+    changes: Vec<Option<u64>> = []
+    is_changing: bool = false
+    /// The row of the picker's menu that the hand is on its way to, or presses.
+    row: Option<veintap.page.Value> = .None
+    came: veintap.page.Value
+    gone: veintap.page.Value
+    row_reached: veintap.page.Value
+    row_pressed: veintap.page.Value
+}
+
+fn Hand.new(mut calls: veintap.page.Callbacks<Msg>) -> Hand needs { veintap.page.Page } {
+    Hand { came: calls.add(.Hand(.Came)), gone: calls.add(.Hand(.Gone)), row_reached: calls.add(.Hand(.RowReached)), row_pressed: calls.add(.Hand(.RowPressed)) }
+}
+
+fn Hand.start(mut h: Hand, mut calls: veintap.page.Callbacks<Msg>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    for (selector, inbox) in STAGES {
+        let found = veintap.page.find(selector)? ?? continue
+        let i = h.stages.len()
+        h.stages.push(Stage {
+            element: found.keep(), inbox: inbox.clone()
+            made: calls.add(.Hand(.Made(i))), failed: calls.add(.Hand(.Failed(i))), copied: calls.add(.Hand(.Copied(i)))
+        })
+        found.on("bw-port", calls.add(.Hand(.Said(i))))?
+    }
+    veintap.page.WINDOW.on("scrollend", calls.add(.Hand(.Scrolled)))?
+}
+
+fn Hand.on(mut h: Hand, what: HandMsg, args: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match what {
+        .Said(i) => h.said(i, args.get("0")?.get("detail")?.text()?)?
+        .Came => {
+            h.driver = .Here
+            h.module = args.get("0")?.keep()
+            for stage in h.stages { if stage.is_greeting { tell(stage.inbox, "here")? } }
+        }
+        // No buttons before the driver is there, and none at all if it can't be loaded.
+        .Gone => h.driver = .Gone
+        .Made(i) => {
+            let demo = args.get("0")?.keep()
+            h.stages[i].demo = .Some(demo)
+            // The hand is on the page, and the picker's menu would be over it.
+            let _ = veintap.page.WINDOW.get("document")?.get("body")?.call("before", [veintap.page.must_find("veintap-demo")?])?
+            h.stages[i].is_told = true
+            tell(h.stages[i].inbox, "ready")?
+            h.is_changing = false
+            h.go_on()?
+        }
+        .Failed(i) => {
+            h.current = .None
+            h.chosen = .None
+            h.is_changing = false
+            tell(h.stages[i].inbox, "gone")?
+            let _ = veintap.page.WINDOW.get("console")?.call("error", [veintap.page.text("veintap: the demo did not start"), args.get("0")?])?
+            h.go_on()?
+        }
+        .Copied(i) => tell(h.stages[i].inbox, "copied\n${args.get("0")?.text()?}")?
+        .RowReached => if h.row is .Some(row) {
+            let event = veintap.page.WINDOW.get("PointerEvent")?.make([veintap.page.text("pointermove"), veintap.page.object([("bubbles", veintap.page.flag(true)), ("composed", veintap.page.flag(true))])?])?
+            let _ = row.call("dispatchEvent", [event])?
+        }
+        .RowPressed => if h.row is .Some(row) { let _ = row.call("click", [])? }
+        .Scrolled => {
+            for i in 0..h.stages.len() { h.stages[i].has_played = false }
+            h.prefer_nearest()?
+        }
+    }
+}
+
+/// Gives the hand to a stage, or to none, after the changes before this one.
+fn Hand.change(mut h: Hand, next: Option<u64>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    h.chosen = next
+    h.changes.push(next)
+    if !h.is_changing { h.go_on()? }
+}
+
+fn Hand.go_on(mut h: Hand) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    while !h.is_changing {
+        let next = h.changes.remove(0) ?? break
+        if next == h.current {
+            if next is .Some(i) { tell(h.stages[i].inbox, "ready")? }
+            continue
+        }
+        if h.current is .Some(last) {
+            h.current = .None
+            if h.stages[last].demo is .Some(demo) {
+                let _ = demo.call("dispose", [])?
+                demo.forget()
+            }
+            h.stages[last].demo = .None
+            if h.stages[last].is_told {
+                h.stages[last].is_told = false
+                tell(h.stages[last].inbox, "lost")?
+            }
+        }
+        let i = next ?? continue
+        h.current = next
+        h.is_changing = true
+        let element = h.stages[i].element
+        let options = veintap.page.object([
+            // The hand is drawn in here, so it must not be an element that blood-web redraws.
+            ("container", element.call("closest", [veintap.page.text(".staged")])?)
+            ("scopeContainer", element.call("querySelector", [veintap.page.text(".window")])?)
+            ("onCopy", h.stages[i].copied)
+        ])?
+        let _ = h.module.call("createGrabDemo", [options])?.call("then", [h.stages[i].made, h.stages[i].failed])?
+    }
+}
+
+fn Hand.drop(mut h: Hand, i: u64) {
+    let left: Vec<u64> = []
+    for one in h.waiting { if one != i { left.push(one) } }
+    h.waiting = left
+}
+
+/// How far a stage is from the middle of the window.
+fn Stage.away(s: Stage) -> f64 needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let box = s.element.call("getBoundingClientRect", [])?
+    let by = box.get("top")?.number() + box.get("height")?.number() / 2.0 - veintap.page.WINDOW.get("innerHeight")?.number() / 2.0
+    if by < 0.0 { -by } else { by }
+}
+
+/// Whoever scrolls to a stage wants to see that one, and not wait for the end of another.
+fn Hand.prefer_nearest(mut h: Hand) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let best: Option<(u64, f64)> = .None
+    for i in h.waiting {
+        if h.stages[i].has_played { continue }
+        let away = h.stages[i].away()?
+        let is_nearer = if best is .Some((_, least)) { away < least } else { true }
+        if is_nearer { best = .Some((i, away)) }
+    }
+    let (i, away) = best ?? return
+    if h.chosen is .Some(chosen) { if away > h.stages[chosen].away()? - NEARER_PX { return } }
+    h.drop(i)
+    h.change(.Some(i))?
+}
+
+/// What an island said: that it wants the hand, or what the hand does.
+fn Hand.said(mut h: Hand, i: u64, words: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let parts = words.split(" ")
+    let this: Option<u64> = .Some(i)
+    match parts[0] {
+        "hello" => {
+            h.stages[i].is_greeting = true
+            if h.driver == .Here { tell(h.stages[i].inbox, "here")? }
+            if h.driver != .None { return }
+            h.driver = .Loading
+            let program = veintap.page.must_find("script[src$='program/start.js']")?.get("src")?
+            let url = veintap.page.WINDOW.get("URL")?.make([veintap.page.text("../picker/demo.js"), program])?.get("href")?.text()?
+            let _ = veintap.page.load(url)?.call("then", [h.came, h.gone])?
+        }
+        "want" => {
+            if h.chosen.is_none() || (h.chosen == this && h.current == this) { h.change(this)? } else if h.chosen != this && !h.is_waiting(i) { h.waiting.push(i) }
+            if veintap.page.WINDOW.get("scrollY")?.number() > 0.0 { h.prefer_nearest()? }
+        }
+        "take" => {
+            h.drop(i)
+            h.change(this)?
+        }
+        "pass" => {
+            h.stages[i].has_played = true
+            let next = if h.waiting.is_empty() { i } else { h.waiting[0] }
+            for one in h.waiting { if !h.stages[one].has_played { next = one; break } }
+            h.drop(next)
+            h.change(.Some(next))?
+        }
+        "leave" => {
+            h.drop(i)
+            if h.chosen != this { return }
+            if h.stages[i].demo is .Some(demo) { let _ = demo.call("cancel", [])? }
+            h.stages[i].is_told = false
+            let next: Option<u64> = try h.waiting.remove(0)
+            h.change(next)?
+        }
+        // An island may ask for one more step after the hand has gone to another stage.
+        _ => if h.current == this && h.stages[i].is_told { h.step(i, parts)? }
+    }
+}
+
+fn Hand.is_waiting(h: Hand, i: u64) -> bool {
+    for one in h.waiting { if one == i { return true } }
+    false
+}
+
+/// What the hand does.
+fn Hand.step(mut h: Hand, i: u64, words: [str]) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let stage = h.stages[i].element
+    let demo = h.stages[i].demo ?? return
+    let word = if words.len() > 1 { words[1].clone() } else { "" }
+    let is_now = words[words.len() - 1] == "now"
+    let ms = veintap.page.number(if words.len() > 2 && !is_now { (std.num.parse_u64(words[2]) ?? 0).to_f64() } else { 0.0 })
+    match words[0] {
+        "show" => { let _ = demo.call("showCursor", [])? }
+        "place" => {
+            let (x, y) = place(stage, demo, word)?
+            let _ = demo.call("setCursorPosition", [veintap.page.number(x), veintap.page.number(y)])?
+        }
+        "go" | "corner" => {
+            let (x, y) = if words[0] == "go" { place(stage, demo, word)? } else { corner(stage, demo, word, -1.0)? }
+            let _ = if is_now { demo.call("setCursorPosition", [veintap.page.number(x), veintap.page.number(y)])? } else { demo.call("moveCursor", [veintap.page.number(x), veintap.page.number(y), ms])? }
+        }
+        "drag" => {
+            let (x, y) = corner(stage, demo, word, 1.0)?
+            let _ = demo.call("drag", [veintap.page.number(x), veintap.page.number(y), ms])?
+        }
+        "pick" | "comment" => {
+            let _ = demo.get("api")?.call(if words[0] == "pick" { "activate" } else { "comment" }, [])?
+            let _ = demo.call("syncPointer", [])?
+        }
+        "click" => {
+            let (x, y) = place(stage, demo, word)?
+            let _ = demo.call("click", [veintap.page.number(x), veintap.page.number(y)])?
+        }
+        "write" => {
+            let input = demo.call("getInput", [])?
+            if !input.is_there() { return }
+            let line = ""
+            for k in 1..(if is_now { words.len() - 1 } else { words.len() }) { line.push(if k == 1 { "${words[k]}" } else { " ${words[k]}" }) }
+            let _ = demo.call("typeText", [veintap.page.text(line), input, if is_now { veintap.page.number(0.0) } else { veintap.page.NONE }])?
+        }
+        "key" => {
+            let input = demo.call("getInput", [])?
+            if input.is_there() { let _ = demo.call("pressKey", [veintap.page.text(word), input])? }
+        }
+        // The driver has no right button, and its events can't reach into the menu.
+        "menu" => {
+            let box = stage.call("closest", [veintap.page.text(".staged")])?.call("getBoundingClientRect", [])?
+            let (x, y) = place(stage, demo, word)?
+            let event = veintap.page.WINDOW.get("MouseEvent")?.make([veintap.page.text("contextmenu"), veintap.page.object([
+                ("button", veintap.page.number(2.0))
+                ("clientX", veintap.page.number(box.get("left")?.number() + x))
+                ("clientY", veintap.page.number(box.get("top")?.number() + y))
+                ("bubbles", veintap.page.flag(true)), ("cancelable", veintap.page.flag(true)), ("composed", veintap.page.flag(true))
+            ])?])?
+            let _ = stage.call("querySelector", [veintap.page.text(word)])?.call("dispatchEvent", [event])?
+            let _ = demo.call("pulseCursor", [])?
+        }
+        "row" => {
+            h.take_row(word)?
+            let row = h.row ?? return
+            let at = demo.call("centerOf", [row])?
+            let _ = demo.call("moveCursor", [at.get("x")?, at.get("y")?, ms])?.call("then", [h.row_reached])?
+        }
+        "choose" => {
+            h.take_row(word)?
+            let _ = demo.call("pulseCursor", [])?.call("then", [h.row_pressed])?
+        }
+        "press" => { let _ = demo.call("pulseCursor", [])? }
+        "clear" => { let _ = demo.get("api")?.call("reset", [])? }
+        "stop" => {
+            let _ = demo.call("cancel", [])?
+            let _ = demo.get("api")?.call("reset", [])?
+        }
+        _ => fail veintap.page.Thrown { message: "the hand can't ${words[0]}" }
+    }
+}
+
+fn Hand.take_row(mut h: Hand, index: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if h.row is .Some(old) { old.forget() }
+    h.row = .None
+    let menu = veintap.page.find("veintap-demo")? ?? return
+    let row = menu.get("shadowRoot")?.call("querySelector", [veintap.page.text("#item-$index")])?
+    if row.is_there() { h.row = .Some(row.keep()) }
+}
+
+/// Where the hand goes for a selector, or to rest.
+fn place(stage: veintap.page.Value, demo: veintap.page.Value, selector: str) -> (f64, f64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if selector == "rest" {
+        let y = stage.get("clientHeight")?.number() * 0.72
+        return (stage.get("clientWidth")?.number() * 0.28, if y < 300.0 { y } else { 300.0 })
+    }
+    let at = demo.call("centerOf", [stage.call("querySelector", [veintap.page.text(selector)])?])?
+    (at.get("x")?.number(), at.get("y")?.number())
+}
+
+/// A corner of an element, a little outside it: -1 for its top left, 1 for its bottom right.
+fn corner(stage: veintap.page.Value, demo: veintap.page.Value, selector: str, side: f64) -> (f64, f64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let (x, y) = place(stage, demo, selector)?
+    let element = stage.call("querySelector", [veintap.page.text(selector)])?
+    (x + side * (element.get("offsetWidth")?.number() / 2.0 + CORNER_PX), y + side * (element.get("offsetHeight")?.number() / 2.0 + CORNER_PX))
+}

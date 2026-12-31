@@ -1,0 +1,163 @@
+namespace veintap.site_program
+
+@derive(Copy)
+enum Msg {
+    Nothing
+    Stir
+    CopyMark(u64)
+    Tick
+    Copy
+    SetData
+    Theme
+    Clip(u64, ClipMsg)
+    Shade(u64)
+    ShadeSaid(u64)
+    ShadeFailed(u64)
+    Compile
+    Hand(HandMsg)
+}
+
+struct App {
+    calls: veintap.page.Callbacks<Msg>
+    nothing: veintap.page.Value
+    tick: veintap.page.Value
+    set_data: veintap.page.Value
+    /// The clipboard of the copy under way.
+    clipboard: Option<veintap.page.Value> = .None
+    copy_marks: Vec<veintap.page.Value> = []
+    clips: Vec<Clip> = []
+    shades: Vec<Shade> = []
+    hand: Hand
+}
+
+/// An input event is how a page can hand an island a string.
+fn tell(selector: str, words: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let inbox = veintap.page.find(selector)? ?? return
+    inbox.set("value", veintap.page.text(words))?
+    let event = veintap.page.WINDOW.get("Event")?.make([veintap.page.text("input"), veintap.page.object([("bubbles", veintap.page.flag(true))])?])?
+    let _ = inbox.call("dispatchEvent", [event])?
+}
+
+/// Every element that a selector finds, for as long as the program runs.
+fn all(selector: str) -> Vec<veintap.page.Value> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let found = veintap.page.WINDOW.get("document")?.call("querySelectorAll", [veintap.page.text(selector)])?
+    let out: Vec<veintap.page.Value> = []
+    for i in 0..found.get("length")?.number().to_u64() { out.push(found.get("$i")?.keep()) }
+    out
+}
+
+fn start() -> App needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let calls: veintap.page.Callbacks<Msg> = veintap.page.callbacks()
+    let nothing = calls.add(.Nothing)
+    let app = App { nothing, tick: calls.add(.Tick), set_data: calls.add(.SetData), hand: Hand.new(mut calls), calls: veintap.page.callbacks() }
+    // It is a worker, that only has to compile a shader.
+    if !veintap.page.WINDOW.get("document")?.is_there() {
+        veintap.page.WINDOW.set("onmessage", calls.add(.Compile))?
+        let _ = veintap.page.WINDOW.call("postMessage", [veintap.page.text("ready")])?
+        app.calls = move calls
+        return app
+    }
+
+    // The pool under the footer moves with the pointer; an island hears only what happens inside it.
+    veintap.page.must_find("#pool")?.on("pointermove", calls.add(.Stir))?
+
+    // blood-web marks its copy button only by an attribute, which a screen reader does not hear.
+    app.copy_marks = all("[data-bw-copy]")?
+    for i in 0..app.copy_marks.len() { watch(app.copy_marks[i], "data-copied", calls.add(.CopyMark(i)))? }
+
+    // The picker hides its copy event from the page and sets the text on it afterwards. This listener was added first, so it sees
+    // the event and can note the text as the picker sets it. Nothing else on this page sets clipboard data, so an ordinary copy
+    // is never shown.
+    if veintap.page.find("#copied-in")?.is_some() {
+        let _ = veintap.page.WINDOW.call("addEventListener", [veintap.page.text("copy"), calls.add(.Copy), veintap.page.object([("capture", veintap.page.flag(true))])?])?
+    }
+    // The film goes on in the other theme's colours when the theme changes; the one now hidden would still be heard.
+    watch(veintap.page.WINDOW.get("document")?.get("documentElement")?, "data-theme", calls.add(.Theme))?
+    app.clips = clips(mut calls)?
+    app.shades = shades(mut calls)?
+    app.hand.start(mut calls)?
+    if veintap.page.find("#clock-in")?.is_some() { tick(app)? }
+    app.calls = move calls
+    // An island that was there before this program has asked in vain, and asks again.
+    for inbox in ["#stir", "#told", "#point-told", "#comment-told", "#several-told"] { tell(inbox, "anyone")? }
+    app
+}
+
+fn watch(element: veintap.page.Value, attribute: str, callback: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let filter = veintap.page.WINDOW.get("Array")?.call("of", [veintap.page.text(attribute)])?
+    let _ = veintap.page.WINDOW.get("MutationObserver")?.make([callback])?.call("observe", [element, veintap.page.object([("attributeFilter", filter)])?])?
+}
+
+fn on(mut app: App, msg: Msg, args: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match msg {
+        .Nothing => {}
+        .Stir => tell("#stir", args.get("0")?.get("clientX")?.text()?)?
+        .CopyMark(i) => {
+            let is_copied = app.copy_marks[i].get("dataset")?.get("copied")?.flag()
+            veintap.page.must_find("#copy-status")?.set("textContent", veintap.page.text(if is_copied { "Copied to clipboard" } else { "" }))?
+        }
+        .Tick => tick(app)?
+        .Copy => {
+            if app.clipboard is .Some(old) { old.forget() }
+            let clipboard = args.get("0")?.get("clipboardData")?.keep()
+            clipboard.set("setData", app.set_data)?
+            app.clipboard = .Some(clipboard)
+        }
+        .SetData => if app.clipboard is .Some(clipboard) {
+            let _ = veintap.page.WINDOW.get("DataTransfer")?.get("prototype")?.get("setData")?.call("call", [clipboard, args.get("0")?, args.get("1")?])?
+            tell("#copied-in", args.get("1")?.text()?)?
+        }
+        .Theme => change_film(app.nothing)?
+        .Clip(i, what) => app.clips[i].on(what, args)?
+        .Shade(i) => app.shades[i].begin(args.get("0")?.get("detail")?)?
+        .ShadeSaid(i) => app.shades[i].on_said(args.get("0")?.get("data")?.text()?)?
+        .ShadeFailed(i) => {
+            // Without this the shader is only slower, so a browser that can't do it says nothing.
+            let _ = args.get("0")?.call("preventDefault", [])?
+            app.shades[i].end()?
+        }
+        .Compile => compile(args.get("0")?.get("data")?.text()?)?
+        .Hand(what) => app.hand.on(what, args)?
+    }
+}
+
+fn tick(app: App) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let now = veintap.page.WINDOW.get("Date")?.make([])?
+    let seconds = now.call("getHours", [])?.number() * 3600.0 + now.call("getMinutes", [])?.number() * 60.0 + now.call("getSeconds", [])?.number()
+    tell("#clock-in", "${seconds.to_u64()}")?
+    let _ = veintap.page.WINDOW.call("setTimeout", [app.tick, veintap.page.number(1000.0 - now.call("getMilliseconds", [])?.number())])?
+}
+
+fn change_film(nothing: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let films = veintap.page.WINDOW.get("document")?.call("querySelectorAll", [veintap.page.text(".film video")])?
+    let playing = veintap.page.NONE
+    let shown = veintap.page.NONE
+    for i in 0..films.get("length")?.number().to_u64() {
+        let film = films.get("$i")?
+        if !playing.is_there() && !film.get("paused")?.flag() { playing = film }
+        if !shown.is_there() && film.call("checkVisibility", [])?.flag() { shown = film }
+    }
+    if !playing.is_there() || playing.is(shown) { return }
+    let _ = playing.call("pause", [])?
+    shown.set("currentTime", playing.get("currentTime")?)?
+    // If the browser refuses, its own controls are there.
+    let _ = shown.call("play", [])?.call("catch", [nothing])?
+}
+
+@export("page_start")
+pub fn page_start() -> u64 needs { veintap.page.Page } {
+    let app = start() catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); return 0 } }
+    std.hot.box_new(app)
+}
+
+@export("page_called")
+pub fn page_called(state: u64, id: u32, args: u32) -> u32 needs { veintap.page.Page } {
+    let .Some(app) = std.hot.try_box_take<App>(state) else { return 0 }
+    try { on(mut app, app.calls.message(id), veintap.page.arguments(args))? } catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }) } }
+    let _ = std.hot.try_box_put<App>(state, move app)
+    0
+}
+
+/// The package's entry. Blood exports the functions above without a call from here.
+@export("page_root")
+pub fn root(_flag: u32) -> u32 { 1 }

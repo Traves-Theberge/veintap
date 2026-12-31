@@ -10,7 +10,7 @@ pub struct Live {
     pub copies: u64 = 0
     pub progress: f64 = 1.0
     pub is_still: bool = false
-    /// Seconds since midnight. Wasm has no clock, so page.js sends it.
+    /// Seconds since midnight. Wasm has no clock, so the page's program sends it.
     pub now: Option<u64> = .None
 }
 

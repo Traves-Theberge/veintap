@@ -23,17 +23,19 @@ fn site(root: str, lock: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process }
         download("https://raw.githubusercontent.com/anomalyco/blood-web/$revision/js/$name", sum, kept)?
         let _ = std.sys.Fs.copy_file(kept, std.path.join(gathered, name))?
     }
-    for (folder, name) in [("packages/web/js", "veintap.js"), ("packages/web/js", "demo.js"), ("docs", "guide.md"), ("docs", "libraries.md")] {
+    for (folder, name) in [("packages/web/js", "veintap.js"), ("packages/web/js", "demo.js"), ("packages/page/js", "page.js"), ("site", "start.js"), ("docs", "guide.md"), ("docs", "libraries.md")] {
         let _ = std.sys.Fs.copy_file(std.path.join(root, "$folder/$name"), std.path.join(gathered, name))?
     }
     for name in ["clips", "film"] { let _ = sync(std.path.join(root, "film/$name"), std.path.join(gathered, name), [])? }
 
-    package_workspace(root, tools, used_packages(root, ["cli", "web"])?)?
+    package_workspace(root, tools, used_packages(root, ["cli", "web", "page"])?, ["site/program"])?
     let _ = std.sys.Fs.copy_file(lock, std.path.join(tools, "package.lock"))?
     step(["blood", "pkg", "lock"], tools)?
     let veintap = std.path.join(work, "veintap")
     step(["blood", "build", "veintap.cli.main", "-o", veintap.clone()], tools)?
     step(island("veintap.web.root", std.path.join(gathered, "veintap.wasm")), tools)?
+
+    step(island("veintap.site_program.root", std.path.join(gathered, "site.wasm")), tools)?
 
     // Only site/ is copied, from a folder that holds nothing else, so that places read `site/page/...`.
     let _ = sync(std.path.join(root, "site"), std.path.join(source, "site"), ["package.lock"])?
