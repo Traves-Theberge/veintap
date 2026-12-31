@@ -14,6 +14,7 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools sample NAME              builds a library's sample page
        tools overlay-page FOLDER      builds the page that the overlay is tested in
        tools terminal NAME [WHAT]     tests a picker for apps in a terminal
+       tools try-terminal NAME        builds a terminal sample and runs it: harbor, tui, eddatui or batatui
        tools pin FOLDER VERSION       pins a copy of the project to a version of Blood
        tools fetch URL REVISION       downloads a commit once and prints its folder
        tools embed NAMESPACE FILE..   prints a Blood file that holds the text of each file
@@ -53,6 +54,7 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys
         "sample" => { if args.len() != 2 { fail Failed { message: USAGE } }; sample(root, args[1])? }
         "overlay-page" => { if args.len() != 2 { fail Failed { message: USAGE } }; overlay_page(root, args[1])? }
         "terminal" => { if args.len() < 2 || args.len() > 3 { fail Failed { message: USAGE } }; terminal(root, args[1], if args.len() == 3 { args[2].clone() } else { "test" })? }
+        "try-terminal" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_terminal(args[1])? }
         "add-vein-ui" => { if args.len() != 2 { fail Failed { message: USAGE } }; add_vein_ui(std.sys.Env.var_non_empty("VEINTAP_ROOT") ?? root.clone(), args[1])? }
         _ => { return false }
     }

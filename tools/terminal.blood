@@ -21,21 +21,21 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
         "eddatui" => Board { folder: "packages/eddatui", app: "desk", packages: ["index", "term", "html", "tui", "eddatui"], others: ["eddatui"] }
         // batatui itself is unmodified. It needs allow_ffi for its own terminal loop, which calls Blood's terminal functions.
         "batatui" => Board { folder: "adapters/batatui", app: "kitchen", packages: ["index", "term", "html"], others: ["adapter"] }
-        _ => fail Failed { message: "no terminal picker named $name: tui, eddatui or batatui" }
+        // A sample, which has no tests of its own.
+        "harbor" => Board { folder: "packages/tui", app: "harbor", packages: ["index", "term", "html", "tui"] }
+        _ => fail Failed { message: "no terminal picker named $name: tui, eddatui, batatui or harbor" }
     }
     let cache = work_folder("tui")?
     let work = std.path.join(cache, b.app)
     let skip = ["package.lock", "test"]
     for package in b.packages { let _ = sync(std.path.join(root, "packages/$package"), std.path.join(work, "packages/$package"), skip)? }
-    // VEINTAP_CLI_SOURCE and VEINTAP_TUI_APP try another command and another app. Such an app can only be built.
-    let _ = sync(variable("VEINTAP_CLI_SOURCE", std.path.join(root, "packages/cli")), std.path.join(work, "packages/cli"), skip)?
+    let _ = sync(std.path.join(root, "packages/cli"), std.path.join(work, "packages/cli"), skip)?
     if name == "eddatui" { let _ = sync(std.path.join(eddatui(cache)?, "pkg/eddatui"), std.path.join(work, "eddatui"), ["*_tests.blood"])? }
     if name == "batatui" { let _ = sync(std.path.join(root, b.folder), std.path.join(work, "adapter"), skip)? }
     let tests = "${b.app}_tests.blood"
-    let written = std.path.join(root, "${b.folder}/test/app")
-    let other = if name == "tui" { variable("VEINTAP_TUI_APP", "") } else { "" }
+    let written = std.path.join(root, if name == "harbor" { "examples/terminal/harbor" } else { "${b.folder}/test/app" })
     let source = std.path.join(work, "source")
-    let _ = sync(if other.is_empty() { written.clone() } else { other.clone() }, source, ["package.lock", tests.clone()])?
+    let _ = sync(written, source, ["package.lock", tests.clone()])?
     let _ = sync(std.path.join(root, "tests/tmux"), std.path.join(work, "tmux"), ["package.lock"])?
     let _ = sync(std.path.join(root, "${b.folder}/test/terminal"), std.path.join(work, "terminal"), ["package.lock"])?
 
@@ -53,8 +53,8 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
     step(["blood", "build", "packages/cli", "-o", "veintap-cli"], work)?
     remove_if_there(app)?
     step([std.path.join(work, "veintap-cli"), "dev", "source", "-o", "app"], work)?
-    if !other.is_empty() {
-        step(["blood", "build", "app", "-o", "app-built"], work)?
+    if name == "harbor" {
+        step(["blood", "build", "app", "-o", b.app.clone()], work)?
         return
     }
     let _ = std.sys.Fs.copy_file(std.path.join(written, tests), std.path.join(app, tests))?
@@ -78,6 +78,14 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
         }
         _ => fail Failed { message: "$what is not test, terminal, build or check" }
     }
+}
+
+/// Builds a terminal sample with the picker in it, and runs it here. The lock of the build is free again while the app is open.
+fn try_terminal(name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let app = match name { "harbor" => "harbor", "tui" => "board", "eddatui" => "desk", "batatui" => "kitchen", _ => fail Failed { message: "no terminal sample named $name: harbor, tui, eddatui or batatui" } }
+    let root = std.sys.Env.var_non_empty("VEINTAP_ROOT") ?? fail Failed { message: "start this with scripts/tools.sh" }
+    step([std.path.join(root, "scripts/blood.sh"), "terminal", name.clone(), "build"], root)?
+    step([std.path.join(work_folder("tui")?, "$app/$app")], ".")?
 }
 
 /// A clone of eddatui. EDDATUI names another to test with.
