@@ -48,7 +48,7 @@ fn install_ui() needs { std.sys.Fs } fails { std.sys.IoError } {
     put("/tools/packages/overlay/package.blood", "Package {\n    deps: [\n        Dep { name: \"ui\" }\n        Dep { name: \"ui.web\" }\n    ]\n    test_deps: [Dep { name: \"motion\" }]\n}\n")?
     put("/tools/packages/overlay/native.blood", "native")?
     put("/tools/packages/overlay/surface.blood", "surface")?
-    put("/tools/packages/overlay/js/overlay.js", "overlay")?
+    for name in OVERLAY_FILES { put("/tools/packages/overlay/js/$name", name)? }
 }
 
 fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } { std.sys.Fs.read_text(path)? }
@@ -129,7 +129,7 @@ test "a browser app gets the picker around its surface, and overlay.js before ho
         assert read("/app-dev/veintap/overlay/surface.blood")? == "surface"
         assert read("/app-dev/veintap/overlay/package.blood")?.contains("ui.web")
         assert read("/app-dev/site/index.html")?.contains("<script type=\"module\" src=\"js/overlay.js\"></script><script type=\"module\" src=\"js/host.js\">")
-        assert read("/app-dev/site/js/overlay.js")? == "overlay"
+        for name in OVERLAY_FILES { assert read("/app-dev/site/js/$name")? == name }
         assert !read("/app-dev/site/index.html")?.contains("veintap.js")
         assert read("/app-dev/site/about.html")?.contains("veintap.js")
         assert said()?.contains("ui.web.Surface of frame.blood")

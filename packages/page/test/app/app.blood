@@ -1,7 +1,7 @@
 namespace veintap.page_test
 
 @derive(Copy, Eq)
-enum Msg { Click, Focus, Later, Compare, Crash, Free }
+enum Msg { Click, Focus, Later, Compare, Crash, Free, Refuse, Asked }
 
 struct App { callbacks: veintap.page.Callbacks<Msg>, count: u64, button: veintap.page.Value }
 
@@ -35,10 +35,13 @@ fn start() -> App needs { veintap.page.Page } fails { veintap.page.Thrown } {
     say("null", if veintap.page.NULL.keep().is_there() || veintap.page.NONE.keep().is_there() { "there" } else { "nothing" })?
     say("list", veintap.page.list([veintap.page.number(1.0), veintap.page.text("b")])?.call("join", [veintap.page.text("-")])?.text()?)?
     // The page runs this once the program is done, so the callback that it causes isn't late.
-    let _ = veintap.page.WINDOW.call("queueMicrotask", [button.bind("dispatchEvent", [veintap.page.WINDOW.get("Event")?.make([veintap.page.text("free")])?])?])?
+    button.soon("dispatchEvent", [veintap.page.WINDOW.get("Event")?.make([veintap.page.text("free")])?])?
     button.on("free", calls.add(.Free))?
     // For the page: while the program is at work, a callback gives no answer.
     veintap.page.WINDOW.set("compare", calls.add(.Compare))?
+    veintap.page.WINDOW.set("refuse", calls.add(.Refuse))?
+    let _ = veintap.page.open("/nowhere")?.call("then", [calls.add(.Asked)])?
+    say("followed", if veintap.page.open("#there")?.is_there() { "asked" } else { "a link" })?
     let _ = veintap.page.WINDOW.call("setTimeout", [calls.add(.Later), veintap.page.number(0.0), veintap.page.text("after")])?
     App { callbacks: calls, count: 0, button: button.keep() }
 }
@@ -65,6 +68,9 @@ fn on(mut app: App, msg: Msg, args: veintap.page.Value) -> veintap.page.Value ne
         .Later => say("later", args.get("0")?.text()?)?
         .Compare => return veintap.page.number(args.get("0")?.number() - args.get("1")?.number())
         .Free => say("free", "heard")?
+        // Whoever called gets this error.
+        .Refuse => { let _ = veintap.page.WINDOW.get("JSON")?.call("parse", [veintap.page.text("{")])? }
+        .Asked => say("asked", args.get("0")?.get("status")?.text()?)?
         .Crash => {
             let empty: Vec<u64> = []
             say("crash", "${empty[app.count]}")?
@@ -82,7 +88,8 @@ pub fn page_start() -> u64 needs { veintap.page.Page } {
 @export("page_called")
 pub fn page_called(state: u64, id: u32, args: u32) -> u32 needs { veintap.page.Page } {
     let .Some(app) = std.hot.try_box_take<App>(state) else { return 0 }
-    let answer = on(mut app, app.callbacks.message(id), veintap.page.arguments(args)) catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); veintap.page.NONE } }
+    let msg = app.callbacks.message(id)
+    let answer = on(mut app, msg, veintap.page.arguments(args)) catch { veintap.page.Thrown { message } => { if msg == .Refuse { veintap.page.pass_on() } else { let _ = veintap.page.report(veintap.page.Thrown { message }) }; veintap.page.NONE } }
     let _ = std.hot.try_box_put<App>(state, move app)
     answer.answer()
 }

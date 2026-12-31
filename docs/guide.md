@@ -176,7 +176,7 @@ blood run
 
 On Linux and WSL, Blood opens a window only when it finds the headers of Wayland, XCB, xkbcommon, FreeType, HarfBuzz and Fontconfig, and `wgpu-native`. If your own app opens its window, so does the copy.
 
-**In a browser.** The picker goes around the `ui.web.Surface`, and Blood's `host.js` gets a file `overlay.js` beside it. That works for an app that keeps its surface as Blood's own example, `tools/ui-preview`, does. Build the wasm file of the copy as you do your app's, and serve the folder of the page, for example with `veintap serve my-app-dev/page`. If your build copies `host.js` to another folder, copy `overlay.js` with it.
+**In a browser.** The picker goes around the `ui.web.Surface`, and Blood's `host.js` gets three files beside it: `overlay.js`, `page.js` and `overlay.wasm`. That works for an app that keeps its surface as Blood's own example, `tools/ui-preview`, does. Build the wasm file of the copy as you do your app's, and serve the folder of the page, for example with `veintap serve my-app-dev/page`. If your build copies `host.js` to another folder, copy those three with it.
 
 The keys and the menu are those of the web picker. What you copy names your own line first, and then the line of the library that draws the part:
 

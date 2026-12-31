@@ -52,14 +52,14 @@ while veintap.overlay.turn_with(mut grab, mut state, mut window, mut scene, even
    }
    ```
 
-3. Put `overlay.js`, which `veintap dev` writes, beside Blood's `host.js`, and load it first:
+3. Put `overlay.js`, `page.js` and `overlay.wasm`, which `veintap dev` writes, beside Blood's `host.js`, and load the first of them before it:
 
    ```html
    <script type="module" src="overlay.js"></script>
    <script type="module" src="host.js"></script>
    ```
 
-`overlay.js` forwards what `host.js` leaves out (shortcuts, key releases, the right button), writes the clipboard and stores the toolbar's place. `browser_grab()` sets `confirms_copy: true`, so that "Copied" waits for the clipboard. A page that steps the surface itself imports `connect` from the file instead.
+`overlay.js` only starts `overlay.wasm`, a Blood program made from [`veintap.surface`](../surface). That forwards what `host.js` leaves out (shortcuts, key releases, the right button), writes the clipboard and stores the toolbar's place. `browser_grab()` sets `confirms_copy: true`, so that "Copied" waits for the clipboard. A page that steps the surface itself imports `connect` from `overlay.js` instead.
 
 ## Controls
 

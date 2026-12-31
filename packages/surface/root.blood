@@ -1,0 +1,115 @@
+/// Joins the app's program to its overlay. `js/overlay.js` of `veintap.overlay` starts this.
+namespace veintap.surface
+
+@derive(Copy)
+enum Heard { Resize, KeyDown, KeyUp, Blur, Move, Down, Up, Menu, Paste }
+
+@derive(Copy)
+enum Msg { Join, Connect, LastMove, Open, Step, CloseHost, Event(u64, Heard), Answer(u64, u32), Opened(u64), Mods(u64), After(u64), Close(u64) }
+
+struct App {
+    calls: veintap.page.Callbacks<Msg>
+    shared: veintap.page.Value
+    surfaces: Vec<Surface> = []
+    /// The app that host.js runs: its own functions, and which of the surfaces it is.
+    real: veintap.page.Value = veintap.page.NONE
+    host: Option<u64> = .None
+    /// Where the pointer was last.
+    last: veintap.page.Value = veintap.page.NONE
+}
+
+fn start() -> App needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let calls: veintap.page.Callbacks<Msg> = veintap.page.callbacks()
+    let shared = veintap.page.given()
+    shared.set("join", calls.add(.Join))?
+    shared.set("connect", calls.add(.Connect))?
+    App { calls, shared: shared.keep() }
+}
+
+/// Gives host.js an app whose steps also have the overlay's events, if the app has an overlay.
+fn App.join(mut a: App, result: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let instance = result.get("instance")?
+    let real = if instance.is_there() { instance.get("exports")? } else { veintap.page.NONE }
+    if !real.is_there() || !real.get("overlay_call")?.is_there() || !real.get("step_surface")?.is_there() { return result }
+    let _ = veintap.page.WINDOW.call("addEventListener", [veintap.page.text("pointermove"), a.calls.add(.LastMove), veintap.page.flag(true)])?
+    let exports = veintap.page.WINDOW.get("Object")?.call("assign", [veintap.page.object([])?, real])?
+    for (name, msg) in [("open_surface", Msg.Open), ("step_surface", Msg.Step), ("close_surface", Msg.CloseHost)] { exports.set(name, a.calls.add(msg))? }
+    a.real = real.keep()
+    a.shared.set("real", real)?
+    a.shared.set("exports", exports)?
+    veintap.page.object([("module", result.get("module")?), ("instance", veintap.page.object([("exports", exports)])?)])?
+}
+
+fn App.connect(mut a: App, given: veintap.page.Value) -> u64 needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let i = a.surfaces.len()
+    a.surfaces.push(Surface.new(given, i, mut a.calls)?)
+    i
+}
+
+fn App.on(mut a: App, msg: Msg, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let first = args.get("0")?
+    match msg {
+        .Join => return a.join(first)?
+        // For a page that steps the app itself. It calls `mods` on each pointer event that it sends, and `after` when a step is done.
+        .Connect => {
+            let i = a.connect(first)?
+            return veintap.page.object([("mods", a.calls.add(.Mods(i))), ("after", a.calls.add(.After(i))), ("close", a.calls.add(.Close(i)))])?
+        }
+        .LastMove => if first.get("isTrusted")?.flag() {
+            a.last.forget()
+            a.last = veintap.page.object([("clientX", first.get("clientX")?), ("clientY", first.get("clientY")?), ("pointerId", first.get("pointerId")?)])?.keep()
+        }
+        .Open => {
+            let handle = a.real.get("open_surface")?.call("apply", [veintap.page.NONE, args])?
+            if handle.flag() {
+                let surface = veintap.page.WINDOW.get("document")?.call("getElementById", [veintap.page.text("surface")])?
+                a.host = .Some(a.connect(veintap.page.object([("surface", surface), ("exports", a.real), ("handle", handle)])?)?)
+            }
+            return handle
+        }
+        .Step => if a.host is .Some(i) { return a.surfaces[i].step_all(args)? } else { return a.real.get("step_surface")?.call("apply", [veintap.page.NONE, args])? }
+        .CloseHost => {
+            if a.host is .Some(i) { a.surfaces[i].close()? }
+            a.host = .None
+            return a.real.get("close_surface")?.call("apply", [veintap.page.NONE, args])?
+        }
+        .Event(i, heard) => a.surfaces[i].on(heard, first, a.last)?
+        .Answer(i, id) => a.answer(i, id)?
+        .Opened(i) => {
+            // The address, and then a response or an error.
+            let response = args.get("1")?
+            let status = response.get("status")?
+            if response.get("ok")?.flag() { return veintap.page.NONE }
+            let _ = veintap.page.WINDOW.get("console")?.call("warn", [veintap.page.text("veintap: couldn't open ${first.text()?}: ${if status.is_there() { status.text()? } else { response.text()? }}")])?
+            a.answer(i, OPEN_FAILED)?
+        }
+        .Mods(i) => return code(a.surfaces[i].with_mods(first.number().to_u32(), args.number_of("1").to_u32()))
+        .After(i) => a.surfaces[i].after()?
+        .Close(i) => a.surfaces[i].close()?
+    }
+    veintap.page.NONE
+}
+
+fn App.answer(mut a: App, i: u64, id: u32) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = a.surfaces[i].call(id, 0, 0)?
+    a.surfaces[i].go(a.last, 0, 0, 0.0, 0.0)?
+}
+
+@export("page_start")
+pub fn page_start() -> u64 needs { veintap.page.Page } {
+    let app = start() catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); return 0 } }
+    std.hot.box_new(app)
+}
+
+@export("page_called")
+pub fn page_called(state: u64, id: u32, args: u32) -> u32 needs { veintap.page.Page } {
+    let .Some(app) = std.hot.try_box_take<App>(state) else { return 0 }
+    // An error of the app's program is for host.js, which shows it.
+    let answer = app.on(app.calls.message(id), veintap.page.arguments(args)) catch { veintap.page.Thrown { .. } => { veintap.page.pass_on(); veintap.page.NONE } }
+    let _ = std.hot.try_box_put<App>(state, move app)
+    answer.answer()
+}
+
+/// The package's entry. Blood exports the functions above without a call from here.
+@export("page_root")
+pub fn root(_flag: u32) -> u32 { 1 }

@@ -64,6 +64,7 @@ const open = async () => {
   await page.keyboard.press("Control+o");
   await wait(200);
 };
+const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
 const query = (index) => new URL(asked[index], "http://x").searchParams;
 
 beforeEach(async () => {
@@ -71,7 +72,7 @@ beforeEach(async () => {
   warnings = [];
   answer = 200;
   await page?.close();
-  page = await browser.newPage({ viewport: { width: 720, height: 760 } });
+  page = await browser.newPage({ viewport: { width: 720, height: 760 }, permissions: ["clipboard-read", "clipboard-write"] });
   page.on("console", (message) => message.type() === "warning" && /veintap/.test(message.text()) && warnings.push(message.text()));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.waitForFunction(() => window.veintapHost && window.veintapFrame?.runs.length > 1);
@@ -180,4 +181,65 @@ test("the outline has the colour that hue gives", async () => {
     return count;
   }, image);
   assert.ok(blues > 40, `${blues} pixels`);
+});
+
+test("a click writes the clipboard, and says so when it is written", async () => {
+  await hover(/^Clicked/);
+  await chord();
+  await page.mouse.click(...at(await until(/^Clicked/)));
+  await until(/^Copied/);
+  assert.match(await clipboard(), /Clicked[^]*my app\/#1 Blüte & søn\.blood/);
+});
+
+test("a clipboard that refuses is said, and the app goes on", async () => {
+  await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(Error("no"))));
+  await hover(/^Clicked/);
+  await chord();
+  await page.mouse.click(...at(await until(/^Clicked/)));
+  await until(/copy|failed/i);
+  assert.equal((await runs()).some(({ text }) => /^Copied/.test(text)), false);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  const before = await ticks();
+  await wait(400);
+  assert.ok((await ticks()) > before);
+});
+
+test("the right button opens the picker's menu and not the browser's", async () => {
+  await page.evaluate(() => addEventListener("contextmenu", ({ defaultPrevented }) => (window.shown = !defaultPrevented)));
+  await hover(/^Clicked/);
+  await page.mouse.click(...at(await until(/^Clicked/)), { button: "right" });
+  assert.equal(await page.evaluate(() => window.shown), true);
+  await chord();
+  await page.evaluate(() => delete window.shown);
+  await page.mouse.click(...at(await until(/^Clicked/)), { button: "right" });
+  await until(/^New ticket/);
+  assert.equal(await page.evaluate(() => window.shown), undefined);
+});
+
+test("text is pasted into a comment", async () => {
+  await page.evaluate(() => navigator.clipboard.writeText("größer 🩸"));
+  await hover(/^Clicked/);
+  await chord();
+  await page.keyboard.press("Enter");
+  await wait(150);
+  await page.keyboard.press("Control+v");
+  await until(/größer/);
+  await page.keyboard.press("Enter");
+  await until(/^Copied/);
+  assert.match(await clipboard(), /größer 🩸/);
+});
+
+test("an app that fails tells the page, and not the picker", async () => {
+  const errors = [];
+  page.on("pageerror", ({ message }) => errors.push(message));
+  const thrown = await page.evaluate(() => {
+    try {
+      window.veintapHost.exports.step_surface();
+      return "nothing";
+    } catch (error) {
+      return error.constructor.name;
+    }
+  });
+  assert.notEqual(thrown, "nothing", String(errors));
 });

@@ -45,7 +45,15 @@ fn package_workspace(root: str, to: str, names: [str], others: [str] = []) needs
         let _ = sync(std.path.join(root, path), std.path.join(to, path), ["package.lock"])?
         members.push(path.clone())
     }
-    write(std.path.join(to, "workspace.blood"), workspace_text(members, pinned(settings)?, grants_of(settings)?))?
+    // Blood refuses permissions for its web server in a workspace where no package uses it.
+    let serves = false
+    for member in members { if std.sys.Fs.read_text(std.path.join(to, "$member/package.blood"))?.contains("name: \"http\"") { serves = true } }
+    write(std.path.join(to, "workspace.blood"), workspace_text(members, pinned(settings)?, if serves { grants_of(settings)? } else { "" }))?
+}
+
+/// The scripts that start the page's side of the picker in `ui` apps. `overlay.wasm`, which they start, goes beside them.
+fn place_overlay_scripts(packages: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for (from, name) in [("overlay/js/overlay.js", "overlay.js"), ("page/js/page.js", "page.js")] { let _ = std.sys.Fs.copy_file(std.path.join(packages, from), std.path.join(to, name))? }
 }
 
 fn workspace_text(members: [str], version: str, grants: str) -> str {
@@ -86,7 +94,7 @@ fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.F
     defer { let _ = try remove_if_there(work) }
     let built = std.path.join(work, "built")
     std.sys.Fs.make_dir_all(built)?
-    package_workspace(root, work, used_packages(root, ["cli", "web", "hands"])?)?
+    package_workspace(root, work, used_packages(root, ["cli", "web", "hands", "surface"])?)?
     // Veintap is built with the Blood that builds your apps.
     let own = pinned(std.sys.Fs.read_text(std.path.join(work, "workspace.blood"))?)?
     let version = variable("BLOOD_VERSION", own)
@@ -108,12 +116,13 @@ fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.F
         }
     }
     std.sys.Fs.make_dir_all(std.path.join(built, "packages/overlay/js"))?
-    let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/overlay/js/overlay.js"), std.path.join(built, "packages/overlay/js/overlay.js"))?
+    place_overlay_scripts(std.path.join(root, "packages"), std.path.join(built, "packages/overlay/js"))?
 
     step(["blood", "pkg", "lock"], work)?
     step(["blood", "build", "veintap.cli.main", "-o", "built/$program"], work)?
     step(island("veintap.web.root", "built/veintap.wasm"), work)?
     step(island("veintap.hands.root", "built/hands.wasm"), work)?
+    step(island("veintap.surface.root", "built/packages/overlay/js/overlay.wasm"), work)?
 
     std.sys.Fs.make_dir_all(share)?
     // A running program can't be written over, but it can be replaced.

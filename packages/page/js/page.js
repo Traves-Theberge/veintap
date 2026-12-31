@@ -19,6 +19,7 @@ export const start = async (url, onCrash = (error) => console.error("page.js: th
   let wasm;
   let state;
   let thrown;
+  let passed;
   let read;
   let isInside = false;
   let isDead = false;
@@ -64,13 +65,19 @@ export const start = async (url, onCrash = (error) => console.error("page.js: th
     if (isDead) return;
     // The program is at work, and what it did to the page caused this, as `focus()` does. It hears of it next.
     if (isInside) return void waiting.push([id, args]);
+    let answer;
+    let error;
     try {
-      const answer = call(id, args);
+      answer = call(id, args);
+      error = passed;
       catchUp();
-      return answer;
-    } catch (error) {
-      onCrash(error);
+    } catch (crash) {
+      return void onCrash(crash);
+    } finally {
+      passed = undefined;
     }
+    if (error) throw error[0];
+    return answer;
   };
 
   const env = {
@@ -113,6 +120,7 @@ export const start = async (url, onCrash = (error) => console.error("page.js: th
     page_measure: (number) => guard(() => (read = bytes.encode(String(at(number)))).length),
     page_read: (to, length) => new Uint8Array(wasm.memory.buffer, to >>> 0, length).set(read),
     page_thrown: () => give(thrown),
+    page_pass_on: () => void (passed = [thrown]),
     page_callback: (id) => keep((...args) => run(id, args)),
     page_keep: (number) => keep(at(number)),
     page_drop(number) {

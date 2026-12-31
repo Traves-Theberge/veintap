@@ -1,7 +1,7 @@
 namespace checks
 
 /// Each line that the program writes when it starts, and what it must say.
-const WRITTEN: [(str, str); 18] = [
+const WRITTEN: [(str, str); 20] = [
     ("missing-program", "refused")
     ("text", "blüte 🩸")
     ("number", "7.5")
@@ -18,6 +18,8 @@ const WRITTEN: [(str, str); 18] = [
     ("null", "nothing")
     ("list", "1-b")
     ("free", "heard")
+    ("followed", "a link")
+    ("asked", "404")
     ("started", "yes")
     ("later", "after")
 ]
@@ -47,6 +49,9 @@ fn checks(mut page: veintap.chrome.Page) needs { std.sys.Clock, std.sys.Net, std
     for (name, wanted) in WRITTEN { line(mut page, name, wanted)? }
     let sorted = page.text("[3, 1, 2].sort(compare).join()")?
     if sorted != "1,2,3" { fail veintap.chrome.Failed { message: "a callback's answers sorted a list to $sorted" } }
+    // The page's error reaches the caller once, and the program goes on.
+    let refused = page.text("(() => { try { refuse(); return 'nothing' } catch (error) { return error.name + compare(3, 1) } })()")?
+    if refused != "SyntaxError2" { fail veintap.chrome.Failed { message: "an error that was passed on came as $refused" } }
     click(mut page, "button")?
     line(mut page, "click-1", "click")?
     line(mut page, "focus", "after 1")?

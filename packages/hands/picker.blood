@@ -71,11 +71,6 @@ struct Picker {
     writes: Vec<Write> = []
 }
 
-/// A function that the page calls without this program, so that what it causes finds the program free.
-fn soon(v: veintap.page.Value, name: str, args: [veintap.page.Value]) needs { veintap.page.Page } fails { veintap.page.Thrown } { let _ = veintap.page.WINDOW.call("queueMicrotask", [v.bind(name, args)?])? }
-
-fn integer(n: i64) -> veintap.page.Value needs { veintap.page.Page } { veintap.page.number(n.to_f64()) }
-
 fn Picker.send(mut p: Picker, name: str, data: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
     if !p.app.is_there() { return }
     let _ = p.app.call("notify", [veintap.page.number(HOST_PORT), veintap.page.number(0.0), veintap.page.text("$name\n$data")]) catch { veintap.page.Thrown { message } => return p.stop(message)? }
@@ -251,8 +246,8 @@ fn Picker.tell_left(p: Picker, hovered: [veintap.page.Value]) needs { veintap.pa
     for (kind, name) in [("PointerEvent", "pointer"), ("MouseEvent", "mouse")] {
         let class = veintap.page.WINDOW.get(kind)?
         let out = veintap.page.object([("bubbles", veintap.page.flag(true)), ("cancelable", veintap.page.flag(true)), ("composed", veintap.page.flag(true)), ("relatedTarget", now)])?
-        soon(left[0], "dispatchEvent", [class.make([veintap.page.text("${name}out"), out])?])?
-        for el in left { soon(el, "dispatchEvent", [class.make([veintap.page.text("${name}leave"), veintap.page.object([("relatedTarget", now)])?])?])? }
+        left[0].soon("dispatchEvent", [class.make([veintap.page.text("${name}out"), out])?])?
+        for el in left { el.soon("dispatchEvent", [class.make([veintap.page.text("${name}leave"), veintap.page.object([("relatedTarget", now)])?])?])? }
     }
 }
 
@@ -345,7 +340,7 @@ fn Picker.focus(mut p: Picker, selector: str) needs { veintap.page.Page } fails 
 /// While the page is held still, it hears nothing of this. Otherwise it does, and what it does then must find this program free.
 fn Picker.give_focus(p: Picker, el: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
     let quietly = veintap.page.object([("preventScroll", veintap.page.flag(true))])?
-    if p.is_frozen { let _ = el.call("focus", [quietly])? } else { soon(el, "focus", [quietly])? }
+    if p.is_frozen { let _ = el.call("focus", [quietly])? } else { el.soon("focus", [quietly])? }
 }
 
 fn Picker.restore_focus(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
@@ -356,20 +351,9 @@ fn Picker.restore_focus(mut p: Picker) needs { veintap.page.Page } fails { veint
     p.prior_focus = veintap.page.NONE
 }
 
-/// An address on this server is its own "open in editor" request; any other is a link to an editor.
 fn Picker.open(p: Picker, url: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
-    if url.starts_with("/") {
-        let _ = veintap.page.WINDOW.call("fetch", [veintap.page.text(url)])?.call("then", [p.ours.opened.call("bind", [veintap.page.NONE, veintap.page.text(url)])?, p.ours.unopened.call("bind", [veintap.page.NONE, veintap.page.text(url)])?])?
-        return
-    }
-    let link = veintap.page.WINDOW.get("document")?.call("createElement", [veintap.page.text("a")])?
-    link.set("href", veintap.page.text(url))?
-    let small = url.lower()
-    if small.starts_with("http:") || small.starts_with("https:") {
-        link.set("target", veintap.page.text("_blank"))?
-        link.set("rel", veintap.page.text("noopener noreferrer"))?
-    }
-    let _ = link.call("click", [])?
+    let asked = veintap.page.open(url)?
+    if asked.is_there() { let _ = asked.call("then", [p.ours.opened.call("bind", [veintap.page.NONE, veintap.page.text(url)])?, p.ours.unopened.call("bind", [veintap.page.NONE, veintap.page.text(url)])?])? }
 }
 
 fn Picker.not_opened(mut p: Picker, url: str, reason: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
