@@ -212,6 +212,6 @@ jobs:
           case "${{ matrix.page }}" in
             web) SHARDS=2 TIMEOUT_MS=300000 node packages/web/test/browser.mjs ;;
             guide) node --test tests/guide/browser.mjs ;;
-            ui) ./scripts/blood.sh ui chrome; PAGE="$RUNNER_TEMP/overlay/page" node --test packages/overlay/test/browser.mjs ;;
+            ui) ./scripts/blood.sh ui chrome; NO_GPU=1 PAGE="$RUNNER_TEMP/overlay/page" node --test packages/overlay/test/browser.mjs ;;
             *) node --test packages/compat/${{ matrix.page }}/browser.mjs ;;
           esac

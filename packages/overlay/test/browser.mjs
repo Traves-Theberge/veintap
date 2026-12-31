@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { extname, join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
+import { CHROME_ARGS } from "../../../examples/page.mjs";
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || "playwright-core");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm" };
@@ -29,7 +30,7 @@ before(async () => {
     }
   });
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  browser = await chromium.launch({ channel: "chrome", args: ["--enable-unsafe-webgpu"] });
+  browser = await chromium.launch({ channel: "chrome", args: CHROME_ARGS });
 });
 after(async () => {
   await browser?.close();
