@@ -6,7 +6,7 @@ Package {
     test_caps: [.Fs]
     deps: [
         Dep { name: "veintap.compat" }
-        Dep { name: "material", source: .Git { url: "https://github.com/sargunv/blood-material", rev: "c3a970cc261aef2840d6a733e2a8ea66972ac97d", path: "lib" }, caps: [] }
+        Dep { name: "material", source: .Git { url: "https://github.com/sargunv/blood-material", rev: "c3a970cc261aef2840d6a733e2a8ea66972ac97d", path: "lib" }, allow_ffi: true, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
     ]

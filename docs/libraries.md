@@ -9,7 +9,7 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 - **In progress**: being built and tested. Expect gaps.
 - **Planned**: not started.
 
-**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. We test them on 0.0.25, 0.0.26, 0.0.27 and 0.0.28, every week. Where a library doesn't build with one yet, its row links to the update or to what is missing.
+**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. We test them on 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29, every week. On 0.0.29, give a library that draws with `ui` `allow_ffi: true` in your app's `deps`, or `blood pkg` answers `FfiEscalation`. Older versions accept it too. Where a library doesn't build with one yet, its row links to the update or to what is missing.
 
 We test the libraries that draw with `ui` one component at a time, in Chrome and in windows without a screen. On a real screen we try one app, made with `ui.kit`, on Linux (X11 and Wayland), macOS and Windows. [The results](../packages/compat/README.md) say what fails.
 
@@ -19,7 +19,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web) | **Works** | |
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | **Works** | HTML templates |
-| [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. From Blood 0.0.26, its package `auth` needs a commit with [our update](https://github.com/tsiresymila1/vein/pull/5), which came after 0.14.1. On Blood 0.0.28, VeinJs itself doesn't build yet: `http` now asks for `tls.Tls` |
+| [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. From Blood 0.0.26, its package `auth` needs a commit with [our update](https://github.com/tsiresymila1/vein/pull/5), which came after 0.14.1. From Blood 0.0.27, VeinJs itself doesn't build yet: `http` now asks for `tls.Tls` |
 | [Oxy](https://github.com/mysbryce/oxy), web pages | Tested | HTML files. Not tried in Oxy's own window yet |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | In progress | Its `html"…"` pages have no source yet |
 | [Lyn](https://github.com/lynjsx/lyn-blood) | In progress | [An update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 is with its author. Has its own markup files. [What is missing](https://github.com/Traves-Theberge/veintap/issues/17) |

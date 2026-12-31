@@ -30,7 +30,7 @@ fn compat(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs,
     let members: Vec<str> = ["packages/veintap", "packages/index", "packages/overlay", HARNESS, "packages/compat/$name"]
     let how = copied(name, is_newer, version)? ?? Copied { url: "", revision: "", members: [] }
     if !how.url.is_empty() {
-        let source = vendored(root, name, how, cache, work, is_newer)?
+        let source = vendored(root, name, how, cache, work, is_newer, version)?
         let changes = output(["diff", "-ru", "--exclude", ".git", source, std.path.join(work, "vendor")], work)?
         write(std.path.join(work, "changes.diff"), changes.text)?
         let count: u64 = 0
@@ -94,11 +94,11 @@ fn copy_veintap(root: str, work: str, skip: [str]) needs { std.sys.Env, std.sys.
 }
 
 /// Makes the changed copy of a library in `work`/vendor, and returns the folder of the library as published.
-fn vendored(root: str, name: str, how: Copied, cache: str, work: str, is_newer: bool) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn vendored(root: str, name: str, how: Copied, cache: str, work: str, is_newer: bool, version: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let source = fetch(cache, how.url, how.revision)?
     let to = std.path.join(work, "vendor")
     let _ = sync(source, to, [".git", "/workspace.blood"], .All)?
-    change(root, name, to, is_newer)?
+    change(root, name, to, is_newer, version)?
     source
 }
 

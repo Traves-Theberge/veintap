@@ -1,12 +1,12 @@
 # ZrowUI
 
-Points at a part of a [ZrowUI](https://github.com/StringNick/zrowui) app and copies the line that made it. Needs Blood 0.0.28, as ZrowUI does.
+Points at a part of a [ZrowUI](https://github.com/StringNick/zrowui) app and copies the line that made it. Needs Blood 0.0.28 or newer, as ZrowUI does.
 
 It works in an app that has a frame loop of its own, as our sample in the browser does. It can't be added yet to an app that starts with ZrowUI's `run`, `run_app` or `run_of`: [what that takes](https://github.com/Traves-Theberge/veintap/issues/75).
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains` and `bubblewrap` installed:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.28 or 0.0.29 in `~/toolchains` and `bubblewrap` installed:
 
 ```sh
 ./scripts/blood.sh sample zrowui
@@ -46,7 +46,7 @@ let veintap = veintap.zrowui.Veintap.of([veintap.zrowui.mark.File { name: "src/a
 
 ## Tested
 
-With ZrowUI `89558ec` and Blood 0.0.28. The tests run in a session without a window, and point at everything on the page, in the dialog, the question, the menu and both sheets. Every component is picked and leads to its line, and the outline has the place of its part, also after scrolling. The same page was tried in Chrome.
+With ZrowUI `89558ec` and Blood 0.0.28 and 0.0.29. The tests run in a session without a window, and point at everything on the page, in the dialog, the question, the menu and both sheets. Every component is picked and leads to its line, and the outline has the place of its part, also after scrolling. The same page was tried in Chrome.
 
 ## Missing
 

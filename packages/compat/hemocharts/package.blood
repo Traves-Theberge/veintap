@@ -7,7 +7,7 @@ Package {
     deps: [
         Dep { name: "veintap.compat" }
         Dep { name: "hemocharts", source: .Git { url: "https://github.com/fcaravaca/hemocharts", rev: "58c9d4a475e6cd40444821367fbc9bc5a70cb166", path: "packages/core" }, caps: [] }
-        Dep { name: "hemocharts.ui", source: .Git { url: "https://github.com/fcaravaca/hemocharts", rev: "58c9d4a475e6cd40444821367fbc9bc5a70cb166", path: "packages/ui" }, caps: [] }
+        Dep { name: "hemocharts.ui", source: .Git { url: "https://github.com/fcaravaca/hemocharts", rev: "58c9d4a475e6cd40444821367fbc9bc5a70cb166", path: "packages/ui" }, allow_ffi: true, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
     ]
