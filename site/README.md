@@ -18,16 +18,22 @@
 | `demo/controls.blood`, `popup.blood`, `live.blood`, `readout.blood` | The demo page's other moving parts |
 | `program/` | The site's program, which works with the page itself through [`veintap.page`](../packages/page/page.blood): the demo's hand, the copied text, the clock, the clips |
 | `start.js` | Starts it |
-| `images.mjs` | Redraws the social image and touch icon |
+| `test/checks/`, `test/server/` | The tests, which use the built site in Chrome, and the server that shows it as GitHub Pages does |
+| `test/checks/images.blood` | Redraws the social image and touch icon |
 
 ## Build and test
 
 ```sh
-./scripts/blood.sh site   # in the folder above; writes dist/site
-PLAYWRIGHT=/path/to/node_modules/playwright-core node --test site/test/site.mjs
+./scripts/blood.sh site                # in the folder above; writes dist/site
+./scripts/blood.sh site-tests          # uses dist/site in Chrome; with home, demo, guide or fit, only those tests
+./scripts/blood.sh site-images         # draws public/social.png and public/apple-touch-icon.png again; then build again
 ```
 
-`SHOTS=/some/folder` also writes screenshots. `VEINTAP_REV` sets the revision that links to the source name; the default is `main`. The lines are right only for the revision the site was built from, so the workflow sets it to the commit.
+`CHROME` names the browser, and `SHOTS=/some/folder` also writes screenshots.
+
+How fast the scenes run is judged only on a computer with a graphics card. Without one, as in WSL, the tests only print it.
+
+`VEINTAP_REV` sets the revision that links to the source name; the default is `main`. The lines are right only for the revision the site was built from, so the workflow sets it to the commit.
 
 The site is dark unless a visitor picks light with its switch: a browser can't tell "no preference" from light.
 

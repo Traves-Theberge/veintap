@@ -1,0 +1,50 @@
+/// Draws social.png and apple-touch-icon.png in site/public from the built site: the headline, bled, with the logo, and the favicon's drop.
+namespace checks
+
+const PUBLIC: str = "site/public"
+const SOCIAL: (u32, u32) = (1200, 630)
+const SHADERS_MS: i64 = 30000
+const ICON_PX: u32 = 180
+const SOCIAL_LOOK: str = """
+  body { overflow: hidden } main * { visibility: hidden } .headline, .headline * { visibility: visible }
+  .headline { position: fixed; inset: 76px auto auto 50%; translate: -50%; transform: none !important; font-size: 136px !important; z-index: 99 }
+  .shell, .window, .staged, .stage { animation: none; position: static !important; overflow: visible !important }
+  .social { position: fixed; inset: auto 0 36px; z-index: 100; display: flex; align-items: center; justify-content: center; gap: 22px; font: 500 30px/40px Geist; color: #fbeeea; visibility: visible !important }
+  .social img { height: 66px; visibility: visible !important }
+"""
+const ICON_PAGE: str = "<body style=\"margin:0;display:grid;place-items:center;height:180px;background:#0d0304\"><img width=\"124\" height=\"124\" src=\"/veintap/favicon.svg\">"
+
+fn images(project: Project, mut h: Hand) needs { Used } {
+    h.takes("the social image is drawn")
+    h.ends(try draw_social(project, mut h))
+    h.takes("the touch icon is drawn")
+    h.ends(try draw_icon(project, mut h))
+}
+
+fn draw_social(project: Project, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    // With less motion, the headline has bled from the start.
+    h.opens(View { width: SOCIAL.0, height: SOCIAL.1, is_still: true })?
+    // Until its shaders are ready, a plain picture stands for the blood behind the page.
+    h.waits("document.querySelector('.flood.is-drawn')", SHADERS_MS)?
+    h.run("
+        const style = document.head.appendChild(document.createElement('style'))
+        style.textContent = ${std.json.encode(SOCIAL_LOOK)}
+        const social = document.createElement('p')
+        social.className = 'social'
+        const logo = social.appendChild(document.createElement('img'))
+        logo.src = '/veintap/logo.svg'
+        social.append(' ' + document.querySelector('meta[name=\"description\"]').content)
+        document.body.append(social)
+        await logo.decode()
+    ")?
+    pause(1000)
+    keep(h.window()?, std.path.join(project.root, PUBLIC), "social.png")?
+    h.is_tidy()?
+}
+
+fn draw_icon(project: Project, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.opens(View { path: "404.html", width: ICON_PX, height: ICON_PX, is_still: true })?
+    h.run("document.open(); document.write(${std.json.encode(ICON_PAGE)}); document.close(); await document.querySelector('img').decode()")?
+    pause(200)
+    keep(h.window()?, std.path.join(project.root, PUBLIC), "apple-touch-icon.png")?
+}

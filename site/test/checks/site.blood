@@ -1,0 +1,320 @@
+/// What the checks of the site share.
+namespace checks
+
+/// What a check uses.
+pub layer Used = { veintap.chrome.Driven, std.sys.Fs, std.sys.Stdio }
+
+/// The repository, whose sources the marks name, and the built site.
+struct Project {
+    root: str
+    site: str
+    /// Where pictures go, or "".
+    shots: str
+}
+
+/// How a page is opened.
+struct View {
+    path: str = ""
+    width: u32 = 1280
+    height: u32 = 900
+    is_phone: bool = false
+    /// The visitor asked for less motion.
+    is_still: bool = false
+    has_scripts: bool = true
+    /// The theme that the visitor chose before.
+    theme: str = ""
+    /// JavaScript that runs before the page's own.
+    before: str = ""
+    /// Requests to addresses like this fail.
+    refused: str = ""
+    /// Those to addresses like this one wait for a while.
+    delayed: str = ""
+}
+
+/// How long a check waits for something, unless it says otherwise.
+const PATIENCE_MS: i64 = 5000
+const DELAY_MS: i64 = 1500
+const POLL_MS: i64 = 25
+/// The demo page is so busy that its keys and timers come late on a computer without a graphics card. packages/web tests how long is enough.
+const SITE_HOLD_MS: i64 = 1000
+/// Chrome's own remark about the shaders of a computer without a graphics card.
+const GPU_REMARK: str = "GPU stall due to ReadPixels"
+const FOCUSED: str = "document.activeElement.id"
+const HEIGHT: str = "document.documentElement.scrollHeight"
+const PAGES: [str; 4] = ["", "demo/", "guide/", "404.html"]
+
+/// In every page as `site`. Roles and names are those that Chrome gives to a screen reader.
+const SITE: str = """
+globalThis.site = (() => {
+  const now = performance.now.bind(performance), { box, drawn } = hand;
+  const isSeen = (el) => Boolean(el) && el.checkVisibility({ visibilityProperty: true }) && box(el).width > 0 && box(el).height > 0;
+  const TAGS = { button: "button, summary, [role=button]", link: "a[href]", heading: "h1, h2, h3, h4, h5, h6", dialog: "dialog, [role=dialog]" };
+  const isNamed = (el, name, isWhole) => (isWhole ? el.computedName === name : el.computedName.toLowerCase().includes(name.toLowerCase()));
+  const named = (role, name, isWhole = true) =>
+    [...document.querySelectorAll(TAGS[role] ?? "[role=" + role + "]")].filter((el) => isSeen(el) && el.computedRole === role && isNamed(el, name, isWhole));
+  /** Fields and videos with this in their label. */
+  const labelled = (name) => [...document.querySelectorAll("input, textarea, select, video")].filter((el) => isSeen(el) && isNamed(el, name, false));
+  const plain = (text) => text.replace(/\\s+/g, " ").toLowerCase();
+  /** The innermost elements with these words that can be seen. */
+  const saying = (words) => {
+    const has = (el) => !["SCRIPT", "STYLE", "NOSCRIPT"].includes(el.tagName) && plain(el.textContent).includes(plain(words));
+    return [...document.body.querySelectorAll("*")].filter((el) => has(el) && ![...el.children].some(has) && isSeen(el));
+  };
+  const one = (found) => {
+    if (found.length !== 1) throw Error(found.length + " of them");
+    return found[0];
+  };
+  const demo = (selector) => document.querySelector("veintap-demo")?.shadowRoot.querySelector(selector);
+  /** Brings it to the middle of the window, at once, if it isn't all in it. */
+  const scroll = (el) => {
+    const { x, y, width, height } = box(el);
+    if (x < 0 || y < 0 || x + width > innerWidth || y + height > innerHeight) el.scrollIntoView({ block: "center", behavior: "instant" });
+    return el;
+  };
+  /** The middle of an element once it stands still in the window. For a click, nothing may lie over it, and it must be on. */
+  const reach = async (find, isForClick) => {
+    let last = "", why = "it isn't there";
+    for (const end = now() + 5000; now() < end; await drawn()) {
+      let el;
+      try { el = find(); } catch (error) { why = error.message; continue; }
+      if (!isSeen(el)) continue;
+      scroll(el);
+      const at = box(el), text = JSON.stringify(at), isStill = text === last;
+      const [x, y] = [Math.round(at.x + at.width / 2), Math.round(at.y + at.height / 2)];
+      last = text;
+      why = "it doesn't stop moving";
+      if (!isStill) continue;
+      why = "it is under something, or off";
+      if (!isForClick || (!el.disabled && el.contains(document.elementFromPoint(x, y)))) return x + " " + y;
+    }
+    throw Error(why);
+  };
+  /** Where an element is in the document, in whole pixels, for a picture. */
+  const frame = (el) => {
+    const { x, y, right, bottom } = el.getBoundingClientRect();
+    const [left, top] = [Math.floor(x + scrollX), Math.floor(y + scrollY)];
+    return left + " " + top + "|" + (Math.ceil(right + scrollX) - left) + " " + (Math.ceil(bottom + scrollY) - top);
+  };
+  /** A picture to read pixels from. */
+  const picture = async (image) => {
+    const bitmap = await createImageBitmap(await (await fetch("data:image/png;base64," + image)).blob());
+    const pen = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d", { willReadFrequently: true });
+    pen.drawImage(bitmap, 0, 0);
+    return pen;
+  };
+  const pictureData = async (image) => {
+    const pen = await picture(image);
+    return pen.getImageData(0, 0, pen.canvas.width, pen.canvas.height);
+  };
+  /** How many pixels of a picture are blood, or lit. */
+  const count = async (image, kind) => {
+    const { data } = await pictureData(image);
+    let found = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = data.subarray(i, i + 3);
+      if (kind === "red" ? r > 60 && r > 2.5 * g && r > 2.5 * b : r + g + b > 90) found++;
+    }
+    return found;
+  };
+  /** The colour as the page shows it. */
+  const rgb = (color) => {
+    const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    pen.fillStyle = color;
+    pen.fillRect(0, 0, 1, 1);
+    return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  };
+  /** The picker's own look is packages/web's to test. */
+  const setPicker = (opacity) => {
+    for (const host of document.querySelectorAll("veintap-picker, veintap-demo")) {
+      for (const part of [host, ...host.shadowRoot.querySelectorAll("*")]) part.style?.setProperty("opacity", opacity, "important");
+    }
+  };
+  return { isSeen, named, labelled, saying, one, demo, scroll, reach, frame, picture, pictureData, count, rgb, setPicker };
+})();
+"""
+
+fn button(name: str) -> str { "site.one(site.named('button', '$name'))" }
+fn first_button(name: str) -> str { "site.named('button', '$name')[0]" }
+fn only_one(selector: str) -> str { "site.one([...document.querySelectorAll('$selector')])" }
+fn seen(found: str) -> str { "site.isSeen($found)" }
+fn text_of(selector: str) -> str { "${only_one(selector)}.textContent" }
+
+fn page_name(path: str) -> str { if path.is_empty() { "home" } else { path.clone() } }
+
+/// Counts and names a check that opens its pages by itself.
+fn Hand.takes(mut h: Hand, name: str) {
+    h.done += 1
+    h.name = name.clone()
+}
+
+/// Whether a graphics card draws the page. Without one, how fast it is drawn says nothing about the page.
+fn Hand.has_card(mut h: Hand) -> bool needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let drawer = h.js("((gl) => gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL))(document.createElement('canvas').getContext('webgl2'))")?
+    !(drawer.contains("SwiftShader") || drawer.contains("llvmpipe") || drawer.contains("Basic Render"))
+}
+
+/// The page in a window of its own.
+fn Hand.opens(mut h: Hand, view: View = View {}) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.fresh()?
+    let look = veintap.chrome.Look { width: view.width, height: view.height }
+    if view.is_phone { h.page.look_like_phone(look)? } else { h.page.look(look)? }
+    if view.is_still { h.page.prefer("prefers-reduced-motion", "reduce")? }
+    if !view.has_scripts { h.page.turn_scripts_off()? }
+    h.page.hide_scrollbars()?
+    h.page.start_with(HELPERS)?
+    h.page.start_with(SITE)?
+    if !view.theme.is_empty() { h.page.start_with("localStorage.setItem('bw-theme', '${view.theme}')")? }
+    if !view.before.is_empty() { h.page.start_with(view.before)? }
+    if !view.refused.is_empty() { h.page.refuse(view.refused)? }
+    if !view.delayed.is_empty() { h.page.delay(view.delayed, DELAY_MS)? }
+    h.page.watch_network(h.origin)?
+    h.goes_to(view.path)?
+    if !view.has_scripts {
+        let _ = h.page.text("$HELPERS; $SITE; ''")?
+    }
+}
+
+/// Goes to a page of the site in the same tab, and waits until it has loaded.
+fn Hand.goes_to(mut h: Hand, path: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.go("${h.origin}/veintap/$path")?
+    let _ = h.page.wait_text("document.readyState === 'complete' && location.href !== 'about:blank' ? 'yes' : ''")?
+}
+
+/// Loads the page again.
+fn Hand.loads_again(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.isBefore = true")?
+    let _ = h.page.call("Page.reload", "{}")?
+    for _ in 0..200 {
+        // Fails while the one page goes and the other comes.
+        if (try h.js("!window.isBefore && document.readyState === 'complete'")) == .Ok("true") { return }
+        pause(POLL_MS)
+    }
+    fail bad("the page didn't load again")
+}
+
+/// The demo page, with its picker and every island at work.
+fn Hand.opens_demo(mut h: Hand, view: View = View {}) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.opens(View { path: "demo/", width: view.width, height: view.height, is_phone: view.is_phone, is_still: view.is_still, has_scripts: view.has_scripts, theme: view.theme.clone(), before: view.before.clone(), refused: view.refused.clone() })?
+    h.waits(visible("#toggle"))?
+    h.is_alive("readout")?
+}
+
+/// Waits until this island works.
+fn Hand.is_alive(mut h: Hand, island: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.waits("document.querySelector('[data-bw-island=\"$island\"][data-bw-hydrated]')")? }
+
+/// Waits until it is true, for no longer than this.
+fn Hand.waits(mut h: Hand, script: str, ms: i64 = PATIENCE_MS) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let end = std.sys.Clock.now() + ms.to_u64() * 1_000_000
+    while h.js("Boolean(await ($script))")? != "true" {
+        if std.sys.Clock.now() > end { fail bad("waited $ms ms in vain for $script") }
+        pause(POLL_MS)
+    }
+}
+
+/// Clicks the element that this JavaScript finds, as soon as a click reaches it.
+fn Hand.clicks(mut h: Hand, found: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let at = h.spot(found, true)?
+    h.page.click(at)?
+}
+
+/// The middle of an element, for the mouse. While the picker is on, it lies over the page, so nothing is asked about a click.
+fn Hand.spot(mut h: Hand, found: str, is_for_click: bool = false) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { place(h.js("site.reach(() => $found, $is_for_click)")?)? }
+
+/// Brings it into the window.
+fn Hand.scrolls_to(mut h: Hand, found: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.run("site.scroll($found)")? }
+/// Brings it to the middle of the window, even if it is in it already.
+fn Hand.centers(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.run("${only_one(selector)}.scrollIntoView({ block: 'center', behavior: 'instant' })")? }
+
+/// The page has said nothing of an error, and every request went well.
+fn Hand.is_tidy(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    // What Chrome has to say comes before its answer to this.
+    h.run("")?
+    for words in h.page.warnings { if !words.contains(GPU_REMARK) { fail bad("the page has a problem: $words") } }
+}
+
+fn Hand.picks_with_button(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.press_ui("#toggle")?
+    h.is_picking(true)?
+}
+
+/// The text that the picker copied, after checking that the page shows the same. `before` is what it showed until now.
+fn Hand.new_copy(mut h: Hand, before: str = "") -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.waits("(document.querySelector('#copied')?.textContent ?? '') !== ${std.json.encode(before)}")?
+    let text = h.js("navigator.clipboard.readText()")?.replace("\r\n", "\n")
+    h.is(text_of("#copied"), text)?
+    text
+}
+
+fn is_like(text: str, pattern: str) fails { veintap.chrome.Failed } { if groups(pattern, text)?.is_none() { fail bad("$text\nis not like\n$pattern") } }
+fn is_unlike(text: str, pattern: str) fails { veintap.chrome.Failed } { if groups(pattern, text)?.is_some() { fail bad("$text\nis like\n$pattern") } }
+
+/// Where a copy says that an element is written.
+struct Written { file: str, row: u64 }
+
+fn Project.lines(project: Project, file: str) -> Vec<str> needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    let text = std.sys.Fs.read_text(std.path.join(project.root, file)) catch { _ => fail bad("can't read $file") }
+    text.replace("\r\n", "\n").split("\n")
+}
+
+/// A line of a source, counted from 1.
+fn Project.line(project: Project, file: str, row: u64) -> str needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    let lines = project.lines(file)?
+    if row == 0 || row > lines.len() { fail bad("$file has no line $row") }
+    lines[row - 1].clone()
+}
+
+/// `file:line:column` in the copied text is where the source has `code`.
+fn Project.written(project: Project, copied: str, code: str) -> Written needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    let .Some(at) = groups("at (site/[\\w/.]+):(\\d+):(\\d+)\\)", copied)? else { fail bad("no place in: $copied") }
+    let row = std.num.parse_u64(at[1]) ?? 0
+    let line = project.line(at[0], row)?
+    is_written(at[0], at[1], at[2], line, code)?
+    Written { file: at[0].clone(), row }
+}
+
+fn is_written(file: str, row: str, column: str, line: str, code: str) fails { veintap.chrome.Failed } {
+    let from = std.num.parse_u64(column) ?? 0
+    let there = ""
+    let passed: u64 = 1
+    for c in line.chars() {
+        if passed >= from { there.push_char(c) }
+        passed += 1
+    }
+    if from == 0 || !there.starts_with(code) { fail bad("$file:$row:$column is \"${line.trim()}\", not $code") }
+}
+
+/// A picture of the part of the document that `site.frame` gives, as PNG in Base64.
+fn Hand.cut_out(mut h: Hand, cut: str) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let middle = cut.find("|") ?? fail bad("$cut is no part of the page")
+    h.page.picture(place(cut[0..middle])?, place(cut[middle + 1..cut.len()])?)?
+}
+
+fn Hand.picture_of(mut h: Hand, selector: str) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let cut = h.js("site.frame(site.scroll(${only_one(selector)}))")?
+    h.cut_out(cut)?
+}
+
+/// What is in the window now.
+fn Hand.window(mut h: Hand) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let cut = h.js("Math.round(scrollX) + ' ' + Math.round(scrollY) + '|' + innerWidth + ' ' + innerHeight")?
+    h.cut_out(cut)?
+}
+
+/// How many pixels of an element are blood, or lit: what a person would see, so read from a picture.
+fn Hand.pixels(mut h: Hand, selector: str, kind: str) -> f64 needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let image = h.picture_of(selector)?
+    number(h.js("site.count('$image', '$kind')")?)?
+}
+
+fn Project.shot(project: Project, mut h: Hand, name: str) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    if project.shots.is_empty() { return }
+    let image = h.window()?
+    keep(image, project.shots, "$name.png")?
+}
+
+fn keep(image: str, folder: str, name: str) needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.Fs.write(std.path.join(folder, name), std.enc.base64_decode_vec(std.bytes.of_str(image), .Standard)?)?
+    } catch { _ => fail bad("$name can't be written to $folder") }
+}

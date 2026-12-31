@@ -31,7 +31,23 @@ pub struct Page {
     pub warnings: Vec<str> = []
     /// The errors alone, with those of Chrome itself, such as a file that isn't there.
     pub problems: Vec<str> = []
+    /// What becomes of the requests to the address that `answer_for`, `refuse` or `delay` named.
+    priv fate: Fate = .Answered
+    /// Delayed requests, and when they go on.
+    priv late: Vec<(str, u64)> = []
+    /// How the addresses of the page's own server start, once `watch_network` was called.
+    priv home: str = ""
+    /// The sessions of the page's workers, whose errors and requests are the page's too.
+    priv workers: Vec<str> = []
+    /// The numbers and addresses of the requests that aren't done.
+    priv under_way: Vec<(str, str)> = []
+    /// After `watch_network`, the addresses that the page asked for, and those that answered.
+    pub requests: Vec<str> = []
+    pub answers: Vec<str> = []
 }
+
+@derive(Copy)
+enum Fate { Answered, Refused, Late(i64) }
 
 pub struct Look { pub width: u32, pub height: u32, pub scale: f64 = 1.0 }
 
@@ -86,6 +102,13 @@ pub fn Page.again(mut page: Page) needs { Driven } fails { Failed } {
     page.asked = []
     page.warnings = []
     page.problems = []
+    page.fate = .Answered
+    page.late = []
+    page.home = ""
+    page.workers = []
+    page.under_way = []
+    page.requests = []
+    page.answers = []
     for method in ["Runtime.enable", "Page.enable", "Log.enable"] { let _ = page.call(method, "{}")? }
     let _ = page.call("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}")?
 }
@@ -127,10 +150,40 @@ fn Page.hear(mut page: Page, method: str, said: std.json.Cursor) needs { Driven 
         "Log.entryAdded" => {
             let entry = params.field("entry")?
             if entry.str_or("level", "")? == "error" && !entry.str_or("url", "")?.contains("favicon") { page.has_problem(entry)? }
+            if entry.str_or("level", "")? == "warning" && !page.home.is_empty() { page.warnings.push(std.text.from_utf8_lossy(entry.raw()?)) }
         }
         "Fetch.requestPaused" => {
             page.asked.push(params.field("request")?.field("url")?.as_str()?)
-            page.send("Fetch.fulfillRequest", "{\"requestId\":${std.json.encode(params.field("requestId")?.as_str()?)},\"responseCode\":${page.status}}")?
+            let id = std.json.encode(params.field("requestId")?.as_str()?)
+            match page.fate {
+                .Answered => page.send("Fetch.fulfillRequest", "{\"requestId\":$id,\"responseCode\":${page.status}}")?
+                .Refused => page.send("Fetch.failRequest", "{\"requestId\":$id,\"errorReason\":\"Aborted\"}")?
+                .Late(ms) => page.late.push((id, std.sys.Clock.now() + ms.to_u64() * 1_000_000))
+            }
+        }
+        // Chrome says it of the tab itself too, before anything is watched.
+        "Target.attachedToTarget" if !page.home.is_empty() => {
+            let worker = params.field("sessionId")?.as_str()?
+            page.workers.push(worker.clone())
+            // It waits for the last one before it runs.
+            for method in ["Runtime.enable", "Network.enable", "Runtime.runIfWaitingForDebugger"] { page.send_to(worker, method, "{}")? }
+        }
+        "Network.requestWillBeSent" => page.asks(params.field("requestId")?.as_str()?, params.field("request")?.field("url")?.as_str()?)
+        "Page.frameNavigated" => {
+            let frame = params.field("frame")?
+            if frame.opt_str("parentId")?.is_none() { page.leaves(frame.str_or("loaderId", "")?) }
+        }
+        "Network.responseReceived" => {
+            let answer = params.field("response")?
+            let url = answer.str_or("url", "")?
+            let status = answer.opt_u64("status")? ?? 0
+            if status >= 400 { page.goes_wrong("$status: $url") }
+            if !url.starts_with("data:") { page.answers.push(url) }
+        }
+        "Network.loadingFinished" => { let _ = page.is_done(params.field("requestId")?.as_str()?) }
+        "Network.loadingFailed" => {
+            let url = page.is_done(params.field("requestId")?.as_str()?)
+            if !url.is_empty() { page.goes_wrong("failed: $url") }
         }
         _ => {}
     }
@@ -144,14 +197,20 @@ fn Page.has_problem(mut page: Page, said: std.json.Cursor) fails { std.json.Bad 
 
 /// Sends a command. Its answer has the number `commands`.
 fn Page.send(mut page: Page, method: str, params: str) needs { Driven } fails { Failed } {
+    let session = page.session.clone()
+    page.send_to(session, method, params)?
+}
+
+fn Page.send_to(mut page: Page, to: str, method: str, params: str) needs { Driven } fails { Failed } {
     page.commands += 1
-    let session = if page.session.is_empty() { "" } else { ",\"sessionId\":${std.json.encode(page.session)}" }
+    let session = if to.is_empty() { "" } else { ",\"sessionId\":${std.json.encode(to)}" }
     let deadline = std.sys.Clock.now() + ANSWER_MS * 1_000_000
     page.socket.send_text("{\"id\":${page.commands},\"method\":\"$method\",\"params\":$params$session}", deadline) catch { problem => fail Failed { message: "$method: $problem" } }
 }
 
 /// Sends a command and returns its result, both as JSON.
 pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { Driven } fails { Failed } {
+    page.let_go()?
     page.send(method, params)?
     let id = page.commands
     let deadline = std.sys.Clock.now() + ANSWER_MS * 1_000_000
@@ -161,7 +220,8 @@ pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { Driven
             let said = std.json.Cursor.new(std.bytes.of_str(answer))
             // Events have no id.
             if said.opt_str("method")? is .Some(event) {
-                if said.str_or("sessionId", "")? == page.session { page.hear(event, said)? }
+                let session = said.str_or("sessionId", "")?
+                if session == page.session || page.workers.find_index({ one => one == session }).is_some() { page.hear(event, said)? }
                 continue
             }
             if said.opt_u64("id")? != .Some(id) { continue }
@@ -301,3 +361,80 @@ fn inner_text(at: std.json.Cursor, path: [str]) -> str fails { std.json.Bad } {
 
 /// Scrollbars take no room from the page.
 pub fn Page.hide_scrollbars(mut page: Page) needs { Driven } fails { Failed } { let _ = page.call("Emulation.setScrollbarsHidden", "{\"hidden\":true}")? }
+
+/// Lets requests to addresses like this one fail, as if there were no network.
+pub fn Page.refuse(mut page: Page, address: str) needs { Driven } fails { Failed } {
+    page.fate = .Refused
+    page.answer_for(address)?
+}
+
+/// Lets requests to addresses like this one wait before the server gets them.
+pub fn Page.delay(mut page: Page, address: str, ms: i64) needs { Driven } fails { Failed } {
+    page.fate = .Late(ms)
+    page.answer_for(address)?
+}
+
+/// Sends the delayed requests that have waited long enough. Every command does, so a check has to go on asking the page something.
+fn Page.let_go(mut page: Page) needs { Driven } fails { Failed } {
+    let left: Vec<(str, u64)> = []
+    let due: Vec<str> = []
+    for (id, at) in page.late { if at <= std.sys.Clock.now() { due.push(id.clone()) } else { left.push((id.clone(), at)) } }
+    page.late = left
+    for id in due { page.send("Fetch.continueRequest", "{\"requestId\":$id}")? }
+}
+
+/// From now on, it is a problem if a request fails, gets an answer of 400 or more, or goes elsewhere than to addresses that start with
+/// `home`. Chrome's own warnings count as those of the page.
+pub fn Page.watch_network(mut page: Page, home: str) needs { Driven } fails { Failed } {
+    page.home = home.clone()
+    let _ = page.call("Network.enable", "{}")?
+    let _ = page.call("Target.setAutoAttach", "{\"autoAttach\":true,\"waitForDebuggerOnStart\":true,\"flatten\":true}")?
+}
+
+/// The addresses of the requests that are neither done nor have failed.
+pub fn Page.unanswered(page: Page) -> Vec<str> {
+    let out: Vec<str> = []
+    for (_id, url) in page.under_way { out.push(url.clone()) }
+    out
+}
+
+fn Page.asks(mut page: Page, id: str, url: str) {
+    if url.starts_with("data:") { return }
+    // One that is sent elsewhere keeps its number.
+    let _ = page.is_done(id)
+    page.under_way.push((id.clone(), url.clone()))
+    page.requests.push(url.clone())
+    if !url.starts_with(page.home) { page.goes_wrong("third party: $url") }
+}
+
+/// Leaving a page cancels what it still loads, which is no problem of the next one. That one has asked for itself only.
+fn Page.leaves(mut page: Page, id: str) {
+    let url = page.is_done(id)
+    page.under_way = if url.is_empty() { [] } else { [(id.clone(), url)] }
+}
+
+/// Forgets a request and gives its address.
+fn Page.is_done(mut page: Page, id: str) -> str {
+    let left: Vec<(str, str)> = []
+    let found = ""
+    for (one, url) in page.under_way { if one == id { found = url.clone() } else { left.push((one.clone(), url.clone())) } }
+    page.under_way = left
+    found
+}
+
+fn Page.goes_wrong(mut page: Page, words: str) {
+    page.warnings.push(words.clone())
+    page.problems.push(words.clone())
+}
+
+/// A phone's screen, which is touched.
+pub fn Page.look_like_phone(mut page: Page, look: Look) needs { Driven } fails { Failed } {
+    let _ = page.call("Emulation.setDeviceMetricsOverride", "{\"width\":${look.width},\"height\":${look.height},\"deviceScaleFactor\":${look.scale},\"mobile\":true}")?
+    let _ = page.call("Emulation.setTouchEmulationEnabled", "{\"enabled\":true}")?
+}
+
+/// The pages of this tab run no scripts of their own, nor those of `start_with`. What `text` evaluates still runs.
+pub fn Page.turn_scripts_off(mut page: Page) needs { Driven } fails { Failed } { let _ = page.call("Emulation.setScriptExecutionDisabled", "{\"value\":true}")? }
+
+/// Puts a text where the cursor is, at once, as pasting does.
+pub fn Page.insert(mut page: Page, words: str) needs { Driven } fails { Failed } { let _ = page.call("Input.insertText", "{\"text\":${std.json.encode(words)}}")? }
