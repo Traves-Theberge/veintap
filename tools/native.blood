@@ -21,7 +21,8 @@ fn native(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs,
         "blood-native" => b.blood_native(options)?
         "vein" => b.vein(options)?
         "zrowui" => b.zrowui(options)?
-        _ => fail Failed { message: "no adapter named $name: hemlock, bloodcell, ichor, blood-native, vein or zrowui" }
+        "hemoui" => b.hemoui(options)?
+        _ => fail Failed { message: "no adapter named $name: hemlock, bloodcell, ichor, blood-native, vein, zrowui or hemoui" }
     }
 }
 

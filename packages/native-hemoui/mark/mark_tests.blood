@@ -1,0 +1,85 @@
+namespace veintap.hemoui.mark
+
+const APP: str = """
+namespace shop
+
+struct App { ui: hemoui_core.UiRuntime, count: u32 }
+
+pub fn view(mut rt: hemoui_core.UiRuntime, mut s: State) -> bool fails { hemoui_core.UiError } {
+    let _ = hemoui_core.UiRuntime.row(mut rt, 1u64, s.look, s.spec) { mut r =>
+        if hemoui_core.UiRuntime.button(mut r, 2u64, "Pay", s.look, s.spec, false).clicked { s.count += 1 }
+        let _ = r.label(3u64, "Cart", s.look, s.spec)
+        price(mut r, 4u64, "Total")?
+        parts.note(mut r, "later")
+    }?
+    let _ = hemoui_core.UiRuntime.column(mut rt, 5u64, s.look, s.spec, { mut c => empty(c) })?
+    let _ = hemoui_core.UiRuntime.column(mut rt, 6u64, s.look, s.spec, filled)?
+    price(mut rt, 7u64, "Tax") catch { _ => return false }
+    let _ = framed(mut rt, 8u64) { mut f => let _ = f.spacer(1u64, 1.0) }
+    true
+}
+
+fn price(mut rt: hemoui_core.UiRuntime, key: u64, name: str) fails { hemoui_core.UiError } { let _ = rt.label(key, name, look(), spec()) }
+
+fn framed(mut rt: hemoui_core.UiRuntime, key: u64, body: (mut hemoui_core.UiRuntime) -> ()) { body(mut rt) }
+
+fn total(s: State) -> u32 { s.row(3u32) + s.count(4u32) }
+
+fn App.draw(mut a: App) { let _ = hemoui_core.UiRuntime.surface(mut a.ui, 1u64, look(), spec()) }
+"""
+
+const PARTS: str = """
+namespace shop.parts
+
+pub fn note(mut rt: hemoui_core.UiRuntime, text: str) { let _ = rt.label(1u64, text, look(), spec()) }
+"""
+
+fn marked(mut source: veintap.native.Source) -> Vec<str> { mark(mut source, [File { name: "src/shop.blood", text: APP }, File { name: "src/parts.blood", text: PARTS }]) }
+
+fn line_of(text: str, words: str) -> str {
+    for line in text.lines() { if line.contains(words) { return line.trim().clone() } }
+    ""
+}
+
+test "numbers each call that draws, and moves no line" {
+    let source = veintap.native.Source {}
+    let out = marked(mut source)
+    let calls: Vec<str> = []
+    for site in source.index.sites { calls.push("${site.file}:${site.line} ${site.call} ${site.component}") }
+    assert calls == [
+        "src/shop.blood:6 hemoui_core.UiRuntime.row false"
+        "src/shop.blood:7 hemoui_core.UiRuntime.button false"
+        "src/shop.blood:8 r.label false"
+        "src/shop.blood:9 price true"
+        "src/shop.blood:10 parts.note true"
+        "src/shop.blood:12 hemoui_core.UiRuntime.column false"
+        "src/shop.blood:13 hemoui_core.UiRuntime.column false"
+        "src/shop.blood:14 price true"
+        "src/shop.blood:15 framed true"
+        "src/shop.blood:15 f.spacer false"
+        "src/shop.blood:19 rt.label false"
+        "src/shop.blood:25 hemoui_core.UiRuntime.surface false"
+        "src/parts.blood:3 rt.label false"
+    ]
+    assert out[0].lines().len() == APP.lines().len()
+    assert line_of(out[0], "1u64, s.look") == "let _ = hemoui_core.UiRuntime.row(mut rt, 1u64, s.look, s.spec) { mut r => veintap.hemoui.mark.here(0u32, mut r);"
+    assert line_of(out[0], "\"Pay\"") == "if veintap.hemoui.mark.at(1u32, hemoui_core.UiRuntime.button(mut r, 2u64, \"Pay\", s.look, s.spec, false), mut r).clicked { s.count += 1 }"
+    assert line_of(out[0], "\"Cart\"") == "let _ = veintap.hemoui.mark.at(2u32, r.label(3u64, \"Cart\", s.look, s.spec), mut r)"
+    assert line_of(out[0], "\"Total\"") == "veintap.hemoui.mark.leave(veintap.hemoui.mark.enter(3u32, mut r), price(mut r, 4u64, \"Total\")?, mut r)"
+    assert line_of(out[0], "empty(c)").contains("{ mut c => veintap.hemoui.mark.here(5u32, mut c); empty(c) })?")
+    assert line_of(out[0], "filled") == "let _ = veintap.hemoui.mark.at(6u32, hemoui_core.UiRuntime.column(mut rt, 6u64, s.look, s.spec, filled)?, mut rt)"
+    assert line_of(out[0], "\"Tax\"") == "veintap.hemoui.mark.leave(veintap.hemoui.mark.enter(7u32, mut rt), price(mut rt, 7u64, \"Tax\")?, mut rt) catch { _ => return false }"
+    assert line_of(out[0], "s.row(3u32)") == "fn total(s: State) -> u32 { s.row(3u32) + s.count(4u32) }"
+    assert line_of(out[0], "a.ui, 1u64").ends_with("spec()), mut a.ui) }")
+}
+
+test "knows what a call is written in, its words and its function" {
+    let source = veintap.native.Source {}
+    let _ = marked(mut source)
+    assert source.index.sites[2].parent == .Some(0u32)
+    assert source.index.sites[9].parent == .Some(8u32)
+    assert source.index.sites[0].parent.is_none()
+    assert source.index.sites[1].texts == ["Pay"]
+    assert source.index.sites[10].owner == "shop.price"
+    assert is_call_of("parts.note", source.index.sites[12].owner)
+}

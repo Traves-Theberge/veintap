@@ -1,0 +1,18 @@
+/// The sample as a page in the browser. HemoUI's own files for the page call it.
+Package {
+    name: "veintap.hemoui.web"
+    version: "0.4.0"
+    caps: []
+    deps: [
+        Dep { name: "hemoui_core", caps: [] }
+        Dep { name: "hemoui_web", caps: [] }
+        Dep { name: "veintap.hemoui", caps: [] }
+        Dep { name: "veintap.hemoui.browser", caps: [] }
+        Dep { name: "veintap.hemoui.mark", caps: [] }
+        Dep { name: "veintap.hemoui.sample", caps: [] }
+    ]
+    ffi: Ffi {
+        symbols: ["hemoui_measure_text_styled", "ui_init", "ui_push_events", "ui_step", "ui_read_output", "ui_drop"]
+        common: Link { ld_flags: ["--allow-undefined"] }
+    }
+}

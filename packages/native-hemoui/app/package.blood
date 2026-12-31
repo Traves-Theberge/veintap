@@ -1,0 +1,10 @@
+/// The sample: every part of HemoUI on one page. It is built from a marked copy, which needs `veintap.hemoui.mark`.
+Package {
+    name: "veintap.hemoui.sample"
+    version: "0.4.0"
+    caps: []
+    deps: [
+        Dep { name: "hemoui_core", caps: [] }
+        Dep { name: "veintap.hemoui.mark", caps: [] }
+    ]
+}

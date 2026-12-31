@@ -1,0 +1,93 @@
+/// What the marked copy of an app calls while it draws.
+///
+/// A node of HemoUI doesn't know its call, and its key can't tell: a loop gives many nodes one call, and two calls
+/// can share a key. So each call notes its number for the node that it has just drawn. The notes are springs that
+/// stand still, for a channel that no app uses, because the runtime keeps those by node and drops them with it.
+namespace veintap.hemoui.mark
+
+const CHANNEL: u16 = 0x7661
+/// A node that never is: under it are the calls of the app's own functions, by `generation`. Zero is for the one that runs now.
+const RUNS: u32 = hemoui_core.NODE_NONE_INDEX - 1
+
+/// A number, and the function's call that was running then, or zero.
+@derive(Copy, Eq, Show)
+pub struct Note { pub site: u32, pub run: u32 }
+
+fn read(rt: hemoui_core.UiRuntime, id: hemoui_core.NodeId) -> Option<Note> {
+    for slot in rt.motion.scalars {
+        if slot.alive && slot.channel == CHANNEL && slot.id == id && slot.last_seen_frame == rt.frame_number { return .Some(Note { site: slot.val.x.to_u32(), run: slot.eps.to_u32() }) }
+    }
+    .None
+}
+
+fn write(mut rt: hemoui_core.UiRuntime, id: hemoui_core.NodeId, note: Note) {
+    let place = rt.motion.scalars.len()
+    for i in 0..rt.motion.scalars.len() {
+        let slot = rt.motion.scalars[i]
+        if slot.alive && slot.channel == CHANNEL && slot.id == id { place = i; break }
+        if !slot.alive && place == rt.motion.scalars.len() { place = i }
+    }
+    let slot = hemoui_core.ScalarSlot {
+        alive: true, id, channel: CHANNEL, val: motion.rest(note.site.to_f32()), spring: motion.INSTANT.enter
+        eps: note.run.to_f32(), last_seen_frame: rt.frame_number
+    }
+    if place == rt.motion.scalars.len() { rt.motion.scalars.push(slot) } else { rt.motion.scalars[place] = slot }
+}
+
+fn run_id(run: u32) -> hemoui_core.NodeId { hemoui_core.NodeId { index: RUNS, generation: run } }
+
+/// The function's call that runs now, and how many there were in this frame.
+fn running(rt: hemoui_core.UiRuntime) -> (u32, u32) {
+    if read(rt, run_id(0)) is .Some(now) { (now.site, now.run) } else { (0, 0) }
+}
+
+fn set_running(mut rt: hemoui_core.UiRuntime, run: u32, count: u32) { write(mut rt, run_id(0), Note { site: run, run: count }) }
+
+/// Around a call that draws one node.
+pub fn at(site: u32, drawn: hemoui_core.Response, mut rt: hemoui_core.UiRuntime) -> hemoui_core.Response {
+    let (run, _) = running(rt)
+    write(mut rt, drawn.id, Note { site, run })
+    drawn
+}
+
+/// First in the block of a container.
+pub fn here(site: u32, mut rt: hemoui_core.UiRuntime) {
+    let (run, _) = running(rt)
+    if opened(rt) is .Some(id) { write(mut rt, id, Note { site, run }) }
+}
+
+/// The container that was opened last. It has nothing in it yet, so it is the last one of the last one, from the window down.
+fn opened(rt: hemoui_core.UiRuntime) -> Option<hemoui_core.NodeId> {
+    for window in rt.windows {
+        let at = window.root.index
+        let meta = rt.arena.get_meta(at.to_u64())
+        if meta.last_seen_frame != rt.frame_number { continue }
+        while meta.last_child != hemoui_core.NODE_NONE_INDEX {
+            at = meta.last_child
+            meta = rt.arena.get_meta(at.to_u64())
+        }
+        return .Some(hemoui_core.NodeId { index: at, generation: meta.generation })
+    }
+    .None
+}
+
+/// Before a call of one of the app's functions. Returns what `leave` needs.
+pub fn enter(site: u32, mut rt: hemoui_core.UiRuntime) -> u32 {
+    let (run, count) = running(rt)
+    write(mut rt, run_id(count + 1), Note { site, run })
+    set_running(mut rt, count + 1, count + 1)
+    run
+}
+
+/// After it. Gives on what the function returned.
+pub fn leave<T>(before: u32, move value: T, mut rt: hemoui_core.UiRuntime) -> T {
+    let (_, count) = running(rt)
+    set_running(mut rt, before, count)
+    move value
+}
+
+/// The call that drew a node in the last frame.
+pub fn note_of(rt: hemoui_core.UiRuntime, id: hemoui_core.NodeId) -> Option<Note> { read(rt, id) }
+
+/// The call of a function that `Note.run` names.
+pub fn note_of_run(rt: hemoui_core.UiRuntime, run: u32) -> Option<Note> { if run == 0 { .None } else { read(rt, run_id(run)) } }

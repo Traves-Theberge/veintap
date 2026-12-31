@@ -1,0 +1,362 @@
+namespace veintap.hemoui.test
+
+const WINDOW: hemoui_core.WindowId = hemoui_core.WindowId { raw: 1 }
+
+struct Shown {
+    rt: hemoui_core.UiRuntime
+    look: veintap.hemoui.sample.Look
+    app: veintap.hemoui.sample.State
+    veintap: veintap.hemoui.Veintap
+}
+
+fn files_of(files: [(str, str)]) -> Vec<veintap.hemoui.mark.File> { [veintap.hemoui.mark.File { name: name.clone(), text: text.clone() } for (name, text) in files] }
+
+fn opened() -> Shown needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } {
+    let rt = hemoui_core.UiRuntime.new()
+    let look = veintap.hemoui.sample.start(mut rt)
+    let s = Shown { rt: move rt, look: move look, app: veintap.hemoui.sample.State {}, veintap: .of(files_of(FILES)) }
+    s.draw(WINDOW)?
+    move s
+}
+
+fn Shown.draw(mut s: Shown, window: hemoui_core.WindowId) needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } {
+    // Twice, because the first one hears a click and the second one shows what it did.
+    for _ in 0..2 {
+        let _ = s.rt.begin_frame(window, hemoui_core.Size { w: veintap.hemoui.sample.WIDTH, h: veintap.hemoui.sample.HEIGHT })
+        veintap.hemoui.sample.draw(mut s.rt, s.look, mut s.app)?
+        s.rt.end_frame()?
+        s.veintap.over(mut s.rt)
+    }
+}
+
+/// As a host passes an event on.
+fn Shown.send(mut s: Shown, move ev: hemoui_core.HostEvent) needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } {
+    if !s.veintap.hear(ev) { let _ = s.rt.dispatch_event(ev) }
+    s.draw(WINDOW)?
+}
+
+fn Shown.key(mut s: Shown, key: hemoui_core.KeyCode) needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } {
+    s.send(.KeyDown { window: WINDOW, key, mods: .none(), repeat: false })?
+}
+
+fn Shown.start(mut s: Shown) needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } { s.send(.KeyDown { window: WINDOW, key: .Character { ch: 'c' }, mods: .ctrl_only(), repeat: false })? }
+
+fn Shown.move_to(mut s: Shown, x: f32, y: f32) needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } {
+    s.send(.PointerMove { window: WINDOW, pos: hemoui_core.Point { x, y }, mods: .none() })?
+}
+
+fn Shown.click(mut s: Shown, x: f32, y: f32) needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } {
+    s.move_to(x, y)?
+    s.send(.PointerDown { window: WINDOW, pos: hemoui_core.Point { x, y }, button: .Left, click_count: 1, mods: .none() })?
+    s.send(.PointerUp { window: WINDOW, pos: hemoui_core.Point { x, y }, button: .Left, mods: .none() })?
+}
+
+/// What the runtime has told the host to put on the clipboard since the last time.
+fn Shown.copied(mut s: Shown) -> str {
+    let out = ""
+    for cmd in s.rt.pending_cmds { if cmd is .SetClipboard { text } { out = text.clone() } }
+    s.rt.pending_cmds.clear()
+    out
+}
+
+fn Shown.shot(s: Shown) -> veintap.native.Shot { veintap.hemoui.frame_of(s.rt, s.veintap.picker.source).shot }
+
+/// Where the innermost part with this text is.
+fn Shown.find(s: Shown, label: str) -> u64 needs { std.test.Asserts } {
+    let shot = s.shot()
+    let found: Option<u64> = .None
+    for i in 0..shot.items.len() { if shot.items[i].label == label && shot.visible(i) is .Some(_) { found = .Some(i) } }
+    std.test.assert_eq("$label shows", found is .Some(_), true)
+    found ?? 0
+}
+
+fn Shown.middle(s: Shown, label: str) -> (f32, f32) needs { std.test.Asserts } {
+    let rect = s.shot().visible(s.find(label)) ?? veintap.native.Rect.zero()
+    (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)
+}
+
+fn Shown.click_on(mut s: Shown, label: str) needs { std.test.Asserts, hemoui_core.TextEngine } fails { hemoui_core.UiError } {
+    let (x, y) = s.middle(label)
+    s.click(x, y)?
+}
+
+/// The place of the first line with these words, as a copy says it.
+fn line_of(words: str) -> str {
+    for (name, text) in FILES {
+        let lines = text.lines()
+        for i in 0..lines.len() { if lines[i].contains(words) { return "$name:${i + 1}:" } }
+    }
+    "no line has $words"
+}
+
+fn first_line(text: str) -> str { text.lines()[0].clone() }
+
+fn text_of(files: [(str, str)], name: str, line: u32) -> str {
+    for (each, text) in files { if each == name { return text.lines()[line.to_u64() - 1].clone() } }
+    ""
+}
+
+/// A place where the pointer finds the part itself, not something in it.
+fn point_on(frame: veintap.hemoui.Frame, at: u64) -> Option<(f32, f32)> {
+    let rect = frame.shot.visible(at)?
+    for i in 0..GRID * GRID {
+        let x = rect.x + rect.w * ((i % GRID).to_f32() + 0.5) / GRID.to_f32()
+        let y = rect.y + rect.h * ((i / GRID).to_f32() + 0.5) / GRID.to_f32()
+        if frame.under(x, y) == .Some(frame.shot.items[at].id) { return .Some((x, y)) }
+    }
+    .None
+}
+const GRID: u64 = 40
+
+/// Whether something over the page hides the whole of a part.
+fn is_behind(frame: veintap.hemoui.Frame, at: u64) -> bool {
+    let rect = frame.shot.visible(at) ?? return false
+    for i in 0..GRID * GRID {
+        let id = frame.under(rect.x + rect.w * ((i % GRID).to_f32() + 0.5) / GRID.to_f32(), rect.y + rect.h * ((i / GRID).to_f32() + 0.5) / GRID.to_f32())
+        let over = frame.shot.find(id ?? return false) ?? return false
+        let is_raised = false
+        for k in at + 1..over + 1 { if frame.shot.items[k].tag == "overlay" && is_in(frame.shot, over, k) { is_raised = true } }
+        if !is_raised { return false }
+    }
+    true
+}
+
+fn is_in(shot: veintap.native.Shot, at: u64, root: u64) -> bool {
+    let next: Option<u64> = .Some(at)
+    while next is .Some(i) { if i == root { return true }; next = shot.items[i].parent }
+    false
+}
+
+@derive(Copy, Show)
+struct Count { shown: u64 = 0, pointed: u64 = 0, by_arrow: u64 = 0, behind: u64 = 0 }
+
+/// Every part of a frame has a call, is under the pointer somewhere or around something that is, and its line says what it is.
+fn check(rt: hemoui_core.UiRuntime, v: veintap.hemoui.Veintap, files: [(str, str)], mut calls: Set<str>) -> Count needs { std.test.Asserts } {
+    let frame = veintap.hemoui.frame_of(rt, v.picker.source)
+    let out = Count {}
+    let wrong = ""
+    for i in 0..frame.shot.items.len() {
+        if frame.shot.visible(i) is .None { continue }
+        out.shown += 1
+        let item = "${frame.shot.items[i].tag} \"${frame.shot.items[i].label}\""
+        if frame.shot.items[i].sites.len() != 1 { wrong.push("\n  $item has no call"); continue }
+        let site = v.picker.source.index.sites[frame.shot.items[i].sites[0].to_u64()]
+        let last = site.call.split(".")
+        let name = last[last.len() - 1].clone()
+        if !text_of(files, site.file, site.line).contains("$name(") { wrong.push("\n  $item is not at ${site.file}:${site.line}") }
+        let _ = calls.insert(name)
+        if point_on(frame, i) is .Some(_) { out.pointed += 1; continue }
+        let is_around = false
+        for k in i + 1..frame.shot.items.len() { if is_in(frame.shot, k, i) && point_on(frame, k) is .Some(_) { is_around = true; break } }
+        if is_around { out.by_arrow += 1 } else if is_behind(frame, i) { out.behind += 1 } else { wrong.push("\n  $item can't be reached") }
+    }
+    std.test.assert_eq("wrong:$wrong", wrong.is_empty(), true)
+    out
+}
+
+const COMPONENTS: [str; 15] = [
+    "button", "column", "icon", "icon_labeled", "image", "image_labeled", "label", "overlay", "push_container", "row", "scroll_view", "spacer", "surface", "text_input"
+    // One of the sample's own.
+    "badge"
+]
+
+test "every component can be picked, on the page and over it" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let calls: Set<str> = Set.new()
+        let total = Count {}
+        for opener in ["", "Ask a nurse", "Show the menu"] {
+            let s = opened()?
+            if !opener.is_empty() { s.click_on(opener)? }
+            let count = check(s.rt, s.veintap, FILES, mut calls)
+            std.test.assert_eq("$opener: parts", count.shown > 40, true)
+            std.test.assert_eq("$opener: behind", count.behind > 0, opener == "Ask a nurse")
+            total.shown += count.shown
+            total.pointed += count.pointed
+            total.by_arrow += count.by_arrow
+            total.behind += count.behind
+        }
+        let absent = ""
+        for name in COMPONENTS { if !calls.contains(name) { absent.push(" $name") } }
+        std.test.assert_eq("not on the screen:$absent", absent, "")
+        std.test.assert_eq("parts", "$total", "Count { shown: 185, pointed: 99, by_arrow: 29, behind: 57 }")
+    }
+}
+
+test "a click copies the line that drew a part, and the app doesn't hear it" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let s = opened()?
+        for (label, words) in [
+            ("Blood bank", "\"Blood bank\""), ("Open until six", "\"Open until six\""), ("Your name", "\"Your name\""), ("Not today", "\"Not today\""), ("A drop", "\"A drop\"")
+            ("Checked", "\"Checked\""), ("In a stack", "\"In a stack\""), ("Ada", "DONORS[i]"), ("Cleo", "DONORS[i]"), ("Book a visit", "c.button(1, name"), ("Takes ten minutes", "c.label(2, hint")
+            ("Urgent", "2, word"), ("Give blood", "900, title")
+        ] {
+            s.start()?
+            s.click_on(label)?
+            let copy = s.copied()
+            std.test.assert_eq("$label should be at ${line_of(words)}\n$copy", first_line(copy).contains(line_of(words)), true)
+        }
+        assert s.app.presses == 0
+        // Without the picker, the same click is the app's.
+        assert !s.veintap.picker.is_active
+        s.click_on("Book a visit")?
+        assert s.app.presses == 1
+        assert s.copied().is_empty()
+    }
+}
+
+test "two calls with one key lead to the one that drew last" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let s = opened()?
+        for label in ["Open until six", "Closed today", "Open until six"] {
+            s.start()?
+            s.click_on(label)?
+            let copy = s.copied()
+            std.test.assert_eq("$label\n$copy", first_line(copy).contains(line_of("\"$label\"")), true)
+            s.click_on("Open or close")?
+        }
+    }
+}
+
+test "the arrow keys go from a part of a function to the call of the function" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let s = opened()?
+        for (label, steps, words) in [
+            ("Urgent", 1u32, "key, look.pill"), ("Urgent", 2, "\"Urgent\""), ("New", 2, "\"New\""), ("Urgent", 3, "padded(720.0"), ("Urgent", 4, "header(mut p, look, mut s)?")
+            ("Ask a nurse", 2, "\"Ask a nurse\""), ("Book a visit", 2, "\"Book a visit\""), ("Your name", 1, "key, look.card, spec"), ("Your name", 2, "\"Give blood\""), ("Your name", 3, "actions(mut c, look, mut s)?")
+        ] {
+            s.start()?
+            let (x, y) = s.middle(label)
+            s.move_to(x, y)?
+            for _ in 0..steps { s.key(.Up)? }
+            s.key(.Enter)?
+            let copy = s.copied()
+            std.test.assert_eq("$label, $steps up, should be at ${line_of(words)}\n$copy", first_line(copy).contains(line_of(words)), true)
+        }
+    }
+}
+
+/// Where the outline was drawn in the last frame: it is the last thing with an edge.
+fn outline(s: Shown) -> Option<veintap.native.Rect> {
+    let out: Option<veintap.native.Rect> = .None
+    for op in s.rt.render_list.ops { if op is .StrokeRect { rect, color, .. } && color == hemoui_core.Color.rgb(0xd3, 0x13, 0x2c) { out = .Some(veintap.native.Rect { x: rect.x, y: rect.y, w: rect.w, h: rect.h }) } }
+    out
+}
+
+/// Where HemoUI drew a text.
+fn drawn(s: Shown, text: str) -> Option<hemoui_core.Rect> {
+    for op in s.rt.render_list.ops { if op is .DrawText { rect, text_index, .. } && s.rt.render_list.strings[text_index.to_u64()] == text { return .Some(rect) } }
+    .None
+}
+
+test "the outline has the place of its part, also after scrolling" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let s = opened()?
+        s.start()?
+        assert outline(s).is_none()
+        let places: Set<i64> = Set.new()
+        for dy in [0.0f32, 40.0, -15.0] {
+            let (x, y) = s.middle("Cleo")
+            if dy != 0.0 { s.send(.Scroll { window: WINDOW, pos: hemoui_core.Point { x, y }, dx: 0.0, dy, mods: .none() })? }
+            let (now_x, now_y) = s.middle("Cleo")
+            s.move_to(now_x, now_y)?
+            let rect = s.shot().visible(s.find("Cleo"))
+            std.test.assert_eq("the outline after $dy", outline(s), rect)
+            let text = drawn(s, "Cleo") ?? hemoui_core.Rect.zero()
+            let around = rect ?? veintap.native.Rect.zero()
+            std.test.assert_eq("the text is in it", around.contains(text.x, text.y), true)
+            let _ = places.insert(around.y.to_i64())
+        }
+        std.test.assert_eq("the list scrolls", places.len(), 3)
+    }
+}
+
+fn is_near(a: f32, b: f32) -> bool { (a - b).abs() < 0.01 }
+
+test "the outline fits a dialog while it opens, and its shade is the dialog's" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let s = opened()?
+        s.click_on("Ask a nurse")?
+        s.start()?
+        let sizes: Set<i64> = Set.new()
+        for _ in 0..4 {
+            let _ = s.rt.advance_motion(40.0)
+            s.move_to(5.0, 5.0)?
+            let at = outline(s) ?? veintap.native.Rect.zero()
+            let is_drawn = false
+            for op in s.rt.render_list.ops { if op is .FillRect { rect, radius, .. } && radius > 10.0 && is_near(rect.x, at.x) && is_near(rect.y, at.y) && is_near(rect.w, at.w) && is_near(rect.h, at.h) { is_drawn = true } }
+            std.test.assert_eq("the dialog at $at", is_drawn, true)
+            let _ = sizes.insert((at.w * 100.0).to_i64())
+        }
+        std.test.assert_eq("it grows", sizes.len() > 1, true)
+        s.click(5.0, 5.0)?
+        assert first_line(s.copied()).contains(line_of("50, .modal(100)"))
+        assert s.app.has_dialog
+    }
+}
+
+test "a second window keeps the first one's parts" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let s = opened()?
+        s.draw(hemoui_core.WindowId { raw: 2 })?
+        let (x, y) = (80.0f32, 40.0f32)
+        for window in [WINDOW, hemoui_core.WindowId { raw: 2 }] {
+            let _ = s.veintap.hear(.KeyDown { window, key: .Character { ch: 'c' }, mods: .ctrl_only(), repeat: false })
+            assert s.veintap.hear(.PointerDown { window, pos: hemoui_core.Point { x, y }, button: .Left, click_count: 1, mods: .none() })
+            let copy = s.veintap.picker.take_copy() ?? ""
+            std.test.assert_eq("window ${window.raw}\n$copy", first_line(copy).contains(line_of("\"Blood bank\"")), true)
+        }
+    }
+}
+
+test "in the browser, events come in as bytes, and what Veintap keeps doesn't reach the session" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let session = hemoui_web.WebSession.new(760.0, 640.0, 1.0)
+        let look = veintap.hemoui.sample.start(mut session.runtime)
+        let app = veintap.hemoui.sample.State {}
+        let v = veintap.hemoui.Veintap.of(files_of(FILES))
+        let copies: Vec<str> = []
+        for is_picking in [true, false] {
+            let press = hemoui_core.Point { x: 110.0, y: 125.0 }
+            let events: Vec<hemoui_core.HostEvent> = []
+            if is_picking { events.push(.KeyDown { window: WINDOW, key: .Character { ch: 'c' }, mods: .ctrl_only(), repeat: false }) }
+            events.push(.PointerMove { window: WINDOW, pos: press, mods: .none() })
+            events.push(.PointerDown { window: WINDOW, pos: press, button: .Left, click_count: 1, mods: .none() })
+            events.push(.PointerUp { window: WINDOW, pos: press, button: .Left, mods: .none() })
+            let nothing: Vec<hemoui_core.HostEvent> = []
+            for round in 0..2 {
+                let bytes = std.bytes.Bytes.new()
+                hemoui_web.encode_event_batch(if round == 0 { nothing } else { events }, 0, mut bytes)
+                assert veintap.hemoui.browser.push(mut v, mut session, bytes.view_of())? == if round == 0 { 0 } else { events.len() }
+                let _ = session.step() { mut s =>
+                    let _ = s.runtime.begin_frame(s.window, s.viewport)
+                    veintap.hemoui.sample.draw(mut s.runtime, look, mut app)?
+                    s.runtime.end_frame()?
+                    v.over(mut s.runtime)
+                    true
+                }?
+                let packet = std.bytes.Bytes.new()
+                packet.resize(session.output_len().to_u64(), 0)
+                let _ = session.read_output(mut packet)
+                for cmd in hemoui_web.decode_frame_packet(packet.view_of())?.cmds { if cmd is .SetClipboard { text } { copies.push(text.clone()) } }
+            }
+            assert app.presses == if is_picking { 0 } else { 1 }
+        }
+        assert copies.len() == 1
+        std.test.assert_eq(copies[0], first_line(copies[0]).contains(line_of("c.button(1, name")), true)
+    }
+}
+
+test "every part of HemoUI's own demo leads to its call" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let seen = ""
+        for (width, tab, has_dialog) in [(1200.0f32, 0u8, false), (1200.0, 1, false), (1200.0, 0, true), (500.0, 0, false), (500.0, 1, false)] {
+            let app = web_demo.DemoApp.new(width, 760.0, 1.0)
+            app.state.active_tab = tab
+            app.state.modal_open = has_dialog
+            let _ = app.step()?
+            let calls: Set<str> = Set.new()
+            seen.push("${check(app.session.runtime, .of(files_of(veintap.hemoui.test.demo.FILES)), veintap.hemoui.test.demo.FILES, mut calls)}\n")
+        }
+        std.test.assert_eq("parts", seen, "Count { shown: 74, pointed: 67, by_arrow: 7, behind: 0 }\nCount { shown: 49, pointed: 42, by_arrow: 7, behind: 0 }\nCount { shown: 85, pointed: 10, by_arrow: 2, behind: 73 }\nCount { shown: 42, pointed: 39, by_arrow: 3, behind: 0 }\nCount { shown: 32, pointed: 28, by_arrow: 4, behind: 0 }\n")
+    }
+}

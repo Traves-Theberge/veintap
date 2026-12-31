@@ -1,0 +1,33 @@
+/// Parts of the sample's own, as an app has them.
+namespace veintap.hemoui.sample
+
+/// A coloured dot with a word. Every badge comes from these three lines, so only its call says which one it is.
+pub fn badge(mut rt: hemoui_core.UiRuntime, key: u64, word: str, look: Look) fails { hemoui_core.UiError } {
+    let _ = hemoui_core.UiRuntime.row(mut rt, key, look.pill, padded(96.0, 26.0, 8.0, 3.0)) { mut r =>
+        let _ = hemoui_core.UiRuntime.surface(mut r, 1, look.accent, .fixed(10.0, 10.0))
+        let _ = hemoui_core.UiRuntime.label(mut r, 2, word, look.small, .fixed(62.0, 18.0))
+    }?
+}
+
+/// A titled card. What is in it is written where the card is used.
+pub fn card(mut rt: hemoui_core.UiRuntime, key: u64, title: str, look: Look, width: f32, body: (mut hemoui_core.UiRuntime) -> () from { body } fails E) fails { hemoui_core.UiError, E } {
+    let spec = hemoui_core.LayoutSpec { pref_w: width, pad_top: 10.0, pad_right: 12.0, pad_bottom: 12.0, pad_left: 12.0, gap: 8.0, ..hemoui_core.LayoutSpec.auto() }
+    let _ = hemoui_core.UiRuntime.column(mut rt, key, look.card, spec) { mut c =>
+        let _ = hemoui_core.UiRuntime.label(mut c, 900, title, look.title, .fixed(width - 24.0, 20.0))
+        body(mut c)?
+    }?
+}
+
+/// A button that says what it is for in a line under it. It gives back whether it was pressed.
+pub fn action(mut rt: hemoui_core.UiRuntime, key: u64, name: str, hint: str, look: Look) -> bool fails { hemoui_core.UiError } {
+    let is_pressed = false
+    let _ = rt.column(key, .default_id(), hemoui_core.LayoutSpec { pref_w: 150.0, gap: 3.0, ..hemoui_core.LayoutSpec.auto() }) { mut c =>
+        is_pressed = c.button(1, name, look.button, padded(150.0, 30.0, 12.0, 5.0), false).clicked
+        let _ = c.label(2, hint, look.small, .fixed(150.0, 16.0))
+    }?
+    is_pressed
+}
+
+pub fn padded(width: f32, height: f32, x: f32, y: f32) -> hemoui_core.LayoutSpec {
+    hemoui_core.LayoutSpec { align: hemoui_core.ALIGN_CENTER, gap: 6.0, ..hemoui_core.LayoutSpec.fixed(width, height).with_pad(.xy(x, y)) }
+}
