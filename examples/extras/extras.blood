@@ -1,0 +1,152 @@
+/// Blood's browser host skips triangles and icons, so charts and icon buttons would stay empty. This draws them on its text layer.
+/// `../extras.js` starts it, and gives it each frame that the host draws. How a frame's bytes are laid out is in Blood's `abi.js`.
+namespace extras
+
+const TRI: u64 = 64
+const ICON: u64 = 48
+const CLIP: u64 = 32
+const NO_CLIP: u32 = 0xffffffff
+const TRI_OVERLAY: u32 = 4
+const ICON_OVERLAY: u8 = 128
+const ICON_CLIP_INDEX: u8 = 64
+const SIGNS: [(str, str); 17] = [
+    ("gear", "⚙"), ("gearshape", "⚙"), ("plus", "+"), ("minus", "−"), ("xmark", "✕"), ("checkmark", "✓"), ("chevron.down", "▾"), ("chevron.up", "▴")
+    ("chevron.right", "▸"), ("chevron.left", "◂"), ("play.fill", "▶"), ("pause.fill", "Ⅱ"), ("backward.fill", "◀◀"), ("forward.fill", "▶▶")
+    ("trash", "✕"), ("magnifyingglass", "⌕"), ("tray", "▭")
+]
+
+fn word(data: [u8], at: u64) -> u32 { data[at].to_u32() | data[at + 1].to_u32() << 8 | data[at + 2].to_u32() << 16 | data[at + 3].to_u32() << 24 }
+
+fn real(data: [u8], at: u64) -> f64 { std.f32.from_bits(word(data, at)).to_f64() }
+
+/// A number of 16 bits. None of a colour's is infinite.
+fn half(data: [u8], at: u64) -> f64 {
+    let bits = data[at].to_u32() | data[at + 1].to_u32() << 8
+    let exponent = bits >> 10 & 31
+    let part = (bits & 1023).to_f64()
+    let size = if exponent == 0 { part / 16777216.0 } else { (1024.0 + part) * std.f64.pow(2.0, exponent.to_f64() - 25.0) }
+    if bits & 32768 != 0 { -size } else { size }
+}
+
+/// Of a linear colour, from 0 to 255.
+fn channel(n: f64) -> f64 {
+    let s = if n < 0.0031308 { 12.92 * n } else { 1.055 * std.f64.pow(n, 1.0 / 2.4) - 0.055 }
+    std.f64.floor(255.0 * std.f64.min(1.0, std.f64.max(0.0, s)) + 0.5)
+}
+
+fn colour(data: [u8], at: u64) -> str {
+    let a = half(data, at + 6)
+    if a <= 0.0 { return "transparent" }
+    "rgba(${channel(half(data, at) / a)},${channel(half(data, at + 2) / a)},${channel(half(data, at + 4) / a)},${std.f64.min(1.0, a)})"
+}
+
+/// The first `count` things of a list in the frame, each of `size` bytes.
+fn part(frame: veintap.page.Value, name: str, count: u64, size: u64) -> Vec<u8> needs { veintap.page.Page } fails { veintap.page.Thrown } { frame.get(name)?.call("subarray", [veintap.page.number(0.0), veintap.page.number((count * size).to_f64())])?.bytes()? }
+
+struct Layers { base: veintap.page.Value, overlay: veintap.page.Value }
+
+fn Layers.of(l: Layers, is_overlay: bool) -> veintap.page.Value { if is_overlay { l.overlay } else { l.base } }
+
+/// Four numbers from `at` are the box that is drawn in.
+fn clip(ink: veintap.page.Value, data: [u8], at: u64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = ink.call("beginPath", [])?
+    let _ = ink.call("rect", [veintap.page.number(real(data, at)), veintap.page.number(real(data, at + 4)), veintap.page.number(real(data, at + 8)), veintap.page.number(real(data, at + 12))])?
+    let _ = ink.call("clip", [])?
+}
+
+/// Triangles that follow each other with the same colour, box and layer are one path: a chart has thousands of them.
+fn triangles(frame: veintap.page.Value, layers: Layers, clips: [u8]) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let count = frame.number_of("triCount").to_u64()
+    if count == 0 { return }
+    let data = part(frame, "tris", count, TRI)?
+    let class = veintap.page.WINDOW.get("Path2D")?
+    let path = ""
+    let is_new_place = true
+    for i in 0..count {
+        let at = i * TRI
+        let ink = layers.of(word(data, at + 52) & TRI_OVERLAY != 0)
+        if is_new_place {
+            let slot = word(data, at + 48)
+            let box = (slot & 65535).to_u64() * CLIP
+            let _ = ink.call("save", [])?
+            if slot != NO_CLIP && box < clips.len() { clip(ink, clips, box)? }
+        }
+        let (x1, y1, x2, y2, x3, y3) = (real(data, at), real(data, at + 4), real(data, at + 8), real(data, at + 12), real(data, at + 16), real(data, at + 20))
+        // All turn the same way: where two that turn differently overlap, a path has a hole.
+        if (x2 - x1) * (y3 - y1) < (x3 - x1) * (y2 - y1) { path.push("M$x1 ${y1}L$x3 ${y3}L$x2 ${y2}Z") } else { path.push("M$x1 ${y1}L$x2 ${y2}L$x3 ${y3}Z") }
+        let next = at + TRI
+        is_new_place = i + 1 == count || word(data, at + 48) != word(data, next + 48) || word(data, at + 52) & TRI_OVERLAY != word(data, next + 52) & TRI_OVERLAY
+        if !is_new_place && word(data, at + 24) == word(data, next + 24) && word(data, at + 28) == word(data, next + 28) { continue }
+        ink.set("fillStyle", veintap.page.text(colour(data, at + 24)))?
+        let _ = ink.call("fill", [class.make([veintap.page.text(path)])?])?
+        path = ""
+        if is_new_place { let _ = ink.call("restore", [])? }
+    }
+}
+
+fn icons(frame: veintap.page.Value, layers: Layers, clips: [u8]) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let count = frame.number_of("iconCount").to_u64()
+    if count == 0 { return }
+    let data = part(frame, "icons", count, ICON)?
+    let words = frame.get("text")?.bytes()?
+    for i in 0..count {
+        let at = i * ICON
+        let (x, y, w, h) = (real(data, at), real(data, at + 4), real(data, at + 8), real(data, at + 12))
+        let from = word(data, at + 32).to_u64()
+        let name = std.text.from_utf8_lossy(words[from..from + word(data, at + 36).to_u64()])
+        let kind = data[at + 42]
+        let ink = layers.of(kind & ICON_OVERLAY != 0)
+        let _ = ink.call("save", [])?
+        if kind & ICON_CLIP_INDEX != 0 { clip(ink, clips, word(data, at + 16).to_u64() * CLIP)? } else if has_box(data, at + 16) { clip(ink, data, at + 16)? }
+        ink.set("font", veintap.page.text("${std.f64.floor(0.9 * std.f64.min(w, h) + 0.5)}px system-ui,\"Segoe UI Symbol\",sans-serif"))?
+        ink.set("textAlign", veintap.page.text("center"))?
+        ink.set("textBaseline", veintap.page.text("middle"))?
+        ink.set("fillStyle", veintap.page.text("rgba(${data[at + 44]},${data[at + 45]},${data[at + 46]},${data[at + 47].to_f64() / 255.0})"))?
+        let _ = ink.call("fillText", [veintap.page.text(sign(name)), veintap.page.number(x + w / 2.0), veintap.page.number(y + h / 2.0), veintap.page.number(w + 4.0)])?
+        let _ = ink.call("restore", [])?
+    }
+}
+
+fn has_box(data: [u8], at: u64) -> bool {
+    for i in 0..4 { if real(data, at + 4 * i) != 0.0 { return true } }
+    false
+}
+
+/// What stands for an icon with this name. A name that is a sign itself is drawn as it is.
+fn sign(name: str) -> str {
+    for (one, shown) in SIGNS { if one == name { return shown.clone() } }
+    for byte in std.bytes.of_str(name) { if !(byte >= 97 && byte <= 122 || byte >= 48 && byte <= 57 || byte == 46) { return name.clone() } }
+    "◆"
+}
+
+/// `args` are the frame, how many pixels a point has, the canvas of the texts, and the one above it if there is one.
+fn paint(args: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let frame = args.get("0")?
+    if frame.number_of("triCount") <= 0.0 && frame.number_of("iconCount") <= 0.0 { return }
+    let scale = args.get("1")?
+    let zero = veintap.page.number(0.0)
+    let base = args.get("2")?
+    let above = args.get("3")?
+    let layers = Layers { base, overlay: if above.is_there() { above } else { base } }
+    for ink in [layers.base, layers.overlay] { let _ = ink.call("setTransform", [scale, zero, zero, scale, zero, zero])? }
+    let clips = part(frame, "clips", frame.number_of("clipCount").to_u64(), CLIP)?
+    triangles(frame, layers, clips)?
+    icons(frame, layers, clips)?
+}
+
+@export("page_start")
+pub fn page_start() -> u64 needs { veintap.page.Page } {
+    let calls: veintap.page.Callbacks<bool> = veintap.page.callbacks()
+    try { veintap.page.given().set("paint", calls.add(true))? } catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }) } }
+    1
+}
+
+@export("page_called")
+pub fn page_called(_state: u64, _id: u32, args: u32) -> u32 needs { veintap.page.Page } {
+    paint(veintap.page.arguments(args)) catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }) } }
+    0
+}
+
+/// The package's entry. Blood exports the functions above without a call from here.
+@export("page_root")
+pub fn root(_flag: u32) -> u32 { 1 }

@@ -22,6 +22,6 @@ button.set("textContent", veintap.page.text("Ready"))?
 - **A page's function that calls you back at once** should run without the program. `soon` calls it when the program is done, and `bind` makes a function that you can give to a promise or a timer: its callbacks then find the program free.
 - **A program that crashes** ends. `start` takes a function that hears of it.
 
-For work on thousands of elements, `items` gives a whole list in one call, `numbers` several fields, and `get_named` and `call_named` take a name that the page already has.
+For work on thousands of elements, `items` gives a whole list in one call, `numbers` several fields, `bytes` what is in a `Uint8Array`, and `get_named` and `call_named` take a name that the page already has.
 
 Each call to the page has a price. On our site, a pointer event that finds an element, sets its value and sends an event takes about 19 µs, and 8 µs in JavaScript.

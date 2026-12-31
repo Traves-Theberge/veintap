@@ -34,6 +34,7 @@ fn overlay_page(root: str, out: str) needs { std.sys.Env, std.sys.Fs, std.sys.Pr
     let page = std.path.join(base, "examples/page")
     std.sys.Fs.make_dir_all(page)?
     for name in ["extras.js", "index.html", "samples.json"] { let _ = std.sys.Fs.copy_file(std.path.join(from, name), std.path.join(base, "examples/$name"))? }
+    let _ = sync(std.path.join(from, "extras"), std.path.join(base, "examples/extras"), [])?
     copy_dated(std.path.join(from, "ui_kit/package.blood"), std.path.join(page, "package.blood"))?
     if std.sys.Fs.exists(std.path.join(from, "ui_kit/package.lock"))? { let _ = std.sys.Fs.copy_file(std.path.join(from, "ui_kit/package.lock"), std.path.join(page, "package.lock"))? }
     let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/overlay/test/app.blood.in"), std.path.join(page, "app.blood"))?
@@ -179,9 +180,9 @@ fn Sample.page(s: Sample, own: Option<OwnUi>) needs { std.sys.Env, std.sys.Fs, s
     std.sys.Fs.make_dir_all(s.out)?
     let _ = std.sys.Fs.copy_file(s.at("surface.wasm"), s.to("surface.wasm"))?
     for name in HOST { let _ = std.sys.Fs.copy_file(std.path.join(s.blood, "pkg/ui/web/js/$name.js"), s.to("$name.js"))? }
-    s.overlay_program()?
+    s.programs()?
     let _ = std.sys.Fs.copy_file(std.path.join(s.blood, "pkg/ui/linux/shaders.wgsl.inc"), s.to("ui.wgsl"))?
-    // It draws the triangles and icons that the host skips.
+    // It starts extras.wasm, which draws the triangles and icons that the host skips.
     let _ = std.sys.Fs.copy_file(std.path.join(s.root, "examples/extras.js"), s.to("extras.js"))?
 
     // Blood's browser host gives each letter the same width when it lays text out, and then cuts what doesn't fit: wide letters lose
@@ -213,12 +214,13 @@ fn Sample.page(s: Sample, own: Option<OwnUi>) needs { std.sys.Env, std.sys.Fs, s
     for name in ["index.html", "samples.json"] { let _ = std.sys.Fs.copy_file(std.path.join(s.root, "examples/$name"), std.path.join(list, name))? }
 }
 
-/// The page's side of the picker. It has a workspace of its own, because a library's sample can bring its own `ui`.
-fn Sample.overlay_program(s: Sample) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+/// The page's side of the picker, and what draws triangles and icons. They have a workspace of their own, because a library's sample can
+/// bring its own `ui`.
+fn Sample.programs(s: Sample) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let work = "${s.work}-page"
-    package_workspace(s.root, work, ["page", "surface"])?
+    package_workspace(s.root, work, ["page", "surface"], ["examples/extras"])?
     step(["blood", "pkg", "lock"], work)?
-    step(island("veintap.surface.root", std.path.join(std.sys.Fs.resolve(s.out)?, "overlay.wasm")), work)?
+    for (entry, file) in [("veintap.surface.root", "overlay.wasm"), ("extras.root", "extras.wasm")] { step(island(entry, std.path.join(std.sys.Fs.resolve(s.out)?, file)), work)? }
     place_overlay_scripts(std.path.join(s.root, "packages"), s.out)?
 }
 
