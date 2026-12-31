@@ -1,0 +1,156 @@
+namespace tools
+
+/// Makes `to` what `from` is, as `rsync -a --delete --exclude NAME..` does: a name in `skip` is neither copied nor removed.
+pub fn sync(from: str, to: str, skip: [str], removes: bool) -> u64 needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(to)?
+    let copied: u64 = 0
+    let listing = std.sys.Fs.list_lossless(from)?
+    if listing.invalid.len() > 0 { fail Failed { message: "$from has a name that isn't UTF-8" } }
+    let names: Set<str> = Set.new()
+    for i in 0..listing.entries.len() {
+        let name = listing.entries[i].name.clone()
+        if has(skip, name) { continue }
+        let source = std.path.join(from, name)
+        let target = std.path.join(to, name)
+        let _ = names.insert(name.clone())
+        let now = std.sys.Fs.stat(source)?
+        let was: Option<std.sys.Stat> = if std.sys.Fs.exists(target)? { .Some(std.sys.Fs.stat(target)?) } else { .None }
+        if was is .Some(old) { if old.kind != now.kind { std.sys.Fs.remove_tree(target)? } }
+        match now.kind {
+            .Dir => copied += sync(source, target, skip, removes)?,
+            .File => {
+                let is_same = if was is .Some(old) { old.kind is .File && old.len == now.len && old.modified.ns == now.modified.ns && old.mode == now.mode } else { false }
+                if is_same { continue }
+                let _ = std.sys.Fs.copy_file(source, target)?
+                std.sys.Fs.set_times_nofollow(target, .Omit, .At { value: now.modified })?
+                copied += 1
+            }
+            .Symlink => {
+                let points_to = std.sys.Fs.read_link(source)?
+                if std.sys.Fs.exists(target)? { std.sys.Fs.remove(target)? }
+                std.sys.Fs.symlink(points_to, target)?
+                copied += 1
+            }
+            .Other => fail Failed { message: "$source is not a file, a folder or a link" },
+        }
+    }
+    if removes {
+        let there = std.sys.Fs.list(to)?
+        for i in 0..there.len() {
+            let name = there[i].name.clone()
+            if !names.contains(name) && !has(skip, name) { std.sys.Fs.remove_tree(std.path.join(to, name))? }
+        }
+    }
+    std.sys.Fs.set_times_nofollow(to, .Omit, .At { value: std.sys.Fs.stat(from)?.modified })?
+    copied
+}
+
+/// Every file below `root`, without the folders that `skip` names.
+pub fn files(root: str, skip: [str]) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    let folders: Vec<str> = [root.clone()]
+    while folders.len() > 0 {
+        let folder = folders.pop() catch { NotFound { .. } => break }
+        let entries = std.sys.Fs.list(folder)?
+        for i in 0..entries.len() {
+            let path = std.path.join(folder, entries[i].name)
+            match entries[i].kind {
+                .Dir => { if !has(skip, entries[i].name) { folders.push(move path) } }
+                .File => out.push(move path),
+                _ => {}
+            }
+        }
+    }
+    out.sort()
+    out
+}
+
+fn has(names: [str], name: str) -> bool {
+    for one in names { if one == name { return true } }
+    false
+}
+
+const INDEX: str = ".mirror"
+
+/// A file as it was when it was last copied.
+@derive(Copy)
+struct Seen { len: u64, modified: i64, mode: u16 }
+
+/// Makes `to` a copy of `from` that is pinned to `version`, and returns how many files were written. It pins while it copies and
+/// remembers what the files looked like before, so a file that needed a change isn't copied again each time.
+pub fn copy_pinned(from: str, to: str, skip: [str], own: str, version: str) -> u64 needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    std.sys.Fs.make_dir_all(to)?
+    let index = std.path.join(to, INDEX)
+    let head = "tools 1, $own to $version"
+    let walk = Walk { pins: .new(own, version)?, skip: rest(skip, 0) }
+    walk.skip.push(INDEX.clone())
+    if std.sys.Fs.exists(index)? {
+        let lines = std.sys.Fs.read_text(index)?.lines()
+        if lines.len() > 0 && lines[0] == head { for i in 1..lines.len() { walk.remember(lines[i]) } }
+    }
+    walk.out = "$head\n"
+    // Until this copy is whole, the old index would be wrong.
+    if std.sys.Fs.exists(index)? { std.sys.Fs.remove(index)? }
+    walk.folder(from, to, "")?
+    std.sys.Fs.write(index, std.bytes.of_str(walk.out))?
+    walk.written
+}
+
+struct Walk { pins: Pins, skip: Vec<str>, seen: Map<str, Seen> = Map.new(), out: str = "", written: u64 = 0 }
+
+fn Walk.remember(mut w: Walk, line: str) {
+    let parts = line.split("\t")
+    if parts.len() != 4 { return }
+    let len = std.num.parse_u64(parts[1]) ?? return
+    let modified = std.num.parse_i64(parts[2]) ?? return
+    let mode = std.num.parse_u64(parts[3]) ?? return
+    w.seen.insert(parts[0].clone(), Seen { len, modified, mode: mode.to_u16() })
+}
+
+fn Walk.folder(mut w: Walk, from: str, to: str, name: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let there: Map<str, std.sys.FileKind> = Map.new()
+    for entry in std.sys.Fs.list(to)? { there.insert(entry.name.clone(), entry.kind) }
+    let names: Set<str> = Set.new()
+    for entry in std.sys.Fs.list(from)? {
+        if has(w.skip, entry.name) { continue }
+        let _ = names.insert(entry.name.clone())
+        let source = std.path.join(from, entry.name)
+        let target = std.path.join(to, entry.name)
+        let path = if name.is_empty() { entry.name.clone() } else { "$name/${entry.name}" }
+        let is_there = false
+        if there.lookup(entry.name) is .Some(kind) {
+            is_there = kind == entry.kind
+            if !is_there { std.sys.Fs.remove_tree(target)? }
+        }
+        match entry.kind {
+            .Dir => {
+                if !is_there { std.sys.Fs.make_dir_all(target)? }
+                w.folder(source, target, path)?
+            }
+            .File => w.file(source, target, path, is_there)?
+            .Symlink => {
+                if is_there { std.sys.Fs.remove(target)? }
+                std.sys.Fs.symlink(std.sys.Fs.read_link(source)?, target)?
+            }
+            .Other => fail Failed { message: "$source is not a file, a folder or a link" }
+        }
+    }
+    for old in there.keys() { if !names.contains(old) && !has(w.skip, old) { std.sys.Fs.remove_tree(std.path.join(to, old))? } }
+}
+
+fn Walk.file(mut w: Walk, source: str, target: str, name: str, is_there: bool) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let now = std.sys.Fs.stat(source)?
+    w.out.push("$name\t${now.len}\t${now.modified.ns}\t${now.mode}\n")
+    if is_there && w.seen.lookup(name) is .Some(old) && old.len == now.len && old.modified == now.modified.ns && old.mode == now.mode {
+        // Something may have changed the copy.
+        if std.sys.Fs.stat(target)?.modified.ns == now.modified.ns { return }
+    }
+    let _ = std.sys.Fs.copy_file(source, target)?
+    if w.pins.may_change(name) {
+        let text = std.sys.Fs.read_text(target)?
+        let next = w.pins.apply(name, text)
+        if next != text { std.sys.Fs.write(target, std.bytes.of_str(next))? }
+    }
+    std.sys.Fs.set_times_nofollow(target, .Omit, .At { value: now.modified })?
+    w.written += 1
+}

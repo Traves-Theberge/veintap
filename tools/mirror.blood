@@ -1,0 +1,78 @@
+/// Runs Blood on a copy of the project on the Linux disk. `scripts/blood.sh` says how to use it.
+namespace tools
+
+const LOCK: str = "blood-build.lock"
+const FREE_MB: u64 = 2560
+const WAIT_SECONDS: i64 = 2
+/// Neither copied into the mirror nor removed from it.
+const KEPT_OUT: [str; 5] = [".git", ".blood", "dist", "target", "package.lock"]
+
+fn variable(name: str, otherwise: str) -> str needs { std.sys.Env } { std.sys.Env.var_non_empty(name) ?? otherwise.clone() }
+
+pub fn blood(project: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError, std.Malformed } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? fail Failed { message: "HOME is not set" }
+    let cache = std.path.join(home, ".cache")
+    let own = pinned(std.sys.Fs.read_text(std.path.join(project, "workspace.blood"))?)?
+    let version = variable("BLOOD_VERSION", own)
+    let mirror = variable("VEINTAP_MIRROR", std.path.join(cache, "veintap-mirror"))
+    if version != own { mirror = "$mirror-$version" }
+    std.sys.Fs.make_dir_all(cache)?
+    let lock = followed(std.path.join(cache, LOCK))
+    // Two compiles at once can use up a computer's memory.
+    let is_free = try std.sys.Fs.with_lock(lock, .ExclusiveNonBlocking) { true }
+    if !is_free.is_ok() { std.sys.Stdio.eprintln("blood.sh: waiting for another Blood command") }
+    std.sys.Fs.with_lock(lock, .Exclusive) { in_mirror(project, mirror, own, version, args)? }?
+}
+
+/// Where a link leads. `with_lock` refuses a link, and projects share their lock through one.
+fn followed(path: str) -> str needs { std.sys.Fs } {
+    let at = path.clone()
+    for _ in 0..8 {
+        let next = std.sys.Fs.read_link(at) catch { _ => break }
+        if next.starts_with("/") { at = next } else {
+            let end = at.rfind("/") catch { _ => break }
+            at = std.path.join(at[0..end].clone(), next)
+        }
+    }
+    at
+}
+
+fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError, std.Malformed } {
+    let wanted = variable("VEINTAP_FREE_MB", "$FREE_MB")
+    let need = std.num.parse_u64(wanted) catch { _ => fail Failed { message: "VEINTAP_FREE_MB is not a number: $wanted" } }
+    while free_mb(std.sys.Fs.read_text("/proc/meminfo")?)? < need {
+        std.sys.Stdio.eprintln("blood.sh: waiting for $need MB free")
+        std.time.sleep(std.time.seconds(WAIT_SECONDS))
+    }
+    let _ = copy_pinned(project, mirror, KEPT_OUT, own, version)?
+    let is_other = args.len() > 0 && args[0] == "exec"
+    let command: Vec<str> = if is_other { rest(args, 1) } else { ["blood"] }
+    if !is_other { for arg in args { command.push(arg.clone()) } }
+    if command.is_empty() { fail Failed { message: "exec needs a command" } }
+    let code = run_in(command, mirror)?
+    // The locks and the output of another version stay in its mirror.
+    if version != own { return code }
+    for path in files(mirror, [".blood"])? {
+        if !path.ends_with("/package.lock") { continue }
+        let target = std.path.join(project, path[mirror.len() + 1..path.len()].clone())
+        std.sys.Fs.make_dir_all(target[0..target.len() - "/package.lock".len()])?
+        let _ = std.sys.Fs.copy_file(path, target)?
+    }
+    for name in ["dist", "target"] {
+        let made = std.path.join(mirror, name)
+        if std.sys.Fs.exists(made)? { let _ = sync(made, std.path.join(project, name), [], false)? }
+    }
+    code
+}
+
+/// `MemAvailable` of /proc/meminfo.
+fn free_mb(text: str) -> u64 fails { Failed } {
+    for line in text.lines() {
+        if !line.starts_with("MemAvailable:") { continue }
+        for word in line.split(" ") {
+            let kb = std.num.parse_u64(word) ?? continue
+            return kb / 1024
+        }
+    }
+    fail Failed { message: "/proc/meminfo has no MemAvailable" }
+}

@@ -16,7 +16,7 @@ blood check
 blood lint
 ```
 
-Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scripts/blood.sh`, which works on a copy on the Linux disk. That script is for Linux and WSL; on macOS and Windows itself, run `blood` as above. It looks for Blood in `~/toolchains/blood-0.0.28`, the version that `workspace.blood` is pinned to, or for the one in `BLOOD_VERSION`. `scripts/pin.sh` turns the copy into one for that version:
+Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scripts/blood.sh`, which works on a copy on the Linux disk. That script is for Linux and WSL; on macOS and Windows itself, run `blood` as above. It looks for Blood in `~/toolchains/blood-0.0.28`, the version that `workspace.blood` is pinned to, or for the one in `BLOOD_VERSION`. The copy is pinned to that version. Both scripts only build and start the program in `tools/`, which does the work, so change it there:
 
 ```bash
 ./scripts/blood.sh test
