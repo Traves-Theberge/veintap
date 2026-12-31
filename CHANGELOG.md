@@ -6,6 +6,14 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) and [cosmospan's Vein](https://github.com/cosmospan/vein) are supported. Each has a sample app, and every component is tested. Both need Blood 0.0.26 or newer.
+
+### Fixed
+
+- The outline of a painted word ends where the next word on its line starts, as in Bloody UI's lines of code.
+
 ## [0.3.0] - 2026-12-30
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.3.0)
