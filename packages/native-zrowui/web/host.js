@@ -169,5 +169,5 @@ const opened = page.page_open(...size());
 if (opened !== 0) throw Error(`the page didn't open: ${opened}`);
 const tick = (now) => { page.page_tick(now); requestAnimationFrame(tick); };
 requestAnimationFrame(tick);
-// For sweep.mjs.
+// For whoever checks the page.
 globalThis.veintapPage = { exports: page, parts: () => read("page_parts"), target: () => read("page_target"), tick: () => page.page_tick(performance.now()) };

@@ -1,0 +1,236 @@
+/// Picks in a real window of the app that `screen-apps` built, on Linux (`desktop.blood` has the Mac and Windows): with a real mouse, keyboard and clipboard. Leaves pictures
+/// of the screen in `shots`.
+namespace tools
+
+const LOOKS: u64 = 60
+const LOOK_MS: i64 = 500
+const SECOND_MS: i64 = 1000
+const NOTHING: str = "nothing yet"
+const COPY_HAS: str = "ui.kit.switch \"s\""
+/// Held down, a key repeats.
+const REPEATS: u64 = 30
+const REPEAT_MS: i64 = 50
+/// Where the switch is: from the window's left under X11, and from its right under Wayland.
+const SWITCH: (i64, i64) = (284, 20)
+const SWITCH_FROM_RIGHT: i64 = 38
+/// Wayland's objects with a number that never changes, and the ones that are made here.
+const DISPLAY: u32 = 1
+const REGISTRY: u32 = 2
+const POINTERS: u32 = 3
+const POINTER: u32 = 4
+const POINTERS_NAME: str = "zwlr_virtual_pointer_manager_v1"
+const HEADER_BYTES: u64 = 8
+
+/// A screen, by the words before each command on it.
+struct Screen { words: Vec<str>, shots: str }
+
+fn Screen.command(s: Screen, words: [str]) -> Vec<str> {
+    let out = rest(s.words, 0)
+    for word in words { out.push(word.clone()) }
+    out
+}
+
+fn Screen.does(s: Screen, words: [str]) needs { std.sys.Process } fails { Stopped, std.sys.IoError } { step(s.command(words), s.shots)? }
+
+/// What a command says, or "" if it fails.
+fn Screen.says(s: Screen, words: [str]) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let said = output(s.command(words), s.shots)?
+    if said.code == 0 { said.text.trim().clone() } else { "" }
+}
+
+fn pause(ms: i64) needs { std.sys.Clock } { std.sys.Clock.sleep(std.time.millis(ms)) }
+
+/// How many colours a picture has. A window that isn't drawn yet has one.
+fn has_colours(said: str) -> bool { (std.num.parse_u64(said) ?? 0) > 1 }
+
+fn is_right(copied: str, wanted: str) needs { std.sys.Stdio } fails { Failed } {
+    std.sys.Stdio.eprintln("copied: $copied")
+    if !copied.contains(wanted) { fail Failed { message: "that doesn't have $wanted" } }
+}
+
+fn shots_folder(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let folder = std.path.join(std.sys.Fs.resolve(".")?, name)
+    std.sys.Fs.make_dir_all(folder)?
+    folder
+}
+
+fn screen(root: str, kind: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let apps = std.sys.Fs.resolve(folder)?
+    let app = std.path.join(apps, "prefs.exe")
+    match kind {
+        "x11" => on_x11(app)?
+        "wayland" => on_wayland(app)?
+        "mac" => on_mac(root, apps)?
+        "windows" => on_windows(root, apps)?
+        _ => fail Failed { message: "$kind is not x11, wayland, mac or windows" }
+    }
+}
+
+/// On the X11 screen that DISPLAY names. Needs xdotool, xclip and ImageMagick.
+fn on_x11(app: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+    let s = Screen { words: ["env", "-u", "WAYLAND_DISPLAY"], shots: shots_folder("shots-x11")? }
+    let nothing = std.path.join(s.shots, "nothing.txt")
+    std.sys.Fs.write(nothing, std.bytes.of_str(NOTHING))?
+    s.does(["xclip", "-selection", "clipboard", nothing])?
+    let child = started(s.command([app.clone()]), s.shots)?
+    defer { (move child).abort() }
+    let found = s.says(["timeout", "30", "xdotool", "search", "--sync", "--name", "^Prefs$$"])?
+    let window = found.split("\n")[0].clone()
+    if window.is_empty() { fail Failed { message: "the app opened no window" } }
+    std.sys.Stdio.eprintln(s.says(["xdotool", "getwindowgeometry", window.clone()])?)
+    // Without a window manager, this can fail and the window still hears the keys.
+    let _ = s.says(["xdotool", "windowfocus", window.clone()])?
+    // The window is there before its first picture, which a processor can take seconds to draw.
+    for i in 0..=LOOKS {
+        if has_colours(s.says(["import", "-window", window.clone(), "-crop", "200x100+0+0", "-format", "%k", "info:"])?) { break }
+        if i == LOOKS { s.does(["import", "-window", "root", "blank.png"])?; fail Failed { message: "the window stayed blank" } }
+        pause(LOOK_MS)
+    }
+    pause(SECOND_MS)
+    s.does(["xdotool", "mousemove", "--window", window.clone(), "${SWITCH.0 - 2}", "${SWITCH.1}"])?
+    s.does(["import", "-window", "root", "before.png"])?
+    s.does(["xdotool", "keydown", "ctrl"])?
+    for _ in 0..REPEATS { s.does(["xdotool", "keydown", "c"])?; pause(REPEAT_MS) }
+    s.does(["xdotool", "keyup", "c", "keyup", "ctrl"])?
+    pause(LOOK_MS)
+    s.does(["xdotool", "mousemove", "--window", window.clone(), "${SWITCH.0}", "${SWITCH.1}"])?
+    pause(SECOND_MS)
+    s.does(["import", "-window", "root", "picking.png"])?
+    s.does(["xdotool", "click", "1"])?
+    pause(SECOND_MS)
+    s.does(["import", "-window", "root", "copied.png"])?
+    is_right(s.says(["timeout", "5", "xclip", "-selection", "clipboard", "-o"])?, COPY_HAS)?
+}
+
+/// Under Wayland, on a sway of its own that nobody sees. Needs sway, wtype, wl-clipboard, grim and ImageMagick.
+fn on_wayland(app: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let run = temporary()?
+    defer { let _ = try remove_if_there(run) }
+    let s = Screen { words: ["env", "-u", "DISPLAY", "XDG_RUNTIME_DIR=$run", "WAYLAND_DISPLAY=wayland-1", "SWAYSOCK=$run/sway.sock"], shots: shots_folder("shots-wayland")? }
+    let config = std.path.join(run, "config")
+    write(config, "xwayland disable\noutput HEADLESS-1 resolution 1280x800\ndefault_border none\n")?
+    let sway = started(["env", "-u", "DISPLAY", "-u", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR=$run", "SWAYSOCK=$run/sway.sock", "WLR_BACKENDS=headless", "WLR_LIBINPUT_NO_DEVICES=1", "WLR_RENDERER=pixman", "sway", "--config", config], s.shots)?
+    defer { (move sway).abort() }
+    for i in 0..=LOOKS {
+        if std.sys.Fs.exists("$run/wayland-1")? && !s.says(["swaymsg", "-t", "get_version"])?.is_empty() { break }
+        if i == LOOKS { fail Failed { message: "sway didn't start" } }
+        pause(LOOK_MS)
+    }
+    // An app hears a mouse only while one is plugged in, and it stays plugged in while this is open.
+    let mouse = provide { std.sys.Unix.Live } { std.sys.Unix.connect("$run/wayland-1")? }
+    defer { std.sys.Net.close(move mouse) ?? () }
+    plug_in(mouse)?
+    for i in 0..=LOOKS {
+        if s.says(["swaymsg", "-r", "-t", "get_inputs"])?.contains("\"type\": \"pointer\"") { break }
+        if i == LOOKS { fail Failed { message: "sway has no mouse" } }
+        pause(LOOK_MS)
+    }
+
+    s.does(["wl-copy", NOTHING])?
+    let child = started(s.command([app.clone()]), s.shots)?
+    defer { (move child).abort() }
+    let area = (0i64, 0i64, 0i64)
+    for i in 0..=LOOKS {
+        if window_named(s.says(["swaymsg", "-r", "-t", "get_tree"])?, "Prefs") is .Some(found) { area = found; break }
+        if i == LOOKS { fail Failed { message: "the app opened no window" } }
+        pause(LOOK_MS)
+    }
+    for i in 0..=LOOKS {
+        s.does(["grim", "before.png"])?
+        if has_colours(s.says(["identify", "-format", "%k", "before.png"])?) { break }
+        if i == LOOKS { fail Failed { message: "the window stayed blank" } }
+        pause(LOOK_MS)
+    }
+    pause(SECOND_MS)
+    s.does(["swaymsg", "-q", "[title=\"Prefs\"] focus"])?
+    let at = (area.0 + area.2 - SWITCH_FROM_RIGHT, area.1 + SWITCH.1)
+    s.does(["swaymsg", "-q", "seat - cursor set ${at.0 - 2} ${at.1}"])?
+    pause(SECOND_MS)
+    s.does(["grim", "still.png"])?
+    s.does(["wtype", "-M", "ctrl", "-P", "c", "-s", "1600", "-p", "c", "-m", "ctrl"])?
+    // The picker then shows its toolbar, which a processor can take seconds to draw.
+    for i in 0..=LOOKS {
+        s.does(["grim", "picking.png"])?
+        if output(s.command(["compare", "-metric", "AE", "still.png", "picking.png", "null:"]), s.shots)?.code == 1 { break }
+        if i == LOOKS { fail Failed { message: "picking didn't start" } }
+        pause(LOOK_MS)
+    }
+    s.does(["swaymsg", "-q", "seat - cursor set ${at.0} ${at.1}"])?
+    pause(SECOND_MS)
+    s.does(["grim", "picking.png"])?
+    s.does(["swaymsg", "-q", "seat - cursor press button1"])?
+    pause(REPEAT_MS)
+    s.does(["swaymsg", "-q", "seat - cursor release button1"])?
+    let copied = ""
+    for _ in 0..LOOKS {
+        copied = s.says(["timeout", "5", "wl-paste", "--no-newline"])?
+        if !copied.is_empty() && copied != NOTHING { break }
+        pause(LOOK_MS)
+    }
+    s.does(["grim", "copied.png"])?
+    is_right(copied, COPY_HAS)?
+}
+
+/// The left, top and width of the window with this title in sway's tree.
+fn window_named(tree: str, title: str) -> Option<(i64, i64, i64)> {
+    try { window_in(std.json.Cursor.new(std.bytes.of_str(tree)), title)? } catch { std.json.Bad { .. } => .None }
+}
+
+fn window_in(node: std.json.Cursor, title: str) -> Option<(i64, i64, i64)> fails { std.json.Bad } {
+    if (node.opt_str("name")? ?? "") == title {
+        let area = node.field("rect")?
+        return .Some((area.field("x")?.as_i64()?, area.field("y")?.as_i64()?, area.field("width")?.as_i64()?))
+    }
+    for name in ["nodes", "floating_nodes"] {
+        let .Some(inside) = node.opt_field(name)? else { continue }
+        loop {
+            let .Some(one) = inside.next_elem()? else { break }
+            if window_in(one, title)? is .Some(found) { return .Some(found) }
+        }
+    }
+    .None
+}
+
+/// Plugs a mouse in, in three messages of the Wayland protocol: get the registry, bind the manager of pointers, make a pointer.
+fn plug_in(screen: std.os.Fd) needs { std.sys.Net } fails { Failed, std.sys.IoError } {
+    tell(screen, DISPLAY, 1, { mut words => words.push_u32_le(REGISTRY) })?
+    let heard = std.bytes.Bytes.new()
+    let at: u64 = 0
+    let manager: u32 = 0
+    while manager == 0 {
+        if std.sys.Net.recv_upto(screen, mut heard, 65_536)? == 0 { fail Failed { message: "sway hung up" } }
+        // Each thing that it has comes as a message: whose, its length above its kind, the thing's number, and the thing's name.
+        loop {
+            let said = heard.view_of()
+            if said.len() < at + HEADER_BYTES { break }
+            let length = (std.bytes.load_u32_le(said, at + 4) >> 16).to_u64()
+            if length < HEADER_BYTES || said.len() < at + length { break }
+            if std.bytes.load_u32_le(said, at) == REGISTRY && length > HEADER_BYTES + 8 {
+                let letters = std.bytes.load_u32_le(said, at + HEADER_BYTES + 4).to_u64()
+                if letters > 0 && HEADER_BYTES + 8 + letters <= length && std.text.from_utf8_lossy(said[at + HEADER_BYTES + 8..at + HEADER_BYTES + 7 + letters]) == POINTERS_NAME { manager = std.bytes.load_u32_le(said, at + HEADER_BYTES) }
+            }
+            at += length
+        }
+    }
+    tell(screen, REGISTRY, 0, { mut words => {
+        words.push_u32_le(manager)
+        words.push_u32_le((POINTERS_NAME.len() + 1).to_u32())
+        words.push_str(POINTERS_NAME)
+        words.push_byte(0)
+        while words.len() % 4 != 0 { words.push_byte(0) }
+        words.push_u32_le(1)
+        words.push_u32_le(POINTERS)
+    } })?
+    // For any seat.
+    tell(screen, POINTERS, 0, { mut words => { words.push_u32_le(0); words.push_u32_le(POINTER) } })?
+}
+
+fn tell(screen: std.os.Fd, whom: u32, what: u32, say: (mut std.bytes.Bytes) -> ()) needs { std.sys.Net } fails { std.sys.IoError } {
+    let words = std.bytes.Bytes.new()
+    say(mut words)
+    let message = std.bytes.Bytes.new()
+    message.push_u32_le(whom)
+    message.push_u32_le(((words.len() + HEADER_BYTES) << 16).to_u32() | what)
+    message.push_bytes(words.view_of())
+    std.sys.Net.send(screen, message.view_of())?
+}

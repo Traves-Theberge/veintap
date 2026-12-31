@@ -1,0 +1,16 @@
+/// Picks in the window of a program on the screen of Windows: `hands PROGRAM X Y MODE EXPECT SHOTS`.
+Package {
+    name: "hands"
+    version: "0.1.0"
+    entry: "hands.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+    ffi: Ffi {
+        symbols: [
+            "FindWindowW", "GetWindowRect", "SetForegroundWindow", "GetForegroundWindow", "SetCursorPos", "mouse_event", "keybd_event"
+            "OpenClipboard", "EmptyClipboard", "GetClipboardData", "CloseClipboard", "GetSystemMetrics", "GetDC", "ReleaseDC"
+            "GlobalLock", "GlobalUnlock", "lstrlenW", "lstrcpynW"
+            "CreateCompatibleDC", "CreateCompatibleBitmap", "SelectObject", "BitBlt", "GetDIBits", "DeleteObject", "DeleteDC"
+        ]
+        windows: Link { libs: ["user32", "gdi32", "kernel32"] }
+    }
+}

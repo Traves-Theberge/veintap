@@ -18,6 +18,8 @@ struct Trial {
     /// Files of others that belong to the checks.
     shared: Vec<str> = []
     groups: Vec<Vec<str>> = [[]]
+    /// Checks that run after the others, with nothing beside them.
+    alone: Vec<str> = []
 }
 
 /// Serves `page` and runs the checks of the package `checks` on it, in a Chrome without a window and with an empty profile. Veintap
@@ -55,6 +57,7 @@ fn in_chrome(root: str, work: str, page: str, checks: str, move trial: Trial = T
     let server = started(serving, profile)?
     defer { (move server).abort() }
     let problems = std.tasks.par_map(trial.groups, { group => problem_of(chrome, profile, folder, port, trial, group) })
+    if !trial.alone.is_empty() { problems.push(problem_of(chrome, profile, folder, port, trial, trial.alone)) }
     for problem in problems { if !problem.is_empty() { fail Failed { message: problem.clone() } } }
 }
 
@@ -217,9 +220,10 @@ fn web_tests(root: str, only: [str]) needs { std.sys.Clock, std.sys.Env, std.sys
     step(["blood", "pkg", "lock"], shop)?
     step(island("counter.root", std.path.join(page, "assets/counter.wasm")), shop)?
     let groups: Vec<Vec<str>> = [["keys", "page", "presence", "follow-1", "api", "look"], ["follow-2", "comments", "frames", "open"], ["follow-3", "pick", "demo", "toolbar"], ["follow-4", "panels", "freeze", "kinds"]]
-    if !only.is_empty() { groups = [rest(only, 0)] }
-    if std.sys.Env.var_non_empty("SHOTS") is .Some(_) { groups = [["pictures-wide"], ["pictures-phone"]] }
-    in_chrome(root, work, page, "packages/web/test/checks", Trial { server: .Some("packages/web/test/server"), groups: move groups })?
+    let alone: Vec<str> = ["speed"]
+    if !only.is_empty() { groups = [rest(only, 0)]; alone = [] }
+    if std.sys.Env.var_non_empty("SHOTS") is .Some(_) { groups = [["pictures-wide"], ["pictures-phone"]]; alone = [] }
+    in_chrome(root, work, page, "packages/web/test/checks", Trial { server: .Some("packages/web/test/server"), groups: move groups, alone: move alone })?
 }
 
 /// Tests `packages/page`, with a program that tries everything in it.

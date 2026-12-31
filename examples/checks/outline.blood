@@ -1,0 +1,93 @@
+/// The painted outline, against the box that the app gives the control.
+namespace checks
+
+const SCALES: [f64; 4] = [1.0, 1.25, 1.5, 2.0]
+/// The one that Chrome itself has to be started with.
+const REAL_SCALE: f64 = 1.25
+const SEEN_CHANGE: f64 = 24.0
+/// Only this much around the box is read, so that a neighbour's paint isn't taken for the outline or the button.
+const NEAR_PX: f64 = 5.0
+const PAD_PX: f64 = 8.0
+/// Along one row and one column through the button: where its own paint begins, and where the outline's does.
+const EDGES: str = r##"
+async (before, after, change, box, near) => {
+  const read = async (data) => { const image = await createImageBitmap(await (await fetch("data:image/png;base64," + data)).blob()), canvas = new OffscreenCanvas(image.width, image.height), ink = canvas.getContext("2d"); ink.drawImage(image, 0, 0); return ink.getImageData(0, 0, image.width, image.height); };
+  const p = await read(before), q = await read(after), { width, height } = p, row = Math.round(box[3]), column = Math.round(width / 2);
+  const isFar = (one, at, other, from) => { let sum = 0; for (let part = 0; part < 3; part += 1) sum += Math.abs(one.data[4 * at + part] - other.data[4 * from + part]); return sum > change; };
+  const [left, top, right] = box, find = (from, step, isEdge) => { for (let at = Math.round(from), left = 2 * near; left > 0; at += step, left -= 1) if (isEdge(at)) return at; return null; };
+  const edges = (isEdge) => { const end = find(right + near, -1, (at) => isEdge(row * width + at)); return [find(left - near, 1, (at) => isEdge(row * width + at)), find(top - near, 1, (at) => isEdge(at * width + column)), end === null ? null : end + 1]; };
+  return JSON.stringify({ width, height, button: edges((at) => isFar(p, at, p, 0)), outline: edges((at) => isFar(q, at, p, at)) });
+}
+"##
+
+/// In the picture's pixels: the left, the top and the right, or nothing where no paint begins.
+@derive(std.Json)
+struct Edges { width: f64, height: f64, button: Vec<Option<f64>>, outline: Vec<Option<f64>> }
+
+fn Task.outline(task: Task, mut sample: Sample, mut report: Report, scale: f64) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    let run = sample.reveal(task.look.button)?
+    let button = task.painted(sample.frame()?, run)?
+    // The browser puts the canvas itself on a whole device pixel, the app and the outline together.
+    let left = button.x + on_pixel(sample.box.x, scale)
+    let top = button.y + on_pixel(sample.box.y, scale)
+    let (x, y) = (fourth(left) - PAD_PX, fourth(top) - PAD_PX)
+    let (width, height) = (fourth(button.w) + 3.0 * PAD_PX, fourth(button.h / 2.0) + 2.0 * PAD_PX)
+    let box = [(left - x) * scale, (top - y) * scale, (left + button.w - x) * scale, (top + button.h / 2.0 - y) * scale]
+    let (corner, size) = ((x.to_i64(), y.to_i64()), (width.to_i64(), height.to_i64()))
+    sample.start()?
+    sample.move_to((700.0, 560.0))?
+    pause(500)
+    let before = sample.page.picture(corner, size)?
+    sample.move_to((button.x + button.w / 2.0, button.y + button.h / 2.0))?
+    pause(700)
+    let after = sample.page.picture(corner, size)?
+    let .Some(target) = sample.target()? else { fail bad("nothing is picked on the button") }
+    let computed = largest([far(target.x, button.x), far(target.y, button.y), far(target.w, button.w), far(target.h, button.h)])
+    let edges = decoded<Edges>(sample.page.text("($EDGES)(\"$before\", \"$after\", $SEEN_CHANGE, [${box[0]}, ${box[1]}, ${box[2]}, ${box[3]}], ${(NEAR_PX * scale).floor()})")?)?
+    if edges.width != width * scale || edges.height != height * scale { fail bad("the picture has ${edges.width}x${edges.height} pixels, not ${width * scale}x${height * scale}") }
+    // Outside the box the outline has two rings, each a whole number of device pixels and at least 1 px wide.
+    // It is drawn on whole pixels and the box need not be, so up to half a device pixel is from rounding.
+    let rings = 2.0 * std.f64.max(1.0, (scale + 0.5).floor())
+    let drawn = off_box(edges.outline, rings, box, scale)
+    let itself = off_box(edges.button, 0.0, box, scale)
+    let is_whole = true
+    let painted = 0.0
+    for value in drawn { if value is .Some(off) { painted = std.f64.max(painted, off.abs()) } else { is_whole = false } }
+    std.sys.Stdio.eprintln("     ${task.name}: scale $scale: computed off by ${std.text.fmt_f64_fixed(computed, 3)} px, painted ${if is_whole { std.text.fmt_f64_fixed(painted, 3) } else { "not whole" }} px; the outline's left, top, right are off its box by ${said_of(drawn)} px, the button's own paint by ${said_of(itself)} px")
+    report.check("the outline at scale $scale has the button's box", computed <= EDGE_PX, "off by $computed px")
+    report.check("the painted outline at scale $scale lies on the button's box", is_whole && painted <= EDGE_PX, "off by ${said_of(drawn)} px at left, top, right")
+}
+
+/// The box of the button that has this text. The outline belongs on what the button paints, where that is lower than what takes a touch.
+fn Task.painted(task: Task, frame: Frame, run: Part) -> Rect fails { veintap.chrome.Failed } {
+    let touch: Option<Rect> = .None
+    for control in frame.controls {
+        let box = control.box()
+        if touch.is_none() && box.x <= run.x + 1.0 && box.y <= run.y + 1.0 && box.x + box.w > run.x && box.y + box.h > run.y { touch = .Some(box) }
+    }
+    let .Some(box) = touch else { fail bad("the button isn't among the controls") }
+    if !task.look.is_touch_taller { return box }
+    for quad in frame.quads {
+        let is_as_wide = far(quad.x, box.x) < 0.5 && far(quad.w, box.w) < 0.5
+        if is_as_wide && quad.y > box.y && quad.y <= run.y && quad.y + quad.h > run.y && quad.y + quad.h < box.y + box.h { return quad.box() }
+    }
+    fail bad("the button paints as much as it takes touches on")
+}
+
+fn on_pixel(value: f64, scale: f64) -> f64 { (value * scale + 0.5).floor() / scale }
+
+/// Four px are whole device pixels at every scale here.
+fn fourth(value: f64) -> f64 { 4.0 * (value / 4.0).floor() }
+
+/// How far each edge is off the box in px, when it was drawn `rings` device pixels outside it.
+fn off_box(edges: [Option<f64>], rings: f64, box: [f64], scale: f64) -> Vec<Option<f64>> {
+    let out: Vec<Option<f64>> = []
+    for i in 0..edges.len() { out.push(if edges[i] is .Some(at) { .Some((at + (if i == 2 { -rings } else { rings }) - box[i]) / scale) } else { .None }) }
+    out
+}
+
+fn said_of(all: [Option<f64>]) -> str {
+    let out: Vec<str> = []
+    for value in all { out.push(if value is .Some(off) { std.text.fmt_f64_fixed(off, 3) } else { "none" }) }
+    std.text.join(out, ", ")
+}

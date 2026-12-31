@@ -1,0 +1,99 @@
+/// What the checks look for in each sample.
+namespace checks
+
+const TICK_BOX: str = "a checkbox says whether it's checked"
+
+/// The texts that are picked, and what each copy must say. `*_at` is a part of the line that must be named, for a text that the source
+/// doesn't have as such. An empty text leaves its check out.
+struct Look {
+    count: str = "^\\d+ clicks$$"
+    button: str = "Default"
+    second: str = "Secondary"
+    disabled: str = "Disabled"
+    checked: str = "Accept terms"
+    tab: str = "Account"
+    field: str = "Email"
+    in_component: str = "Venous Return"
+    innermost: str = "The innermost text"
+    cell: str = "Monsters Inc"
+    number: str = "$$864.00"
+    cell_at: str = "v.text_box(\"customer\""
+    number_at: str = "v.text_box(\"amount\""
+    cell_row: str = "row 2|INV-0043"
+    item: str = "Label the tube"
+    list_title: str = "List"
+    item_at: str = "v.text_box(\"name\""
+    item_row: str = "(row|item) 2|task2"
+    dialog: str = "Open dialog"
+    answer: str = "Keep it"
+    menu: str = "Open menu"
+    /// Its buttons take touches on more than they paint.
+    is_touch_taller: bool = false
+    /// Checks that fail because of what the library doesn't give, and why.
+    limits: Vec<(str, str)> = []
+}
+
+/// The samples whose sections are about people.
+fn people() -> Look {
+    Look {
+        count: "^Pressed \\d+ times$$", checked: "I agree to the terms", tab: "Overview", field: "Name", in_component: "Night Drive", innermost: "Text in the innermost card"
+        cell: "INV-002", number: "$$150.00", cell_row: "row 2|INV-002\" *in|key=\"INV-002\"", item: "Mary Seacole", item_row: "(row|item) 3|person 3|key=\"3\"", answer: "Cancel", menu: "Actions"
+    }
+}
+
+fn look_of(name: str) -> Option<Look> {
+    .Some(match name {
+        "ui_kit" | "hemocharts" => Look {}
+        "serum" => Look { cell_at: "serumui.components.data_table(", number_at: "serumui.components.data_table(" }
+        // Its table counts the row of titles. The label of an empty field is painted with no colour.
+        "bloodline" => Look { field: "", cell_at: "bloodlineui.records(", number_at: "bloodlineui.records(", cell_row: "row [23]", item_at: "bloodlineui.text(mut v, \"name\"" }
+        // It has no tabs and no card: its choices are plain buttons, so there's no selected state to give.
+        "bloodmagic" => Look { tab: "", in_component: "Live" }
+        "hero" => Look { cell_at: "poraui.table(", number_at: "poraui.table(", item_at: "poraui.text(mut v, \"name\"", ..people() }
+        // What a library doesn't tell a screen reader, Veintap can't know either.
+        "bloodcn" => Look {
+            limits: [(TICK_BOX, "shadcn.checkbox gives its state to a row, and ui takes it from a button only")]
+            cell_at: "shadcn.table_text(mut v, \"number\"", number_at: "shadcn.table_text(mut v, \"amount\"", item_at: "shadcn.item_content(mut v, \"name\"", ..people()
+        }
+        "totem" => Look {
+            count: "^\\d+ CLICKS$$", button: "DEFAULT", disabled: "DISABLED", checked: "ACCEPT TERMS", tab: "ACCOUNT", field: "EMAIL", in_component: "VENOUS RETURN", dialog: "DIALOG", answer: "KEEP", menu: "MENU"
+            cell_at: "cell(\"customer\"", number_at: "cell(\"amount\"", item_at: "cell(\"name\""
+        }
+        "harmo" => Look { in_component: "No donors today", cell_at: "harmo.table_cell(mut v, \"customer\"", number_at: "harmo.table_cell(mut v, \"amount\"" }
+        // Its buttons take touches on 48 px and paint 40.
+        "material" => Look { is_touch_taller: true, in_component: "O negative, gave in May" }
+        "dracula" => Look { in_component: "No donors today", cell_at: "dracula.table(", number_at: "dracula.table(" }
+        // The app draws each cell, in the row and the column that the table counts.
+        "bloody" | "cosmospan" => Look { in_component: "Two units are left.", cell_row: "in item 2, item 2 in", cell_at: "v.text(\"cell\"", number_at: "v.text(\"cell\"" }
+        // Vein UI has nodes, not components. The app's own helpers give its texts.
+        "vein_ui" => Look { in_component: "", cell_at: "words(\"customer\"", number_at: "words(\"amount\"", item_at: "words(\"name\"" }
+        "nako" => Look { in_component: "Notifications", limits: [(TICK_BOX, "nako.ui.tick_box gives its button the state selected, so a copy says that")] }
+        _ => return .None
+    })
+}
+
+/// The page itself, and what opens each other state of it.
+const STATES: [(str, str); 8] = [
+    ("page", ""), ("dialog", "Open dialog"), ("menu", "Open menu"), ("tip", "Show tip"), ("toast", "Show toast"), ("roles", "Select a role"), ("Billing", "Billing"), ("Team", "Team")
+]
+
+/// What a library calls the control that opens this state, where that isn't what STATES says. With "" it has none: some tips show only
+/// while the pointer rests on the button, so nothing can be picked in them.
+fn opener_of(name: str, state: str, otherwise: str) -> str {
+    match (name, state) {
+        ("hero", "menu") | ("bloodcn", "menu") => "Actions"
+        ("hero", "tip") | ("bloodcn", "tip") | ("bloody", "tip") | ("nako", "tip") | ("nako", "toast") | ("nako", "roles") | ("vein_ui", "roles") => ""
+        ("hero", "roles") => "City"
+        ("bloodcn", "roles") => "Choose a city"
+        ("hero", "Billing") | ("bloodcn", "Billing") => "Activity"
+        ("hero", "Team") | ("bloodcn", "Team") => "Settings"
+        ("bloody", "roles") => "Engineer"
+        ("totem", "dialog") => "DIALOG"
+        ("totem", "menu") => "MENU"
+        ("totem", "tip") => "TIP"
+        ("totem", "toast") => "TOAST"
+        ("totem", "Billing") => "BILLING"
+        ("totem", "Team") => "TEAM"
+        _ => otherwise.clone()
+    }
+}

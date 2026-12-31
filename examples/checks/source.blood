@@ -1,0 +1,105 @@
+/// The source of a sample, to compare with what a copy names.
+namespace checks
+
+struct SourceFile {
+    path: str
+    lines: Vec<str>
+    /// For each line, the title of the section that it writes, or "".
+    titles: Vec<str>
+}
+
+/// The app's own file goes first: it leaves out the shared sections that it draws itself.
+fn sources(root: str, name: str) -> Vec<SourceFile> needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    let out: Vec<SourceFile> = [read_source(root, "examples/$name/app.blood")?]
+    let has_model = false
+    for line in out[0].lines { if line.starts_with("struct Model") { has_model = true } }
+    if !has_model { out.push(read_source(root, "examples/shared.blood")?) }
+    out
+}
+
+fn read_source(root: str, path: str) -> SourceFile needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    let text = std.sys.Fs.read_text(std.path.join(root, path)) catch { _ => fail bad("can't read $path") }
+    let lines = text.lines()
+    let titles: Vec<str> = []
+    for line in lines { titles.push(if groups("^\\s*section\\(mut v, \"([^\"]+)\", look", line) is .Some(found) { found[0].clone() } else { "" }) }
+    SourceFile { path: path.clone(), lines, titles }
+}
+
+/// The file and the line of `file:line:column`.
+fn sited(source: str) -> (str, u64) {
+    let parts = source.split(":")
+    (parts[0].clone(), if parts.len() > 1 { std.num.parse_u64(parts[1]) ?? 0 } else { 0 })
+}
+
+/// Where a text that the source has once is written, when `source` isn't that line or the call around it.
+fn wrong_line(files: [SourceFile], part: Part, source: str) -> str {
+    if part.kind != "text" || part.letters < 4.0 { return "" }
+    let quoted = "\"${part.text}\""
+    let places: Vec<(str, u64, str)> = []
+    for file in files { for i in 0..file.lines.len() { if file.lines[i].contains(quoted) { places.push((file.path.clone(), i + 1, file.lines[i].clone())) } } }
+    if places.len() != 1 { return "" }
+    let (path, line, text) = places[0].clone()
+    let (at, row) = sited(source)
+    // It may also lead to the function that the line gives the text to.
+    if groups("(\\w+)\\((?:mut v, )?\"[^\"]*\"", text) is .Some(callee) { if function_around(files, at, row).starts_with("fn ${callee[0]}(") { return "" } }
+    let before = text[0..text.find(quoted) ?? 0].clone()
+    let is_call = has("^\\s*(v\\.|\\w+[.(])", text) && !has("=>|\\[|\\b[A-Z]\\w* \\{", before)
+    if is_call && (at != path || row > line || row + 3 < line) { "$path:$line" } else { "" }
+}
+
+/// The line that begins the function around that one, or "".
+fn function_around(files: [SourceFile], path: str, row: u64) -> str {
+    for file in files {
+        if file.path != path { continue }
+        for back in 0..std.num.min<u64>(row, file.lines.len()) {
+            let line = file.lines[std.num.min<u64>(row, file.lines.len()) - 1 - back].clone()
+            if line.starts_with("fn ") { return line }
+        }
+    }
+    ""
+}
+
+/// What stands under a section's title must come from the function that writes that section. Gives the title when it doesn't, "" when it
+/// does, and nothing when that can't be told.
+fn wrong_section(files: [SourceFile], part: Part, source: str, runs: [Part]) -> Option<str> {
+    let above: Option<Part> = .None
+    for run in runs {
+        if run.size != 17.0 || run.y > part.y + 2.0 || run.overlay || !is_title(files, run.text) { continue }
+        if above is .Some(best) { if best.y >= run.y { continue } }
+        above = .Some(run.clone())
+    }
+    let .Some(title) = above else { return .None }
+    let (path, row) = sited(source)
+    for file in files {
+        if file.path != path { continue }
+        for back in 0..std.num.min<u64>(row, file.lines.len()) {
+            let i = std.num.min<u64>(row, file.lines.len()) - 1 - back
+            if !file.titles[i].is_empty() { return .Some(if file.titles[i] == title.text { "" } else { title.text.clone() }) }
+            if file.lines[i].starts_with("fn ") { return .None }
+        }
+    }
+    .None
+}
+
+fn is_title(files: [SourceFile], text: str) -> bool {
+    for file in files { for title in file.titles { if !title.is_empty() && title == text { return true } } }
+    false
+}
+
+/// Whether the first line of a copy names a line that has `snippet`, or one of the three lines above it.
+fn leads_to(files: [SourceFile], copy: str, snippet: str) -> bool {
+    let named = groups("\\(at ([^:]+):(\\d+):\\d+\\)", first_line(copy)) ?? return false
+    let row = std.num.parse_u64(named[1]) ?? return false
+    for file in files {
+        let is_there = false
+        for i in 0..file.lines.len() {
+            if !file.lines[i].contains(snippet) { continue }
+            is_there = true
+            if file.path == named[0] && row <= i + 1 && row + 3 >= i + 1 { return true }
+        }
+        if is_there { return false }
+    }
+    false
+}
+
+fn first_line(text: str) -> str { text.split("\n")[0].clone() }

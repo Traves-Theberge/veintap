@@ -1,0 +1,309 @@
+/// A sample in Chrome: what its last frame shows, what Veintap points out, and hands to use it.
+namespace checks
+
+const EDGE_PX: f64 = 0.5
+const OPEN_MS: i64 = 20_000
+const POLL_MS: i64 = 50
+const START_POLLS: u64 = 60
+const REVEAL_STEPS: u64 = 40
+/// In every page. The computer has one clipboard, so each page keeps its own last copy.
+const HELPERS: str = r##"
+navigator.clipboard.writeText = async (text) => { window.copied = text; };
+window.sample = (() => {
+  const read = () => {
+    const frame = window.veintapFrame, view = (bytes) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const part = (kind, text, x, y, w, h, overlay, more) => ({ kind, text, letters: text.length, x, y, w, h, size: 0, align: false, bounds: [], overlay: Boolean(overlay), ...more });
+    // Texts for screen readers are there too, painted with no colour.
+    const isSeen = ({ ink }) => { const [, alpha] = /^(?:rgba|color)\(.*[,/]\s*([\d.e-]+)\s*\)$/.exec(String(ink)) ?? []; return alpha === undefined || Number(alpha) > 0.02; };
+    const runs = frame.runs.filter(isSeen).map(({ text, x, y, w, h, size, align, bounds, overlay }) => part("text", text, x, y, w, h, overlay, { size, align: Boolean(align), bounds: [...(bounds ?? [])] }));
+    const icons = [], quads = [], data = frame.iconCount ? view(frame.icons) : null, boxes = frame.count ? view(frame.quads) : null;
+    for (let i = 0; i < frame.iconCount; i += 1) {
+      const [x, y, w, h] = [0, 4, 8, 12].map((offset) => data.getFloat32(48 * i + offset, true)), start = data.getUint32(48 * i + 32, true);
+      icons.push(part("icon", new TextDecoder().decode(frame.text.slice(start, start + data.getUint32(48 * i + 36, true))), x, y, w, h, data.getUint8(48 * i + 42) & 128));
+    }
+    for (let i = 0; i < frame.count; i += 1) {
+      const [x, y, w, h] = [0, 4, 8, 12].map((offset) => boxes.getFloat32(80 * i + offset, true));
+      if (boxes.getUint16(80 * i + 62, true) || boxes.getUint16(80 * i + 54, true)) quads.push(part("shape", "", x, y, w, h, boxes.getUint32(80 * i + 36, true) & 4));
+    }
+    return { runs, icons, quads, controls: frame.controls.map(({ rect, label, role, flags }) => ({ rect: [...rect], label: String(label ?? ""), role: Number(role), flags: String(flags) })) };
+  };
+  // TOTEMui paints each letter by itself. Neighbours on one line are one word here.
+  const joinLetters = (runs) => {
+    const words = [], letters = [], joined = [];
+    for (const run of runs) ([...run.text].length === 1 ? letters : words).push(run);
+    letters.sort((a, b) => a.x - b.x);
+    for (const letter of letters) {
+      const last = joined.findLast(({ word, from }) => word.overlay === letter.overlay && word.size === letter.size && Math.abs(word.y - letter.y) < 0.3 && letter.x - from > 2 && letter.x - from < 1.6 * letter.size);
+      if (last) { const { word } = last; word.text += (letter.x - last.from > letter.size ? " " : "") + letter.text; word.letters = word.text.length; word.w = letter.x + letter.w - word.x; last.from = letter.x; }
+      else joined.push({ word: { ...letter }, from: letter.x });
+    }
+    return [...words, ...joined.map(({ word }) => word)];
+  };
+  const whole = (frame) => ({ ...frame, runs: joinLetters(frame.runs) });
+  const target = () => {
+    const { exports, handle } = window.veintapHost, room = 2048, at = exports.blood_alloc(room, 16) >>> 0;
+    const length = exports.read_target(handle, at, room), text = new TextDecoder().decode(new Uint8Array(exports.memory.buffer, at, length));
+    exports.blood_free(at, room);
+    if (!length) return null;
+    const [x, y, w, h, component, tag, source, isKnown] = text.split("\t");
+    return { x: Number(x), y: Number(y), w: Number(w), h: Number(h), component, tag, source, is_known: isKnown === "true" };
+  };
+  const point = (x, y) => {
+    const surface = document.querySelector("#surface"), box = surface.getBoundingClientRect();
+    surface.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: box.x + x, clientY: box.y + y, pointerId: 1, isPrimary: true, pointerType: "mouse" }));
+  };
+  // Finds the text, points at it and reads what is picked in one go, so that a moving text can't get away.
+  const pointAtText = (wanted, nearX, nearY) => {
+    const middleOf = (run) => [run.x + (run.align ? run.w / 2 : Math.min(run.w / 2, 0.25 * run.size * run.text.length)), run.y + run.h / 2];
+    const find = () => read().runs.filter((run) => run.text === wanted && Math.abs(run.y - nearY) < 40).sort((a, b) => Math.abs(a.x - nearX) - Math.abs(b.x - nearX))[0];
+    for (let turn = 0; turn < 5; turn += 1) {
+      const run = find(); if (!run) return null;
+      const [x, y] = middleOf(run);
+      point(x, y);
+      const after = find();
+      if (after && x >= after.x && x <= after.x + after.w && y >= after.y && y <= after.y + after.h) return { run: after, frame: whole(read()), target: target() };
+    }
+    return null;
+  };
+  const pointAlong = (y, step, width) => { const out = []; for (let x = step; x < width; x += step) { point(x, y); out.push({ x, target: target() }); } return out; };
+  return { frame: () => whole(read()), target, pointAtText, pointAlong };
+})();
+"##
+const NO_GPU: str = "Object.defineProperty(Navigator.prototype, 'gpu', { value: undefined })"
+
+/// Something that a frame shows, in the sample's own pixels. `letters` is the length that JavaScript gives its text.
+@derive(std.Json)
+struct Part { kind: str, text: str, letters: f64, x: f64, y: f64, w: f64, h: f64, size: f64, align: bool, bounds: Vec<f64>, overlay: bool }
+
+@derive(std.Json)
+struct Control { rect: Vec<f64>, label: str, role: i64, flags: str }
+
+@derive(std.Json)
+struct Frame { runs: Vec<Part>, icons: Vec<Part>, quads: Vec<Part>, controls: Vec<Control> }
+
+/// What Veintap would copy.
+@derive(Eq, std.Json)
+struct Target { x: f64, y: f64, w: f64, h: f64, component: str, tag: str, source: str, is_known: bool }
+
+@derive(std.Json)
+struct Hit { run: Part, frame: Frame, target: Option<Target> }
+
+@derive(Copy, std.Json)
+struct Rect { x: f64, y: f64, w: f64, h: f64 }
+
+/// The browsers, and where the samples are.
+struct Site {
+    browser: str
+    /// It was started with a scale of 1.25.
+    scaled_browser: str
+    url: str
+    root: str
+    /// For a computer without a graphics card: the pages then draw on a Canvas 2D.
+    has_no_gpu: bool
+}
+
+struct Sample {
+    page: veintap.chrome.Page
+    /// Where the page has it.
+    box: Rect
+    /// Where the pointer is in the page.
+    pointer: (f64, f64)
+}
+
+fn bad(message: str) -> veintap.chrome.Failed { veintap.chrome.Failed { message: message.clone() } }
+
+fn pause(ms: i64) needs { std.sys.Clock } { std.sys.Clock.sleep(std.time.millis(ms)) }
+
+fn decoded<T: std.Json>(text: str) -> T fails { veintap.chrome.Failed } { std.json.decode<T>(text) catch { _ => fail bad("the page's answer isn't as expected: $text") } }
+
+/// As JavaScript rounds.
+fn rounded(value: f64) -> i64 { (value + 0.5).floor().to_i64() }
+
+fn far(a: f64, b: f64) -> f64 { (a - b).abs() }
+
+/// A left-aligned text can be much shorter than its box.
+fn Part.middle(part: Part) -> (f64, f64) {
+    let across = if part.kind == "text" && !part.align { std.f64.min(part.w / 2.0, 0.25 * part.size * part.letters) } else { part.w / 2.0 }
+    (part.x + across, part.y + part.h / 2.0)
+}
+
+fn Part.box(part: Part) -> Rect { Rect { x: part.x, y: part.y, w: part.w, h: part.h } }
+
+fn Control.box(control: Control) -> Rect { Rect { x: control.rect[0], y: control.rect[1], w: control.rect[2], h: control.rect[3] } }
+
+fn Rect.holds(box: Rect, at: (f64, f64)) -> bool { at.0 >= box.x && at.0 <= box.x + box.w && at.1 >= box.y && at.1 <= box.y + box.h }
+
+/// The first of the texts that are `text`.
+fn Frame.find(frame: Frame, text: str) -> Option<Part> {
+    for run in frame.runs { if run.text == text { return .Some(run.clone()) } }
+    .None
+}
+
+/// Opens the sample `name`. An emulated scale blurs canvases when it is uneven, so for that one Chrome itself was started with it.
+fn Site.open(site: Site, name: str, scale: f64) -> Sample needs { veintap.chrome.Driven, std.sys.TlsRoots } fails { veintap.chrome.Failed } {
+    let page = veintap.chrome.Page.blank(if scale == REAL_SCALE { site.scaled_browser } else { site.browser })?
+    let box = site.load(mut page, name, scale) catch { veintap.chrome.Failed { message } => {
+        page.end()
+        fail bad(message)
+    } }
+    Sample { page, box, pointer: (0.0, 0.0) }
+}
+
+fn Site.load(site: Site, mut page: veintap.chrome.Page, name: str, scale: f64) -> Rect needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    if scale != REAL_SCALE { page.look(veintap.chrome.Look { width: 720, height: 760, scale })? }
+    page.start_with(HELPERS)?
+    if site.has_no_gpu { page.start_with(NO_GPU)? }
+    page.go("${site.url}$name/")?
+    let is_there = false
+    for _ in 0..OPEN_MS / POLL_MS {
+        is_there = page.text("document.readyState === 'complete' && window.veintapHost && window.veintapFrame?.runs.length > 5 ? 'yes' : ''")? == "yes"
+        if is_there { break }
+        pause(POLL_MS)
+    }
+    if !is_there { fail bad("$name doesn't show") }
+    // The wheel moves the page too once the sample is at its end, and then the pointer would miss.
+    let _ = page.text("document.head.appendChild(document.createElement('style')).textContent = 'html{overflow:hidden}'")?
+    pause(300)
+    decoded<Rect>(page.text("(() => { const { x, y, width, height } = document.querySelector('#surface').getBoundingClientRect(); return JSON.stringify({ x, y, w: width, h: height }) })()")?)?
+}
+
+fn Sample.close(move sample: Sample) needs { veintap.chrome.Driven } {
+    let Sample { page, .. } = move sample
+    page.end()
+}
+
+/// The page's errors, each once.
+fn Sample.errors(sample: Sample) -> Vec<str> {
+    let out: Vec<str> = []
+    for problem in sample.page.problems {
+        let said = said_in(problem)
+        if !is_in(said, out) { out.push(said) }
+    }
+    out
+}
+
+/// What an error says, without the time and place that make each different.
+fn said_in(problem: str) -> str {
+    let said = std.json.Value.parse(problem) ?? return problem.clone()
+    if said.get_view("text") is .Some(text) { return text.as_str() ?? problem.clone() }
+    if said.get_view("exceptionDetails") is .Some(details) {
+        if details.get_view("exception") is .Some(thrown) { if thrown.get_view("description") is .Some(text) { return text.as_str() ?? problem.clone() } }
+        if details.get_view("text") is .Some(text) { return text.as_str() ?? problem.clone() }
+    }
+    if said.get_view("args") is .Some(args) { return args.encode() }
+    problem.clone()
+}
+
+fn is_in(text: str, all: [str]) -> bool {
+    for one in all { if one == text { return true } }
+    false
+}
+
+fn Sample.frame(mut sample: Sample) -> Frame needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { decoded<Frame>(sample.page.text("JSON.stringify(sample.frame())")?)? }
+
+fn Sample.target(mut sample: Sample) -> Option<Target> needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { decoded<Option<Target>>(sample.page.text("JSON.stringify(sample.target())")?)? }
+
+fn Sample.point_at_text(mut sample: Sample, part: Part) -> Option<Hit> needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    decoded<Option<Hit>>(sample.page.text("JSON.stringify(sample.pointAtText(${std.json.encode(part.text)}, ${part.x}, ${part.y}))")?)?
+}
+
+/// Where in the page a place in the sample is.
+fn Sample.in_page(sample: Sample, at: (f64, f64)) -> (f64, f64) { (sample.box.x + at.0, sample.box.y + at.1) }
+
+fn Sample.move_to(mut sample: Sample, at: (f64, f64)) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.pointer = sample.in_page(at)
+    sample.page.mouse_event("mouseMoved", sample.pointer, "")?
+}
+
+fn Sample.point(mut sample: Sample, at: (f64, f64)) -> Option<Target> needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.move_to(at)?
+    pause(12)
+    sample.target()?
+}
+
+fn Sample.click_at(mut sample: Sample, at: (f64, f64), button: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.move_to(at)?
+    for way in ["mousePressed", "mouseReleased"] { sample.page.mouse_event(way, sample.pointer, "\"button\":\"$button\",\"clickCount\":1")? }
+}
+
+/// Starts picking. In a text field the shortcut must be held longer. The chord's own events must all arrive first.
+fn Sample.start(mut sample: Sample) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.move_to((320.0, 300.0))?
+    sample.page.key_down("Control")?
+    sample.page.key_down("c")?
+    for _ in 0..START_POLLS {
+        if sample.target()?.is_some() { break }
+        pause(POLL_MS)
+    }
+    sample.page.key_up("c")?
+    sample.page.key_up("Control")?
+    pause(60)
+}
+
+fn Sample.stop(mut sample: Sample) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.page.press("Escape")?
+    pause(200)
+}
+
+fn Sample.turn(mut sample: Sample, by: f64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { sample.page.mouse_event("mouseWheel", sample.pointer, "\"deltaX\":0,\"deltaY\":$by")? }
+
+fn Sample.wheel(mut sample: Sample, by: f64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.move_to((8.0, 300.0))?
+    sample.turn(by)?
+    pause(500)
+}
+
+fn Sample.top(mut sample: Sample) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for _ in 0..12 { sample.turn(-2000.0)? }
+    sample.wheel(-4000.0)?
+}
+
+/// Scrolls until `text` is well inside the page.
+fn Sample.reveal(mut sample: Sample, text: str) -> Part needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.top()?
+    for _ in 0..REVEAL_STEPS {
+        if sample.frame()?.find(text) is .Some(found) { if found.y > 10.0 && found.y + found.h < 560.0 { return found } }
+        sample.wheel(240.0)?
+    }
+    fail bad("\"$text\" isn't on the page")
+}
+
+fn Sample.click(mut sample: Sample, text: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let run = sample.reveal(text)?
+    sample.click_at((run.x + std.f64.min(run.w / 2.0, 60.0), run.y + run.h / 2.0), "left")?
+    pause(500)
+}
+
+/// Picks what is there, and gives the copy.
+fn Sample.pick_at(mut sample: Sample, at: (f64, f64)) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.clear()?
+    sample.start()?
+    sample.move_to(at)?
+    pause(60)
+    sample.click_at(at, "left")?
+    pause(150)
+    sample.page.text("window.copied")?
+}
+
+fn Sample.pick(mut sample: Sample, text: str) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let run = sample.reveal(text)?
+    sample.pick_at(run.middle())?
+}
+
+fn Sample.clear(mut sample: Sample) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { let _ = sample.page.text("window.copied = ''")? }
+
+fn Sample.copied(mut sample: Sample) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    pause(250)
+    sample.page.text("window.copied ?? ''")?
+}
+
+/// Finds a pattern in a text, and gives its groups. Those that aren't in it are "".
+fn groups(pattern: str, text: str) -> Option<Vec<str>> {
+    let matcher = regex.Matcher.compile(pattern, regex.CompileOptions { budget: .Runtime }) catch { regex.Refused { .. } => assert false }
+    let found = matcher.captures(text) ?? return .None
+    let out: Vec<str> = []
+    for i in 1..8 { out.push(if found.get(i) is .Some(at) { text[at.lo..at.hi].clone() } else { "" }) }
+    .Some(out)
+}
+
+fn has(pattern: str, text: str) -> bool { groups(pattern, text).is_some() }

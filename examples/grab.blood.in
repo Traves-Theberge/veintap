@@ -29,7 +29,7 @@ pub fn overlay_call(handle: u64, call: u32, mods: u32, code: i32, data: [u8], mu
     s.grab.host_call(call, mods, code, data, mut out[0..len])
 }
 
-/// What is pointed out, for live.mjs: left, top, width, height, component, tag, source, whether it is known.
+/// What is pointed out, for examples/checks: left, top, width, height, component, tag, source, whether it is known.
 @export("read_target")
 pub fn read_target(handle: u64, mut out: [u8]) -> u32 {
     let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
@@ -42,7 +42,7 @@ pub fn read_target(handle: u64, mut out: [u8]) -> u32 {
     bytes.len().to_u32()
 }
 
-/// Gives the menu its "Open", for live.mjs: the samples have no editor to open.
+/// Gives the menu its "Open", for examples/checks: the samples have no editor to open.
 @export("set_editor_url")
 pub fn set_editor_url(handle: u64, url: [u8]) -> u32 {
     let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
