@@ -126,7 +126,7 @@ pub fn page_target(mut out: [u8]) -> i32 {
     }
 }
 
-/// Everything that shows, for the check in `sweep.mjs`: the part of it that can be seen, its call, its text, and whether it is ZrowUI's own.
+/// Everything that shows, for a check of the page: the part of it that can be seen, its call, its text, and whether it is ZrowUI's own.
 @export("page_parts")
 pub fn page_parts(mut out: [u8]) -> i32 {
     provide { zrowui_wasm_runtime.WasmRuntimeC } {
