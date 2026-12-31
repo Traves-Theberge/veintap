@@ -1,8 +1,13 @@
 namespace veintap.chrome
 
+/// What it takes to drive a browser.
+pub layer Driven = { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls }
+
 const ANSWER_MS: u64 = 20_000
-const STEP_MS: i64 = 100
-const WAIT_STEPS: u64 = 100
+/// Room for a large picture in Base64.
+const ANSWER_MAX_BYTES: u64 = 67_108_864
+const STEP_MS: i64 = 25
+const WAIT_STEPS: u64 = 400
 
 @derive(Eq, Show)
 pub struct Failed { pub message: str }
@@ -11,42 +16,156 @@ pub struct Page {
     priv socket: http.WsConn
     priv session: str = ""
     priv commands: u64 = 0
+    priv tab: str = ""
+    /// A window of its own, with its own storage.
+    priv context: str = ""
+    priv is_pressed: bool = false
+    /// The keys that are held: 1 for Alt, 2 for Control, 4 for Meta and 8 for Shift.
+    priv held: u32 = 0
+    priv down: Vec<str> = []
+    /// What the server answers instead of itself, to the addresses that `answer_for` named.
+    pub status: u32 = 200
+    /// Those that were asked for.
+    pub asked: Vec<str> = []
+    /// Warnings and errors of the page, as Chrome's JSON.
+    pub warnings: Vec<str> = []
+    /// The errors alone, with those of Chrome itself, such as a file that isn't there.
+    pub problems: Vec<str> = []
 }
+
+pub struct Look { pub width: u32, pub height: u32, pub scale: f64 = 1.0 }
+
+@derive(Copy, Eq)
+pub enum Button { Left, Right }
 
 /// Opens `url` in a new tab of a Chrome that was started with `--remote-debugging-port`. `browser` is
 /// its address, `ws://127.0.0.1:PORT/devtools/browser/ID`.
-pub fn Page.open(browser: str, url: str) -> Page
-    needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, tls.Tls } fails { Failed } {
-    let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true }
-    let socket = provide { http.LiteralLookup } { try { http.WsConn.connect(browser, [], .None, config)? } catch { problem => fail Failed { message: "can't reach Chrome: $problem" } } }
-    let page = Page { socket }
-    try {
-        let target = text_at(page.call("Target.createTarget", "{\"url\":${std.json.encode(url)}}")?, ["targetId"])?
-        page.session = text_at(page.call("Target.attachToTarget", "{\"targetId\":${std.json.encode(target)},\"flatten\":true}")?, ["sessionId"])?
-    } catch { Failed { message } => {
+pub fn Page.open(browser: str, url: str) -> Page needs { Driven, std.sys.TlsRoots } fails { Failed } {
+    let page = Page.blank(browser)?
+    page.go(url) catch { Failed { message } => {
         page.close()
         fail Failed { message }
     } }
     page
 }
 
+pub fn Page.go(mut page: Page, url: str) needs { Driven } fails { Failed } { let _ = page.call("Page.navigate", "{\"url\":${std.json.encode(url)}}")? }
+
+/// An empty tab, for what has to be set before the page loads. It may use the clipboard.
+pub fn Page.blank(browser: str) -> Page needs { Driven, std.sys.TlsRoots } fails { Failed } {
+    let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true, client: http.WsClientConfig { max_frame_bytes: ANSWER_MAX_BYTES, max_message_bytes: ANSWER_MAX_BYTES } }
+    let socket = provide { http.LiteralLookup } { try { http.WsConn.connect(browser, [], .None, config)? } catch { problem => fail Failed { message: "can't reach Chrome: $problem" } } }
+    let page = Page { socket }
+    page.fresh() catch { Failed { message } => {
+        page.close()
+        fail Failed { message }
+    } }
+    page
+}
+
+/// Goes on in an empty tab without storage, and closes the one before.
+pub fn Page.fresh(mut page: Page) needs { Driven } fails { Failed } {
+    page.session = ""
+    if !page.context.is_empty() { let _ = page.call("Target.disposeBrowserContext", "{\"browserContextId\":${std.json.encode(page.context)}}")? }
+    page.context = text_at(page.call("Target.createBrowserContext", "{\"disposeOnDetach\":true}")?, ["browserContextId"])?
+    let _ = page.call("Browser.grantPermissions", "{\"permissions\":[\"clipboardReadWrite\",\"clipboardSanitizedWrite\"],\"browserContextId\":${std.json.encode(page.context)}}")?
+    page.tab = ""
+    page.again()?
+}
+
+/// Goes on in another tab with the same storage, and closes the one before.
+pub fn Page.again(mut page: Page) needs { Driven } fails { Failed } {
+    let before = page.tab.clone()
+    page.session = ""
+    page.tab = text_at(page.call("Target.createTarget", "{\"url\":\"about:blank\",\"browserContextId\":${std.json.encode(page.context)}}")?, ["targetId"])?
+    if !before.is_empty() { let _ = page.call("Target.closeTarget", "{\"targetId\":${std.json.encode(before)}}")? }
+    page.session = text_at(page.call("Target.attachToTarget", "{\"targetId\":${std.json.encode(page.tab)},\"flatten\":true}")?, ["sessionId"])?
+    page.held = 0
+    page.down = []
+    page.is_pressed = false
+    page.asked = []
+    page.warnings = []
+    page.problems = []
+    for method in ["Runtime.enable", "Page.enable", "Log.enable"] { let _ = page.call(method, "{}")? }
+    let _ = page.call("Emulation.setFocusEmulationEnabled", "{\"enabled\":true}")?
+}
+
+/// Runs this in each page of the tab before its own scripts.
+pub fn Page.start_with(mut page: Page, script: str) needs { Driven } fails { Failed } { let _ = page.call("Page.addScriptToEvaluateOnNewDocument", "{\"source\":${std.json.encode(script)}}")? }
+
+/// Sets what the page can ask of a person's settings, as `prefers-reduced-motion` to `reduce`.
+pub fn Page.prefer(mut page: Page, name: str, value: str) needs { Driven } fails { Failed } { let _ = page.call("Emulation.setEmulatedMedia", "{\"features\":[{\"name\":\"$name\",\"value\":\"$value\"}]}")? }
+
 pub fn Page.close(move page: Page) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, tls.Tls } {
-    let Page { socket, session: _, commands: _ } = move page
+    let Page { socket, .. } = move page
     socket.abort()
 }
 
-/// Sends a command and returns its result, both as JSON.
-pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
+/// Closes the tab too, for a browser that goes on.
+pub fn Page.end(move page: Page) needs { Driven } {
+    let _ = try page.call("Target.closeTarget", "{\"targetId\":${std.json.encode(page.tab)}}")
+    page.close()
+}
+
+pub fn Page.look(mut page: Page, look: Look) needs { Driven } fails { Failed } {
+    let _ = page.call("Emulation.setDeviceMetricsOverride", "{\"width\":${look.width},\"height\":${look.height},\"deviceScaleFactor\":${look.scale},\"mobile\":false}")?
+}
+
+/// Answers with `status` instead of the server, for addresses like this one, in which `*` stands for anything.
+pub fn Page.answer_for(mut page: Page, address: str) needs { Driven } fails { Failed } { let _ = page.call("Fetch.enable", "{\"patterns\":[{\"urlPattern\":${std.json.encode(address)}}]}")? }
+
+/// Something that Chrome says by itself.
+fn Page.hear(mut page: Page, method: str, said: std.json.Cursor) needs { Driven } fails { Failed, std.json.Bad } {
+    let params = said.field("params")?
+    match method {
+        "Runtime.exceptionThrown" => page.has_problem(params)?
+        "Runtime.consoleAPICalled" => match params.str_or("type", "")? {
+            "warning" => page.warnings.push(std.text.from_utf8_lossy(params.raw()?))
+            "error" => page.has_problem(params)?
+            _ => {}
+        }
+        "Log.entryAdded" => {
+            let entry = params.field("entry")?
+            if entry.str_or("level", "")? == "error" && !entry.str_or("url", "")?.contains("favicon") { page.has_problem(entry)? }
+        }
+        "Inspector.targetCrashed" => fail Failed { message: "the tab crashed" }
+        "Fetch.requestPaused" => {
+            page.asked.push(params.field("request")?.field("url")?.as_str()?)
+            page.send("Fetch.fulfillRequest", "{\"requestId\":${std.json.encode(params.field("requestId")?.as_str()?)},\"responseCode\":${page.status}}")?
+        }
+        _ => {}
+    }
+}
+
+fn Page.has_problem(mut page: Page, said: std.json.Cursor) fails { std.json.Bad } {
+    let words = std.text.from_utf8_lossy(said.raw()?)
+    page.warnings.push(words.clone())
+    page.problems.push(words)
+}
+
+/// Sends a command. Its answer has the number `commands`.
+fn Page.send(mut page: Page, method: str, params: str) needs { Driven } fails { Failed } {
     page.commands += 1
     let session = if page.session.is_empty() { "" } else { ",\"sessionId\":${std.json.encode(page.session)}" }
     let deadline = std.sys.Clock.now() + ANSWER_MS * 1_000_000
+    page.socket.send_text("{\"id\":${page.commands},\"method\":\"$method\",\"params\":$params$session}", deadline) catch { problem => fail Failed { message: "$method: $problem" } }
+}
+
+/// Sends a command and returns its result, both as JSON.
+pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { Driven } fails { Failed } {
+    page.send(method, params)?
+    let id = page.commands
+    let deadline = std.sys.Clock.now() + ANSWER_MS * 1_000_000
     try {
-        page.socket.send_text("{\"id\":${page.commands},\"method\":\"$method\",\"params\":$params$session}", deadline)?
         while page.socket.next_event(deadline)? is .Some(event) {
             let .Message(.Text(answer)) = event else { continue }
             let said = std.json.Cursor.new(std.bytes.of_str(answer))
             // Events have no id.
-            if said.opt_u64("id")? != .Some(page.commands) { continue }
+            if said.opt_str("method")? is .Some(event) {
+                if said.str_or("sessionId", "")? == page.session { page.hear(event, said)? }
+                continue
+            }
+            if said.opt_u64("id")? != .Some(id) { continue }
             if said.get_field("result")? is .Some(result) { return std.text.from_utf8_lossy(result.raw()?) }
             fail Failed { message: "$method: $answer" }
         }
@@ -59,12 +178,12 @@ pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { std.sy
 }
 
 /// The text that a JavaScript expression, or its promise, gives.
-pub fn Page.text(mut page: Page, script: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
+pub fn Page.text(mut page: Page, script: str) -> str needs { Driven } fails { Failed } {
     text_at(page.call("Runtime.evaluate", "{\"expression\":${std.json.encode(script)},\"awaitPromise\":true,\"returnByValue\":true}")?, ["result", "value"])?
 }
 
 /// Waits until the expression gives a text other than "".
-pub fn Page.wait_text(mut page: Page, script: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
+pub fn Page.wait_text(mut page: Page, script: str) -> str needs { Driven } fails { Failed } {
     for _ in 0..WAIT_STEPS {
         let text = page.text(script)?
         if !text.is_empty() { return text }
@@ -73,15 +192,104 @@ pub fn Page.wait_text(mut page: Page, script: str) -> str needs { std.sys.Clock,
     fail Failed { message: "waited in vain for $script" }
 }
 
-pub fn Page.move_to(mut page: Page, at: (i64, i64)) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
-    let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"mouseMoved\",\"x\":${at.0},\"y\":${at.1}}")?
+pub fn Page.move_to(mut page: Page, at: (i64, i64)) needs { Driven } fails { Failed } {
+    let held = if page.is_pressed { ",\"button\":\"left\",\"buttons\":1" } else { "" }
+    let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"mouseMoved\",\"x\":${at.0},\"y\":${at.1},\"modifiers\":${page.held}$held}")?
 }
 
-pub fn Page.click(mut page: Page, at: (i64, i64)) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
+/// Turns the wheel where the pointer is.
+pub fn Page.turn_wheel(mut page: Page, at: (i64, i64), by: (i64, i64)) needs { Driven } fails { Failed } {
+    let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"mouseWheel\",\"x\":${at.0},\"y\":${at.1},\"deltaX\":${by.0},\"deltaY\":${by.1},\"modifiers\":${page.held}}")?
+}
+
+pub fn Page.click(mut page: Page, at: (i64, i64)) needs { Driven } fails { Failed } { page.click_with(at, .Left)? }
+
+pub fn Page.click_with(mut page: Page, at: (i64, i64), button: Button) needs { Driven } fails { Failed } {
     page.move_to(at)?
-    for way in ["mousePressed", "mouseReleased"] {
-        let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"$way\",\"x\":${at.0},\"y\":${at.1},\"button\":\"left\",\"clickCount\":1}")?
+    page.press_mouse(at, button)?
+    page.release_mouse(at, button)?
+}
+
+pub fn Page.press_mouse(mut page: Page, at: (i64, i64), button: Button) needs { Driven } fails { Failed } {
+    page.is_pressed = button == .Left
+    page.mouse("mousePressed", at, button)?
+}
+pub fn Page.release_mouse(mut page: Page, at: (i64, i64), button: Button) needs { Driven } fails { Failed } {
+    page.is_pressed = false
+    page.mouse("mouseReleased", at, button)?
+}
+
+fn Page.mouse(mut page: Page, way: str, at: (i64, i64), button: Button) needs { Driven } fails { Failed } {
+    let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"$way\",\"x\":${at.0},\"y\":${at.1},\"button\":\"${if button == .Left { "left" } else { "right" }}\",\"clickCount\":1,\"modifiers\":${page.held}}")?
+}
+
+/// A key by its name, as `Escape`, `Control` or `a`. It is held until `key_up`, and repeats when it is held already.
+pub fn Page.key_down(mut page: Page, name: str) needs { Driven } fails { Failed } {
+    page.held |= held_by(name)
+    let text = if page.held & 7 != 0 { "" } else if name == "Enter" { "\r" } else if is_letter(name) { name.clone() } else { "" }
+    page.key(if text.is_empty() { "rawKeyDown" } else { "keyDown" }, name, text)?
+    page.down.push(name.clone())
+}
+
+pub fn Page.key_up(mut page: Page, name: str) needs { Driven } fails { Failed } {
+    page.held &= 15 ^ held_by(name)
+    let left: Vec<str> = []
+    for one in page.down { if one != name { left.push(one.clone()) } }
+    page.down = left
+    page.key("keyUp", name, "")?
+}
+
+/// Presses and releases keys, one after the other joined by `+`, as `Control+o`.
+pub fn Page.press(mut page: Page, keys: str) needs { Driven } fails { Failed } {
+    let names: Vec<str> = []
+    for name in keys.split("+") { names.push(name.clone()) }
+    for name in names { page.key_down(name)? }
+    for i in 0..names.len() { page.key_up(names[names.len() - 1 - i])? }
+}
+
+/// Types it, a key for each character.
+pub fn Page.type_text(mut page: Page, words: str) needs { Driven } fails { Failed } {
+    for letter in words.chars() {
+        let name = ""
+        name.push_char(letter)
+        page.key_down(name)?
+        page.key_up(name)?
     }
+}
+
+fn Page.key(mut page: Page, way: str, name: str, text: str) needs { Driven } fails { Failed } {
+    let (code, number) = code_of(name)
+    let repeats = false
+    for one in page.down { if one == name { repeats = true } }
+    let _ = page.call("Input.dispatchKeyEvent", "{\"type\":\"$way\",\"key\":${std.json.encode(name)},\"code\":\"$code\",\"windowsVirtualKeyCode\":$number,\"modifiers\":${page.held},\"autoRepeat\":$repeats,\"text\":${std.json.encode(text)}}")?
+}
+
+/// A single character, and not the name of a key.
+fn is_letter(name: str) -> bool {
+    let letters: u64 = 0
+    for _letter in name.chars() { letters += 1 }
+    letters == 1
+}
+
+fn held_by(name: str) -> u32 { match name { "Alt" => 1, "Control" => 2, "Meta" => 4, "Shift" => 8, _ => 0 } }
+
+const NAMED: [(str, str, u32); 17] = [
+    ("Shift", "ShiftLeft", 16), ("Control", "ControlLeft", 17), ("Alt", "AltLeft", 18), ("Meta", "MetaLeft", 91), ("Enter", "Enter", 13), ("Escape", "Escape", 27)
+    ("Tab", "Tab", 9), ("Backspace", "Backspace", 8), ("Delete", "Delete", 46), (" ", "Space", 32), ("ArrowLeft", "ArrowLeft", 37), ("ArrowUp", "ArrowUp", 38)
+    ("ArrowRight", "ArrowRight", 39), ("ArrowDown", "ArrowDown", 40), ("/", "Slash", 191), ("Home", "Home", 36), ("End", "End", 35)
+]
+
+/// Where the key is, and the number that Windows gives it.
+fn code_of(name: str) -> (str, u32) {
+    for (one, code, number) in NAMED { if one == name { return (code.clone(), number) } }
+    let big = name.upper()
+    let number = std.bytes.of_str(big)[0].to_u32()
+    if number >= 48 && number <= 57 { ("Digit$big", number) } else if number >= 65 && number <= 90 { ("Key$big", number) } else { ("", 0) }
+}
+
+/// A picture of that part of the page, as PNG in Base64.
+pub fn Page.picture(mut page: Page, at: (i64, i64), size: (i64, i64)) -> str needs { Driven } fails { Failed } {
+    text_at(page.call("Page.captureScreenshot", "{\"format\":\"png\",\"clip\":{\"x\":${at.0},\"y\":${at.1},\"width\":${size.0},\"height\":${size.1},\"scale\":1}}")?, ["data"])?
 }
 
 fn text_at(json: str, path: [str]) -> str fails { Failed } {
@@ -90,4 +298,14 @@ fn text_at(json: str, path: [str]) -> str fails { Failed } {
 
 fn inner_text(at: std.json.Cursor, path: [str]) -> str fails { std.json.Bad } {
     if path.is_empty() { at.as_str()? } else { inner_text(at.field(path[0])?, path[1..path.len()])? }
+}
+
+/// Scrollbars take no room from the page.
+pub fn Page.hide_scrollbars(mut page: Page) needs { Driven } fails { Failed } { let _ = page.call("Emulation.setScrollbarsHidden", "{\"hidden\":true}")? }
+
+/// A mouse event anywhere, also between two whole pixels: `mouseMoved`, `mousePressed`, `mouseReleased` or `mouseWheel`. `more` is the
+/// rest of it in JSON, as `"button":"left"`.
+pub fn Page.mouse_event(mut page: Page, way: str, at: (f64, f64), more: str) needs { Driven } fails { Failed } {
+    let rest = if more.is_empty() { "" } else { ",$more" }
+    let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"$way\",\"x\":${at.0},\"y\":${at.1},\"modifiers\":${page.held}$rest}")?
 }

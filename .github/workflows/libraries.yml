@@ -155,15 +155,9 @@ jobs:
         with:
           version: ${{ matrix.blood }}
       - uses: ./.github/actions/libraries
-      - run: ./scripts/install.sh
       - run: VEINTAP_EXAMPLES_OUT="$PWD/dist/examples" ./scripts/blood.sh sample ${{ matrix.sample }}
       - name: Pick every part, then use the picker as a person would, in Chrome
-        run: |
-          "$HOME/.local/bin/veintap" serve dist/examples --port 8800 &
-          sleep 1
-          export NO_GPU=1
-          node examples/sweep.mjs ${{ matrix.sample }}
-          node examples/live.mjs ${{ matrix.sample }}
+        run: NO_GPU=1 VEINTAP_EXAMPLES_OUT="$PWD/dist/examples" ./scripts/blood.sh try-sample ${{ matrix.sample }}
 
   page:
     name: ${{ matrix.page }}, Blood ${{ matrix.blood }}
@@ -188,30 +182,10 @@ jobs:
         with:
           version: ${{ matrix.blood }}
       - uses: ./.github/actions/libraries
-      - name: Fetch what is built from a checkout
-        run: |
-          fetch() { git init -q "$RUNNER_TEMP/$1"; git -C "$RUNNER_TEMP/$1" fetch -q --depth 1 "https://github.com/$2" "$3"; git -C "$RUNNER_TEMP/$1" checkout -q FETCH_HEAD; }
-          case "${{ matrix.page }}" in
-            guide | blood_clot) fetch clot ChandlerBaskins/blood-clot afe99ef9a5b99b6fd0a185f69c77cab217bbb5c0; echo "CLOT=$RUNNER_TEMP/clot" >> "$GITHUB_ENV" ;;
-            oxy_webview) fetch oxy mysbryce/oxy 99cca4ea03a394a5c1cd25d42b9535db0156aeac; echo "OXY=$RUNNER_TEMP/oxy" >> "$GITHUB_ENV" ;;
-          esac
-      - name: Build
+      - name: Build, and pick in Chrome
         run: |
           case "${{ matrix.page }}" in
-            web) ./scripts/install.sh; echo "TARGET=$HOME/.local/share/veintap" >> "$GITHUB_ENV" ;;
-            guide) ./scripts/blood.sh guide ;;
-            ui) ./scripts/blood.sh ui page; ./scripts/blood.sh overlay-page "$RUNNER_TEMP/overlay" ;;
-            *) ./scripts/install.sh; ./scripts/blood.sh pkg lock; ./scripts/blood.sh exec bash packages/compat/${{ matrix.page }}/build.sh ;;
-          esac
-          # What a newer Blood builds stays in its mirror.
-          built="$HOME/.cache/veintap-mirror-$BLOOD_VERSION/target"
-          if [ -d "$built" ]; then rsync -a "$built/" target/; fi
-          mkdir -p target; if [ -d "$HOME/.local/share/veintap" ]; then cp "$HOME/.local/share/veintap/"{veintap.wasm,hands.wasm,blood-dom.min.js} target/; fi
-      - name: Pick in Chrome
-        run: |
-          case "${{ matrix.page }}" in
-            web) SHARDS=2 TIMEOUT_MS=300000 node packages/web/test/browser.mjs ;;
-            guide) node --test tests/guide/browser.mjs ;;
-            ui) ./scripts/blood.sh ui chrome; NO_GPU=1 PAGE="$RUNNER_TEMP/overlay/page" node --test packages/overlay/test/browser.mjs ;;
-            *) node --test packages/compat/${{ matrix.page }}/browser.mjs ;;
+            web) ./scripts/blood.sh web ;;
+            ui) ./scripts/blood.sh ui page; ./scripts/blood.sh ui chrome; ./scripts/blood.sh overlay ;;
+            *) ./scripts/blood.sh sites ${{ matrix.page }} ;;
           esac

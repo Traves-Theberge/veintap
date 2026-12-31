@@ -1,0 +1,48 @@
+namespace checks
+
+pub fn main() -> u8 {
+    // Only for its type: the browser is on this computer, and is reached without TLS.
+    provide { std.sys.Host, tls.Unaudited } {
+        let args = std.os.args()
+        if args.len() < 3 {
+            std.sys.Stdio.eprintln("give the address of the browser and of the page, and what to check")
+            return 2
+        }
+        let page = veintap.chrome.Page.blank(args[0]) catch { veintap.chrome.Failed { message } => {
+            std.sys.Stdio.eprintln("FAIL $message")
+            return 1
+        } }
+        let h = Hand { page, origin: args[1][0..args[1].len() - 1].clone() }
+        for i in 2..args.len() {
+            match args[i] {
+                "api" => api(mut h)
+                "comments" => comments(mut h)
+                "demo" => demo(mut h)
+                "follow-1" => follow(mut h, 0)
+                "follow-2" => follow(mut h, 1)
+                "follow-3" => follow(mut h, 2)
+                "follow-4" => follow(mut h, 3)
+                "frames" => frames(mut h)
+                "freeze" => freeze(mut h)
+                "keys" => keys(mut h)
+                "kinds" => kinds(mut h)
+                "look" => look(mut h)
+                "open" => open(mut h)
+                "page" => page_checks(mut h)
+                "panels" => panels(mut h)
+                "pick" => pick(mut h)
+                "pictures-phone" => pictures(mut h, "phone", 390, 760)
+                "pictures-wide" => pictures(mut h, "wide", 1280, 860)
+                "presence" => presence(mut h)
+                "speed" => speed(mut h)
+                "toolbar" => toolbar(mut h)
+                _ => { std.sys.Stdio.eprintln("FAIL there are no checks called ${args[i]}"); h.failed += 1 }
+            }
+        }
+        std.sys.Stdio.eprintln("${h.done - h.failed} of ${h.done} checks pass")
+        let failed = h.failed
+        let Hand { page, .. } = move h
+        page.end()
+        if failed == 0 { 0 } else { 1 }
+    }
+}

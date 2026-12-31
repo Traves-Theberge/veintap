@@ -1,0 +1,164 @@
+/// Opening an element's source in an editor.
+namespace checks
+
+const VSCODE: str = "vscode://file/app/{file}:{line}:{col}"
+const ADD_LINK: str = "[[\"vscode://file/app/src/main.blood:17:13\",\"\",\"\"]]"
+const SERVER: str = "/__open-in-editor?file={file}&line={line}&column={col}"
+const ASKS: str = "*/__open-in-editor*"
+const ANSWER_STEPS: u64 = 200
+
+fn open(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("Ctrl+O opens the element's source and picking goes on") { h.ends(try by_key(mut h)) }
+    if h.begins("the menu's Open and the name above it open the source and end picking") { h.ends(try from_menu(mut h)) }
+    if h.begins("the name over a comment opens the source and keeps what was typed") { h.ends(try over_comment(mut h)) }
+    if h.begins("a server that doesn't open the source is reported at the element, and Retry asks again") { h.ends(try asks_again(mut h)) }
+    if h.begins("a failed opening leaves the page its keys and goes away with a press on the page") { h.ends(try leaves_keys(mut h)) }
+    if h.begins("only addresses that the option may name are opened, and without one there is no Open") { h.ends(try refuses(mut h)) }
+    if h.begins("spaces and special characters in the folder and in the file reach the editor whole") { h.ends(try keeps_characters(mut h)) }
+}
+
+/// Opens the page with this address of an editor.
+fn with_editor(mut h: Hand, url: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let value = h.js("encodeURIComponent(${std.json.encode(url)})")?
+    h.reopen("?data-editor-url=$value")?
+    // An editor's link would leave the browser.
+    h.run("window.links = []; HTMLAnchorElement.prototype.click = function () { window.links.push([this.href, this.target, this.rel]) }")?
+}
+
+/// The links that were followed since the last time, each with its target and relation.
+fn followed(mut h: Hand, wanted: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.is("window.links.splice(0)", wanted)? }
+
+/// Waits until the server was asked this often.
+fn until_asked(mut h: Hand, times: u64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for _ in 0..ANSWER_STEPS {
+        if h.page.asked.len() >= times { return }
+        h.frame()?
+    }
+    fail veintap.chrome.Failed { message: "the server was asked ${h.page.asked.len()} times and not $times" }
+}
+
+fn were_asked(h: Hand, query: str, times: u64) fails { veintap.chrome.Failed } {
+    same("how often the server was asked", "${h.page.asked.len()}", "$times")?
+    for address in h.page.asked { same("what the server was asked for", address, "${h.origin}/__open-in-editor$query")? }
+}
+
+fn by_key(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    with_editor(mut h, VSCODE)?
+    h.start()?
+    h.hover("#add")?
+    h.page.press("Control+o")?
+    followed(mut h, ADD_LINK)?
+    h.is_picking(true)?
+    h.hover("#orphan")?
+    h.page.press("Control+o")?
+    followed(mut h, "[]")?
+    h.clipboard("untouched")?
+    h.clean()?
+}
+
+fn from_menu(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    with_editor(mut h, "https://code.test/{file}#L{line}")?
+    for selector in ["#item-3", "#source"] {
+        h.start()?
+        h.click_with("#add", .Right)?
+        h.wait(visible("#menu"))?
+        h.says("#item-3", "[\"OpenCtrl+O\"]")?
+        h.settled()
+        h.press_ui(selector)?
+        followed(mut h, "[[\"https://code.test/src/main.blood#L17\",\"_blank\",\"noopener noreferrer\"]]")?
+        h.is_picking(false)?
+        h.counts("#label", 0)?
+    }
+    h.clean()?
+}
+
+fn over_comment(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    with_editor(mut h, VSCODE)?
+    h.start()?
+    h.hover("#add")?
+    h.page.press("Enter")?
+    h.page.type_text("Red")?
+    h.press_ui("#source")?
+    followed(mut h, ADD_LINK)?
+    h.has_focus("comment")?
+    h.is("hand.ui('#comment').value", "Red")?
+}
+
+fn asks_again(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    with_editor(mut h, SERVER)?
+    h.page.answer_for(ASKS)?
+    h.page.status = 500
+    h.start()?
+    h.click_with("#add", .Right)?
+    h.page.press("Control+o")?
+    h.wait(visible("#retry"))?
+    h.says(".label .where", "[\"Couldn't open\"]")?
+    h.is_picking(false)?
+    h.run("document.querySelector('#title').style.marginTop = '33.5px'")?
+    h.frame()?
+    h.is("((box, line) => ['x', 'y', 'width', 'height'].every((side) => Math.abs(box[side] - line[side]) <= 0.02) || [box, line])(hand.box(document.querySelector('#add')), hand.box(hand.ui('rect.line')))", "true")?
+    h.counts("rect.line", 1)?
+    h.is("((box, label) => (label.y > box.y + box.height && label.y < box.y + box.height + 20) || [box, label])(hand.box(document.querySelector('#add')), hand.box(hand.ui('#label .panel')))", "true")?
+    h.press_ui("#retry")?
+    until_asked(mut h, 2)?
+    h.wait(visible("#retry"))?
+    h.page.status = 204
+    h.press_ui("#retry")?
+    until_asked(mut h, 3)?
+    pause(100)
+    h.counts("#label", 0)?
+    were_asked(h, "?file=src/main.blood&line=17&column=13", 3)?
+}
+
+fn leaves_keys(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    with_editor(mut h, SERVER)?
+    h.page.answer_for(ASKS)?
+    h.page.status = 500
+    h.run("document.querySelector('#field').focus()")?
+    h.start_after(650)?
+    h.click_with("#add", .Right)?
+    h.page.press("Control+o")?
+    h.wait(visible("#retry"))?
+    h.is("document.activeElement.id", "field")?
+    h.page.press("End")?
+    h.page.type_text("!")?
+    h.is("document.querySelector('#field').value", "typed text!")?
+    h.click("#title")?
+    h.counts("#label", 0)?
+}
+
+fn refuses(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    with_editor(mut h, "javascript:alert('{file}')")?
+    h.start()?
+    h.click_with("#add", .Right)?
+    h.is("hand.ui('#item-3').disabled", "true")?
+    h.counts("#source", 0)?
+    h.page.press("Control+o")?
+    followed(mut h, "[]")?
+    h.reopen("")?
+    h.start()?
+    h.click_with("#add", .Right)?
+    h.counts("[role=menuitem]", 3)?
+    h.clean()?
+}
+
+fn keeps_characters(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    with_editor(mut h, "vscode://file/home/me/my app/{file}:{line}")?
+    h.run("document.querySelector('#add').setAttribute('data-veintap', 'src/a b#1?ü&{line}%.blood:17:13|counter.draw')")?
+    h.start()?
+    h.hover("#add")?
+    h.page.press("Control+o")?
+    followed(mut h, "[[\"vscode://file/home/me/my%20app/src/a%20b%231%3F%C3%BC%26%7Bline%7D%25.blood:17\",\"\",\"\"]]")?
+    with_editor(mut h, SERVER)?
+    h.page.answer_for(ASKS)?
+    h.page.status = 204
+    h.run("document.querySelector('#add').setAttribute('data-veintap', 'src/a b&line=1.blood:17:13|counter.draw')")?
+    h.start()?
+    h.hover("#add")?
+    h.page.press("Control+o")?
+    until_asked(mut h, 1)?
+    pause(100)
+    h.frame()?
+    were_asked(h, "?file=src/a%20b%26line%3D1.blood&line=17&column=13", 1)?
+    h.clean()?
+}

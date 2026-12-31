@@ -1,0 +1,189 @@
+/// Pages inside the page.
+namespace checks
+
+const FRAMED: str = "[<h1 id=\"one\">Framed</h1> in b.page (at src/b.blood:1:1)]\n  in counter.draw <iframe> (at src/main.blood:26:9)\n  in counter.page <main> (at src/main.blood:10:5)"
+const INSIDE: str = "document.querySelector('#frame').contentWindow"
+const ADD_FIELD: str = "(() => {
+    const field = document.body.appendChild(document.createElement('input'))
+    field.id = 'inside'
+    field.value = 'typed'
+    window.keys = []
+    document.addEventListener('keydown', (event) => window.keys.push(event.key))
+})()"
+
+fn frames(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("the keys work while the focus is in a frame, and its element is copied") { h.ends(try keys_in_frame(mut h)) }
+    if h.begins("in a frame's text field the hold is longer, and an ordinary copy still works") { h.ends(try field_in_frame(mut h)) }
+    if h.begins("a frame's loops and animations stop too, also in a frame that came later") { h.ends(try frame_stands_still(mut h)) }
+    if h.begins("a frame that has the picker's script itself uses the one of the page around it") { h.ends(try frame_shares_picker(mut h)) }
+    if h.begins("a removed frame, or one of another origin, breaks nothing") { h.ends(try frame_goes(mut h)) }
+    if h.begins("a frame that was still loading when picking began hears each key once, and is left as it was") { h.ends(try frame_comes_late(mut h)) }
+    if h.begins("a frame that goes to another origin while picking is let go, and the picker still closes") { h.ends(try frame_leaves(mut h)) }
+    if h.begins("a frame of another origin is one element, and nothing in it is read") { h.ends(try foreign_frame(mut h)) }
+    if h.begins("after the picker is closed, a frame has none either") { h.ends(try frame_without_picker(mut h)) }
+}
+
+/// Puts another page in the frame of the test page.
+fn load_frame(mut h: Hand, address: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("await new Promise((done) => { const frame = document.querySelector('#frame'); frame.style.cssText = 'width:400px;height:120px'; frame.onload = done; frame.src = '$address' })")?
+}
+
+/// What an expression gives inside the frame.
+fn in_frame(mut h: Hand, script: str) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.js("$INSIDE.eval(${std.json.encode(script)})")? }
+
+/// The middle of an element of the frame, in the window.
+fn spot_in_frame(mut h: Hand, selector: str) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    place(h.js("(() => {
+        const around = document.querySelector('#frame').getBoundingClientRect()
+        const { x, y, width, height } = $INSIDE.document.querySelector('$selector').getBoundingClientRect()
+        return Math.round(around.x + x + width / 2) + ' ' + Math.round(around.y + y + height / 2)
+    })()")?)?
+}
+
+fn hover_in_frame(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let at = spot_in_frame(mut h, selector)?
+    h.page.move_to(at)?
+    h.frame()?
+}
+
+fn click_in_frame(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let at = spot_in_frame(mut h, selector)?
+    h.page.click(at)?
+}
+
+fn keys_in_frame(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    load_frame(mut h, "/inner.html")?
+    let _ = in_frame(mut h, ADD_FIELD)?
+    click_in_frame(mut h, "#one")?
+    h.is("document.activeElement.id", "frame")?
+    h.start()?
+    let _ = in_frame(mut h, "window.keys.length = 0")?
+    hover_in_frame(mut h, "#one")?
+    h.page.press("Control+c")?
+    h.copied(FRAMED)?
+    same("the keys that the frame heard", in_frame(mut h, "window.keys")?, "[\"Control\"]")?
+    h.start()?
+    h.page.press("Escape")?
+    h.is_picking(false)?
+    h.clean()?
+}
+
+fn field_in_frame(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    load_frame(mut h, "/inner.html")?
+    let _ = in_frame(mut h, ADD_FIELD)?
+    let _ = in_frame(mut h, "(() => { const field = document.querySelector('#inside'); field.focus(); field.select() })()")?
+    h.page.press("Control+c")?
+    h.clipboard("typed")?
+    h.hold(HOLD_MS)?
+    h.is_picking(false)?
+    let _ = in_frame(mut h, "document.querySelector('#inside').setSelectionRange(0, 0)")?
+    h.start_after(650)?
+    hover_in_frame(mut h, "#one")?
+    h.page.press("Enter")?
+    h.has_focus("comment")?
+    h.page.type_text("Red")?
+    h.page.press("Enter")?
+    h.copied("Red\n\n$FRAMED")?
+    same("the field", in_frame(mut h, "document.querySelector('#inside').value")?, "typed")?
+    h.is("document.activeElement.id", "frame")?
+}
+
+fn frame_stands_still(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let at = "[window.runs, window.slide.currentTime]"
+    load_frame(mut h, "/inner.html")?
+    let _ = in_frame(mut h, "(() => {
+        window.runs = 0
+        requestAnimationFrame(function loop() {
+            window.runs++
+            requestAnimationFrame(loop)
+        })
+        window.slide = document.querySelector('#one').animate([{ translate: '0' }, { translate: '50px' }], { duration: 9000 })
+    })()")?
+    pause(150)
+    h.start()?
+    h.frame()?
+    let held = in_frame(mut h, at)?
+    h.holds("$held[0] > 3 && $held[1] > 0", held)?
+    pause(150)
+    same("the frame while picking", in_frame(mut h, at)?, held)?
+    h.page.press("Escape")?
+    pause(150)
+    let after = in_frame(mut h, at)?
+    h.holds("$after[0] > $held[0] && $after[1] > $held[1]", "[$held, $after]")?
+    h.close_picker()?
+    h.is("/native code/.test(String($INSIDE.requestAnimationFrame))", "true")?
+    h.clean()?
+}
+
+fn frame_shares_picker(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    load_frame(mut h, "/own.html")?
+    h.wait("$INSIDE.__VEINTAP__")?
+    h.is("$INSIDE.__VEINTAP__ === window.__VEINTAP__", "true")?
+    h.is("$INSIDE.document.querySelectorAll('veintap-picker').length", "0")?
+    h.start()?
+    click_in_frame(mut h, "#own")?
+    h.says_copied()?
+    let copy = h.js("navigator.clipboard.readText()")?
+    if !copy.starts_with("[<button id=\"own\">Own</button> in c.page (at src/c.blood:1:1)]") { fail veintap.chrome.Failed { message: "the copy is $copy" } }
+    h.clean()?
+}
+
+fn frame_goes(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    load_frame(mut h, "/inner.html")?
+    h.run("document.querySelector('#frame').remove()")?
+    h.start()?
+    h.page.press("Escape")?
+    h.run("const other = document.body.appendChild(document.createElement('iframe')); other.sandbox = 'allow-scripts'; other.src = '/inner.html'; await new Promise((done) => (other.onload = done))")?
+    h.start()?
+    h.page.press("Escape")?
+    h.is_picking(false)?
+}
+
+fn frame_comes_late(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("const later = document.body.appendChild(document.createElement('iframe')); later.id = 'later'; later.src = '/slow.html'")?
+    h.start()?
+    h.page.press("Escape")?
+    h.wait("((inner) => inner?.readyState === 'complete' && inner.querySelector('#slow'))(document.querySelector('#later').contentDocument)")?
+    h.run("document.querySelector('#later').contentDocument.querySelector('#slow').focus()")?
+    h.is("document.activeElement.id", "later")?
+    h.run("window.starts = 0; window.addEventListener('veintap:activated', () => window.starts++)")?
+    h.start_after(650)?
+    h.is("window.starts", "1")?
+    h.page.press("Escape")?
+    h.close_picker()?
+    h.is("/native code/.test(String(document.querySelector('#later').contentWindow.requestAnimationFrame))", "true")?
+    h.clean()?
+}
+
+/// The same server under another origin.
+fn elsewhere(h: Hand) -> str { h.origin.replace("localhost", "127.0.0.1") }
+
+fn frame_leaves(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    load_frame(mut h, "/inner.html")?
+    h.start()?
+    h.run("document.querySelector('#frame').src = '${elsewhere(h)}/never.html'")?
+    h.wait("document.querySelector('#frame').contentDocument === null")?
+    h.close_picker()?
+    h.is("document.querySelectorAll('veintap-picker').length", "0")?
+    h.is("/native code/.test(String(window.requestAnimationFrame))", "true")?
+    h.is("window.__VEINTAP__", "undefined")?
+    h.clean()?
+}
+
+fn foreign_frame(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("await new Promise((done) => { const frame = document.querySelector('#frame'); frame.onload = done; frame.src = '${elsewhere(h)}/inner.html' })")?
+    h.is("document.querySelector('#frame').contentDocument", "null")?
+    h.start()?
+    h.click("#frame")?
+    h.says_copied()?
+    let copy = h.js("navigator.clipboard.readText()")?
+    if !copy.starts_with("[<iframe id=\"frame\"") || copy.contains("Framed") || copy.contains("b.blood") { fail veintap.chrome.Failed { message: "the copy is $copy" } }
+    h.clean()?
+}
+
+fn frame_without_picker(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    load_frame(mut h, "/own.html")?
+    h.wait("$INSIDE.__VEINTAP__")?
+    h.close_picker()?
+    h.is("$INSIDE.__VEINTAP__", "undefined")?
+}

@@ -2,16 +2,41 @@
 namespace tools
 
 const CHROME_ATTEMPTS: u64 = 300
+const PORT_ATTEMPTS: u64 = 20
+const KINDS: str = "packages/web/test/kinds.html"
+
+/// How the page is served, and which checks run beside each other, each in a Chrome of its own.
+struct Trial {
+    /// Chrome's options.
+    options: Vec<str> = []
+    /// More options for a second Chrome, whose address the checks get after the page's.
+    second: Option<Vec<str>> = .None
+    /// What the checks get before their names.
+    given: Vec<str> = []
+    /// A package that serves the page instead of `veintap serve`.
+    server: Option<str> = .None
+    /// Files of others that belong to the checks.
+    shared: Vec<str> = []
+    groups: Vec<Vec<str>> = [[]]
+    /// Checks that run after the others, with nothing beside them.
+    alone: Vec<str> = []
+}
 
 /// Serves `page` and runs the checks of the package `checks` on it, in a Chrome without a window and with an empty profile. Veintap
-/// is installed in `work`. CHROME names the program, and PORT the page's port.
-fn in_chrome(root: str, work: str, page: str, checks: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+/// is installed in `work`. CHROME names the program, and PORT the page's port instead of a free one.
+fn in_chrome(root: str, work: str, page: str, checks: str, move trial: Trial = Trial {}) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let folder = std.path.join(work, "browser")
     let _ = sync(std.path.join(root, "tests/chrome"), std.path.join(folder, "chrome"), ["package.lock"])?
     let _ = sync(std.path.join(root, checks), std.path.join(folder, "checks"), ["package.lock"])?
+    for file in trial.shared { let _ = std.sys.Fs.copy_file(std.path.join(root, file), std.path.join(folder, "checks${file[file.rfind("/") ?? 0..file.len()]}"))? }
     let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
     let version = pinned(settings)?
-    let text = workspace_text(["chrome", "checks"], version, grants_of(settings)?)
+    let members: Vec<str> = ["chrome", "checks"]
+    if trial.server is .Some(server) {
+        let _ = sync(std.path.join(root, server), std.path.join(folder, "server"), ["package.lock"])?
+        members.push("server")
+    }
+    let text = workspace_text(members, version, grants_of(settings)?)
     // From 0.0.27, `http` asks for `tls.Tls`. A dependency of our own needs no grant. Before that, there is nothing to ask for.
     if is_before(version, "0.0.27")? {
         edit_all(folder, ".blood", [(", tls\\.(?:Tls|Unaudited)\\b", ""), ("(?m)^.*name: \"tls\".*\\n", "")])?
@@ -20,27 +45,189 @@ fn in_chrome(root: str, work: str, page: str, checks: str) needs { std.sys.Clock
     step(["blood", "pkg", "lock"], folder)?
     step(["blood", "build", "checks", "-o", "run-checks"], folder)?
 
-    let port = variable("PORT", "8137")
+    let port = std.sys.Env.var_non_empty("PORT") ?? free_port()?
     let chrome = variable("CHROME", "google-chrome")
     let profile = temporary()?
     defer { let _ = try remove_if_there(profile) }
-    let server = started([std.path.join(work, "local/bin/veintap"), "serve", page.clone(), "--port", port.clone()], profile)?
+    let serving: Vec<str> = [std.path.join(work, "local/bin/veintap"), "serve", page.clone(), "--port", port.clone()]
+    if trial.server is .Some(_) {
+        step(["blood", "build", "server", "-o", "run-server"], folder)?
+        serving = [std.path.join(folder, "run-server"), page.clone(), port.clone()]
+    }
+    let server = started(serving, profile)?
     defer { (move server).abort() }
-    let browser = started([chrome.clone(), "--headless", "--remote-debugging-port=0", "--user-data-dir=$profile/chrome", "--no-first-run", "--enable-unsafe-swiftshader", "about:blank"], profile)?
+    let problems = std.tasks.par_map(trial.groups, { group => problem_of(chrome, profile, folder, port, trial, group) })
+    if !trial.alone.is_empty() { problems.push(problem_of(chrome, profile, folder, port, trial, trial.alone)) }
+    for problem in problems { if !problem.is_empty() { fail Failed { message: problem.clone() } } }
+}
+
+/// A port that nothing uses, and neither the one after it, which the web picker's test pages take too.
+fn free_port() -> str needs { std.sys.Net } fails { Failed } {
+    for _ in 0..PORT_ATTEMPTS {
+        let first = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {}) ?? continue
+        defer { std.sys.Net.close(move first) ?? () }
+        let port = std.sys.Net.local_port(first) ?? continue
+        if port == u16.MAX { continue }
+        let next = std.sys.Net.listen(std.sys.SocketAddr.localhost(port + 1), std.sys.ListenOptions {}) ?? continue
+        std.sys.Net.close(move next) ?? ()
+        return "$port"
+    }
+    fail Failed { message: "no port is free" }
+}
+
+/// What goes wrong with these checks, or "".
+fn problem_of(chrome: str, profile: str, folder: str, port: str, trial: Trial, checks: [str]) -> str needs { std.sys.Fs, std.sys.Clock, std.sys.Process } {
+    let own = if checks.is_empty() { profile.clone() } else { std.path.join(profile, checks[0]) }
+    try {
+        std.sys.Fs.make_dir_all(own)?
+        checks_in(chrome, own, folder, port, trial, checks)?
+        ""
+    } catch {
+        Failed { message } => message
+        Stopped { code } => "${std.text.join(rest(checks, 0), ", ")}: checks failed ($code)"
+        std.sys.IoError { path, kind } => "$path: ${kind.message()}"
+        std.Malformed { .. } => "Chrome's port isn't text"
+    }
+}
+
+/// Starts Chrome with its profile in `profile`, and runs these checks in it.
+fn checks_in(chrome: str, profile: str, folder: str, port: str, trial: Trial, checks: [str]) needs { std.sys.Fs, std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let browser = started(chrome_command(chrome, "$profile/chrome", trial.options, []), profile)?
     defer { (move browser).abort() }
-    let written = std.path.join(profile, "chrome/DevToolsActivePort")
-    let lines: Vec<str> = []
+    let run: Vec<str> = [std.path.join(folder, "run-checks"), address_of("$profile/chrome")?, "http://localhost:$port/"]
+    let .Some(more) = trial.second else { step(joined(run, trial.given, checks), folder)?; return }
+    let second = started(chrome_command(chrome, "$profile/second", trial.options, more), profile)?
+    defer { (move second).abort() }
+    run.push(address_of("$profile/second")?)
+    step(joined(run, trial.given, checks), folder)?
+}
+
+fn joined(first: [str], second: [str], third: [str]) -> Vec<str> {
+    let out = rest(first, 0)
+    out.append_move(rest(second, 0))
+    out.append_move(rest(third, 0))
+    out
+}
+
+fn chrome_command(chrome: str, profile: str, options: [str], more: [str]) -> Vec<str> {
+    let command: Vec<str> = [chrome.clone(), "--headless", "--remote-debugging-port=0", "--user-data-dir=$profile", "--no-first-run", "--enable-unsafe-swiftshader"]
+    for option in options { command.push(option.clone()) }
+    for option in more { command.push(option.clone()) }
+    command.push("about:blank")
+    command
+}
+
+/// Waits until the Chrome with this profile can be driven, and says where.
+fn address_of(profile: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { Failed, std.sys.IoError, std.Malformed } {
+    let written = std.path.join(profile, "DevToolsActivePort")
     for _ in 0..CHROME_ATTEMPTS {
-        if std.sys.Fs.exists(written)? { lines = std.sys.Fs.read_text(written)?.lines() }
-        if lines.len() >= 2 { break }
+        if std.sys.Fs.exists(written)? {
+            let lines = std.sys.Fs.read_text(written)?.lines()
+            if lines.len() >= 2 { return "ws://127.0.0.1:${lines[0]}${lines[1]}" }
+        }
         std.time.sleep(std.time.millis(PAUSE_MS))
     }
-    if lines.len() < 2 { fail Failed { message: "Chrome did not start" } }
-    step([std.path.join(folder, "run-checks"), "ws://127.0.0.1:${lines[0]}${lines[1]}", "http://localhost:$port/"], folder)?
+    fail Failed { message: "Chrome did not start" }
+}
+
+/// Picks every part of these samples, or of all that are built, and uses the picker in them as a person would. NO_GPU is for a computer
+/// without a graphics card: the pages then draw on a Canvas 2D.
+fn try_samples(root: str, names: [str]) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = std.sys.Fs.resolve(root)?
+    let pages = variable("VEINTAP_EXAMPLES_OUT", std.path.join(from, "dist/examples"))
+    let built: Vec<str> = []
+    if std.sys.Fs.exists(pages)? {
+        for entry in std.sys.Fs.list(pages)? {
+            if std.sys.Fs.exists(std.path.join(pages, "${entry.name}/surface.wasm"))? && std.sys.Fs.exists(std.path.join(from, "examples/${entry.name}/app.blood"))? { built.push(entry.name.clone()) }
+        }
+    }
+    built.sort()
+    for name in names { if built.find_index({ one => one == name }).is_none() { fail Failed { message: "build it first: ./scripts/blood.sh sample $name" } } }
+    if built.is_empty() { fail Failed { message: "no sample is built: ./scripts/blood.sh sample NAME" } }
+    let work = work_folder("samples")?
+    let _ = own_veintap(root, work)?
+    let gpu = if std.sys.Env.var_non_empty("NO_GPU").is_some() { "--disable-gpu" } else { "--enable-unsafe-webgpu" }
+    in_chrome(root, work, pages, "examples/checks", Trial {
+        options: [gpu], second: .Some(["--force-device-scale-factor=1.25", "--window-size=800,980"]), given: [from.clone(), pages.clone()]
+        groups: [if names.is_empty() { move built } else { rest(names, 0) }]
+    })?
+}
+
+/// Uses the overlay in its test page. That draws on a Canvas 2D, because a computer for tests has no graphics card.
+fn overlay_tests(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("overlay")?
+    let _ = own_veintap(root, work)?
+    overlay_page(root, work)?
+    in_chrome(root, work, std.path.join(work, "page"), "packages/overlay/test/checks", Trial { options: ["--disable-gpu"] })?
+}
+
+/// Writes KINDS from kinds.blood.in, as `veintap instrument` and blood-web draw it.
+fn kinds_page(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("kinds")?
+    let veintap = own_veintap(root, work)?
+    let page = std.path.join(work, "page")
+    let app = std.path.join(work, "app")
+    package_workspace(root, page, ["web", "editor"])?
+    let marked = std.path.join(work, "marked")
+    for folder in [app.clone(), marked.clone()] { remove_if_there(folder)? }
+    std.sys.Fs.make_dir_all(std.path.join(app, "src"))?
+    let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/web/test/kinds.blood.in"), std.path.join(app, "src/main.blood"))?
+    // The picker's own package becomes the page's, because it already names blood-web.
+    let package = std.sys.Fs.read_text(std.path.join(page, "packages/web/package.blood"))?
+    for (old, new) in [
+        ("name: \"veintap.web\"", "name: \"shop.kinds\""), ("entry: \"veintap.web.root\"", "entry: \"shop.kinds.main\""), ("    caps: []\n    test_caps: []\n", "    caps: [.Stdio]\n")
+        ("    ffi: Ffi { symbols: [\"bw_*\"] }\n", "")
+    ] { package = first(package, old, new) ?? fail Failed { message: "packages/web/package.blood has changed" } }
+    remove_if_there(std.path.join(page, "packages/web"))?
+    step([veintap, "instrument", "app", "-o", "marked"], work)?
+    std.sys.Fs.make_dir_all(std.path.join(page, "packages/web"))?
+    let _ = std.sys.Fs.copy_file(std.path.join(marked, "src/main.blood"), std.path.join(page, "packages/web/main.blood"))?
+    write(std.path.join(page, "packages/web/package.blood"), package)?
+    step(["blood", "pkg", "lock"], page)?
+    step(["blood", "build", "shop.kinds.main", "-o", "kinds"], page)?
+    let drawn = output([std.path.join(page, "kinds")], page)?
+    if drawn.code != 0 { fail Failed { message: "the page wasn't drawn:\n${drawn.text}" } }
+    write(std.path.join(root, KINDS), """
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Kinds</title>
+<link rel="stylesheet" href="/kinds.css" />
+${drawn.text}<script type="module" src="/veintap/veintap.js" data-runtime="/assets/blood-dom.min.js" data-wasm="/veintap/veintap.wasm"></script>
+</html>
+
+""")?
+}
+
+/// Uses the web picker in its test pages. With names of files in packages/web/test/checks, it runs only those.
+/// With SHOTS=FOLDER, it takes pictures of every state instead.
+fn web_tests(root: str, only: [str]) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("webtests")?
+    let _ = own_veintap(root, work)?
+    let page = std.path.join(work, "page")
+    std.sys.Fs.make_dir_all(std.path.join(page, "veintap"))?
+    std.sys.Fs.make_dir_all(std.path.join(page, "assets"))?
+    let pages = std.path.join(root, "packages/web/test")
+    for name in ["fixture.html", "fixture.css", "fixture.js", "kinds.html", "kinds.css", "kinds.blood.in", "demo.html", "follow.html", "follow.css", "follow.js"] { let _ = std.sys.Fs.copy_file(std.path.join(pages, name), std.path.join(page, name))? }
+    let _ = std.sys.Fs.copy_file(std.path.join(root, "site/public/fonts/geist.woff2"), std.path.join(page, "late.woff2"))?
+    let built = std.path.join(work, "local/share/veintap")
+    for (from, name) in [("web/js/veintap.js", "veintap.js"), ("web/js/demo.js", "demo.js"), ("page/js/page.js", "page.js")] { let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/$from"), std.path.join(page, "veintap/$name"))? }
+    for name in ["veintap.wasm", "hands.wasm"] { let _ = std.sys.Fs.copy_file(std.path.join(built, name), std.path.join(page, "veintap/$name"))? }
+    let _ = std.sys.Fs.copy_file(std.path.join(built, "blood-dom.min.js"), std.path.join(page, "assets/blood-dom.min.js"))?
+    // An island that blood-web itself draws.
+    let shop = std.path.join(work, "shop")
+    let _ = sync(std.path.join(root, "tests/guide/shop"), shop, ["package.lock"])?
+    step(["blood", "pkg", "lock"], shop)?
+    step(island("counter.root", std.path.join(page, "assets/counter.wasm")), shop)?
+    let groups: Vec<Vec<str>> = [["keys", "page", "presence", "follow-1", "api", "look"], ["follow-2", "comments", "frames", "open"], ["follow-3", "pick", "demo", "toolbar"], ["follow-4", "panels", "freeze", "kinds"]]
+    let alone: Vec<str> = ["speed"]
+    if !only.is_empty() { groups = [rest(only, 0)]; alone = [] }
+    if std.sys.Env.var_non_empty("SHOTS") is .Some(_) { groups = [["pictures-wide"], ["pictures-phone"]]; alone = [] }
+    in_chrome(root, work, page, "packages/web/test/checks", Trial { server: .Some("packages/web/test/server"), groups: move groups, alone: move alone })?
 }
 
 /// Tests `packages/page`, with a program that tries everything in it.
-fn page_tests(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn page_tests(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let work = work_folder("page")?
     let _ = own_veintap(root, work)?
     let program = std.path.join(work, "program")

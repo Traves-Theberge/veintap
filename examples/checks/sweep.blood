@@ -1,0 +1,342 @@
+/// Points at everything a sample shows, on every screen of the page and with every popup open. A part passes when it can be picked
+/// without its neighbours, or with the control whose label it is.
+namespace checks
+
+const PAGES_AT_ONCE: u64 = 2
+const SCREENS: u64 = 20
+const STEP_PX: f64 = 440.0
+const TOP_PX: f64 = 4.0
+const BOTTOM_PX: f64 = 570.0
+const GRID_PX: f64 = 16.0
+const CONTROL_PX: f64 = 3.0
+const UP_EVERY: u64 = 12
+const UP_STEPS: u64 = 14
+
+/// What a sweep found, in one state of the page or in all.
+struct Swept {
+    /// Each part, and whether it can be picked.
+    seen: Map<str, bool>
+    /// What went wrong with a part.
+    misses: Vec<(str, str)> = []
+    /// How far each outline is off its text.
+    offs: Vec<(f64, str)> = []
+    unknown: Vec<str> = []
+    errors: Vec<str> = []
+}
+
+/// One state of the sample while it is swept.
+struct Sweep {
+    state: str
+    is_layer: bool
+    files: Vec<SourceFile>
+    found: Swept
+}
+
+/// A part to point at, and which of the frame's texts it is.
+struct Aim { part: Part, run: Option<u64> }
+
+fn sweep(site: Site, name: str) -> Swept needs { veintap.chrome.Driven, std.sys.Fs, std.sys.TlsRoots, std.tasks.Tasks } fails { veintap.chrome.Failed } {
+    let files = sources(site.root, name)?
+    let states: Vec<(str, str)> = []
+    for (state, opener) in STATES {
+        let own = opener_of(name, state, opener)
+        if state == "page" || !own.is_empty() { states.push((state.clone(), own)) }
+    }
+    let all = Swept { seen: Map.new() }
+    let parts = std.tasks.for_n_bounded(states.len(), PAGES_AT_ONCE) { i => sweep_state(site, name, files, states[i].0, states[i].1) }
+    for part in move parts {
+        let Swept { seen, misses, offs, unknown, errors } = move part
+        for (key, is_picked) in seen.entries() { let _ = all.seen.insert(key.clone(), is_picked) }
+        all.misses.append_move(move misses)
+        all.offs.append_move(move offs)
+        all.unknown.append_move(move unknown)
+        for error in errors { if !is_in(error, all.errors) { all.errors.push(error.clone()) } }
+    }
+    all
+}
+
+fn sweep_state(site: Site, name: str, files: [SourceFile], state: str, opener: str) -> Swept needs { veintap.chrome.Driven, std.sys.TlsRoots } {
+    let own: Vec<SourceFile> = []
+    for file in files { own.push(file.clone()) }
+    let sweep = Sweep { state: state.clone(), is_layer: is_in(state, ["dialog", "menu", "tip", "toast"]), files: own, found: Swept { seen: Map.new() } }
+    // Chrome's page can run out of memory when the computer is busy.
+    for is_second in [false, true] {
+        let failed = try sweep.visit(site, name, opener)
+        let .Err(problem) = failed else { break }
+        if problem.message.contains("crashed") && !is_second { continue }
+        sweep.found.misses.push((state.clone(), "$state: ${problem.message}"))
+        break
+    }
+    let Sweep { found, .. } = move sweep
+    found
+}
+
+fn Sweep.visit(mut sweep: Sweep, site: Site, name: str, opener: str) needs { veintap.chrome.Driven, std.sys.TlsRoots } fails { veintap.chrome.Failed } {
+    let sample = site.open(name, 1.0)?
+    let done = try sweep.screens(mut sample, opener)
+    let errors = sample.errors()
+    sample.close()
+    let is_again = if done is .Err(problem) { problem.message.contains("crashed") } else { false }
+    if !is_again { sweep.found.errors.append_move(move errors) }
+    done?
+}
+
+fn Sweep.screens(mut sweep: Sweep, mut sample: Sample, opener: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    if !opener.is_empty() {
+        sample.click(opener)?
+        sweep.screen(mut sample)?
+        return
+    }
+    sample.top()?
+    let last = "nothing yet"
+    for _ in 0..SCREENS {
+        sweep.screen(mut sample)?
+        sample.wheel(STEP_PX)?
+        let now = ""
+        for run in sample.frame()?.runs { if run.x < 30.0 { now.push("${run.text} ${rounded(run.y)}\n") } }
+        if now == last { break }
+        last = now
+    }
+}
+
+fn Sweep.screen(mut sweep: Sweep, mut sample: Sample) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.move_to((2.0, 2.0))?
+    pause(150)
+    let before = sample.frame()?
+    let aims = sweep.aims(before, sample.box.w)
+    sample.start()?
+    for i in 0..aims.len() { sweep.try_part(mut sample, mut before, mut aims[i], i % UP_EVERY == 0)? }
+    let y = TOP_PX + GRID_PX
+    while y < BOTTOM_PX {
+        sweep.try_row(mut sample, y)?
+        y += GRID_PX
+    }
+    sample.stop()?
+}
+
+/// Texts, icons, and filled boxes that hold neither.
+fn Sweep.aims(sweep: Sweep, frame: Frame, width: f64) -> Vec<Aim> {
+    let words: Vec<Aim> = []
+    for i in 0..frame.runs.len() {
+        let run = frame.runs[i].clone()
+        if run.w > 1.0 && run.h > 1.0 && !run.text.trim().is_empty() && run.is_inside() { words.push(Aim { part: run, run: .Some(i) }) }
+    }
+    for icon in frame.icons { if icon.w > 1.0 && icon.h > 1.0 { words.push(Aim { part: icon.clone(), run: .None }) } }
+    let shapes: Vec<Part> = []
+    for quad in frame.quads {
+        if quad.w < 4.0 || quad.h < 4.0 { continue }
+        let is_empty = true
+        for word in words { if quad.box().holds(word.part.middle()) { is_empty = false } }
+        if is_empty { shapes.push(quad.clone()) }
+    }
+    for i in 0..shapes.len() {
+        let is_first = true
+        for j in 0..i { if is_nearly(shapes[j], shapes[i]) { is_first = false } }
+        if is_first { words.push(Aim { part: shapes[i].clone(), run: .None }) }
+    }
+    let out: Vec<Aim> = []
+    for word in words {
+        let part = word.part.clone()
+        if part.x >= 0.0 && part.middle().0 < width && part.y >= TOP_PX && part.y + part.h <= BOTTOM_PX && (!sweep.is_layer || part.overlay) { out.push(word.clone()) }
+    }
+    out
+}
+
+fn is_nearly(a: Part, b: Part) -> bool { far(a.x, b.x) < 3.0 && far(a.y, b.y) < 3.0 && far(a.w, b.w) < 6.0 && far(a.h, b.h) < 6.0 }
+
+/// Not cut off by what it scrolls in.
+fn Part.is_inside(part: Part) -> bool {
+    let is_free = true
+    for value in part.bounds { if value != 0.0 { is_free = false } }
+    if is_free { return true }
+    part.x + 1.0 >= part.bounds[0] && part.y + 1.0 >= part.bounds[1] && part.x + part.w <= part.bounds[0] + part.bounds[2] + 1.0 && part.y + part.h <= part.bounds[1] + part.bounds[3] + 1.0
+}
+
+fn Sweep.try_part(mut sweep: Sweep, mut sample: Sample, mut before: Frame, mut aim: Aim, goes_up: bool) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let first = aim.part.clone()
+    let label = if first.text.is_empty() { "${rounded(first.w)}x${rounded(first.h)}" } else { first.text.clone() }
+    let key = "${sweep.state}|${first.kind}|$label|${rounded(first.x)}"
+    if sweep.found.seen.lookup(key) == .Some(true) { return }
+    let now: Option<Frame> = .None
+    let target: Option<Target> = .None
+    let is_pointed = false
+    if first.kind == "text" {
+        // Some parts move while the sweep runs.
+        let frame = sample.frame()?
+        if frame.again(first) is .Some(run) { aim.takes(run, mut before) }
+        now = .Some(frame)
+        if sample.point_at_text(aim.part)? is .Some(hit) {
+            aim.takes(hit.run, mut before)
+            now = .Some(hit.frame.clone())
+            target = hit.target.clone()
+            is_pointed = true
+        }
+    }
+    let part = aim.part.clone()
+    let frame = now ?? before.clone()
+    let at = part.middle()
+    if at.1 < TOP_PX || at.1 > BOTTOM_PX { return }
+    if !is_pointed { target = sample.point(at)? }
+    let place = "${sweep.state}, ${part.kind} \"${part.text}\" at ${rounded(at.0)},${rounded(at.1)}"
+    let .Some(picked) = target else { sweep.misses(key, "$place: nothing is picked"); return }
+    // What a dialog covers can't be reached.
+    if sweep.is_layer && picked.w >= sample.box.w - 2.0 && picked.h >= sample.box.h - 2.0 { return }
+    let controls = picked.controls(frame, at)
+    let what = "${picked.component}.${picked.tag} ${picked.source}"
+    if !picked.is_known {
+        sweep.found.unknown.push(what.clone())
+        sweep.misses(key, "$place: source unknown: $what")
+        return
+    }
+    let others = picked.others(frame, before, part, controls)
+    if part.kind != "shape" && !others.is_empty() {
+        others.truncate(3)
+        sweep.misses(key, "$place: picked together with ${std.text.join(others, ", ")}: $what")
+        return
+    }
+    let section: Option<str> = if sweep.is_layer || part.overlay { .None } else { wrong_section(sweep.files, part, picked.source, frame.runs) }
+    if section is .Some(title) { if !title.is_empty() { sweep.misses(key, "$place: it stands in \"$title\", got $what"); return } }
+    // A library may write the same word itself. Then the section decides.
+    let wanted = if section is .None { wrong_line(sweep.files, part, picked.source) } else { "" }
+    if !wanted.is_empty() { sweep.misses(key, "$place: wanted $wanted, got $what"); return }
+    // A shadow over the text, or a button with a hidden name, has a box of its own.
+    if part.kind == "text" && controls.is_empty() && !picked.tag.contains("col") && !picked.tag.contains("spacer") && far(picked.x, part.x) + far(picked.y, part.y) < 6.0 {
+        sweep.found.offs.push((picked.off(part), part.text.clone()))
+    }
+    let _ = sweep.found.seen.insert(key.clone(), true)
+    if goes_up && !sweep.is_layer { sweep.go_up(mut sample, at, key, place)? }
+}
+
+fn Sweep.misses(mut sweep: Sweep, key: str, line: str) {
+    let _ = sweep.found.seen.insert(key.clone(), false)
+    sweep.found.misses.push((key.clone(), line.clone()))
+}
+
+/// The same text where it is now, or another text in its place.
+fn Frame.again(frame: Frame, part: Part) -> Option<Part> {
+    let best: Option<Part> = .None
+    for run in frame.runs {
+        if run.text != part.text || far(run.y, part.y) >= 40.0 { continue }
+        if best is .Some(nearest) { if far(nearest.x, part.x) <= far(run.x, part.x) { continue } }
+        best = .Some(run.clone())
+    }
+    if best.is_some() { return best }
+    for run in frame.runs { if far(run.x, part.x) < 2.0 && far(run.y, part.y) < 2.0 { return .Some(run.clone()) } }
+    .None
+}
+
+/// The first frame follows, because an icon is compared with its texts.
+fn Aim.takes(mut aim: Aim, run: Part, mut before: Frame) {
+    aim.part = run.clone()
+    if aim.run is .Some(i) { before.runs[i] = run.clone() }
+}
+
+/// The controls that are picked with what is at this place.
+fn Target.controls(target: Target, frame: Frame, at: (f64, f64)) -> Vec<Rect> {
+    let out: Vec<Rect> = []
+    for control in frame.controls {
+        let box = control.box()
+        let is_within = box.x >= target.x - CONTROL_PX && box.y >= target.y - CONTROL_PX && box.x + box.w <= target.x + target.w + CONTROL_PX && box.y + box.h <= target.y + target.h + CONTROL_PX
+        if box.holds(at) && is_within { out.push(box) }
+    }
+    out
+}
+
+/// Other texts and icons that the target holds, but not those of the control that is picked. `before` tells which ones are Veintap's own.
+fn Target.others(target: Target, frame: Frame, before: Frame, part: Part, controls: [Rect]) -> Vec<str> {
+    let out: Vec<str> = []
+    let box = Rect { x: target.x, y: target.y, w: target.w, h: target.h }
+    for i in 0..frame.runs.len() + frame.icons.len() {
+        let other = if i < frame.runs.len() { frame.runs[i].clone() } else { frame.icons[i - frame.runs.len()].clone() }
+        let is_same = other.text == part.text && far(other.x, part.x) <= 1.0 && far(other.y, part.y) <= 1.0
+        if is_same || other.text.trim().is_empty() || other.overlay != part.overlay || !box.holds(other.middle()) || (other.kind != "icon" && !other.is_inside()) { continue }
+        if other.kind == "text" && other.overlay && before.find(other.text).is_none() { continue }
+        let is_in_control = false
+        for control in controls { if control.holds(other.middle()) { is_in_control = true } }
+        if !is_in_control { out.push("\"${other.text}\"") }
+    }
+    out
+}
+
+/// How far the outline is off the text. The outline ends where the scroll area does.
+fn Target.off(target: Target, part: Part) -> f64 {
+    let text = part.box()
+    if part.bounds.len() == 4 {
+        let (left, top, w, h) = (part.bounds[0], part.bounds[1], part.bounds[2], part.bounds[3])
+        if w != 0.0 && h != 0.0 {
+            let x = std.f64.max(part.x, left)
+            let y = std.f64.max(part.y, top)
+            text = Rect { x, y, w: std.f64.min(part.x + part.w, left + w) - x, h: std.f64.min(part.y + part.h, top + h) - y }
+        }
+    }
+    // A box may be narrower than its text.
+    largest([far(target.x, text.x), far(target.y, text.y), std.f64.max(0.0, target.w - text.w), far(target.h, text.h)])
+}
+
+fn largest(values: [f64]) -> f64 {
+    let out = 0.0
+    for value in values { out = std.f64.max(out, value) }
+    out
+}
+
+/// The arrow keys go on from where the mouse is, and have to end at the whole app.
+fn Sweep.go_up(mut sweep: Sweep, mut sample: Sample, at: (f64, f64), key: str, place: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let last = sample.point(at)?
+    let was_unknown = false
+    for _ in 0..UP_STEPS {
+        sample.page.press("ArrowUp")?
+        let next = sample.target()?
+        if next.is_none() || next == last { break }
+        if next is .Some(target) { if !target.is_known { was_unknown = true } }
+        last = next
+    }
+    let .Some(end) = last else { fail bad("$place: nothing is picked any more") }
+    let up = "$key|up"
+    if end.w > 600.0 && end.h > 500.0 && !was_unknown { let _ = sweep.found.seen.insert(up, true) } else {
+        sweep.misses(up, "$place: Up ends at ${end.component}.${end.tag} ${rounded(end.w)}x${rounded(end.h)}${if was_unknown { ", past an unknown source" } else { "" }}")
+    }
+    sample.move_to((2.0, 2.0))?
+    pause(12)
+}
+
+@derive(std.Json)
+struct Pointed { x: f64, target: Option<Target> }
+
+/// Whatever is picked anywhere has to have a source.
+fn Sweep.try_row(mut sweep: Sweep, mut sample: Sample, y: f64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let width = sample.box.w
+    for pointed in decoded<Vec<Pointed>>(sample.page.text("JSON.stringify(sample.pointAlong($y, $GRID_PX, $width))")?)? {
+        let .Some(target) = pointed.target else { continue }
+        if target.is_known { continue }
+        let what = "${sweep.state}: ${target.component}.${target.tag} ${target.source}"
+        if is_in(what, sweep.found.unknown) { continue }
+        sweep.found.unknown.push(what.clone())
+        sweep.found.misses.push(("$what|grid", "$what at ${pointed.x},$y has no source"))
+    }
+}
+
+fn Swept.picked(swept: Swept) -> u64 {
+    let out: u64 = 0
+    for is_picked in swept.seen.values() { if is_picked { out += 1 } }
+    out
+}
+
+/// What went wrong, each once. A part that one screen cut off may have passed on the next.
+fn Swept.open(swept: Swept) -> Vec<str> {
+    let out: Vec<str> = []
+    for (key, line) in swept.misses { if swept.seen.lookup(key) != .Some(true) && !is_in(line, out) { out.push(line.clone()) } }
+    out
+}
+
+fn Swept.fits(swept: Swept) -> u64 {
+    let out: u64 = 0
+    for (off, _) in swept.offs { if off <= EDGE_PX { out += 1 } }
+    out
+}
+
+/// The outlines that don't fit, with how far they are off.
+fn Swept.loose(swept: Swept) -> Vec<str> {
+    let out: Vec<str> = []
+    for (off, text) in swept.offs { if off > EDGE_PX { out.push("$text ${std.text.fmt_f64_fixed(off, 2)}") } }
+    out
+}

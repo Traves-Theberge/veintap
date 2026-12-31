@@ -1,0 +1,92 @@
+/// What the picker draws, and when it draws nothing.
+namespace checks
+
+const PARTS: str = ".outlines rect, #label, #menu"
+const PUT_BACK: str = "document.querySelector('#add').after(window.kept)"
+
+fn presence(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("what is drawn at an element disappears with it: hovered, commented on, in the menu, copied") { h.ends(try goes_with_element(mut h)) }
+    if h.begins("a hidden element has no box, and gets it back when it shows again") { h.ends(try hides(mut h)) }
+    if h.begins("nothing runs while nothing is drawn, and nothing is written while nothing moves") { h.ends(try rests(mut h)) }
+}
+
+fn remove(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.kept = document.querySelector('#reset'); window.kept.remove()")?
+    h.frame()?
+}
+
+fn goes_with_element(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#reset")?
+    h.page.press("ArrowUp")?
+    h.page.press("ArrowDown")?
+    h.counts("rect.line", 1)?
+    remove(mut h)?
+    h.counts(".outlines rect", 0)?
+    h.counts("#label", 0)?
+    h.run(PUT_BACK)?
+    for is_menu in [false, true] {
+        if h.js("hand.ui('#toggle').getAttribute('aria-pressed')")? != "true" { h.start()? }
+        h.page.move_to((5, 5))?
+        h.hover("#reset")?
+        if is_menu { h.click_with("#reset", .Right)? } else { h.page.press("Enter")? }
+        h.counts("rect.line", 1)?
+        remove(mut h)?
+        h.counts(PARTS, 0)?
+        h.is_picking(false)?
+        h.run(PUT_BACK)?
+    }
+    h.start()?
+    h.click("#reset")?
+    h.copied(RESET)?
+    h.counts("rect.line", 1)?
+    remove(mut h)?
+    h.counts(PARTS, 0)?
+    h.clean()?
+}
+
+fn hides(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#reset")?
+    h.page.press("ArrowUp")?
+    h.page.press("ArrowDown")?
+    for (name, value) in [("display", "none"), ("visibility", "hidden")] {
+        h.run("document.querySelector('#reset').style.$name = '$value'")?
+        h.frame()?
+        h.counts(".outlines rect", 0)?
+        h.is("hand.box(hand.ui('#label')).x < -900", "true")?
+        h.run("document.querySelector('#reset').style.$name = ''")?
+        h.frame()?
+        h.counts("rect.line", 1)?
+    }
+}
+
+/// How often the page was asked for a frame in a while.
+fn asked(mut h: Hand) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.asked = 0")?
+    pause(200)
+    h.js("window.asked")?
+}
+
+fn rests(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    // Before the picker starts, because it keeps the browser's own function.
+    h.page.again()?
+    h.page.start_with("{ const real = window.requestAnimationFrame.bind(window); window.asked = 0; window.requestAnimationFrame = (call) => (window.asked++, real(call)) }")?
+    h.load("")?
+    same("frames while idle", asked(mut h)?, "0")?
+    h.shown()
+    h.start()?
+    h.hover("#reset")?
+    if number(asked(mut h)?)? <= 3.0 { fail veintap.chrome.Failed { message: "no frames while picking" } }
+    h.is("(async () => {
+        let count = 0
+        const seen = new MutationObserver((records) => (count += records.filter(({ target }) => !target.closest?.('.probe')).length))
+        seen.observe(hand.root(), { subtree: true, attributes: true, childList: true, characterData: true })
+        await hand.wait(200)
+        return count
+    })()", "0")?
+    h.click("#reset")?
+    h.copied(RESET)?
+    h.wait("!hand.ui('#label')")?
+    same("frames after a copy", asked(mut h)?, "0")?
+}

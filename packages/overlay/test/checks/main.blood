@@ -1,0 +1,270 @@
+/// The overlay in a real Chrome: what "Open" asks a server for, whether the app holds still, a row of the app's own, the colours that
+/// `hue` gives, the clipboard and the right button.
+namespace checks
+
+const NAMES: [str; 12] = [
+    "Ctrl+O asks the server for the file, line and column of the element"
+    "the menu's row and the name above it ask for the same"
+    "a server that refuses is said at the element, and Retry asks again"
+    "the app holds still while picking and goes on where it was"
+    "typing in a field after picking doesn't stop the app"
+    "a row of the app's own is in the menu and ends picking"
+    "the outline has the colour that hue gives"
+    "a click writes the clipboard, and says so when it is written"
+    "a clipboard that refuses is said, and the app goes on"
+    "the right button opens the picker's menu and not the browser's"
+    "text is pasted into a comment"
+    "an app that fails tells the page, and not the picker"
+]
+/// `my app/#1 Blüte & søn.blood`, as an address has it.
+const FILE: str = "/__open-in-editor?file=my%20app/%231%20Bl%C3%BCte%20%26%20s%C3%B8n.blood&"
+const CLICKED: str = "/^Clicked/"
+const COPIED: str = "/^Copied/"
+const REFUSED: str = "/^Couldn't open$$/"
+const TICKET: str = "/^New ticket$$/"
+
+pub fn main() -> u8 {
+    // Only for its type: the browser is on this computer, and is reached without TLS.
+    provide { std.sys.Host, tls.Unaudited } {
+        let args = std.os.args()
+        if args.len() != 2 {
+            std.sys.Stdio.eprintln("give the address of the browser and of the page")
+            return 2
+        }
+        let failed: u64 = 0
+        for i in 0..NAMES.len() {
+            let said = try { one(i, args[0], args[1])?; "" } catch { veintap.chrome.Failed { message } => message }
+            if !said.is_empty() { failed += 1 }
+            std.sys.Stdio.eprintln(if said.is_empty() { "ok   ${NAMES[i]}" } else { "FAIL ${NAMES[i]}: $said" })
+        }
+        std.sys.Stdio.eprintln("${NAMES.len() - failed} of ${NAMES.len()} checks pass")
+        if failed == 0 { 0 } else { 1 }
+    }
+}
+
+fn one(i: u64, browser: str, url: str) needs { veintap.chrome.Driven, std.sys.TlsRoots } fails { veintap.chrome.Failed } {
+    let page = veintap.chrome.Page.blank(browser)?
+    defer page.end()
+    page.look(veintap.chrome.Look { width: 720, height: 760 })?
+    page.answer_for("*/__open-in-editor*")?
+    page.go(url)?
+    let _ = page.wait_text("window.veintapHost && window.veintapFrame?.runs.length > 1 ? 'yes' : ''")?
+    let _ = until(mut page, "/^Tick [1-9]/")?
+    match i {
+        0 => opens(mut page)?
+        1 => opens_from_menu(mut page)?
+        2 => is_refused(mut page)?
+        3 => holds_still(mut page)?
+        4 => types(mut page)?
+        5 => has_own_row(mut page)?
+        6 => has_colour(mut page)?
+        7 => copies(mut page)?
+        8 => cannot_copy(mut page)?
+        9 => right_button(mut page)?
+        10 => pastes(mut page)?
+        _ => app_fails(mut page)?
+    }
+}
+
+fn opens(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    pick(mut page)?
+    page.press("Control+o")?
+    pause(200)
+    same("requests", page.asked.len(), 1)?
+    // `app.blood.in` has the button there.
+    let asked = page.asked[0].clone()
+    if !asked.contains(FILE) || !asked.ends_with("line=12&column=9") { fail veintap.chrome.Failed { message: "asked for $asked" } }
+    is_gone(mut page, REFUSED)?
+}
+
+fn opens_from_menu(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for row in ["/^Open$$/", "/\\.button/"] {
+        pick(mut page)?
+        let at = until(mut page, CLICKED)?
+        page.click_with(at, .Right)?
+        pause(500)
+        let there = until(mut page, row)?
+        page.click(there)?
+        pause(200)
+    }
+    same("requests", page.asked.len(), 2)?
+    if page.asked[0] != page.asked[1] { fail veintap.chrome.Failed { message: "asked for ${page.asked[0]} and ${page.asked[1]}" } }
+    let _ = until(mut page, "/^Clicked 0 times$$/")?
+}
+
+fn is_refused(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    page.status = 500
+    pick(mut page)?
+    page.press("Control+o")?
+    let _ = until(mut page, REFUSED)?
+    let is_told = false
+    for warning in page.warnings { if warning.contains("couldn't open ") && warning.contains(": 500") { is_told = true } }
+    if !is_told { fail veintap.chrome.Failed { message: "the page wasn't told, but: ${std.text.join(page.warnings, "; ")}" } }
+    page.status = 200
+    let retry = until(mut page, "/^Retry$$/")?
+    page.click(retry)?
+    pause(300)
+    same("requests", page.asked.len(), 2)?
+    is_gone(mut page, REFUSED)?
+}
+
+fn holds_still(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    pick(mut page)?
+    let held = ticks(mut page)?
+    pause(1500)
+    same("ticks", ticks(mut page)?, held)?
+    page.press("Escape")?
+    pause(500)
+    let later = ticks(mut page)?
+    if later <= held || later > held + 7 { fail veintap.chrome.Failed { message: "$held ticks, then $later" } }
+}
+
+fn types(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    chord(mut page)?
+    pause(2000)
+    page.press("Escape")?
+    let field = place(page.text("(() => { const box = document.querySelector('input').getBoundingClientRect(); return `$${Math.round(box.x + box.width / 2)} $${Math.round(box.y + box.height / 2)}` })()")?)?
+    page.click(field)?
+    page.type_text("ada")?
+    let typed = ticks(mut page)?
+    pause(1000)
+    let later = ticks(mut page)?
+    if later < typed + 7 { fail veintap.chrome.Failed { message: "$typed ticks, then $later" } }
+    let value = page.text("document.querySelector('input').value")?
+    if value != "ada" { fail veintap.chrome.Failed { message: "the field has $value" } }
+}
+
+fn has_own_row(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    pick(mut page)?
+    let at = until(mut page, CLICKED)?
+    page.click_with(at, .Right)?
+    let _ = until(mut page, TICKET)?
+    let _ = until(mut page, "/^Ctrl\\+T$$/")?
+    page.press("Control+t")?
+    pause(300)
+    is_gone(mut page, TICKET)?
+    if page.text("String(document.querySelector('#surface').classList.contains('veintap-picking'))")? != "false" { fail veintap.chrome.Failed { message: "it is still picking" } }
+}
+
+fn has_colour(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    pick(mut page)?
+    pause(700)
+    let corner = place(page.text("(() => { const box = document.querySelector('#surface').getBoundingClientRect(), run = veintapFrame.runs.find(({ text }) => $CLICKED.test(text)); return `$${Math.round(box.x + run.x) - 20} $${Math.round(box.y + run.y) - 12}` })()")?)?
+    let picture = page.picture(corner, (60, 30))?
+    let blues = number(page.text("(async () => {
+        const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,$picture')).blob())
+        const ink = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+        ink.drawImage(bitmap, 0, 0)
+        const pixels = ink.getImageData(0, 0, bitmap.width, bitmap.height).data
+        let count = 0
+        for (let i = 0; i < pixels.length; i += 4) if (Math.abs(pixels[i] - 18) + Math.abs(pixels[i + 1] - 73) + Math.abs(pixels[i + 2] - 217) < 24) count += 1
+        return String(count)
+    })()")?)?
+    if blues <= 40 { fail veintap.chrome.Failed { message: "$blues blue pixels" } }
+}
+
+fn copies(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    pick(mut page)?
+    let at = until(mut page, CLICKED)?
+    page.click(at)?
+    let _ = until(mut page, COPIED)?
+    has(clipboard(mut page)?, ["Clicked", "my app/#1 Blüte & søn.blood"])?
+}
+
+fn cannot_copy(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let _ = page.text("navigator.clipboard.writeText = () => Promise.reject(Error('no')); ''")?
+    pick(mut page)?
+    let at = until(mut page, CLICKED)?
+    page.click(at)?
+    let _ = until(mut page, "/copy|failed/i")?
+    is_gone(mut page, COPIED)?
+    page.press("Escape")?
+    page.press("Escape")?
+    let before = ticks(mut page)?
+    pause(400)
+    let later = ticks(mut page)?
+    if later <= before { fail veintap.chrome.Failed { message: "the app stands still at $later" } }
+}
+
+fn right_button(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let _ = page.text("window.shown = 'no'; addEventListener('contextmenu', ({ defaultPrevented }) => (window.shown = String(!defaultPrevented))); ''")?
+    let at = until(mut page, CLICKED)?
+    page.click_with(at, .Right)?
+    if page.text("shown")? != "true" { fail veintap.chrome.Failed { message: "the browser's own menu didn't open before picking" } }
+    chord(mut page)?
+    let _ = page.text("window.shown = 'no'")?
+    let there = until(mut page, CLICKED)?
+    page.click_with(there, .Right)?
+    let _ = until(mut page, TICKET)?
+    if page.text("shown")? != "no" { fail veintap.chrome.Failed { message: "the page heard of the right button" } }
+}
+
+fn pastes(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let _ = page.text("navigator.clipboard.writeText('größer 🩸').then(() => '')")?
+    pick(mut page)?
+    page.press("Enter")?
+    pause(150)
+    page.press("Control+v")?
+    let _ = until(mut page, "/größer/")?
+    page.press("Enter")?
+    let _ = until(mut page, COPIED)?
+    has(clipboard(mut page)?, ["größer 🩸"])?
+}
+
+fn app_fails(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let thrown = page.text("(() => { try { veintapHost.exports.step_surface(); return 'nothing' } catch (error) { return error.constructor.name } })()")?
+    if thrown == "nothing" { fail veintap.chrome.Failed { message: "the page wasn't told" } }
+}
+
+fn pause(ms: i64) needs { std.sys.Clock } { std.sys.Clock.sleep(std.time.millis(ms)) }
+
+/// Holds Ctrl+C for as long as picking needs to start.
+fn chord(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    page.key_down("Control")?
+    page.key_down("c")?
+    pause(300)
+    page.key_up("c")?
+    page.key_up("Control")?
+}
+
+/// Picks with the pointer on the button.
+fn pick(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let at = until(mut page, CLICKED)?
+    page.move_to(at)?
+    pause(60)
+    chord(mut page)?
+}
+
+/// Waits until the app or the overlay shows such a text, and says where in the page.
+fn until(mut page: veintap.chrome.Page, pattern: str) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let script = "(() => { const box = document.querySelector('#surface').getBoundingClientRect(), run = veintapFrame.runs.find(({ text }) => $pattern.test(text)); return run ? `$${Math.round(box.x + run.x + Math.min(run.w / 2, 20))} $${Math.round(box.y + run.y + run.h / 2)}` : '' })()"
+    let found = page.wait_text(script) catch { veintap.chrome.Failed { .. } => fail veintap.chrome.Failed { message: "$pattern isn't shown, but: ${page.text("veintapFrame.runs.map(({ text }) => text).join(' | ')")?}" } }
+    place(found)?
+}
+
+fn is_gone(mut page: veintap.chrome.Page, pattern: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let shown = page.text("veintapFrame.runs.find(({ text }) => $pattern.test(text))?.text ?? ''")?
+    if !shown.is_empty() { fail veintap.chrome.Failed { message: "$shown is shown" } }
+}
+
+fn ticks(mut page: veintap.chrome.Page) -> u64 needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { number(page.text("veintapFrame.runs.find(({ text }) => /^Tick \\d/.test(text)).text.slice(5)")?)? }
+
+fn clipboard(mut page: veintap.chrome.Page) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { page.text("navigator.clipboard.readText()")? }
+
+fn number(text: str) -> u64 fails { veintap.chrome.Failed } { std.num.parse_u64(text) catch { _ => fail veintap.chrome.Failed { message: "$text is no number" } } }
+
+fn place(text: str) -> (i64, i64) fails { veintap.chrome.Failed } {
+    let at = text.find(" ") ?? fail veintap.chrome.Failed { message: "$text is no place" }
+    try { (std.num.parse_i64(text[0..at])?, std.num.parse_i64(text[at + 1..text.len()])?) } catch { _ => fail veintap.chrome.Failed { message: "$text is no place" } }
+}
+
+fn same(what: str, got: u64, wanted: u64) fails { veintap.chrome.Failed } { if got != wanted { fail veintap.chrome.Failed { message: "$got $what, not $wanted" } } }
+
+/// These follow each other in the text.
+fn has(text: str, words: [str]) fails { veintap.chrome.Failed } {
+    let from: u64 = 0
+    for word in words {
+        let at = text[from..text.len()].find(word) ?? fail veintap.chrome.Failed { message: "no $word in: $text" }
+        from += at + word.len()
+    }
+}

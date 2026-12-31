@@ -1,0 +1,77 @@
+namespace pipe
+
+/// A browser keeps a few connections open, and one of them for what the server says by itself.
+const CONNECTIONS: u64 = 32
+const PIECE_BYTES: u64 = 65_536
+/// A server that is being replaced by a new build takes no connection for a while.
+const ATTEMPTS: u64 = 400
+const PAUSE_MS: i64 = 50
+
+fn port_of(place: str) -> Option<u16> { .Some(std.num.parse_u16(place) ?? return .None) }
+
+fn listener(place: str) -> std.os.Fd needs { std.sys.Fs, std.sys.Net, std.sys.Unix } fails { std.sys.IoError } {
+    if port_of(place) is .Some(port) { return std.sys.Net.listen(std.sys.SocketAddr.localhost(port), std.sys.ListenOptions {})? }
+    if std.sys.Fs.exists(place)? { std.sys.Fs.remove(place)? }
+    std.sys.Unix.listen(place, 128)?
+}
+
+fn connected(place: str) -> std.os.Fd needs { std.sys.Net } fails { std.sys.IoError } {
+    if port_of(place) is .Some(port) { return std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)? }
+    provide { std.sys.Unix.Live } { std.sys.Unix.connect(place)? }
+}
+
+/// Passes on what one end says until it says no more.
+fn carry(from: std.os.Fd, to: std.os.Fd) needs { std.sys.Net } {
+    let piece = std.bytes.Bytes.new()
+    let done = try {
+        loop {
+            piece.clear()
+            if std.sys.Net.recv_upto(from, mut piece, PIECE_BYTES)? == 0 { break }
+            std.sys.Net.send(to, piece.view_of())?
+        }
+    }
+    // An end that went away has nothing more to hear.
+    if done is .Ok(_) { std.sys.Net.shutdown_write(to) ?? () }
+}
+
+fn serve(taken: std.os.Fd, to: str) needs { std.sys.Clock, std.sys.Net, std.tasks.Tasks } {
+    for _ in 0..ATTEMPTS {
+        let other = connected(to) catch { _ => { std.sys.Clock.sleep(std.time.millis(PAUSE_MS)); continue } }
+        scope {
+            let back = fork { carry(other, taken) }
+            carry(taken, other)
+            back.join_ok()
+        }
+        std.sys.Net.close(move other) ?? ()
+        return
+    }
+}
+
+fn serve_all(at: std.os.Fd, to: str) needs { std.sys.Clock, std.sys.Net, std.tasks.Tasks } {
+    std.tasks.for_n_unordered(CONNECTIONS, CONNECTIONS, { _ => {
+        loop {
+            let taken = std.sys.Net.accept(at) ?? break
+            serve(taken, to)
+            std.sys.Net.close(move taken) ?? ()
+        }
+    } })
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        if args.len() < 2 { std.sys.Stdio.eprintln("pipe: give where to connect to, and where to take connections"); return 2 }
+        let at = listener(args[1]) catch { std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("pipe: $path: ${kind.message()}"); return 1 } }
+        if args.len() == 2 { serve_all(at, args[0]); std.sys.Net.close(move at) ?? (); return 0 }
+        let command: Vec<str> = []
+        for i in 2..args.len() { command.push(args[i].clone()) }
+        let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true }
+        let child = try std.sys.spawn_io(std.sys.argv_command(command), options)
+        let code: u8 = match move child {
+            .Ok(child) => { serve_all(at, args[0]); (move child).abort(); 0 }
+            .Err(_) => { std.sys.Stdio.eprintln("pipe: ${args[2]} didn't start"); 1 }
+        }
+        std.sys.Net.close(move at) ?? ()
+        code
+    }
+}

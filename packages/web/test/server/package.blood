@@ -1,0 +1,8 @@
+/// Serves the pages that the web picker is tested in: `server FOLDER PORT`.
+Package {
+    name: "server"
+    version: "0.1.0"
+    entry: "server.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio, .Tty]
+    deps: [Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
+}

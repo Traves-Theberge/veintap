@@ -1,0 +1,99 @@
+/// Starting, moving and ending with the keyboard.
+namespace checks
+
+fn keys(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("Ctrl+C still copies selected text and text in a field") { h.ends(try copies_as_ever(mut h)) }
+    if h.begins("Escape cancels without copying or telling the page") { h.ends(try escape_cancels(mut h)) }
+    if h.begins("Shift+click selects several; releasing Shift copies them") { h.ends(try shift_takes_several(mut h)) }
+    if h.begins("arrow keys move through the tree and Ctrl+C copies the result") { h.ends(try arrows_move(mut h)) }
+    if h.begins("hostile page text stays text") { h.ends(try hostile_text(mut h)) }
+    if h.begins("hold mode ends when the keys go up; the options reach the picker") { h.ends(try hold_mode(mut h)) }
+    if h.begins("in a text field the hold is longer, and typing does not reach the field while picking") { h.ends(try holds_in_field(mut h)) }
+}
+
+fn copies_as_ever(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("getSelection().selectAllChildren(document.querySelector('#prose'))")?
+    h.page.press("Control+c")?
+    h.is_picking(false)?
+    h.clipboard("Some prose to select.")?
+    h.run("getSelection().removeAllRanges(); document.querySelector('#field').focus(); document.querySelector('#field').select()")?
+    h.page.press("Control+c")?
+    h.is_picking(false)?
+    h.clipboard("typed text")?
+}
+
+fn escape_cancels(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#reset")?
+    h.page.press("Escape")?
+    h.is_picking(false)?
+    h.counts(".outlines rect", 0)?
+    h.hears("[]")?
+    h.clipboard("untouched")?
+}
+
+fn shift_takes_several(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.page.key_down("Shift")?
+    // Beside the text in it.
+    let add = place(h.js("(({ x, y }) => Math.round(x + 4) + ' ' + Math.round(y + 4))(document.querySelector('#add').getBoundingClientRect())")?)?
+    h.page.click(add)?
+    for selector in ["#title", "#reset", "#title"] { h.click(selector)? }
+    h.counts("rect.line", 3)?
+    h.clipboard("untouched")?
+    h.page.key_up("Shift")?
+    h.copied("$ADD\n$RESET")?
+    h.hears("[]")?
+}
+
+fn arrows_move(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let line = "hand.ui('#label .line').textContent"
+    h.start()?
+    h.hover("#inner")?
+    h.page.press("ArrowUp")?
+    h.is(line, "draw.button")?
+    h.is("/button \"Add one\", src\\/main\\.blood:17:13/.test(hand.ui('.say').textContent)", "true")?
+    h.page.press("ArrowUp")?
+    h.is(line, "draw.div")?
+    h.page.press("ArrowDown")?
+    h.page.press("ArrowRight")?
+    h.is(line, "draw.button")?
+    h.page.press("Control+c")?
+    h.copied(RESET)?
+    h.hears("[]")?
+}
+
+fn hostile_text(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#hostile")?
+    h.page.press("Enter")?
+    h.counts("img", 0)?
+    h.page.press("Enter")?
+    h.copied("[<p id=\"hostile\">\"&gt;&lt;img src=x onerror=alert(1)&gt; second line</p> in counter.draw (at src/main.blood:22:9)]$PAGE_LINE")?
+    h.clean()?
+}
+
+fn hold_mode(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.reopen("?data-activation-mode=hold&data-key-hold-duration=50&data-allow-activation-inside-input=false")?
+    h.page.key_down("Control")?
+    h.page.key_down("c")?
+    pause(120)
+    h.page.key_down("c")?
+    h.is_picking(true)?
+    h.page.key_up("c")?
+    h.is_picking(false)?
+    h.page.key_up("Control")?
+    h.run("document.querySelector('#field').focus()")?
+    h.hold(600)?
+    h.is_picking(false)?
+}
+
+fn holds_in_field(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("document.querySelector('#field').focus()")?
+    h.hold(250)?
+    h.is_picking(false)?
+    h.hold(650)?
+    h.is_picking(true)?
+    h.page.type_text("abc")?
+    h.is("document.querySelector('#field').value", "typed text")?
+}

@@ -138,13 +138,17 @@ From the repository root, in WSL:
 ./scripts/blood.sh exec bash -c 'mkdir -p target && blood build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z && blood build veintap.hands.root -o target/hands.wasm --emit cdylib --target wasm32-unknown-unknown --opt z'
 ```
 
-The browser tests, in `test/browser/`, run side by side. They also need `js/blood-dom.min.js` from the pinned blood-web commit in `target/`, and Playwright with its Chromium. `target/counter.wasm`, blood-web's counter example, is optional. `TARGET` names another folder for these files, and `SHOTS` one for screenshots:
+The browser tests, in [`test/checks/`](test/checks), use the picker in Chrome as a person would. They build what they need and run in four groups side by side:
 
 ```sh
-PLAYWRIGHT=/path/to/node_modules/playwright-core node packages/web/test/browser.mjs
+CHROME=/path/to/chrome ./scripts/blood.sh web
+CHROME=/path/to/chrome ./scripts/blood.sh web keys panels
+SHOTS=/path/to/pictures CHROME=/path/to/chrome ./scripts/blood.sh web
 ```
 
-`test/kinds.html` is made from `test/kinds.blood.in`: `./scripts/blood.sh exec bash packages/web/test/kinds.sh packages/web/test/kinds.html`.
+The second runs only some of them, by the names in `test/checks/main.blood`. The third takes pictures of every state instead, for you to look at.
+
+`test/kinds.html` is made from `test/kinds.blood.in`: `./scripts/blood.sh kinds`.
 
 ## Limits
 

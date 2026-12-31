@@ -4,7 +4,7 @@ Bugs, ideas and missing libraries go in [the issues](https://github.com/Traves-T
 
 ## Set up
 
-Veintap supports Blood 0.0.25 and every newer version from the same source, and has no workarounds for older ones. CI tests them all. You need Linux or WSL for all of the tests, or macOS or Windows itself for the first three commands below, with [Blood](https://github.com/anomalyco/blood) 0.0.25 or newer, Clang, `wasm-ld` and rsync. The browser tests also need Node.js, Chrome and [Playwright](https://playwright.dev).
+Veintap supports Blood 0.0.25 and every newer version from the same source, and has no workarounds for older ones. CI tests them all. You need Linux or WSL for all of the tests, or macOS or Windows itself for the first three commands below, with [Blood](https://github.com/anomalyco/blood) 0.0.25 or newer, Clang, `wasm-ld` and rsync. The browser tests also need Chrome.
 
 ## Check a change
 
@@ -24,12 +24,10 @@ Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scrip
 ./scripts/blood.sh lint
 ```
 
-The picker's browser tests need the picker built first. `PLAYWRIGHT` is the folder of `playwright-core`:
+The web picker is tested in Chrome:
 
 ```bash
-./scripts/blood.sh build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
-./scripts/blood.sh build veintap.hands.root -o target/hands.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
-PLAYWRIGHT=/path/to/playwright-core node packages/web/test/browser.mjs
+CHROME=/path/to/chrome ./scripts/blood.sh web
 ```
 
 The terminal pickers are tested in tmux:
@@ -38,6 +36,13 @@ The terminal pickers are tested in tmux:
 ./scripts/blood.sh terminal tui terminal
 ./scripts/blood.sh terminal eddatui terminal
 ./scripts/blood.sh terminal batatui terminal
+```
+
+The setup of web sites is tested as [the guide](docs/guide.md) says it, and with libraries that have page files of their own:
+
+```bash
+CHROME=/path/to/chrome ./scripts/blood.sh sites guide
+CHROME=/path/to/chrome ./scripts/blood.sh sites blood_clot
 ```
 
 The setup of apps made with `ui` is tested with Blood's own browser example, which is downloaded:

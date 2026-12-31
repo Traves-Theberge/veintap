@@ -1,0 +1,70 @@
+/// blood-clot: our board, and the library's own counter.
+namespace checks
+
+const IN_BOARD: str = "in board.Board"
+const IN_COUNTER: str = "in counter.Counter"
+
+fn blood_clot(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Stdio } {
+    if sites.begins(mut h, "board: every element of the template is marked, and only the compiler's own are not", "board", "") { h.ends(try every_mark(sites, mut h)) }
+    if sites.begins(mut h, "board: elements with bindings, comments before them and attributes with > in them", "board", "") { h.ends(try with_bindings(sites, mut h)) }
+    if sites.begins(mut h, "board: elements inside nested @if and @else, before and after they switch", "board", "") { h.ends(try in_branches(sites, mut h)) }
+    if sites.begins(mut h, "board: the copied context leads up through the template to the page", "board", "") { h.ends(try up_to_the_page(mut h)) }
+    if sites.begins(mut h, "counter, the library's own example", "counter", "") { h.ends(try own_counter(sites, mut h)) }
+}
+
+fn template(sites: Sites, name: str) -> Vec<Source> needs { std.sys.Fs } fails { veintap.chrome.Failed } { [sites.source(name, "$name/$name.html", "$name/$name.html")?, sites.source(name, "index.html", "index.html")?] }
+
+fn every_mark(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sources = template(sites, "board")?
+    let (marked, unmarked) = are_marks_right(mut h, sources)?
+    // The template's 18, also those of the branches that aren't shown, and the page's own <div>.
+    same("how many are marked", "$marked", "19")?
+    let own: u64 = 0
+    for tag in unmarked { if tag == "div" { own += 1 } }
+    same("the <div>s of the compiler, three for each @if", "$own", "9")?
+}
+
+fn with_bindings(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sources = template(sites, "board")?
+    let _ = h.is_picked(sources, "h1", "<h1>", "<h1>Release</h1> $IN_BOARD", Aim { x: -30 })?
+    let _ = h.is_picked(sources, "em", "<em>", "<em>2.0</em> $IN_BOARD")?
+    let _ = h.is_picked(sources, ".toggle", "<button class=\"toggle\"", "<button class=\"toggle\">Details</button> $IN_BOARD")?
+    let _ = h.is_picked(sources, ".count", "<p class=\"count\"", "<p class=\"count busy\">Done 0 of many</p> $IN_BOARD")?
+    let _ = h.is_picked(sources, ".add", "<button class=\"add\"", "<button class=\"add\" title=\"a &gt; b, &lt;b&gt;\">Add</button> $IN_BOARD")?
+}
+
+fn in_branches(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sources = template(sites, "board")?
+    let _ = h.is_picked(sources, ".details h2", "<h2>", "<h2>Details</h2> $IN_BOARD")?
+    let _ = h.is_picked(sources, "strong", "<strong>", "<strong>left</strong> $IN_BOARD")?
+    let _ = h.is_picked(sources, ".dot", "<span class=\"dot\"", "<span class=\"dot\" /> $IN_BOARD")?
+    let _ = h.is_picked(sources, ".note", "<input class=\"note\"", "<input class=\"note\" placeholder=\"Note\" /> $IN_BOARD")?
+    for _ in 0..2 { h.uses(".finish")? }
+    let _ = h.is_picked(sources, ".ready", "<p class=\"ready\"", "<p class=\"ready\">Ready to ship</p> $IN_BOARD")?
+    let _ = h.is_picked(sources, ".finish", "<button class=\"finish\"", "<button class=\"finish\" disabled>Finish</button> $IN_BOARD")?
+    h.uses(".toggle")?
+    let _ = h.is_picked(sources, ".hidden-short", "<p class=\"hidden-short\"", "<p class=\"hidden-short\">Details hidden</p> $IN_BOARD")?
+    h.uses(".add")?
+    let _ = h.is_picked(sources, ".hidden-long", "<p class=\"hidden-long\"", "<p class=\"hidden-long\">Many tasks, details hidden</p> $IN_BOARD")?
+}
+
+/// The lines after the first, without their places.
+fn context(copy: str) -> str {
+    let lines = copy.split("\n")
+    let out: Vec<str> = []
+    for i in 1..lines.len() { out.push(lines[i][0..lines[i].find(" (at ") ?? lines[i].len()].trim().clone()) }
+    std.text.join(out, "\n")
+}
+
+fn up_to_the_page(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { same("the context", context(h.picks(".add")?), "in board.Board <div>\nin board.Board <section>\nin index <div>")? }
+
+fn own_counter(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sources = template(sites, "counter")?
+    let _ = are_marks_right(mut h, sources)?
+    let _ = h.is_picked(sources, "h1", "<h1>", "<h1>Blood Counter</h1> $IN_COUNTER")?
+    let _ = h.is_picked(sources, ".primary", "<button class=\"primary\"", "<button class=\"primary\">Increment</button> $IN_COUNTER")?
+    let _ = h.is_picked(sources, ".hint", "<p class=\"hint\">Press", "<p class=\"hint\">Press Increment to start.</p> $IN_COUNTER")?
+    h.uses(".primary")?
+    let _ = h.is_picked(sources, ".value", "<p class=\"value\"", "<p class=\"value bump\">Count: 1</p> $IN_COUNTER")?
+    let _ = h.is_picked(sources, ".hint", "<p class=\"hint\">Nice", "<p class=\"hint\">Nice — it moves!</p> $IN_COUNTER")?
+}

@@ -1,0 +1,172 @@
+/// The toolbar: its place, its menu and its tooltip.
+namespace checks
+
+const TIP_EDGES: [(i64, i64); 5] = [(5, 5), (895, 5), (5, 690), (895, 690), (5, 350)]
+const NO_BAR_MENU: str = "!hand.ui('#barmenu')"
+
+fn toolbar(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("works by keyboard alone, from the toolbar") { h.ends(try by_keyboard(mut h)) }
+    if h.begins("the toolbar toggles picking") { h.ends(try toggles(mut h)) }
+    if h.begins("the toolbar appears in its place and takes no clicks before that") { h.ends(try appears(mut h, false)) }
+    if h.begins("the toolbar appears in its place and takes no clicks before that when the page is busy") { h.ends(try appears(mut h, true)) }
+    if h.begins("the toolbar fades in at the bottom, drags to every edge and stays there after a reload") { h.ends(try drags(mut h)) }
+    if h.begins("the toolbar follows the window's size") { h.ends(try follows_window(mut h)) }
+    if h.begins("the toolbar folds onto its edge, and folded it switches the picker off") { h.ends(try folds(mut h)) }
+    if h.begins("right-click on the toolbar's button chooses the default action") { h.ends(try chooses_action(mut h)) }
+    if h.begins("the tooltip waits, then lists what the picker can do, inside the window at every edge") { h.ends(try has_tip(mut h)) }
+}
+
+fn by_keyboard(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("hand.ui('#toggle').focus()")?
+    h.page.press(" ")?
+    h.is_picking(true)?
+    h.page.press("ArrowDown")?
+    h.is("hand.ui('.say').textContent !== ''", "true")?
+    h.counts("rect.line", 1)?
+    h.page.press("Enter")?
+    h.has_focus("comment")?
+    h.page.press("Escape")?
+    h.page.press("Escape")?
+    h.is_picking(false)?
+}
+
+fn toggles(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.press_ui("#toggle")?
+    h.is_picking(true)?
+    h.counts(".outlines rect", 0)?
+    h.press_ui("#toggle")?
+    h.is_picking(false)?
+    h.hears("[]")?
+}
+
+fn appears(mut h: Hand, is_slow: bool) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.again()?
+    h.page.start_with("{
+        window.seen = []
+        const watch = () => {
+            const bar = document.querySelector('veintap-picker')?.shadowRoot.getElementById('bar')
+            if (bar) {
+                const { x, y } = bar.getBoundingClientRect()
+                const isHit = document.elementFromPoint(x + 25, y + 13)?.localName === 'veintap-picker'
+                const isSeen = Number(getComputedStyle(bar).opacity) > 0
+                // Timers that are due run before the browser gets to paint again.
+                if ($is_slow && !window.seen.length) for (const end = performance.now() + 800; performance.now() < end; );
+                window.seen.push({ x: Math.round(x), y: Math.round(y), isHit, isSeen })
+            }
+            requestAnimationFrame(watch)
+        }
+        watch()
+    }")?
+    h.load("")?
+    h.shown()
+    h.is("((there) => (there.isSeen && there.isHit && there.y > 600) || there)(window.seen.at(-1))", "true")?
+    h.is("((there) => window.seen.filter((at) => (at.isSeen || at.isHit) && Math.hypot(at.x - there.x, at.y - there.y) > 1))(window.seen.at(-1))", "[]")?
+}
+
+fn drags(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.is("hand.ui('#bar').classList.contains('hidden')", "true")?
+    h.shown()
+    h.bar_is((425, 658), (50, 26))?
+    h.drag_bar((450, 20))?
+    h.bar_is((425, 16), (50, 26))?
+    h.drag_bar((20, 350))?
+    h.bar_is((16, 325), (26, 50))?
+    h.drag_bar((890, 350))?
+    h.bar_is((858, 325), (26, 50))?
+    h.is_picking(false)?
+    h.is("String(getSelection())", "")?
+    h.reopen("")?
+    h.shown()
+    h.bar_is((858, 325), (26, 50))?
+    h.press_ui("#toggle")?
+    h.is_picking(true)?
+    h.clean()?
+}
+
+fn follows_window(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.shown()
+    // The page doesn't fit into the small window.
+    h.page.hide_scrollbars()?
+    h.page.look(veintap.chrome.Look { width: 500, height: 400 })?
+    h.settled()
+    h.bar_is((225, 358), (50, 26))?
+}
+
+fn folds(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let expanded = "hand.ui('#fold').getAttribute('aria-expanded')"
+    h.shown()
+    h.press_ui("#toggle")?
+    h.press_ui("#fold")?
+    h.is_picking(false)?
+    h.settled()
+    h.bar_is((435, 684), (30, 16))?
+    h.is(expanded, "false")?
+    h.hold(HOLD_MS)?
+    h.is_picking(false)?
+    h.reopen("")?
+    h.shown()
+    h.bar_is((435, 684), (30, 16))?
+    h.run("hand.ui('#fold').focus()")?
+    h.page.press("Enter")?
+    h.settled()
+    h.bar_is((425, 658), (50, 26))?
+    h.is(expanded, "true")?
+    h.start()?
+}
+
+fn chooses_action(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.shown()
+    h.press_ui_with("#toggle", .Right)?
+    h.is("((menu) => (Math.abs(menu.x + menu.width / 2 - 450) <= 1 && menu.y + menu.height <= 658) || menu)(hand.box(hand.ui('#barmenu .panel')))", "true")?
+    h.has_focus("barmenu")?
+    h.says("[role=menuitemradio][aria-checked=true]", "[\"CopyCtrl+C\"]")?
+    h.page.press("Escape")?
+    h.wait(NO_BAR_MENU)?
+    h.press_ui_with("#toggle", .Right)?
+    h.wait("hand.ui('#barmenu')")?
+    h.page.click((5, 300))?
+    h.wait(NO_BAR_MENU)?
+    h.press_ui_with("#toggle", .Right)?
+    h.press_ui("#choice-1")?
+    h.wait(NO_BAR_MENU)?
+    h.is("hand.ui('#toggle').getAttribute('aria-label')", "Comment on an element")?
+    h.reopen("")?
+    h.press_ui("#toggle")?
+    h.click("#reset")?
+    h.has_focus("comment")?
+    h.page.type_text("Round it")?
+    h.press_ui("#send")?
+    h.says_copied()?
+    h.clipboard("Round it\n\n$RESET")?
+    // Who comments goes on with the next element.
+    h.is_picking(true)?
+    h.page.press("Escape")?
+    h.is_picking(false)?
+}
+
+fn has_tip(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.shown()
+    h.hover_ui("#toggle")?
+    pause(200)
+    h.counts(".tip", 0)?
+    h.wait(visible(".tip"))?
+    h.says(".tip .what", "[\"Copy an element\",\"Comment\",\"Take several\",\"More options\",\"Stop\"]")?
+    h.says(".tip kbd", "[\"Ctrl\",\"C\",\"Enter\",\"Space\",\"Shift\",\"Esc\"]")?
+    h.is("hand.all('.tip .how')[2].innerText.replace(/\\s+/g, ' ')", "Drag or Shift click")?
+    h.is("hand.ui('#toggle').getAttribute('aria-describedby')", "tip")?
+    h.page.press("Escape")?
+    h.counts(".tip", 0)?
+    h.press_ui("#toggle")?
+    h.press_ui("#toggle")?
+    for edge in TIP_EDGES {
+        h.drag_bar(edge)?
+        h.page.move_to((450, 350))?
+        pause(900)
+        h.hover_ui("#toggle")?
+        h.wait(visible(".tip"))?
+        h.frame()?
+        h.is("((tip) => (tip.x >= 0 && tip.y >= 0 && tip.x + tip.width <= 900 && tip.y + tip.height <= 700) || tip)(hand.box(hand.ui('.tip')))", "true")?
+        // Beside the toolbar, not over it.
+        h.is("((tip, bar) => tip.x >= bar.x + bar.width || tip.x + tip.width <= bar.x || tip.y >= bar.y + bar.height || tip.y + tip.height <= bar.y || [tip, bar])(hand.box(hand.ui('.tip')), hand.box(hand.ui('#bar .panel')))", "true")?
+    }
+}

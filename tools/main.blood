@@ -12,11 +12,14 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools native NAME [OPTIONS]    tests the adapter of a library with a renderer of its own
        tools compat NAME [OPTIONS]    tests the picker with a library made with `ui`
        tools sample NAME              builds a library's sample page
-       tools overlay-page FOLDER      builds the page that the overlay is tested in
+       tools try-sample [NAME..]      picks every part of these samples, or of all that are built, and uses the picker in them, in Chrome
+       tools overlay                  uses the overlay in a page of its own, in Chrome
+       tools web [GROUP..]            uses the web picker in its test pages, in Chrome
+       tools kinds                    makes packages/web/test/kinds.html again
        tools terminal NAME [WHAT]     tests a picker for apps in a terminal
        tools try-terminal NAME        builds a terminal sample and runs it: harbor, tui, eddatui or batatui
        tools blood PROJECT site       builds the project's site into dist/site
-       tools guide                    follows docs/guide.md for fresh sites, for tests/guide/browser.mjs
+       tools sites NAME               builds sites and picks in them in Chrome: guide follows docs/guide.md, and blood_clot, oxy_webview and veinjs are libraries
        tools ui [apps|page|chrome]    the same for apps made with `ui`, for a page of theirs, and picks in that page
        tools page                     tests packages/page in Chrome
        tools check-box                tries to get out of the sandbox that others' C code runs in
@@ -34,7 +37,7 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
 """
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         try { run(std.os.args())? } catch {
             Stopped { code } => code
             Failed { message } => { std.sys.Stdio.eprintln("tools: $message"); 1 }
@@ -44,7 +47,7 @@ pub fn main() -> u8 {
     }
 }
 
-fn run(args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn run(args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     if args.len() >= 2 && args[0] == "blood" { return blood(args[1], rest(args, 2))? }
     if args.len() == 3 && args[0] == "pin" { let _ = pin(args[1], args[2])?; return 0 }
     if args.len() >= 1 { if ours(args, std.sys.Env.var_non_empty("VEINTAP_ROOT") ?? std.sys.Fs.resolve(".")?)? { return 0 } }
@@ -52,7 +55,7 @@ fn run(args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sy
 }
 
 /// Runs what isn't Blood's: `false` when it is.
-fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     match args[0] {
         "exec" => { if args.len() < 2 { fail Failed { message: "exec needs a command" } }; step(rest(args, 1), root)? }
         "native" => { if args.len() < 2 { fail Failed { message: USAGE } }; native(root, args[1], rest(args, 2))? }
@@ -62,7 +65,10 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.
         "add-blood-native" => { if args.len() < 2 { fail Failed { message: USAGE } }; add_blood_native(root, args[1], rest(args, 2))? }
         "compat" => { if args.len() < 2 { fail Failed { message: USAGE } }; compat(root, args[1], rest(args, 2))? }
         "sample" => { if args.len() != 2 { fail Failed { message: USAGE } }; sample(root, args[1])? }
-        "overlay-page" => { if args.len() != 2 { fail Failed { message: USAGE } }; overlay_page(root, args[1])? }
+        "try-sample" => try_samples(root, rest(args, 1))?
+        "overlay" => { if args.len() != 1 { fail Failed { message: USAGE } }; overlay_tests(root)? }
+        "kinds" => { if args.len() != 1 { fail Failed { message: USAGE } }; kinds_page(root)? }
+        "web" => web_tests(root, rest(args, 1))?
         "terminal" => { if args.len() < 2 || args.len() > 3 { fail Failed { message: USAGE } }; terminal(root, args[1], if args.len() == 3 { args[2].clone() } else { "test" })? }
         "try-terminal" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_terminal(root, args[1])? }
         "install" => { if args.len() != 2 { fail Failed { message: USAGE } }; install(root, args[1])? }
@@ -70,7 +76,7 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.
         "try-command" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_command(root, args[1])? }
         "try-packed" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_packed(root, args[1])? }
         "screen-apps" => { if args.len() != 3 { fail Failed { message: USAGE } }; screen_apps(root, args[1], args[2])? }
-        "guide" => { if args.len() != 1 { fail Failed { message: USAGE } }; guide(root)? }
+        "sites" => { if args.len() != 2 { fail Failed { message: USAGE } }; sites(root, args[1])? }
         "ui" => { if args.len() > 2 { fail Failed { message: USAGE } }; ui_apps(root, if args.len() == 2 { args[1].clone() } else { "apps" })? }
         "page" => { if args.len() != 1 { fail Failed { message: USAGE } }; page_tests(root)? }
         "check-box" => check_box()?

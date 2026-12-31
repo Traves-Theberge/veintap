@@ -1,0 +1,82 @@
+/// The copies that `./scripts/blood.sh sites guide` made as docs/guide.md says. Their production builds must hold nothing of Veintap.
+namespace checks
+
+const TEXT: str = "v.p { v => v.id(\"text\")"
+/// The manual's site has its own options for the picker.
+const IS_QUIET: str = "hand.all('#bar').length + ' ' + /native code/.test(String(requestAnimationFrame))"
+
+fn guide(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Stdio } {
+    sites.names(mut h, "shop: an element of the page", "shop", "", "#title", "site/main.blood", "v.h1 { v => v.id(\"title\")")
+    sites.names(mut h, "shop: an element inside the island", "shop", "", "#add", "counter/counter.blood", "v.button { v =>\n            v.type_attr(\"button\")\n            v.class(\"counter__btn\")\n            v.id(\"add\")")
+    if sites.begins(mut h, "shop: the island is mounted once, and still works", "shop", "") { h.ends(try island_works(mut h)) }
+    for path in ["manual/", "manual/install/", "manual/404.html"] {
+        if sites.begins(mut h, "manual: /$path, with a strict policy and options", "manual", path) { h.ends(try with_options(sites, mut h)) }
+    }
+    sites.names(mut h, "plain: an .html page", "plain", "", "#save", "index.html", "<button id=\"save\"")
+    sites.names(mut h, "plain: one in a folder", "plain", "about/", "#text", "about/index.html", "<p id=\"text\"")
+    sites.names(mut h, "served: a page that is written without web_build", "served", "", "#title", "main.blood", "v.h1 {")
+    sites.names(mut h, "clot: a blood-clot page", "clot", "", "h1", "counter/counter.html", "<h1")
+    h.done += 1
+    h.name = "no production build holds anything of Veintap"
+    h.ends(try production(sites))
+}
+
+/// A copy of this element names the place in `file` where `written` is.
+fn Sites.names(sites: Sites, mut h: Hand, name: str, site: str, path: str, selector: str, file: str, written: str) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Stdio } {
+    if !sites.begins(mut h, name, site, path) { return }
+    h.ends(try {
+        let _ = sites.copy_of(mut h, site, selector, file, written)?
+    })
+}
+
+fn Sites.copy_of(sites: Sites, mut h: Hand, site: str, selector: str, file: str, written: str) -> str needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.is("document.querySelectorAll('veintap-picker').length", "1")?
+    let place = sites.source(site, file, file)?.place(written)?
+    let copy = h.picks(selector)?
+    if !first_line(copy).ends_with("(at $place)]") { fail bad("$place isn't the place in:\n$copy") }
+    h.clean()?
+    copy
+}
+
+fn island_works(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.is("document.querySelectorAll('.counter').length", "1")?
+    h.uses("#add")?
+    h.wait("document.querySelector('.counter__val').textContent === '8'")?
+}
+
+/// toolbar=off, context-lines=0, freezes=false and an editor-url.
+fn with_options(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let line = sites.source("manual", "pages.blood", "pages.blood")?.place(TEXT)?.split(":")[1].clone()
+    h.page.answer_for("*/open?*")?
+    h.hold(HOLD_MS)?
+    h.hover("#text")?
+    h.is(IS_QUIET, "0 true")?
+    h.page.press("Control+o")?
+    h.wait("performance.getEntriesByType('resource').some(({ name }) => name.includes('/open?')) || new Promise((done) => setTimeout(done, 100))")?
+    let asked = if h.page.asked.is_empty() { "nothing" } else { h.page.asked[0].clone() }
+    if !asked.ends_with("/open?file=pages.blood&line=$line") { fail bad("the editor was asked for $asked") }
+    let copy = sites.copy_of(mut h, "manual", "#text", "pages.blood", TEXT)?
+    same("how many lines are copied", "${copy.split("\n").len()}", "1")?
+}
+
+fn production(sites: Sites) needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sought = regex.Matcher.compile("(?i)veintap", regex.CompileOptions { budget: .Runtime }) ?? fail bad("not a pattern")
+    let there = std.sys.Fs.list(sites.folder) catch { _ => fail bad("there are no sites") }
+    for site in there {
+        let folder = std.path.join(sites.folder, "${site.name}/production")
+        let left: Vec<str> = [folder.clone()]
+        let files: u64 = 0
+        for _ in 0..u64.MAX {
+            let next = left.pop() ?? break
+            let entries = std.sys.Fs.list(next) catch { _ => fail bad("can't list $next") }
+            for entry in entries {
+                let path = std.path.join(next, entry.name)
+                if entry.kind == .Dir { left.push(path); continue }
+                files += 1
+                let text = std.text.from_utf8_lossy(std.sys.Fs.read(path) catch { _ => fail bad("can't read $path") })
+                if sought.captures(path[folder.len()..path.len()]).is_some() || sought.captures(text).is_some() { fail bad("$path holds something of Veintap") }
+            }
+        }
+        if files == 0 { fail bad("${site.name} was not built") }
+    }
+}

@@ -1,0 +1,98 @@
+/// Oxy's web view: our page, and the pages of Oxy's own examples. Oxy's window isn't here: a stand-in for its `window.oxy` runs in
+/// Chrome, under the policy that Oxy gives a page.
+namespace checks
+
+const STAND_IN: str = """
+(() => {
+  const listeners = [];
+  const state = { tasks: [{ id: 1, text: "Write" }, { id: 2, text: "Test" }, { id: 3, text: "Ship" }], count: 0, name: "Ann", text: "Ready", large: false };
+  window.sent = [];
+  window.oxy = Object.freeze({
+    window: "main",
+    call: async (name) => name,
+    onState: (listener) => (listeners.push(listener), listener(state)),
+    send: async (message) => {
+      window.sent.push(message);
+      if (message.Add) state.tasks.push({ id: state.tasks.length + 1, text: message.Add });
+      if (message.Done) state.tasks = state.tasks.filter(({ id }) => id !== message.Done);
+      listeners.forEach((listener) => listener(state));
+    },
+  });
+})();
+"""
+
+fn oxy_webview(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Stdio } {
+    if sites.begins_in_oxy(mut h, "the page's own elements", "tasks") { h.ends(try own_elements(sites, mut h)) }
+    if sites.begins_in_oxy(mut h, "rows made in a loop from a <template>, also after the state changes", "tasks") { h.ends(try rows(sites, mut h)) }
+    if sites.begins_in_oxy(mut h, "components inside components, through shadow roots", "tasks") { h.ends(try components(sites, mut h)) }
+    if sites.begins_in_oxy(mut h, "what a script makes has no source of its own: its ancestor's is named, and said to be", "tasks") { h.ends(try made_by_script(sites, mut h)) }
+    let examples: Vec<str> = []
+    let there = std.sys.Fs.list(sites.folder) ?? []
+    for entry in there { if entry.name.starts_with("example-") { examples.push(entry.name.clone()) } }
+    examples.sort()
+    // The checkout of Oxy has them, so none means that something is wrong.
+    if examples.is_empty() { h.done += 1; h.name = "Oxy's own pages"; h.ends(.Err(bad("there are none"))) }
+    for name in examples {
+        if sites.begins_in_oxy(mut h, "Oxy's own page $name: each element is marked with its place, and a button can be copied", name) { h.ends(try own_page(sites, mut h, name)) }
+    }
+}
+
+fn Sites.begins_in_oxy(sites: Sites, mut h: Hand, name: str, site: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
+    h.origin = "http://$site.localhost${sites.port}"
+    h.scripts = [SEEK, STAND_IN]
+    h.begins_at(name, "")
+}
+
+fn index_of(sites: Sites, site: str) -> Vec<Source> needs { std.sys.Fs } fails { veintap.chrome.Failed } { [sites.source(site, "index.html", "index.html")?] }
+
+fn own_elements(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sources = index_of(sites, "tasks")?
+    let _ = h.is_picked(sources, ".title", "<span class=\"title\"", "<span class=\"title\">Tasks &amp; notes</span> in index")?
+    let _ = h.is_picked(sources, "header button", "<button aria-label=\"Close\"", "<button aria-label=\"Close\">✕</button> in index")?
+    let _ = h.is_picked(sources, ".add", "<button class=\"add\" title", "<button class=\"add\" title=\"a &gt; b\">Add</button> in index")?
+    let _ = h.is_picked(sources, "[name=text]", "<input name=\"text\"", "<input aria-label=\"New task\" name=\"text\" placeholder=\"New task\" /> in index")?
+    let _ = h.is_picked(sources, ".count", "<p class=\"count\"", "<p class=\"count\">Open:</p> in index", Aim { x: 100 })?
+    let _ = h.is_picked(sources, ".knob", "<circle class=\"knob\"", "<circle class=\"knob\" /> in index")?
+    // The page got no click.
+    h.is("window.sent", "[]")?
+}
+
+fn rows(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sources = index_of(sites, "tasks")?
+    for row in 0..3 { let _ = h.is_picked(sources, "li .done", "<button class=\"done\"", "<button class=\"done\">Done</button> in task", Aim { at: row })? }
+    let _ = h.is_picked(sources, "li .text", "<label class=\"text\"", "<label class=\"text\">Test</label> in task", Aim { at: 1 })?
+    h.uses("[name=text]")?
+    h.page.type_text("Rest")?
+    h.uses(".add")?
+    h.uses("li .done")?
+    let _ = h.is_picked(sources, "li .text", "<label class=\"text\"", "<label class=\"text\">Rest</label> in task", Aim { at: 2 })?
+}
+
+fn components(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sources = index_of(sites, "tasks")?
+    let badge = h.is_picked(sources, ".badge", "<b class=\"badge\"", "<b class=\"badge\">New</b> in task-badge", Aim { at: 1 })?
+    let around = context(badge)
+    if !around.starts_with("in task <task-badge>\nin task <li>\nin index <ul>") { fail bad("the badge is in:\n$around") }
+    let _ = h.is_picked(sources, ".heading", "<h2 class=\"heading\"", "<h2 class=\"heading\">Tip</h2> in info-card")?
+    let _ = h.is_picked(sources, ".tip em", "<em>", "<em>Drag</em> in index")?
+}
+
+fn made_by_script(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sources = index_of(sites, "tasks")?
+    same("the copy", first_line(h.picks(".made i")?), "[<i>a script</i> inside <main> in index (ancestor's source, at ${sources[0].place("<main>")?})]")?
+    let (_, unmarked) = are_marks_right(mut h, sources)?
+    let made: Vec<str> = []
+    for tag in unmarked { if tag == "p" || tag == "i" { made.push(tag.clone()) } }
+    same("what has no mark", std.text.join(made, " "), "p i")?
+}
+
+fn own_page(sites: Sites, mut h: Hand, name: str) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let sources = index_of(sites, name)?
+    let (marked, unmarked) = are_marks_right(mut h, sources)?
+    if marked <= 2 { fail bad("only $marked elements are marked") }
+    same("what has no mark", seen_ones(unmarked), "")?
+    let copy = h.picks("button[data-veintap]")?
+    if !first_line(copy).contains(" in index (at index.html:") { fail bad("the copy is\n$copy") }
+    are_places_right(sources, copy)?
+    h.clean()?
+}

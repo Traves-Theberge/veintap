@@ -1,0 +1,10 @@
+/// Passes connections on: `pipe TO AT [COMMAND..]` takes them at AT and connects each with TO. A number is a port of this computer, and
+/// anything else is the file of a socket. A program in a sandbox without a network can be reached through such a file. With COMMAND, it
+/// starts that first.
+Package {
+    name: "pipe"
+    version: "0.1.0"
+    entry: "pipe.main"
+    caps: [.Fs, .Net, .Process, .Scheduler, .Stdio, .Env, .Clock]
+    deps: []
+}
