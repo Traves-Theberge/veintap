@@ -1,0 +1,109 @@
+/// Picks in real windows on the screen of a Mac or of Windows, with `tests/screen/mac` and `tests/screen/windows` for hands. They use
+/// your mouse, keyboard and clipboard, so leave those alone until it's done.
+namespace tools
+
+const VEIN_SOURCE: (str, str) = ("https://github.com/atresnjo/vein", "3fee6eb22f62ae3824d7347c3058fb757c69441c")
+const SHOP: str = "veintapshop"
+const OPENING_MS: i64 = 6000
+
+/// Builds the program that uses this system's mouse and keyboard, and returns its path.
+fn hands(root: str, system: str, work: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let folder = std.path.join(work, "hands")
+    let _ = sync(std.path.join(root, "tests/screen/$system"), folder, ["package.lock"])?
+    step(["blood", "pkg", "lock"], folder)?
+    let program = std.path.join(work, "use-hands.exe")
+    step(["blood", "build", ".", "-o", program.clone()], folder)?
+    program
+}
+
+/// In the window of prefs, and in the terminal picker of board in Windows Terminal.
+fn on_windows(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let work = temporary()?
+    defer { let _ = try remove_if_there(work) }
+    let program = hands(root, "windows", work)?
+    step([program.clone(), std.path.join(folder, "prefs.exe"), "285", "52", "window", COPY_HAS, shots_folder("shots-window")?], ".")?
+    step([program.clone(), std.path.join(folder, "board.exe"), "50", "75", "terminal", "main.blood:", shots_folder("shots-terminal")?], ".")?
+}
+
+fn on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+    let work = temporary()?
+    defer { let _ = try remove_if_there(work) }
+    let program = hands(root, "mac", work)?
+    let shots = shots_folder("shots")?
+    copy_nothing()?
+    let child = started([std.path.join(folder, "prefs.exe")], shots)?
+    defer { (move child).abort() }
+    pause(OPENING_MS)
+    step([program.clone(), "prefs", "280", "21", "hold"], shots)?
+    is_right(pasted()?, COPY_HAS)?
+}
+
+fn copy_nothing() needs { std.sys.Process } fails { Stopped, std.sys.IoError } { step(["osascript", "-e", "set the clipboard to \"$NOTHING\""], ".")? }
+
+fn pasted() -> str needs { std.sys.Process } fails { std.sys.IoError } { output(["pbpaste"], ".")?.text }
+
+/// Builds the shop of packages/native-vein/app with the picker around it as a real Mac app, in a copy of Vein in `work`, and picks in
+/// its window. It needs Xcode, and builds and runs Vein's native code, which `native vein` doesn't.
+fn vein_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    std.sys.Fs.make_dir_all(folder)?
+    let work = std.sys.Fs.resolve(folder)?
+    let version = output(["blood", "-V"], work)?.text.trim().split(" ")[1].clone()
+    let toolchain = output(["sh", "-c", "dirname \"$$(command -v blood)\""], work)?.text.trim().clone()
+    let vein = std.path.join(work, "vein")
+    remove_if_there(vein)?
+    let _ = sync(fetch(work, VEIN_SOURCE.0, VEIN_SOURCE.1)?, vein, [".git", "package.lock", "/apps"])?
+    older_vein(vein, version)?
+    edit(std.path.join(vein, "bin/vein"), [("(?m)^BLOOD=0\\.0\\.26", "BLOOD=$version")])?
+    std.sys.Fs.make_dir_all(std.path.join(vein, "build"))?
+    let packages = std.path.join(root, "packages")
+    for package in ["index", "term", "native-core", "native-vein"] { let _ = sync(std.path.join(packages, package), std.path.join(vein, "packages/$package"), ["package.lock", "*_tests.blood", "/app"])? }
+    let app = std.path.join(vein, "apps/$SHOP")
+    let _ = sync(std.path.join(packages, "native-vein/mac"), app, [])?
+    write(std.path.join(app, "app.blood"), replaced(std.sys.Fs.read_text(std.path.join(packages, "native-vein/app/app.blood"))?, "(?m)^namespace veintap\\.native_vein\\.app", "namespace $SHOP")?)?
+    write(std.path.join(app, "sources.blood"), embedded("$SHOP.sources", app, ["app.blood"])?)?
+    edit(std.path.join(vein, "workspace.blood"), [
+        ("\"apps/\\*\\*\"", "\"apps/**\", \"packages/index\", \"packages/term\", \"packages/native-core\", \"packages/native-vein/adapter\"")
+        ("(?m)^Workspace \\{ ", "Workspace { toolchain: \"$version\", ")
+    ])?
+    step(["blood", "pkg", "lock"], vein)?
+    let said = output(["env", "VEIN_BLOOD=$toolchain", "bin/vein", "build", SHOP], vein)?
+    std.sys.Stdio.eprintln(said.text)
+    if said.code != 0 { fail Stopped { code: said.code } }
+
+    let program = hands(root, "mac", work)?
+    let shots = shots_folder("shots")?
+    copy_nothing()?
+    // Started by its file, it would stay behind Finder, which has Cmd+Shift+C too.
+    step(["open", "-n", "--stderr", std.path.join(shots, "stderr.txt"), std.path.join(vein, said.text.split("\n")[0])], shots)?
+    defer { let _ = try output(["pkill", "-x", SHOP], ".") }
+    pause(OPENING_MS)
+    step([program.clone(), SHOP, "45", "105", "chord"], shots)?
+    is_right(pasted()?, "app.blood:26:9")?
+    // The app hears clicks again, and opens its sheet. The keys then take the part around its title.
+    let sheet = std.path.join(shots, "sheet")
+    std.sys.Fs.make_dir_all(sheet)?
+    step([program.clone(), SHOP, "45", "150", "click"], sheet)?
+    pause(SECOND_MS)
+    step([program.clone(), SHOP, "60", "28", "keys"], sheet)?
+    is_right(pasted()?.split("\n")[0].clone(), "app.blood:37:9")?
+}
+
+/// Puts the picker in the app that blood-native starts a new project with, as its README says, builds it with blood-native's own tool
+/// and taps it on the phone of its tests. `checkout` is a checkout of blood-native after `npm ci`. Needs Node and Clang.
+fn on_phone(root: str, checkout: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let phone = std.path.join(root, "packages/native-blood-native/phone")
+    let theirs = std.sys.Fs.resolve(checkout)?
+    let test_file = std.path.join(theirs, "packages/blood-native/tests/veintap.test.mts")
+    let app = temporary()?
+    defer { let _ = try remove_if_there(app); let _ = try remove_if_there(test_file) }
+    let _ = sync(std.path.join(theirs, "template/src"), std.path.join(app, "src"), ["*_tests.blood"])?
+    let _ = std.sys.Fs.copy_file(std.path.join(theirs, "template/package.json"), std.path.join(app, "package.json"))?
+    edit(std.path.join(app, "src/main.blood"), [
+        ("(?m)^@derive\\(Eq, std\\.Json\\)\\n", "")
+        ("(?m)^pub struct State \\{$$", "pub struct State {\n    pub picker: app.veintap.native.Picker")
+    ])?
+    let _ = std.sys.Fs.copy_file(std.path.join(phone, "picker.blood"), std.path.join(app, "src/picker.blood"))?
+    add_blood_native(root, app, ["src/main.blood"])?
+    let _ = std.sys.Fs.copy_file(std.path.join(phone, "phone.test.mts"), test_file)?
+    step(["env", "VEINTAP_APP=$app", "node", "--test", test_file.clone()], theirs)?
+}

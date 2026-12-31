@@ -28,10 +28,12 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools try-command VEINTAP      uses an installed Veintap as the guide says
        tools try-packed FOLDER        unpacks what `pack` wrote there, and uses that
        tools screen-apps VEINTAP TO   builds the two apps that are used on a real screen
+       tools screen x11|wayland|mac|windows FOLDER   picks in the windows of the apps that screen-apps built there
        tools pin FOLDER VERSION       pins a copy of the project to a version of Blood
        tools fetch URL REVISION       downloads a commit once and prints its folder
        tools embed NAMESPACE FILE..   prints a Blood file that holds the text of each file
-       tools older-vein FOLDER        changes atresnjo's Vein for Blood 0.0.25
+       tools vein-on-mac FOLDER       builds an app made with atresnjo's Vein there and picks in its window, on a Mac
+       tools on-phone CHECKOUT        puts the picker in an app made with blood-native, and taps it on the phone of that checkout's tests
        tools add-blood-native APP [FILE..]   puts the picker in an app made with blood-native
        tools add-vein-ui ENGINE       puts the picker in a copy of Vein UI's engine
 """
@@ -61,7 +63,8 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.
         "native" => { if args.len() < 2 { fail Failed { message: USAGE } }; native(root, args[1], rest(args, 2))? }
         "fetch" => { if args.len() != 3 { fail Failed { message: USAGE } }; let folder = fetch(work_folder("native")?, args[1], args[2])?; std.sys.Stdio.write_out("$folder\n")? }
         "embed" => { if args.len() < 3 { fail Failed { message: USAGE } }; std.sys.Stdio.write_out(embedded(args[1], ".", rest(args, 2))?)? }
-        "older-vein" => { if args.len() != 2 { fail Failed { message: USAGE } }; older_vein(args[1])? }
+        "vein-on-mac" => { if args.len() != 2 { fail Failed { message: USAGE } }; vein_on_mac(root, args[1])? }
+        "on-phone" => { if args.len() != 2 { fail Failed { message: USAGE } }; on_phone(root, args[1])? }
         "add-blood-native" => { if args.len() < 2 { fail Failed { message: USAGE } }; add_blood_native(root, args[1], rest(args, 2))? }
         "compat" => { if args.len() < 2 { fail Failed { message: USAGE } }; compat(root, args[1], rest(args, 2))? }
         "sample" => { if args.len() != 2 { fail Failed { message: USAGE } }; sample(root, args[1])? }
@@ -75,6 +78,7 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.
         "pack" => { if args.len() != 4 { fail Failed { message: USAGE } }; pack(args[1], args[2], args[3])? }
         "try-command" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_command(root, args[1])? }
         "try-packed" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_packed(root, args[1])? }
+        "screen" => { if args.len() != 3 { fail Failed { message: USAGE } }; screen(root, args[1], args[2])? }
         "screen-apps" => { if args.len() != 3 { fail Failed { message: USAGE } }; screen_apps(root, args[1], args[2])? }
         "sites" => { if args.len() != 2 { fail Failed { message: USAGE } }; sites(root, args[1])? }
         "ui" => { if args.len() > 2 { fail Failed { message: USAGE } }; ui_apps(root, if args.len() == 2 { args[1].clone() } else { "apps" })? }

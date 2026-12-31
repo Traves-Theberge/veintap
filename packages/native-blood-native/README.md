@@ -46,7 +46,7 @@ Do this in a copy of your app, so that what you publish has nothing of Veintap. 
 
 For copies on the phone, the app needs `expo-clipboard`, as for blood-native's own `cmds.copy_text`.
 
-`phone.sh` does these steps to the app that blood-native starts a new project with, builds it and taps it. If you make the runtime yourself, `app/app.blood` and `app/app_tests.blood` show the shorter way, with `veintap.blood_native.inspect`.
+`./scripts/tools.sh on-phone CHECKOUT` does these steps to the app that blood-native starts a new project with, builds it and taps it. If you make the runtime yourself, `app/app.blood` and `app/app_tests.blood` show the shorter way, with `veintap.blood_native.inspect`.
 
 ## Tested
 

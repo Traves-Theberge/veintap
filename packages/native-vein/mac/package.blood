@@ -1,4 +1,4 @@
-/// The shop as a real app, with the picker around it. `mac.sh` builds it in a copy of Vein.
+/// The shop as a real app, with the picker around it. `tools vein-on-mac` builds it in a copy of Vein.
 Package {
     name: "veintapshop"
     version: "0.1.0"

@@ -1,0 +1,15 @@
+/// Picks in the front window of an app on the screen of a Mac: `hands APP X Y [hold|chord|keys|click]`.
+Package {
+    name: "hands"
+    version: "0.1.0"
+    entry: "hands.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+    ffi: Ffi {
+        symbols: [
+            "CGWindowListCopyWindowInfo", "CGRectMakeWithDictionaryRepresentation", "CGEventSourceCreate", "CGEventCreateMouseEvent", "CGEventCreateKeyboardEvent"
+            "CGEventSetFlags", "CGEventSetIntegerValueField", "CGEventPost", "CFArrayGetCount", "CFArrayGetValueAtIndex", "CFDictionaryGetValue"
+            "CFStringCreateWithCString", "CFStringGetCString", "CFNumberGetValue", "CFRelease"
+        ]
+        macos: Link { frameworks: ["CoreGraphics", "CoreFoundation"] }
+    }
+}

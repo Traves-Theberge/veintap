@@ -1,0 +1,150 @@
+/// Starts picking, points at X,Y of the app's front window and clicks. Photographs the screen. `hold` holds Cmd+C. `chord` presses
+/// Cmd+Shift+C once. `keys` does too, and takes the part around with Up and Return in place of the click. `click` only clicks, for the
+/// app to hear. It uses your mouse and keyboard.
+namespace hands
+
+const SHORT_MS: i64 = 50
+const MOUSE_MS: i64 = 80
+const MOMENT_MS: i64 = 300
+const SETTLED_MS: i64 = 700
+/// Held down, a key repeats.
+const REPEATS: u64 = 30
+const KEY_C: u16 = 8
+const KEY_COMMAND: u16 = 55
+const KEY_SHIFT: u16 = 56
+const KEY_UP: u16 = 126
+const KEY_RETURN: u16 = 36
+const COMMAND: u64 = 1_048_576
+const SHIFT: u64 = 131_072
+const IS_REPEAT: u32 = 8
+const MOVED: u32 = 5
+const DOWN: u32 = 1
+const UP: u32 = 2
+/// On the screen, and without the desktop.
+const SEEN_WINDOWS: u32 = 17
+const UTF8: u32 = 134_217_984
+const WHOLE_NUMBER: i64 = 4
+const NAME_BYTES: u64 = 256
+
+@repr(C) @derive(Copy)
+struct Point { x: f64, y: f64 }
+
+@repr(C) @derive(Copy)
+struct Area { x: f64, y: f64, width: f64, height: f64 }
+
+extern service Screen {
+    fn windows(which: u32, beside: u32) -> u64 = "CGWindowListCopyWindowInfo"
+    fn area(from: u64, mut area: Area) -> bool = "CGRectMakeWithDictionaryRepresentation"
+    fn source(state: i32) -> u64 = "CGEventSourceCreate"
+    fn mouse(source: u64, kind: u32, move at: Point, button: u32) -> u64 = "CGEventCreateMouseEvent"
+    fn key(source: u64, code: u16, is_down: bool) -> u64 = "CGEventCreateKeyboardEvent"
+    fn hold(event: u64, flags: u64) = "CGEventSetFlags"
+    fn mark(event: u64, field: u32, value: i64) = "CGEventSetIntegerValueField"
+    fn post(tap: u32, event: u64) = "CGEventPost"
+}
+
+extern service Foundation {
+    fn count(list: u64) -> i64 = "CFArrayGetCount"
+    fn at(list: u64, index: i64) -> u64 = "CFArrayGetValueAtIndex"
+    fn value(map: u64, key: u64) -> u64 = "CFDictionaryGetValue"
+    fn text(allocator: u64, words: std.ffi.CStr, encoding: u32) -> u64 = "CFStringCreateWithCString"
+    fn words(text: u64, @ptr mut to: [u8], room: i64, encoding: u32) -> bool = "CFStringGetCString"
+    fn number(from: u64, kind: i64, mut to: i64) -> bool = "CFNumberGetValue"
+    fn release(thing: u64) = "CFRelease"
+}
+
+@derive(Copy)
+struct Hands { source: u64, held: u64 = 0 }
+
+fn pause(ms: i64) needs { std.sys.Clock } { std.sys.Clock.sleep(std.time.millis(ms)) }
+
+fn Hands.mouse(h: Hands, kind: u32, at: Point) needs { Screen, Foundation, std.sys.Clock } {
+    let event = Screen.mouse(h.source, kind, at, 0)
+    Screen.post(0, event)
+    Foundation.release(event)
+    pause(MOUSE_MS)
+}
+
+fn Hands.click(h: Hands, at: Point) needs { Screen, Foundation, std.sys.Clock } { h.mouse(DOWN, at); h.mouse(UP, at) }
+
+fn Hands.key(h: Hands, code: u16, is_down: bool, flags: u64, is_repeat: bool) needs { Screen, Foundation } {
+    let event = Screen.key(h.source, code, is_down)
+    Screen.hold(event, flags)
+    if is_repeat { Screen.mark(event, IS_REPEAT, 1) }
+    Screen.post(0, event)
+    Foundation.release(event)
+}
+
+fn shoot(name: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true }
+    let _ = std.sys.spawn_io(std.sys.argv_command(["/usr/sbin/screencapture", "-x", "$name.png"]), options)?.wait()?
+}
+
+fn words_of(text: u64) -> str needs { Foundation } {
+    let room: Vec<u8> = std.Vec.filled(NAME_BYTES, 0u8)
+    if text == 0 || !Foundation.words(text, mut room, NAME_BYTES.to_i64(), UTF8) { return "" }
+    let whole = std.text.from_utf8_lossy(room).clone()
+    whole[0..whole.find("\0") ?? whole.len()].clone()
+}
+
+/// Where the front window of this app is. The list starts with the front one.
+fn window_of(app: str) -> Option<Area> needs { Screen, Foundation } {
+    let list = Screen.windows(SEEN_WINDOWS, 0)
+    if list == 0 { return .None }
+    let (owner, layer, bounds) = (Foundation.text(0, c"kCGWindowOwnerName", UTF8), Foundation.text(0, c"kCGWindowLayer", UTF8), Foundation.text(0, c"kCGWindowBounds", UTF8))
+    let found: Option<Area> = .None
+    for i in 0..Foundation.count(list) {
+        let window = Foundation.at(list, i)
+        if !words_of(Foundation.value(window, owner)).contains(app) { continue }
+        let level = 0i64
+        let number = Foundation.value(window, layer)
+        if number != 0 { let _ = Foundation.number(number, WHOLE_NUMBER, mut level) }
+        let area = Area { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+        if level == 0 && Screen.area(Foundation.value(window, bounds), mut area) { found = .Some(area); break }
+    }
+    for thing in [owner, layer, bounds, list] { Foundation.release(thing) }
+    found
+}
+
+fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+    h.mouse(MOVED, at)
+    if mode == "click" { h.click(at); return }
+    shoot("before")?
+    if mode == "hold" {
+        h.key(KEY_COMMAND, true, COMMAND, false)
+        for i in 0..REPEATS { h.key(KEY_C, true, COMMAND, i > 0); pause(SHORT_MS) }
+        h.key(KEY_C, false, COMMAND, false)
+    } else {
+        h.key(KEY_COMMAND, true, COMMAND, false)
+        h.key(KEY_SHIFT, true, COMMAND | SHIFT, false)
+        h.key(KEY_C, true, COMMAND | SHIFT, false)
+        pause(SHORT_MS)
+        h.key(KEY_C, false, COMMAND | SHIFT, false)
+        h.key(KEY_SHIFT, false, COMMAND, false)
+    }
+    h.key(KEY_COMMAND, false, 0, false)
+    pause(MOMENT_MS)
+    h.mouse(MOVED, Point { x: at.x + 2.0, y: at.y })
+    h.mouse(MOVED, at)
+    pause(SETTLED_MS)
+    shoot("picking")?
+    if mode == "keys" {
+        for code in [KEY_UP, KEY_RETURN] { h.key(code, true, 0, false); pause(SHORT_MS); h.key(code, false, 0, false); pause(MOMENT_MS) }
+    } else { h.click(at) }
+    pause(MOMENT_MS)
+    shoot("copied")?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, Screen, Foundation } {
+        let args = std.os.args()
+        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys or click"); return 2 }
+        let .Some(area) = window_of(args[0]) else { std.sys.Stdio.eprintln("hands: ${args[0]} has no window"); return 1 }
+        let at = Point { x: area.x + (std.num.parse_f64(args[1]) ?? 0.0), y: area.y + (std.num.parse_f64(args[2]) ?? 0.0) }
+        // The state of the real keyboard and mouse.
+        let h = Hands { source: Screen.source(1) }
+        let done = try work(h, at, if args.len() > 3 { args[3].clone() } else { "hold" })
+        if done is .Err(problem) { std.sys.Stdio.eprintln("hands: ${problem.path}: ${problem.kind.message()}"); return 1 }
+        0
+    }
+}
