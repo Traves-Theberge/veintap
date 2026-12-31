@@ -1,0 +1,97 @@
+/// What the marked copies of apps are made with: a source in tokens, and texts put in between.
+namespace veintap.native
+
+pub struct Tokens {
+    pub text: str
+    pub all: Vec<veintap.index.Token>
+    /// For each bracket, the place of its partner.
+    pub pairs: Vec<u64>
+}
+
+pub fn Tokens.of(text: str) -> Tokens {
+    let all = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(all)
+    Tokens { text: text.clone(), all: move all, pairs: move pairs }
+}
+
+pub fn Tokens.len(t: Tokens) -> u64 { t.all.len() }
+
+pub fn Tokens.word(t: Tokens, at: u64) -> view str {
+    if at >= t.all.len() || !(t.all[at].kind is .Word) { return t.text[0..0] }
+    t.text[t.all[at].lo..t.all[at].hi]
+}
+
+pub fn Tokens.mark(t: Tokens, at: u64) -> u8 { if at < t.all.len() { t.all[at].mark } else { 0 } }
+
+/// Whether a bracket opens at `at` that is also closed.
+pub fn Tokens.opens(t: Tokens, at: u64, bracket: u8) -> bool { t.mark(at) == bracket && t.pairs[at] != NONE }
+
+pub fn Tokens.path_end(t: Tokens, at: u64) -> u64 {
+    let last = at
+    while t.mark(last + 1) == '.' && !t.word(last + 2).is_empty() { last += 2 }
+    last
+}
+
+pub fn Tokens.spelled(t: Tokens, from: u64, last: u64) -> str {
+    let out = ""
+    for i in from..last + 1 { out.push(t.text[t.all[i].lo..t.all[i].hi]) }
+    out
+}
+
+/// The token after `<..>` at `at`, or `at`.
+pub fn Tokens.after_generics(t: Tokens, at: u64) -> u64 {
+    if t.mark(at) != '<' { return at }
+    let depth: u64 = 0
+    for i in at..std.num.min(at + GENERICS_MAX, t.all.len()) {
+        if t.mark(i) == '<' { depth += 1 }
+        if t.mark(i) == '>' { depth -= 1; if depth == 0 { return i + 1 } }
+        if t.mark(i) == '{' || t.mark(i) == ';' { return at }
+    }
+    at
+}
+const GENERICS_MAX: u64 = 64
+
+/// The text at `at`, when nothing is filled in there.
+pub fn Tokens.plain(t: Tokens, at: u64) -> Option<str> {
+    if at >= t.all.len() || !(t.all[at].kind is .Text) { return .None }
+    veintap.index.plain_text(t.text[t.all[at].lo..t.all[at].hi])
+}
+
+/// Whether a new line starts between the token at `at` and the one before.
+pub fn Tokens.has_break(t: Tokens, at: u64) -> bool {
+    for i in t.all[at - 1].hi..t.all[at].lo { if t.text.byte(i) == '\n' { return true } }
+    false
+}
+
+/// Whether the token at `at` is in the brackets at `open` themselves, not in a call among them.
+pub fn Tokens.is_own(t: Tokens, open: u64, at: u64) -> bool {
+    for i in open + 1..at { if (t.mark(i) == '(' || t.mark(i) == '{') && t.pairs[i] != NONE && t.pairs[i] > at { return false } }
+    true
+}
+
+/// The first texts in the brackets at `open`. What is in a call within them is that call's.
+pub fn Tokens.texts_in(t: Tokens, open: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for at in open + 1..t.pairs[open] {
+        if out.len() < TEXTS_MAX && t.plain(at) is .Some(text) && t.is_own(open, at) && !text.is_empty() { out.push(text) }
+    }
+    out
+}
+const TEXTS_MAX: u64 = 4
+
+/// A text to put in at a byte of the source.
+pub struct Edit { pub at: u64, pub text: str }
+
+/// `text` with the edits. Those at one place stay in their order.
+pub fn edited(text: str, mut edits: Vec<Edit>) -> str {
+    edits.sort_by { a, b => a.at.cmp(b.at) }
+    let out = ""
+    let at: u64 = 0
+    for edit in edits {
+        out.push(text[at..edit.at])
+        out.push(edit.text)
+        at = edit.at
+    }
+    out.push(text[at..text.len()])
+    out
+}

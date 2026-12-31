@@ -1,0 +1,16 @@
+/// Tests of the adapter with the sample and with HemoUI's own demo, in a runtime without a window.
+Package {
+    name: "veintap.hemoui.test"
+    version: "0.4.0"
+    caps: []
+    deps: [
+        Dep { name: "hemoui_core", caps: [] }
+        Dep { name: "hemoui_web", caps: [] }
+        Dep { name: "veintap.hemoui", caps: [] }
+        Dep { name: "veintap.hemoui.browser", caps: [] }
+        Dep { name: "veintap.hemoui.mark", caps: [] }
+        Dep { name: "veintap.hemoui.sample", caps: [] }
+        Dep { name: "veintap.native", caps: [] }
+        Dep { name: "web_demo", caps: [] }
+    ]
+}

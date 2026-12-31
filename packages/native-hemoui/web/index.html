@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Veintap in HemoUI</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; background: #0b1120; color: #cbd5e1; font: 14px system-ui; }
+  #surface { width: 760px; height: 640px; margin: 0 auto; outline: none; }
+  p { max-width: 760px; margin: 12px auto; padding: 0 20px; }
+  pre { max-width: 720px; margin: 0 auto 20px; padding: 0 20px; white-space: pre-wrap; }
+</style>
+<div id="surface" tabindex="0"></div>
+<p>Click the page, then press Ctrl+C or Cmd+C to pick. Click a part to copy where it comes from.</p>
+<pre id="copy"></pre>
+<script type="module">
+  import { mountHemoUi } from "./host/index.js";
+  const COPY = 1;
+  // `?renderer=canvas2d` draws without WebGPU.
+  const backend = new URLSearchParams(location.search).get("renderer") ?? "auto";
+  window.page = await mountHemoUi(document.getElementById("surface"), "page.wasm", {
+    backend, appLabel: "The HemoUI sample",
+    onFrame: ({ cmds }) => { for (const cmd of cmds) if (cmd.tag === COPY) document.getElementById("copy").textContent = cmd.text; },
+  });
+</script>
+</html>
