@@ -1,0 +1,65 @@
+/// How the browser's graphics card draws a frame of ZrowUI. The second follows its render_plain.frag (MIT). A row of a frame is four
+/// texels, and a line of the texture holds 1024.
+namespace veintap.zrowui.host
+
+const VERTEX: str = r"#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D rows; uniform vec2 frame; uniform int first;
+out vec2 at; flat out int row;
+vec4 part(int i, int k) { int t = i * 4 + k; return texelFetch(rows, ivec2(t % 1024, t / 1024), 0); }
+void main() {
+  row = first + gl_InstanceID;
+  vec4 rect = part(row, 0); vec4 last = part(row, 3);
+  float grow = last.x < 0.5 ? 1.0 : last.x < 1.5 ? 3.0 * last.y + 1.0 : 0.0;
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  at = rect.xy - grow + corner * (rect.zw + 2.0 * grow);
+  gl_Position = last.x > 3.5 ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(at.x / frame.x * 2.0 - 1.0, 1.0 - at.y / frame.y * 2.0, 0.0, 1.0);
+}"
+
+const FRAGMENT: str = r"#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D rows; uniform sampler2D letters; uniform sampler2D pictures;
+in vec2 at; flat in int row; out vec4 color;
+vec4 part(int i, int k) { int t = i * 4 + k; return texelFetch(rows, ivec2(t % 1024, t / 1024), 0); }
+vec4 unpack(uint c) { return vec4(uvec4(c, c >> 8, c >> 16, c >> 24) & 255u) / 255.0; }
+vec4 premul(vec4 c) { return vec4(c.rgb * c.a, c.a); }
+float distanceTo(vec2 p, vec4 rect, vec4 radii) {
+  vec2 h = rect.zw * 0.5, q = p - rect.xy - h;
+  float r = q.x < 0.0 ? (q.y < 0.0 ? radii.x : radii.w) : (q.y < 0.0 ? radii.y : radii.z);
+  vec2 a = abs(q) - h + vec2(r);
+  return length(max(a, vec2(0.0))) + min(max(a.x, a.y), 0.0) - r;
+}
+float cover(vec2 p, vec4 rect, vec4 radii) {
+  vec2 q = p - rect.xy - rect.zw * 0.5;
+  float r = q.x < 0.0 ? (q.y < 0.0 ? radii.x : radii.w) : (q.y < 0.0 ? radii.y : radii.z);
+  if (r > 0.0) return clamp(0.5 - distanceTo(p, rect, radii), 0.0, 1.0);
+  vec2 c = clamp(min(rect.xy + rect.zw, p + 0.5) - max(rect.xy, p - 0.5), 0.0, 1.0);
+  return c.x * c.y;
+}
+vec4 tap(sampler2D atlas, vec4 rect, vec4 box) {
+  if (rect.zw == box.zw) return texelFetch(atlas, ivec2(box.xy) + ivec2(floor(at - rect.xy)), 0);
+  vec2 s = (at - rect.xy) * (box.zw / rect.zw) - 0.5, low = floor(s), f = s - low, high = box.zw - 1.0;
+  ivec2 a = ivec2(box.xy + clamp(low, vec2(0.0), high)), b = ivec2(box.xy + clamp(low + 1.0, vec2(0.0), high));
+  return mix(mix(texelFetch(atlas, a, 0), texelFetch(atlas, ivec2(b.x, a.y), 0), f.x), mix(texelFetch(atlas, ivec2(a.x, b.y), 0), texelFetch(atlas, b, 0), f.x), f.y);
+}
+void main() {
+  vec4 rect = part(row, 0), radii = part(row, 1), fill = part(row, 2), last = part(row, 3);
+  if (last.x < 0.5) {
+    float whole = cover(at, rect, radii), wide = last.y;
+    if (wide <= 0.0) color = premul(fill) * whole;
+    else {
+      vec4 inner = vec4(rect.xy + wide, rect.zw - 2.0 * wide);
+      float hole = inner.z > 0.0 && inner.w > 0.0 ? cover(at, inner, max(radii - wide, 0.0)) : 0.0;
+      vec4 edge = premul(unpack(floatBitsToUint(last.z))) * clamp(whole - hole, 0.0, 1.0);
+      color = edge + premul(fill) * whole * (1.0 - edge.a);
+    }
+  } else if (last.x < 1.5) color = premul(fill) * (1.0 - smoothstep(-2.0 * last.y, 2.0 * last.y, distanceTo(at, rect, radii)));
+  else if (last.x < 2.5) color = premul(fill) * tap(letters, rect, radii).r;
+  else color = tap(pictures, rect, radii) * fill.a;
+  uint next = floatBitsToUint(last.w) & 0x3fffffffu;
+  for (int i = 0; next != 0u && i < 256; i++) {
+    int clip = int(next) - 1;
+    color *= cover(at, part(clip, 0), part(clip, 1));
+    next = floatBitsToUint(part(clip, 3).w) & 0x3fffffffu;
+  }
+}"

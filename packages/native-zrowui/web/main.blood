@@ -1,4 +1,4 @@
-/// What the page calls. `host.js` is the other half.
+/// What the page calls. The package `host` is the other half.
 namespace veintap.zrowui.web
 
 struct Shown {
