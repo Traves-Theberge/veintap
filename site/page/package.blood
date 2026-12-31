@@ -1,7 +1,7 @@
 /// Builds the project's web page: static HTML from blood-web, with the real picker on it.
 Package {
     name: "veintap.site"
-    version: "0.3.0"
+    version: "0.3.1"
     entry: "veintap.site.main"
     caps: [.Env, .Fs, .Stdio]
     test_caps: []

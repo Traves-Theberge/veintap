@@ -1,7 +1,7 @@
 /// Writes the development copy of an ichor app, in which every call passes its call site.
 Package {
     name: "veintap.ichor.marker"
-    version: "0.3.0"
+    version: "0.3.1"
     entry: "veintap.ichor.marker.main"
     caps: [.Env, .Fs, .Stdio]
     deps: [
