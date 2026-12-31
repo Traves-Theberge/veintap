@@ -1,0 +1,203 @@
+/// Shows Veintap what a ZrowUI session has on the screen, passes it the window's events and draws its outline.
+namespace veintap.zrowui
+
+const OUTLINE_PX: f32 = 1.0
+const LABEL_TEXT_PX: f32 = 12.0
+const LABEL_PADDING_PX: f32 = 6.0
+const LABEL_RADIUS_PX: f32 = 4.0
+/// Test ids of what Veintap itself draws.
+const OUTLINE_ID: str = "veintap-outline"
+const LABEL_ID: str = "veintap-label"
+const NONE: u32 = zrowui_core_wire.NONE_INDEX
+
+fn red(alpha: u8) -> zrowui_core_tree.Color { zrowui_core_tree.Color.new(0xd3, 0x13, 0x2c, alpha) }
+
+/// Veintap in one window.
+pub struct Veintap {
+    pub picker: veintap.native.Picker
+    /// The mark that is in the mounted view.
+    shown: Option<veintap.native.Mark> = .None
+}
+
+pub fn Veintap.new(move source: veintap.native.Source) -> Veintap { Veintap { picker: .new(move source) } }
+
+/// Numbers the app's files as `marker` did for the build, so give them in the same order.
+pub fn Veintap.of(files: [veintap.zrowui.mark.File]) -> Veintap {
+    let source = veintap.native.Source {}
+    let _ = veintap.zrowui.mark.mark(mut source, files)
+    Veintap.new(move source)
+}
+
+/// Points at everything that `s` shows, and says what of it can be picked.
+pub fn survey<Msg>(mut s: zrowui_ui.AppSession<Msg>, source: veintap.native.Source) -> veintap.native.Survey {
+    let frame = shot(mut s)
+    // As the picker does, it takes the label of a control for the control.
+    frame.survey(source, { x, y => if under(mut s, x, y) is .Some(id) && frame.find(id) is .Some(at) { .Some(frame.items[frame.control_of(at)].id) } else { .None } })
+}
+
+fn id_of(handle: zrowui_core_wire.Handle) -> u64 { handle.to_u64() }
+
+fn rect_of(r: zrowui_core_wire.Rect) -> veintap.native.Rect { veintap.native.Rect { x: r.x, y: r.y, w: r.w, h: r.h } }
+
+fn shared(a: veintap.native.Rect, b: veintap.native.Rect) -> veintap.native.Rect {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    veintap.native.Rect { x, y, w: std.num.max(std.num.min(a.right(), b.right()) - x, 0.0), h: std.num.max(std.num.min(a.bottom(), b.bottom()) - y, 0.0) }
+}
+
+/// The published boxes of the window, which are those of the last frame.
+@derive(Copy)
+struct Frame { root: zrowui_core_wire.Handle, slot: u64 }
+
+fn box_of<Msg>(s: zrowui_ui.AppSession<Msg>, frame: Frame, index: u32) -> Option<veintap.native.Rect> {
+    let r = zrowui_core_input.visual_bounds_with_snap(s.engine.ctx.tree, s.engine.ctx.published[frame.slot], frame.root, index, .None)?
+    .Some(rect_of(r))
+}
+
+fn tag_of(kind: zrowui_ui.ViewKind) -> str { kind.to_name() }
+
+fn add<Msg>(mut shot: veintap.native.Shot, s: zrowui_ui.AppSession<Msg>, frame: Frame, index: u32, parent: Option<u64>, clip: veintap.native.Rect) {
+    let at = index.to_u64()
+    let handle = zrowui_core_wire.Handle { index, generation: s.engine.ctx.tree.nodes[at].generation }
+    let inner = parent
+    let inner_clip = clip
+    if s.reconciler.handle_to_slot.lookup(handle.to_u64()) is .Some(slot) && box_of(s, frame, index) is .Some(rect) {
+        let node = slot.to_u64()
+        if s.reconciler.nodes[node].test_id == OUTLINE_ID || s.reconciler.nodes[node].test_id == LABEL_ID { return }
+        // A view on top is a child of the window for the engine, but belongs where it was written, as the parts of a sheet do.
+        let around = parent
+        let written = s.reconciler.nodes[node].parent
+        if s.reconciler.nodes[node].raised && written != NONE && shot.find(id_of(s.reconciler.nodes[written.to_u64()].handle)) is .Some(place) { around = .Some(place) }
+        inner = .Some(add_node(mut shot, s, node, handle, rect, around, clip))
+        let paint = s.engine.ctx.tree.nodes[at].paint_slot
+        let does_clip = s.engine.ctx.tree.layout.boxes[at].is_scroll || paint != NONE && s.engine.ctx.tree.paints[paint.to_u64()].style.clip
+        if does_clip { inner_clip = shared(clip, rect) }
+    }
+    let child = s.engine.ctx.tree.nodes[at].first
+    while child != NONE {
+        add(mut shot, s, frame, child, inner, inner_clip)
+        child = s.engine.ctx.tree.nodes[child.to_u64()].next
+    }
+}
+
+/// Adds a node and returns its place. A view that went through several functions has a number of each. All of them
+/// are this one box, so each gets an item: the outermost call first, as it is around the others.
+fn add_node<Msg>(mut shot: veintap.native.Shot, s: zrowui_ui.AppSession<Msg>, node: u64, handle: zrowui_core_wire.Handle, rect: veintap.native.Rect, parent: Option<u64>, clip: veintap.native.Rect) -> u64 {
+    let sites: Vec<u32> = []
+    for rule in s.reconciler.nodes[node].rules { if veintap.zrowui.mark.site_in(rule.group) is .Some(site) { sites.push(site) } }
+    let kind = s.reconciler.nodes[node].kind
+    let text = if s.reconciler.nodes[node].secure { "" } else if s.reconciler.nodes[node].text.is_empty() { s.reconciler.nodes[node].ax_label.clone() } else { s.reconciler.nodes[node].text.clone() }
+    let around = parent
+    let count = std.num.max(sites.len(), 1)
+    for i in 0..count {
+        let place = shot.items.len()
+        let is_last = i + 1 == count
+        shot.items.push(veintap.native.Item {
+            // The innermost has the id of the node, as it is what the pointer finds.
+            id: if is_last { id_of(handle) } else { id_of(handle) ^ ((i + 1) << LAYER_SHIFT) }
+            parent: around, rect, clip: .Some(clip), is_painted: is_last, is_part: sites.is_empty()
+            is_control: s.reconciler.nodes[node].clickable || kind is .Button | .TextInput, tag: tag_of(kind), label: text.clone()
+            sites: if sites.is_empty() { [] } else { [sites[sites.len() - 1 - i]] }
+        })
+        around = .Some(place)
+    }
+    shot.items.len() - 1
+}
+/// Above the bits of a node's generation that are in use: a slot isn't given out again sixteen million times.
+const LAYER_SHIFT: u64 = 56
+
+/// What the last frame of `s` put where. The number of each view is certain, so there is nothing to match.
+pub fn shot<Msg>(mut s: zrowui_ui.AppSession<Msg>) -> veintap.native.Shot {
+    let scale = if s.config.scale > 0.0 { s.config.scale } else { 1.0 }
+    let window = veintap.native.Rect { x: 0.0, y: 0.0, w: s.config.width.to_f32() / scale, h: s.config.height.to_f32() / scale }
+    let out = veintap.native.Shot { window }
+    let root = s.win
+    let frame = Frame { root, slot: s.engine.ensure_published(root) }
+    add(mut out, s, frame, root.index, .None, window)
+    out
+}
+
+/// The node on top at a point, as ZrowUI itself finds it.
+fn under<Msg>(mut s: zrowui_ui.AppSession<Msg>, x: f32, y: f32) -> Option<u64> {
+    let root = s.win
+    let index = s.engine.hit_test_point(root, x, y)?
+    // Text runs and scroll bars aren't views, so go up to what is one.
+    while index != NONE {
+        let handle = zrowui_core_wire.Handle { index, generation: s.engine.ctx.tree.nodes[index.to_u64()].generation }
+        if s.reconciler.handle_to_slot.contains(handle.to_u64()) { return .Some(id_of(handle)) }
+        index = s.engine.ctx.tree.nodes[index.to_u64()].parent
+    }
+    .None
+}
+
+fn is_shortcut(ev: zrowui_engine.HostInput) -> bool {
+    let mods = ev.mods
+    !ev.repeat && (ev.key == "c" || ev.key == "C") && (mods == zrowui_core_wire.INPUT_MOD_CONTROL || mods == zrowui_core_wire.INPUT_MOD_META)
+}
+
+/// Takes in an event before `AppSession.feed` does. Returns whether it is kept from the app.
+pub fn Veintap.hear<Msg>(mut v: Veintap, mut s: zrowui_ui.AppSession<Msg>, ev: zrowui_engine.HostInput) -> bool {
+    match ev.kind {
+        .KeyDown => {
+            if is_shortcut(ev) { return v.picker.hear(shot(mut s), .Toggle, .None) }
+            if !v.picker.is_active { return false }
+            let what: veintap.native.Input = match ev.key {
+                "ArrowUp" => .Go { way: .Out }
+                "ArrowDown" => .Go { way: .In }
+                "ArrowRight" => .Go { way: .Next }
+                "ArrowLeft" => .Go { way: .Previous }
+                "Enter" => .Take
+                "Escape" => .Escape
+                _ => { return true }
+            }
+            v.picker.hear(shot(mut s), what, .None)
+        }
+        .PointerMove | .PointerDown | .PointerUp | .PointerExit | .PointerCancel => {
+            let at: Option<u64> = if v.picker.is_active { under(mut s, ev.x, ev.y) } else { .None }
+            let what: veintap.native.Input = match ev.kind {
+                .PointerDown => .Down { x: ev.x, y: ev.y }
+                .PointerUp => .Up
+                .PointerMove => .Move { x: ev.x, y: ev.y }
+                _ => .Leave
+            }
+            let frame = if v.picker.is_active { shot(mut s) } else { veintap.native.Shot { window: .zero() } }
+            v.picker.hear(frame, what, at)
+        }
+        // Scrolling still works, to reach what is further down.
+        .Wheel | .Magnify => false
+        .KeyUp | .TextInsert => v.picker.is_active
+    }
+}
+
+/// The app's view with the outline over it. Mount what this returns.
+pub fn Veintap.over<Msg>(v: Veintap, move view: zrowui_ui.View<Msg>) -> zrowui_ui.View<Msg> {
+    let .Some(mark) = v.shown else { return view }
+    let edge = zrowui_ui.Style.new().left(mark.rect.x).top(mark.rect.y).size(mark.rect.w, mark.rect.h)
+        .background_color(red(0x14)).border(OUTLINE_PX, red(0xff)).pointer_events(.None)
+    let plate = zrowui_ui.Style.new().left(mark.label_x).top(mark.label_y).height(veintap.native.LABEL_HEIGHT_PX)
+        .padding_xy(LABEL_PADDING_PX, 0.0).justify_content(.Center).background_color(red(0xff)).border_radius(LABEL_RADIUS_PX).pointer_events(.None)
+    let words = zrowui_ui.Style.new().font_size(LABEL_TEXT_PX).color(zrowui_core_tree.Color.new(255, 255, 255, 255))
+    view
+        .child(zrowui_ui.box_view<Msg>(edge, []).with_test_id(OUTLINE_ID).on_top())
+        .child(zrowui_ui.box_view<Msg>(plate, [zrowui_ui.text<Msg>(mark.label.clone(), words)]).with_test_id(LABEL_ID).on_top())
+}
+
+fn is_same(a: Option<veintap.native.Mark>, b: Option<veintap.native.Mark>) -> bool {
+    match (a, b) {
+        (.Some(one), .Some(other)) => one.rect == other.rect && one.label == other.label && one.label_x == other.label_x && one.label_y == other.label_y
+        (.None, .None) => true
+        _ => false
+    }
+}
+
+/// Call this once a frame is laid out. `true` means that the outline belongs somewhere else than it is, so mount the view
+/// again before the frame is drawn. That way the outline never trails what it is around.
+pub fn Veintap.settle<Msg>(mut v: Veintap, mut s: zrowui_ui.AppSession<Msg>) -> bool {
+    let next: Option<veintap.native.Mark> = if v.picker.is_active { v.picker.mark(shot(mut s)) } else { .None }
+    if is_same(v.shown, next) { return false }
+    v.shown = next
+    true
+}
+
+/// What a click copied since the last call. Put it on the clipboard.
+pub fn Veintap.take_copy(mut v: Veintap) -> Option<str> { v.picker.take_copy() }

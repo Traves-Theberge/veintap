@@ -1,0 +1,265 @@
+/// Gives every view of a ZrowUI app the number of the call that made it.
+///
+/// A view is a value there, and nothing in it says where it comes from. But it keeps rules for how it looks
+/// while a group around it is hovered or pressed. A rule for a group that nobody has, with a style that changes
+/// nothing, stays with the view and with the node that it becomes. Its group's name holds the number.
+namespace veintap.zrowui.mark
+
+/// What the name of the group starts with.
+pub const GROUP: str = "veintap site "
+
+pub struct File { pub name: str, pub text: str }
+
+/// ZrowUI's functions that give a view of one kind, without parts of their own. A copy names these by their kind.
+const PLAIN: [str; 18] = [
+    "text", "raw_text_node", "rich_text", "row", "col", "box_view", "button", "text_input", "scroll_view", "scroll_area", "scroll_area_x", "scroll_area_xy", "image_view", "divider", "spacer"
+    "vector_icon", "vector_icon_sized", "terminal_view"
+]
+/// Those that put a view together from others.
+const BUILT: [str; 40] = [
+    "heading", "card_title", "body_text", "muted_text", "card", "elevated_card", "primary_button", "secondary_button", "danger_button", "ghost_button", "styled_badge", "styled_divider"
+    "badge", "modal", "text_field", "beside", "camera_view", "pan_zoom", "page_stack", "page", "page_head", "head_button", "sheet", "bottom_sheet", "view_from_json_doc", "view_json_decode"
+    "styled_input", "scroll_list", "modal_overlay", "virtual_list", "virtual_list_view"
+    "virtual_list_of", "virtual_list_of_with_prefix", "virtual_list_kept", "virtual_list_kept_with_prefix", "virtual_list_rich", "virtual_list_ctx", "virtual_grid_view", "virtual_grid_of", "kept"
+]
+/// What a `ViewBuilder` adds a node with.
+const BUILDER: [str; 6] = ["begin_box", "begin_row", "begin_col", "begin_scroll", "text", "raw_text"]
+
+const LIBRARY: str = "zrowui_ui"
+const NONE: u64 = veintap.index.NONE
+
+struct Edit { at: u64, text: str }
+
+struct Reader {
+    text: str
+    tokens: Vec<veintap.index.Token>
+    pairs: Vec<u64>
+    space: str = ""
+}
+
+fn Reader.word(r: Reader, at: u64) -> view str {
+    if at >= r.tokens.len() || !(r.tokens[at].kind is .Word) { return r.text[0..0] }
+    r.text[r.tokens[at].lo..r.tokens[at].hi]
+}
+
+fn Reader.mark(r: Reader, at: u64) -> u8 { if at < r.tokens.len() { r.tokens[at].mark } else { 0 } }
+
+fn Reader.path_end(r: Reader, at: u64) -> u64 {
+    let last = at
+    while r.mark(last + 1) == '.' && !r.word(last + 2).is_empty() { last += 2 }
+    last
+}
+
+fn Reader.spelled(r: Reader, from: u64, last: u64) -> str {
+    let out = ""
+    for i in from..last + 1 { out.push(r.text[r.tokens[i].lo..r.tokens[i].hi]) }
+    out
+}
+
+/// The token after `<..>` at `at`, or `at`.
+fn Reader.after_generics(r: Reader, at: u64) -> u64 {
+    if r.mark(at) != '<' { return at }
+    let depth: u64 = 0
+    for i in at..std.num.min(at + GENERICS_MAX, r.tokens.len()) {
+        if r.mark(i) == '<' { depth += 1 }
+        if r.mark(i) == '>' { depth -= 1; if depth == 0 { return i + 1 } }
+        if r.mark(i) == '{' || r.mark(i) == ';' { return at }
+    }
+    at
+}
+const GENERICS_MAX: u64 = 64
+
+fn has(words: [str], word: view str) -> bool {
+    for each in words { if each == word { return true } }
+    false
+}
+
+fn reader(text: str) -> Reader {
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    Reader { text: text.clone(), tokens: move tokens, pairs: move pairs }
+}
+
+/// Whether the type at `at` is a view: `zrowui_ui.View<Msg>`.
+fn Reader.is_view(r: Reader, at: u64) -> bool {
+    let last = r.path_end(at)
+    r.word(last) == "View" && r.mark(last + 1) == '<'
+}
+
+/// Every function of the app that gives a view, with its namespace.
+fn makers(files: [File]) -> Vec<str> {
+    let out: Vec<str> = []
+    for file in files {
+        let r = reader(file.text)
+        for i in 0..r.tokens.len() {
+            if r.word(i) == "namespace" && r.space.is_empty() { r.space = r.spelled(i + 1, r.path_end(i + 1)) }
+            if r.word(i) != "fn" || r.word(i + 1).is_empty() { continue }
+            let last = r.path_end(i + 1)
+            let open = r.after_generics(last + 1)
+            if r.mark(open) != '(' || r.pairs[open] == NONE || r.mark(r.pairs[open] + 1) != veintap.index.ARROW { continue }
+            if r.is_view(r.pairs[open] + 2) { out.push("${r.space}.${r.spelled(i + 1, last)}") }
+        }
+    }
+    out
+}
+
+/// Whether `call`, written in `space`, calls one of `makers`.
+fn is_made(makers: [str], space: str, call: str) -> bool {
+    for one in makers { if one == call || one == "$space.$call" || one.ends_with(".$call") && call.contains(".") { return true } }
+    false
+}
+
+fn line_col(text: str, at: u64) -> (u32, u32) {
+    let line: u32 = 1
+    let col: u32 = 1
+    for i in 0..at {
+        let byte = text.byte(i)
+        if byte == '\n' { line += 1; col = 1 } else if byte < 128u8 || byte >= 192u8 { col += 1 }
+    }
+    (line, col)
+}
+
+/// The words after `call(..)` that name the view: `.with_test_id("save")`, `.with_key("save")`, `.with_id("save")`.
+fn Reader.key_after(r: Reader, end: u64) -> str {
+    let at = end
+    while r.mark(at) == '.' && !r.word(at + 1).is_empty() {
+        let open = r.after_generics(at + 2)
+        if r.mark(open) != '(' || r.pairs[open] == NONE { return "" }
+        if has(["with_test_id", "with_key", "with_id"], r.word(at + 1)) && r.plain(open + 1) is .Some(key) && r.mark(open + 2) == ')' { return key }
+        at = r.pairs[open] + 1
+    }
+    ""
+}
+
+fn Reader.plain(r: Reader, at: u64) -> Option<str> {
+    if at >= r.tokens.len() || !(r.tokens[at].kind is .Text) { return .None }
+    veintap.index.plain_text(r.text[r.tokens[at].lo..r.tokens[at].hi])
+}
+
+@derive(Copy)
+struct Frame { close: u64, site: Option<u32> }
+
+fn builders_in(r: Reader, open: u64, mut out: Vec<str>) {
+    for i in open + 1..r.pairs[open] {
+        if r.mark(i) != ':' || r.word(i - 1).is_empty() { continue }
+        let from = i + 1
+        while has(["mut", "move"], r.word(from)) { from += 1 }
+        if r.word(r.path_end(from)) == "ViewBuilder" { out.push(r.word(i - 1).to_owned()) }
+    }
+}
+
+/// The end of the statement that starts at `from` and is only the call that ends at `end`, or `let n = ` and it.
+fn Reader.is_statement(r: Reader, from: u64, end: u64) -> bool {
+    let before = from
+    if before > 0 && r.mark(before - 1) == '=' && before >= 3 && (r.word(before - 3) == "let" || r.word(before - 3) == "mut") { before -= 3 }
+    let is_start = before == 0 || r.mark(before - 1) == '{' || r.mark(before - 1) == '}' || r.mark(before - 1) == ';' || r.has_break(before)
+    is_start && (end >= r.tokens.len() || r.mark(end) == '}' || r.mark(end) == ';' || r.has_break(end))
+}
+
+/// Whether a new line starts between the token at `at` and the one before.
+fn Reader.has_break(r: Reader, at: u64) -> bool {
+    for i in r.tokens[at - 1].hi..r.tokens[at].lo { if r.text.byte(i) == '\n' { return true } }
+    false
+}
+
+/// Reads the app's files into `source` and returns them with a number on each view. No line moves.
+pub fn mark(mut source: veintap.native.Source, files: [File]) -> Vec<str> {
+    let made = makers(files)
+    let out: Vec<str> = []
+    for file in files { out.push(mark_file(mut source, file, made)) }
+    out
+}
+
+fn mark_file(mut source: veintap.native.Source, file: File, made: [str]) -> str {
+    let r = reader(file.text)
+    let edits: Vec<Edit> = []
+    let frames: Vec<Frame> = []
+    let builders: Vec<str> = []
+    let owner = ""
+    let i: u64 = 0
+    while i < r.tokens.len() {
+        while !frames.is_empty() && frames[frames.len() - 1].close <= i { frames.truncate(frames.len() - 1) }
+        let word = r.word(i).to_owned()
+        if word == "namespace" && r.space.is_empty() {
+            let last = r.path_end(i + 1)
+            r.space = r.spelled(i + 1, last)
+            i = last + 1
+            continue
+        }
+        if word == "fn" && !r.word(i + 1).is_empty() {
+            let last = r.path_end(i + 1)
+            owner = "${r.space}.${r.spelled(i + 1, last)}"
+            builders.clear()
+            let open = r.after_generics(last + 1)
+            if r.mark(open) == '(' && r.pairs[open] != NONE { builders_in(r, open, mut builders); i = r.pairs[open] + 1 } else { i = last + 1 }
+            continue
+        }
+        if word.is_empty() || (i > 0 && r.mark(i - 1) == '.') { i += 1; continue }
+        let last = r.path_end(i)
+        let open = r.after_generics(last + 1)
+        if r.mark(open) != '(' || r.pairs[open] == NONE { i = last + 1; continue }
+        let call = r.spelled(i, last)
+        let name = r.word(last).to_owned()
+        let is_library = call == "$LIBRARY.$name"
+        let is_builder = last == i + 2 && has(builders, word) && has(BUILDER, name)
+        let is_component = is_library && has(BUILT, name) || !is_library && !is_builder && is_made(made, r.space, call)
+        if !is_component && !is_builder && !(is_library && has(PLAIN, name)) { i = last + 1; continue }
+        let close = r.pairs[open]
+        // A call that can fail gives its view after the `?`.
+        let end = if r.mark(close + 1) == '?' { close + 2 } else { close + 1 }
+        let texts: Vec<str> = []
+        for at in open + 1..close {
+            // What is in a call within this one is that call's.
+            if texts.len() < TEXTS_MAX && r.plain(at) is .Some(text) && r.is_own(open, at) && !text.is_empty() { texts.push(text) }
+        }
+        let (line, col) = line_col(r.text, r.tokens[i].lo)
+        let parent: Option<u32> = if frames.is_empty() { .None } else { frames[frames.len() - 1].site }
+        let number = source.index.sites.len().to_u32()
+        source.index.sites.push(veintap.index.Site {
+            file: file.name.clone(), line, col, call: call.clone(), key: r.key_after(end), kind: .Named
+            component: is_component, texts, owner: owner.clone(), parent
+        })
+        let rule = "\"$GROUP$number\""
+        if is_builder {
+            // A builder numbers its nodes in order, so the last one is the one that this call has just added.
+            if r.is_statement(i, end) {
+                edits.push(Edit { at: r.tokens[end - 1].hi, text: "; $word.nodes[$word.len - 1u64].rules.push($LIBRARY.StateRule { state: .Disabled, group: $rule, style: $LIBRARY.Style.new() })" })
+            }
+        } else { edits.push(Edit { at: r.tokens[end - 1].hi, text: ".when_group($rule, .Disabled, $LIBRARY.Style.new())" }) }
+        frames.push(Frame { close, site: .Some(number) })
+        i = open + 1
+    }
+    edits.sort_by { a, b => a.at.cmp(b.at) }
+    let out = ""
+    let at: u64 = 0
+    for edit in edits {
+        out.push(file.text[at..edit.at])
+        out.push(edit.text)
+        at = edit.at
+    }
+    out.push(file.text[at..file.text.len()])
+    out
+}
+const TEXTS_MAX: u64 = 4
+
+/// Whether the token at `at` is in the brackets at `open` themselves, not in a call among them.
+fn Reader.is_own(r: Reader, open: u64, at: u64) -> bool {
+    let i = open + 1
+    while i < at {
+        if (r.mark(i) == '(' || r.mark(i) == '{') && r.pairs[i] != NONE && r.pairs[i] > at { return false }
+        i += 1
+    }
+    true
+}
+
+/// The number in the name of a group, if it is one of ours.
+pub fn site_in(group: str) -> Option<u32> {
+    if !group.starts_with(GROUP) { return .None }
+    let out: u32 = 0
+    for i in GROUP.len()..group.len() {
+        let digit = group.byte(i)
+        if digit < '0' || digit > '9' { return .None }
+        out = out * 10 + (digit - '0').to_u32()
+    }
+    .Some(out)
+}

@@ -13,18 +13,22 @@ struct Bench {
 }
 
 fn native(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
-    let cache = work_folder("native")?
-    let folder = if name == "vein" { "vein-atresnjo" } else { name.clone() }
-    let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
-    let b = Bench { root: std.sys.Fs.resolve(root)?, work: std.path.join(cache, folder), cache, version }
+    let b = Bench.new(root, if name == "vein" { "vein-atresnjo" } else { name })?
     match name {
         "hemlock" => b.hemlock(options)?
         "bloodcell" => b.bloodcell(options)?
         "ichor" => b.ichor(options)?
         "blood-native" => b.blood_native(options)?
         "vein" => b.vein(options)?
-        _ => fail Failed { message: "no adapter named $name: hemlock, bloodcell, ichor, blood-native or vein" }
+        "zrowui" => b.zrowui(options)?
+        _ => fail Failed { message: "no adapter named $name: hemlock, bloodcell, ichor, blood-native, vein or zrowui" }
     }
+}
+
+fn Bench.new(root: str, folder: str) -> Bench needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let cache = work_folder("native")?
+    let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
+    Bench { root: std.sys.Fs.resolve(root)?, work: std.path.join(cache, folder), cache, version }
 }
 
 fn Bench.at(b: Bench, path: str) -> str { std.path.join(b.work, path) }

@@ -54,6 +54,7 @@ The adapters for libraries with a renderer of their own each have a test, which 
 ./scripts/blood.sh native blood-native
 ./scripts/blood.sh native bloodcell
 ./scripts/blood.sh native hemlock
+./scripts/blood.sh native zrowui    # Blood 0.0.28
 ```
 
 CI also picks in real windows, on Linux under X11 and Wayland, on macOS and on Windows. The scripts are in [`tests/screen`](tests/screen), and the first lines of each say what it needs. Those for macOS and Windows use your mouse and keyboard. A change to the adapter for Vein is also tried in [a real Mac app](packages/native-vein/README.md#try-it).

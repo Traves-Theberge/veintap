@@ -1,0 +1,288 @@
+/// A blood bank's page with every kind of view that ZrowUI has.
+namespace veintap.zrowui.sample
+
+pub const WIDTH: f32 = 760.0
+const ROW_PX: f32 = 32.0
+const UNITS: u64 = 200
+/// The lines of a grid with four in each.
+const LINES: u64 = 50
+
+@derive(Copy, Eq, Show)
+pub enum Msg { Press, Check, Tab(u32), Named, Dialog(bool), Overlay(bool), Menu(bool), Sheet(bool), Drawer(bool), Row(u64) }
+
+pub struct State {
+    pub presses: u32 = 0
+    is_checked: bool = false
+    tab: u32 = 0
+    name: str = ""
+    has_dialog: bool = false
+    has_overlay: bool = false
+    has_menu: bool = false
+    has_sheet: bool = false
+    has_drawer: bool = false
+    row: u64 = 0
+    units: zrowui_ui.VirtualListState = zrowui_ui.VirtualListState.fixed(UNITS, ROW_PX)
+    kept: zrowui_ui.VirtualListState = zrowui_ui.VirtualListState.fixed(UNITS, ROW_PX)
+    seen: zrowui_ui.VirtualListState = zrowui_ui.VirtualListState.fixed(UNITS, ROW_PX)
+    rich: zrowui_ui.VirtualListState = with_ends()
+    cells: zrowui_ui.VirtualListState = zrowui_ui.VirtualListState.fixed(LINES, ROW_PX)
+    grid: zrowui_ui.VirtualGridState = zrowui_ui.VirtualGridState.fixed(UNITS, 4, ROW_PX, 4.0, 4.0)
+}
+
+fn with_ends() -> zrowui_ui.VirtualListState { zrowui_ui.VirtualListState.new(zrowui_ui.VirtualConfig.fixed(ROW_PX).with_chrome(ROW_PX, ROW_PX), UNITS) }
+
+pub fn update(mut s: State, move msg: Msg, move ev: zrowui_ui.UiEvent) {
+    match msg {
+        .Press => s.presses += 1
+        .Check => s.is_checked = !s.is_checked
+        .Tab(at) => s.tab = at
+        .Named => s.name = ev.value.clone()
+        .Dialog(is_open) => s.has_dialog = is_open
+        .Overlay(is_open) => s.has_overlay = is_open
+        .Menu(is_open) => s.has_menu = is_open
+        .Sheet(is_open) => s.has_sheet = is_open
+        .Drawer(is_open) => s.has_drawer = is_open
+        .Row(at) => s.row = at
+    }
+}
+
+/// Lets the long lists see how high they are and where they are scrolled to.
+pub fn settle(mut s: State, mut session: zrowui_ui.AppSession<Msg>) -> bool {
+    let changed = session.virtual_sync(mut s.units, "units", "units-row-")
+    changed = session.virtual_sync(mut s.kept, "kept", "kept-row-") || changed
+    changed = session.virtual_sync(mut s.seen, "seen", "seen-row-") || changed
+    changed = session.virtual_sync(mut s.rich, "rich", "rich-row-") || changed
+    changed = session.virtual_sync(mut s.cells, "cells", "cells-row-") || changed
+    session.virtual_grid_sync(mut s.grid, "grid") || changed
+}
+
+fn style() -> zrowui_ui.Style { zrowui_ui.Style.new() }
+
+fn line() -> zrowui_ui.Style { style().gap(10.0).align_items(.Center).flex_wrap(.Wrap) }
+
+fn small(th: zrowui_ui.Theme) -> zrowui_ui.Style { style().font_size(14.0).color(th.text_primary) }
+
+fn section(th: zrowui_ui.Theme, title: str, move parts: Vec<zrowui_ui.View<Msg>>) -> zrowui_ui.View<Msg> {
+    zrowui_ui.col<Msg>(style().gap(10.0).flex_shrink(0.0), [
+        zrowui_ui.card_title<Msg>(th, title),
+        zrowui_ui.col<Msg>(style().gap(10.0), move parts),
+    ])
+}
+
+fn buttons(s: State, th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    section(th, "Buttons", [
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.primary_button<Msg>(th, "Book a visit", .Press).with_test_id("book"),
+            zrowui_ui.secondary_button<Msg>(th, "Reschedule", .Press),
+            zrowui_ui.danger_button<Msg>(th, "Cancel visit", .Press),
+            zrowui_ui.ghost_button<Msg>(th, "Skip", .Press),
+            zrowui_ui.button<Msg>("Plain", small(th).padding(8.0), .Press),
+            zrowui_ui.secondary_button<Msg>(th, "Not today", .Press).with_disabled(true),
+        ]),
+        zrowui_ui.text<Msg>("Pressed ${s.presses} times", small(th)).with_test_id("presses"),
+    ])
+}
+
+fn words(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    let (content, runs) = zrowui_ui.rich_pieces([
+        ("O negative ", zrowui_ui.TextRun.new(0, 0).bold()),
+        ("goes to anyone", zrowui_ui.TextRun.new(0, 0).italic()),
+    ])
+    section(th, "Texts", [
+        zrowui_ui.heading<Msg>(th, "Give blood"),
+        zrowui_ui.body_text<Msg>(th, "One visit takes an hour."),
+        zrowui_ui.muted_text<Msg>(th, "Eat something first."),
+        zrowui_ui.rich_text<Msg>(content, runs, small(th)),
+        zrowui_ui.box_view<Msg>(small(th), [zrowui_ui.raw_text_node<Msg>("Bring your card.")]),
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.styled_badge<Msg>(th, "Urgent", th.primary),
+            zrowui_ui.badge<Msg>("Two left", small(th).padding_xy(8.0, 2.0).background_color(th.bg_elevated)),
+        ]),
+        zrowui_ui.styled_divider<Msg>(th),
+        zrowui_ui.divider<Msg>(th.primary, 3.0),
+    ])
+}
+
+fn cards(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    section(th, "Cards", [
+        zrowui_ui.beside<Msg>(style().gap(10.0), 220.0, zrowui_ui.card<Msg>(th, [
+            zrowui_ui.body_text<Msg>(th, "Outer card"),
+            zrowui_ui.card<Msg>(th, [zrowui_ui.text<Msg>("Innermost card", small(th))]),
+        ]), zrowui_ui.elevated_card<Msg>(th, [zrowui_ui.text<Msg>("Raised card", small(th))])),
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.text<Msg>("Left", small(th)),
+            zrowui_ui.spacer<Msg>(1.0),
+            zrowui_ui.text<Msg>("Right", small(th)),
+        ]),
+    ])
+}
+
+fn tab(th: zrowui_ui.Theme, at: u32, shown: u32, label: str) -> zrowui_ui.View<Msg> {
+    let look = small(th).padding_xy(12.0, 6.0).border_radius(6.0)
+    zrowui_ui.button<Msg>(label, if at == shown { look.background_color(th.primary) } else { look }, .Tab(at)).with_role("tab").with_key("tab$at")
+}
+
+fn form(s: State, th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    let edge = small(th).size(240.0, 36.0).padding_xy(10.0, 8.0).border(1.0, th.border).border_radius(6.0).background_color(th.bg_input)
+    section(th, "Form", [
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.text_field<Msg>("name", s.name, "Your name", edge).on_change(.Named),
+            zrowui_ui.text_input<Msg>(1, "", "Your town", edge),
+            zrowui_ui.styled_input<Msg>(th, 2, "", "Your phone", 240.0),
+        ]),
+        zrowui_ui.row<Msg>(line().gap(8.0), [
+            zrowui_ui.box_view<Msg>(style().size(18.0, 18.0).border(1.0, th.border).background_color(if s.is_checked { th.primary } else { th.bg_input }), []),
+            zrowui_ui.text<Msg>("Remind me", small(th)),
+        ]).on_click(.Check).with_role("checkbox").with_test_id("remind"),
+        zrowui_ui.row<Msg>(line(), [tab(th, 0, s.tab, "Today"), tab(th, 1, s.tab, "Later")]),
+        zrowui_ui.text<Msg>(if s.tab == 0 { "Open until six" } else { "Closed on Sunday" }, small(th)),
+    ])
+}
+
+struct Unit { group: str, city: str, bags: str }
+
+fn table(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    let units = [
+        Unit { group: "O negative", city: "Leeds", bags: "4" }
+        Unit { group: "A positive", city: "York", bags: "19" }
+        Unit { group: "B negative", city: "Hull", bags: "2" }
+    ]
+    let rows: Vec<zrowui_ui.View<Msg>> = []
+    for i in 0..units.len() {
+        rows.push(zrowui_ui.row<Msg>(line().padding(6.0), [
+            zrowui_ui.text<Msg>(units[i].group, small(th).width(160.0)),
+            zrowui_ui.text<Msg>(units[i].city, small(th).width(120.0)),
+            zrowui_ui.text<Msg>(units[i].bags, small(th).width(60.0)),
+        ]).with_key("unit$i"))
+    }
+    section(th, "Table", [zrowui_ui.col<Msg>(style().border(1.0, th.border), move rows)])
+}
+
+fn row_look(th: zrowui_ui.Theme) -> zrowui_ui.Style { small(th).height(ROW_PX).padding_xy(10.0, 6.0).flex_shrink(0.0) }
+
+fn lists(mut s: State, th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    let look = style().size(220.0, 128.0).background_color(th.bg_input)
+    section(th, "Lists", [
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.virtual_list_of<Msg>("units", look, s.units, { i => "$i" }, { i, _key => zrowui_ui.text<Msg>("Bag ${i + 1}", row_look(th)).on_click(.Row(i)) }),
+            zrowui_ui.virtual_list_kept<Msg>("kept", look, mut s.kept, { i => "$i" }, { _i => 1 }, { i, _key => zrowui_ui.text<Msg>("Donor ${i + 1}", row_look(th)) }),
+            zrowui_ui.virtual_list_ctx<Msg>("seen", look, mut s.seen, { i => "$i" }, { _i => 1 }, { at => zrowui_ui.text<Msg>("Visit ${at.index + 1}", row_look(th)) }),
+            zrowui_ui.virtual_list_rich<Msg>("rich", look, s.rich
+                .Some(zrowui_ui.text<Msg>("Before all rows", row_look(th))), .Some(zrowui_ui.text<Msg>("After all rows", row_look(th)))
+                { i => "$i" }, { i, _key => zrowui_ui.text<Msg>("Nurse ${i + 1}", row_look(th)) }, { _range, _rows => [] }, { _range, _rows => [] }),
+            zrowui_ui.virtual_grid_of<Msg>("cells", look, s.cells, 4, 4.0, { i => zrowui_ui.text<Msg>("c$i", row_look(th).width(50.0)) }),
+            zrowui_ui.virtual_grid_view<Msg>("grid", look, s.grid, { i => zrowui_ui.text<Msg>("g$i", row_look(th).width(50.0)) }),
+            zrowui_ui.virtual_list_view<Msg>(th, UNITS, ROW_PX, 128.0, 0.0, "Unit").merge_style(style().width(220.0)),
+            zrowui_ui.virtual_list<Msg>(look, 2, ROW_PX, 0.0, [
+                zrowui_ui.text<Msg>("Ward one", row_look(th)),
+                zrowui_ui.text<Msg>("Ward two", row_look(th)),
+            ]),
+        ]),
+        zrowui_ui.text<Msg>("Row ${s.row}", small(th)),
+    ])
+}
+
+fn scrolls(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    let look = style().size(200.0, 90.0).padding(8.0).gap(8.0).background_color(th.bg_input)
+    let towns: Vec<zrowui_ui.View<Msg>> = []
+    for town in ["Leeds", "York", "Hull", "Bath", "Derby", "Ely"] { towns.push(zrowui_ui.text<Msg>("Bus to $town", small(th).flex_shrink(0.0))) }
+    section(th, "Scrolling", [
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.scroll_area<Msg>(look, move towns).with_test_id("towns"),
+            zrowui_ui.scroll_area_x<Msg>(look, [
+                zrowui_ui.text<Msg>("First page", small(th).width(150.0).flex_shrink(0.0)),
+                zrowui_ui.text<Msg>("Second page", small(th).width(150.0).flex_shrink(0.0)),
+            ]),
+            zrowui_ui.scroll_area_xy<Msg>(look, [zrowui_ui.text<Msg>("A wide map", small(th).size(400.0, 200.0).flex_shrink(0.0))]),
+            zrowui_ui.scroll_view<Msg>(look, 0.0, [zrowui_ui.text<Msg>("In a scroll view", small(th))]),
+            zrowui_ui.scroll_list<Msg>(th, 90.0, 0.0, [zrowui_ui.text<Msg>("In a scroll list", small(th))]),
+            zrowui_ui.pan_zoom<Msg>("map", zrowui_ui.PanZoom.new(200.0, 90.0), zrowui_ui.text<Msg>("Pan and zoom", small(th).size(200.0, 90.0))).merge_style(style().size(200.0, 90.0)),
+        ]),
+    ])
+}
+
+/// A drop, as the bytes that ZrowUI draws a shape from.
+fn drop() -> Vec<u8> {
+    let b = zrowui_core_anim.vector_builder_new([0.0, 0.0, 24.0, 24.0])
+    zrowui_core_anim.vector_builder_fill(mut b, 0xffffffff)
+    zrowui_core_anim.vector_builder_move_to(mut b, 12.0, 2.0)
+    zrowui_core_anim.vector_builder_cubic_to(mut b, 16.0, 8.0, 20.0, 12.0, 20.0, 15.0)
+    zrowui_core_anim.vector_builder_cubic_to(mut b, 20.0, 25.0, 4.0, 25.0, 4.0, 15.0)
+    zrowui_core_anim.vector_builder_cubic_to(mut b, 4.0, 12.0, 8.0, 8.0, 12.0, 2.0)
+    zrowui_core_anim.vector_builder_close(mut b)
+    zrowui_core_anim.vector_builder_finish(move b)
+}
+
+/// What a server could send.
+fn sent(th: zrowui_ui.Theme) -> zrowui_ui.ViewJsonDoc {
+    std.json.decode<zrowui_ui.ViewJsonDoc>(zrowui_ui.view_json_encode<Msg>("sent", zrowui_ui.text<Msg>("From a server", small(th)))) catch { std.json.Bad { .. } => zrowui_ui.ViewJsonDoc.empty("sent") }
+}
+
+fn drawings(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    let doc = sent(th)
+    section(th, "Shapes and views from JSON", [
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.vector_icon<Msg>("drop", drop(), 32.0, .Some(th.primary)).with_ax_label("Drop"),
+            zrowui_ui.vector_icon_sized<Msg>("wide", drop(), 48.0, 24.0, .Some(th.danger)).with_ax_label("Wide drop"),
+            zrowui_ui.view_from_json_doc<Msg>(doc),
+        ]),
+    ])
+}
+
+fn pages(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    let screen = zrowui_host.Screen.of_size(300.0, 180.0)
+    let first = zrowui_ui.page<Msg>(screen, th.bg_surface
+        zrowui_ui.page_head<Msg>(th, "Your visits", .Some(zrowui_ui.head_button<Msg>(th, "Back", .Press)), .None)
+        zrowui_ui.text<Msg>("Nothing planned", small(th).padding(12.0).flex_grow(1.0))
+        .Some(zrowui_ui.text<Msg>("Foot of the page", small(th).padding(8.0))))
+    section(th, "Pages and the rest", [
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.col<Msg>(style().size(300.0, 180.0), [zrowui_ui.page_stack<Msg>(screen, [move first])]),
+            zrowui_ui.image_view<Msg>(7, style().size(80.0, 80.0).background_color(th.primary)).with_ax_label("Photo"),
+            zrowui_ui.terminal_view<Msg>(20, 3, ["$ blood test", "ok: 42 passed", "$"], style().padding(8.0).background_color(th.bg_input), th.text_primary, 12.0),
+        ]),
+    ])
+}
+
+fn openers(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    section(th, "Over the page", [
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.secondary_button<Msg>(th, "Open dialog", .Dialog(true)),
+            zrowui_ui.secondary_button<Msg>(th, "Open question", .Overlay(true)),
+            zrowui_ui.secondary_button<Msg>(th, "Open menu", .Menu(true)).with_test_id("menu-button"),
+            zrowui_ui.secondary_button<Msg>(th, "Open sheet", .Sheet(true)),
+            zrowui_ui.secondary_button<Msg>(th, "Open drawer", .Drawer(true)),
+        ]),
+    ])
+}
+
+fn menu(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    let look = style().padding(6.0).gap(2.0).background_color(th.bg_elevated).border(1.0, th.border).border_radius(8.0)
+    zrowui_ui.col<Msg>(look, [
+        zrowui_ui.ghost_button<Msg>(th, "Archive", .Menu(false)),
+        zrowui_ui.ghost_button<Msg>(th, "Print", .Menu(false)),
+    ]).anchored_to("menu-button", zrowui_ui.AnchoredPlacement.below()).on_top().on_dismiss(.Menu(false))
+}
+
+/// The whole page.
+pub fn page(mut s: State) -> zrowui_ui.View<Msg> {
+    let th = zrowui_ui.Theme.dark()
+    let screen = zrowui_host.Screen.of_size(WIDTH, 640.0)
+    let parts: Vec<zrowui_ui.View<Msg>> = [
+        zrowui_ui.scroll_area<Msg>(style().flex_grow(1.0).flex_basis(0.0).min_height(0.0).padding(20.0).gap(24.0), [
+            buttons(s, th), words(th), cards(th), form(s, th), table(th), lists(mut s, th), scrolls(th), pages(th), drawings(th), openers(th),
+        ]).with_test_id("page"),
+        zrowui_ui.modal<Msg>(s.has_dialog, style().background_color(th.modal_backdrop), style().padding(20.0).gap(12.0).background_color(th.bg_elevated), [
+            zrowui_ui.text<Msg>("Cancel this visit?", small(th)),
+            zrowui_ui.primary_button<Msg>(th, "Keep it", .Dialog(false)),
+        ]).with_key("dialog"),
+        zrowui_ui.modal_overlay<Msg>(th, s.has_overlay, "Are you well?", "Answer before you come.", "I am well", .Overlay(false)).with_key("question"),
+        zrowui_ui.bottom_sheet<Msg>(th, screen, s.has_sheet, [
+            zrowui_ui.text<Msg>("Pick a day", small(th)),
+            zrowui_ui.primary_button<Msg>(th, "Monday", .Sheet(false)),
+        ], .Sheet(false)).with_key("sheet"),
+    ]
+    if s.has_menu { parts.push(menu(th)) }
+    if s.has_drawer { parts.push(zrowui_ui.sheet<Msg>(zrowui_ui.SheetLook.of(th), screen, "drawer", [zrowui_ui.text<Msg>("Pick an hour", small(th))], .Drawer(false)).with_key("drawer")) }
+    zrowui_ui.col<Msg>(style().flex_grow(1.0).background_color(th.bg_canvas), move parts)
+}

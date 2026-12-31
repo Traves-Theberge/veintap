@@ -18,13 +18,45 @@ struct Sample {
 }
 
 fn sample(root: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    if name == "zrowui" {
+        let b = Bench.new(root, name)?
+        b.zrowui_sample()?
+        return
+    }
+    build_sample(root, name, work_folder("examples")?, variable("VEINTAP_EXAMPLES_OUT", std.path.join(root, "dist/examples")))?
+}
+
+/// The page that the overlay is tested in, made as a sample in the folder `out`/page. Its colours are turned to blue, and its menu has a
+/// row of its own. The file in the index has a name that no address may carry as it is.
+fn overlay_page(root: str, out: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = std.path.join(root, "examples")
+    let base = std.path.join(variable("HOME", ""), ".cache/veintap-overlay-test")
+    let page = std.path.join(base, "examples/page")
+    std.sys.Fs.make_dir_all(page)?
+    for name in ["extras.js", "index.html", "samples.json"] { let _ = std.sys.Fs.copy_file(std.path.join(from, name), std.path.join(base, "examples/$name"))? }
+    copy_dated(std.path.join(from, "ui_kit/package.blood"), std.path.join(page, "package.blood"))?
+    if std.sys.Fs.exists(std.path.join(from, "ui_kit/package.lock"))? { let _ = std.sys.Fs.copy_file(std.path.join(from, "ui_kit/package.lock"), std.path.join(page, "package.lock"))? }
+    let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/overlay/test/app.blood.in"), std.path.join(page, "app.blood"))?
+    let _ = std.sys.Fs.copy_file(std.path.join(root, "workspace.blood"), std.path.join(base, "workspace.blood"))?
+    let grab = std.sys.Fs.read_text(std.path.join(from, "grab.blood.in"))?
+    for (old, new) in [
+        ("\"EXAMPLE_PATH\"", "\"my app/#1 Blüte & søn.blood\"")
+        ("confirms_copy: true", "confirms_copy: true, editor_url: \"/__open-in-editor?file={file}&line={line}&column={col}\", hue: 240.0, items: [veintap.overlay.MenuItem { key: \"ticket\", name: \"New ticket\", letter: \"t\" }]")
+    ] { grab = first(grab, old, new) ?? fail Failed { message: "grab.blood.in has changed" } }
+    write(std.path.join(base, "examples/grab.blood.in"), grab)?
+    let link = std.path.join(base, "packages")
+    if (std.sys.Fs.read_link(link) ?? "") != "" { std.sys.Fs.remove(link)? }
+    std.sys.Fs.symlink(std.path.join(std.sys.Fs.resolve(root)?, "packages"), link)?
+    build_sample(base, "page", std.path.join(base, "work"), out)?
+}
+
+fn build_sample(root: str, name: str, cache: str, pages: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let from = std.path.join(root, "examples/$name")
     if !std.sys.Fs.exists(std.path.join(from, "app.blood"))? { fail Failed { message: "no sample named $name" } }
     let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
-    let cache = work_folder("examples")?
     let s = Sample {
         root: root.clone(), name: name.clone(), work: std.path.join(cache, name), version: version.clone(), blood: blood_source(cache, version)?
-        out: std.path.join(variable("VEINTAP_EXAMPLES_OUT", std.path.join(root, "dist/examples")), name)
+        out: std.path.join(pages, name)
         app: std.sys.Fs.read_text(std.path.join(from, "app.blood"))?
         how: copied(name, is_before("0.0.25", version)?, version)? ?? Copied { url: "", revision: "", members: [] }
     }

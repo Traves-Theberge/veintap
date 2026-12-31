@@ -12,6 +12,7 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools native NAME [OPTIONS]    tests the adapter of a library with a renderer of its own
        tools compat NAME [OPTIONS]    tests the picker with a library made with `ui`
        tools sample NAME              builds a library's sample page
+       tools overlay-page FOLDER      builds the page that the overlay is tested in
        tools pin FOLDER VERSION       pins a copy of the project to a version of Blood
        tools fetch URL REVISION       downloads a commit once and prints its folder
        tools embed NAMESPACE FILE..   prints a Blood file that holds the text of each file
@@ -49,6 +50,7 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys
         "add-blood-native" => { if args.len() < 2 { fail Failed { message: USAGE } }; add_blood_native(args[1], rest(args, 2))? }
         "compat" => { if args.len() < 2 { fail Failed { message: USAGE } }; compat(root, args[1], rest(args, 2))? }
         "sample" => { if args.len() != 2 { fail Failed { message: USAGE } }; sample(root, args[1])? }
+        "overlay-page" => { if args.len() != 2 { fail Failed { message: USAGE } }; overlay_page(root, args[1])? }
         "add-vein-ui" => { if args.len() != 2 { fail Failed { message: USAGE } }; add_vein_ui(std.sys.Env.var_non_empty("VEINTAP_ROOT") ?? root.clone(), args[1])? }
         _ => { return false }
     }
