@@ -52,14 +52,13 @@ A built page contains the library's source, so that a copy can name the line tha
 
 ## Test them
 
-Both tests use the built pages in real Chrome, and need that server running. `PLAYWRIGHT` is the folder of `playwright-core`.
+The tests use the built pages in real Chrome. Name the samples, or give no name to test all that are built. `CHROME` names the browser's program, `google-chrome` by default.
 
 ```bash
-PLAYWRIGHT=/path/to/playwright-core node examples/sweep.mjs ui_kit
-PLAYWRIGHT=/path/to/playwright-core node examples/live.mjs ui_kit
+./scripts/blood.sh try-sample ui_kit
 ```
 
-`sweep.mjs` points at every part on every screen and in every popup, and checks its outline and its copy. `live.mjs` picks, copies, comments and uses the menu as a person would, and checks the outline at four pixel ratios. Run the sweep first, because `live.mjs` counts its result too. On a computer without a graphics card, set `NO_GPU=1`: the pages then draw on a Canvas 2D.
+They first point at every part on every screen and in every popup, and check its outline and its copy. Then they pick, copy, comment and use the menu as a person would, and check the outline at four pixel ratios. The overview page shows the result. On a computer without a graphics card, set `NO_GPU=1`: the pages then draw on a Canvas 2D. The checks are in [`checks`](checks), written in Blood.
 
 ## Results
 

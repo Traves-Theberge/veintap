@@ -12,6 +12,7 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools native NAME [OPTIONS]    tests the adapter of a library with a renderer of its own
        tools compat NAME [OPTIONS]    tests the picker with a library made with `ui`
        tools sample NAME              builds a library's sample page
+       tools try-sample [NAME..]      picks every part of these samples, or of all that are built, and uses the picker in them, in Chrome
        tools overlay                  uses the overlay in a page of its own, in Chrome
        tools web [GROUP..]            uses the web picker in its test pages, in Chrome
        tools kinds                    makes packages/web/test/kinds.html again
@@ -64,6 +65,7 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.
         "add-blood-native" => { if args.len() < 2 { fail Failed { message: USAGE } }; add_blood_native(root, args[1], rest(args, 2))? }
         "compat" => { if args.len() < 2 { fail Failed { message: USAGE } }; compat(root, args[1], rest(args, 2))? }
         "sample" => { if args.len() != 2 { fail Failed { message: USAGE } }; sample(root, args[1])? }
+        "try-sample" => try_samples(root, rest(args, 1))?
         "overlay" => { if args.len() != 1 { fail Failed { message: USAGE } }; overlay_tests(root)? }
         "kinds" => { if args.len() != 1 { fail Failed { message: USAGE } }; kinds_page(root)? }
         "web" => web_tests(root, rest(args, 1))?

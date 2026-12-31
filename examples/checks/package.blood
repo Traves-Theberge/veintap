@@ -1,0 +1,13 @@
+/// Picks every part of the samples, and uses the picker in them as a person would: `checks BROWSER URL BROWSER ROOT PAGES NAME..`,
+/// where the second browser was started with a scale of 1.25. `./scripts/blood.sh try-sample` runs it.
+Package {
+    name: "checks"
+    version: "0.1.0"
+    entry: "checks.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio, .Tty]
+    deps: [
+        Dep { name: "veintap.chrome", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+        Dep { name: "regex", source: .Blood }
+    ]
+}

@@ -1,0 +1,53 @@
+namespace checks
+
+const BEFORE_NAMES: u64 = 5
+
+/// What the overview page shows of a sample, as checks.json beside it.
+@derive(std.Json)
+struct Result { passed: u64, total: u64, failed: Vec<str>, limits: Vec<str> }
+
+pub fn main() -> u8 {
+    // Only for its type: the browser is on this computer, and is reached without TLS.
+    provide { std.sys.Host, std.tasks.PoolTasks, tls.Unaudited } {
+        let args = std.os.args()
+        if args.len() <= BEFORE_NAMES {
+            std.sys.Stdio.eprintln("give the address of the browser, of the page and of the browser with a scale, the project, the folder of the pages, and the samples")
+            return 2
+        }
+        let site = Site { browser: args[0].clone(), url: args[1].clone(), scaled_browser: args[2].clone(), root: args[3].clone(), has_no_gpu: std.sys.Env.var_non_empty("NO_GPU").is_some() }
+        let lines: Vec<str> = []
+        let failed: u64 = 0
+        for i in BEFORE_NAMES..args.len() {
+            let done = try sample(site, args[4], args[i])
+            match done {
+                .Ok((line, problems)) => { lines.push(line.clone()); failed += problems }
+                .Err(problem) => { lines.push("${args[i]}: ${problem.message}"); failed += 1 }
+            }
+        }
+        std.sys.Stdio.eprintln("\n${std.text.join(lines, "\n")}")
+        if failed == 0 { 0 } else { 1 }
+    }
+}
+
+/// Sweeps the sample and then uses it. Gives a line about it, and how many checks fail.
+fn sample(site: Site, pages: str, name: str) -> (str, u64) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Stdio, std.sys.TlsRoots, std.tasks.Tasks } fails { veintap.chrome.Failed } {
+    let look = look_of(name) ?? fail bad("there are no checks for this sample")
+    let swept = sweep(site, name)?
+    let (picked, seen, fits, fitted, open, loose) = (swept.picked(), swept.seen.len(), swept.fits(), swept.offs.len(), swept.open(), swept.loose())
+    let line = "$name: $picked of $seen parts picked, $fits of $fitted outlines within $EDGE_PX px, ${swept.errors.len()} page errors"
+    std.sys.Stdio.eprintln(line)
+
+    let task = Task { site: site.clone(), name: name.clone(), look, files: sources(site.root, name)? }
+    let report = live(task)
+    report.check("each part can be picked ($picked of $seen)", picked == seen, std.text.join(open, "\n       "))
+    report.check("each outline fits ($fits of $fitted)", fits == fitted, std.text.join(loose, "\n       "))
+    report.check("the page has no errors", swept.errors.is_empty(), std.text.join(swept.errors, "\n       "))
+    let is_sure = true
+    for miss in open { if has(": wanted |source unknown|no source", miss) { is_sure = false } }
+    report.marks.push((10, is_sure))
+
+    let passed = report.total - report.failed.len()
+    let result = Result { passed, total: report.total, failed: report.failed.clone(), limits: report.limits.clone() }
+    std.sys.Fs.write(std.path.join(pages, "$name/checks.json"), std.bytes.of_str("${std.json.encode_pretty(result)}\n")) catch { _ => fail bad("can't write checks.json") }
+    ("$line\n$name: $passed of ${report.total} checks pass; ${report.score()}", report.failed.len())
+}
