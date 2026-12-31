@@ -22,7 +22,8 @@ fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, s
 /// Serves the copies in `folder`, and runs the checks of tests/sites/checks called `group` on them.
 fn try_sites(root: str, work: str, folder: str, group: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let own = std.sys.Fs.resolve(folder)?
-    in_chrome(root, work, own, "tests/sites/checks", Trial { server: .Some("tests/sites/server"), shared: ["packages/web/test/checks/hand.blood"], given: [own.clone()], groups: [[group.clone()]] })?
+    // A computer for tests has no graphics card, and a driver for one that it lacks can hang a page that draws on a canvas.
+    in_chrome(root, work, own, "tests/sites/checks", Trial { options: ["--disable-gpu"], server: .Some("tests/sites/server"), shared: ["packages/web/test/checks/hand.blood"], given: [own.clone()], groups: [[group.clone()]] })?
 }
 
 /// blood-clot as it was tested.

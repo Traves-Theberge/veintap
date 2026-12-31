@@ -63,14 +63,17 @@ fn every_part(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } fails 
     if all.len() < PARTS { fail bad("only ${all.len()} parts show") }
     let same_call: u64 = 0
     for part in all {
+        h.run("$COPIED = ''")?
         starts(mut h)?
         h.page.move_to(part.at)?
         h.wait("veintapPage.target() !== ''")?
         h.page.click(part.at)?
+        h.wait("$COPIED !== ''")?
         let copied = h.js(COPIED)?
         let .Some(found) = groups("^\\[<([\\w.]+).*\\(at $SAMPLE:(\\d+):\\d+\\)\\]", copied)? else { fail bad("at ${part.at.0},${part.at.1} it copies: $copied") }
         if part.place == "${found[1]}:${found[0]}" { same_call += 1 }
         h.page.press("Escape")?
+        h.wait("veintapPage.target() === ''")?
     }
     std.sys.Stdio.eprintln("     $same_call of ${all.len()} parts are on top in their middle")
     if same_call * 2 < all.len() { fail bad("only $same_call of ${all.len()} parts copy their own call") }
@@ -82,7 +85,7 @@ fn app_hears(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome
     h.wait("veintapPage.parts().includes('Pressed 2 times')")?
     h.is(COPIED, "")?
     let before = h.js("veintapPage.parts()")?
-    h.page.mouse_event("mouseWheel", (book.at.0.to_f64(), book.at.1.to_f64()), ",\"deltaX\":0,\"deltaY\":300")?
+    h.page.mouse_event("mouseWheel", (book.at.0.to_f64(), book.at.1.to_f64()), "\"deltaX\":0,\"deltaY\":300")?
     h.wait("veintapPage.parts() !== ${std.json.encode(before)}")?
     let name = part_called(mut h, "Your name")?
     h.page.click(name.at)?
@@ -96,6 +99,7 @@ fn pick_and_stop(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.ch
     h.page.move_to(book.at)?
     h.wait("veintapPage.target() !== ''")?
     h.page.click(book.at)?
+    h.wait("$COPIED !== ''")?
     h.holds("$COPIED.includes('\"Book a visit\"')", COPIED)?
     h.is("veintapPage.parts().includes('Pressed 0 times')", "true")?
     starts(mut h)?
