@@ -9,7 +9,7 @@ const OPENS_MS: i64 = 260
 const FOLLOW_GROUPS: u64 = 4
 const ONE: str = "() => [document.querySelector('#one')]"
 const TWO: str = "() => [document.querySelector('#two')]"
-const BOTH: str = "() => [...document.querySelectorAll('#one, #two')]"
+const ONE_AND_TWO: str = "() => [...document.querySelectorAll('#one, #two')]"
 const ANIMATED: str = r##"async () => {
           document.querySelector("#holder").animate([{ transform: "none" }, { transform: "translate(90px, 40px) scale(1.3) rotate(8deg)" }], { duration: 300, iterations: 2, direction: "alternate" });
           await window.frames_(40);
@@ -203,7 +203,7 @@ fn picks(mut h: Hand, find: str, way: Way) -> str needs { veintap.chrome.Driven 
         h.page.press_mouse(from, .Left)?
         for i in [1i64, 2, 3] { h.page.move_to((from.0 + (to.0 - from.0) * i / 3, from.1 + (to.1 - from.1) * i / 3))? }
         h.page.release_mouse(to, .Left)?
-        return BOTH
+        return ONE_AND_TWO
     }
     let at = spot(mut h, find)?
     match way {
