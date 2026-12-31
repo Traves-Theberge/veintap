@@ -5,13 +5,15 @@
 /// so two bodies of it can be joined smoothly by adding a little where they meet.
 namespace veintap.demo
 
-/// blood-gpu waits for the browser to compile a shader, and the page stands still meanwhile. So page.js has
+/// blood-gpu waits for the browser to compile a shader, and the page stands still meanwhile. So the page's program has
 /// it compiled in a worker first, and says SHADED in the island's inbox; blood-gpu then gets
 /// the finished one at once.
 priv fn shade(canvas: str, vertex: str, fragment: str, mut cmds: web.Cmds<Msg>) { cmds.port(canvas, "$vertex$SPLIT$fragment") }
 
 priv const SPLIT: str = "\n//----\n"
 pub const SHADED: str = "shaded"
+/// The page's program asks this when it starts, and an island that was there before it asks again for what it needs.
+pub const ANYONE: str = "anyone"
 
 /// The outlines of Anton's capitals, from the font in public/fonts: for each a letter, its advance and its
 /// loops, in units of 1/2048 em. The blood needs their shape as numbers; the page's text is real text.

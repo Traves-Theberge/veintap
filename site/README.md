@@ -16,7 +16,8 @@
 | `demo/flood.blood` | The blood behind every page: the sheet at the top, the drips and the pool |
 | `demo/scene.blood`, `solid.blood`, `shaders.blood` | The 3D scene: three shapes, each with a real button over it |
 | `demo/controls.blood`, `popup.blood`, `live.blood`, `readout.blood` | The demo page's other moving parts |
-| `page.js` | What wasm can't do: the demo's hand, the copied text, the clock |
+| `program/` | The site's program, which works with the page itself through [`veintap.page`](../packages/page/page.blood): the demo's hand, the copied text, the clock, the clips |
+| `start.js` | Starts it |
 | `images.mjs` | Redraws the social image and touch icon |
 
 ## Build and test

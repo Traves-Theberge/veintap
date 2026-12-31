@@ -44,6 +44,8 @@ jobs:
           ./scripts/tools.sh try-command "$HOME/.local/bin/veintap"
       - name: Build the copies of apps made with ui, and pick in them
         run: ./scripts/blood.sh ui
+      - name: Use a page from Blood, in Chrome
+        run: ./scripts/blood.sh page
 
   # The command on the other systems that Blood has releases for.
   systems:

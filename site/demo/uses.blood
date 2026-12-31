@@ -21,7 +21,7 @@ pub struct Use {
 }
 
 /// What to do, and how long it takes. The first word is for `Use.enter`; what that doesn't know is for the
-/// hand, in page.js.
+/// hand, in the page's program.
 priv struct Step { act: str, ms: f64 }
 
 priv const USE_FRAME: u32 = 95

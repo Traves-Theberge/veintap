@@ -1,0 +1,58 @@
+/// Tests in a browser, driven from Blood.
+namespace tools
+
+const CHROME_ATTEMPTS: u64 = 300
+
+/// Serves `page` and runs the checks of the package `checks` on it, in a Chrome without a window and with an empty profile. Veintap
+/// is installed in `work`. CHROME names the program, and PORT the page's port.
+fn in_chrome(root: str, work: str, page: str, checks: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let folder = std.path.join(work, "browser")
+    let _ = sync(std.path.join(root, "tests/chrome"), std.path.join(folder, "chrome"), ["package.lock"])?
+    let _ = sync(std.path.join(root, checks), std.path.join(folder, "checks"), ["package.lock"])?
+    let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
+    let version = pinned(settings)?
+    let text = workspace_text(["chrome", "checks"], version, grants_of(settings)?)
+    // From 0.0.27, `http` asks for `tls.Tls`. A dependency of our own needs no grant. Before that, there is nothing to ask for.
+    if is_before(version, "0.0.27")? {
+        edit_all(folder, ".blood", [(", tls\\.(?:Tls|Unaudited)\\b", ""), ("(?m)^.*name: \"tls\".*\\n", "")])?
+    } else { text = replaced(text, "(?m)^.*\"tls\"\\].*\\n", "")? }
+    write(std.path.join(folder, "workspace.blood"), text)?
+    step(["blood", "pkg", "lock"], folder)?
+    step(["blood", "build", "checks", "-o", "run-checks"], folder)?
+
+    let port = variable("PORT", "8137")
+    let chrome = variable("CHROME", "google-chrome")
+    let profile = temporary()?
+    defer { let _ = try remove_if_there(profile) }
+    let server = started([std.path.join(work, "local/bin/veintap"), "serve", page.clone(), "--port", port.clone()], profile)?
+    defer { (move server).abort() }
+    let browser = started([chrome.clone(), "--headless", "--remote-debugging-port=0", "--user-data-dir=$profile/chrome", "--no-first-run", "--enable-unsafe-swiftshader", "about:blank"], profile)?
+    defer { (move browser).abort() }
+    let written = std.path.join(profile, "chrome/DevToolsActivePort")
+    let lines: Vec<str> = []
+    for _ in 0..CHROME_ATTEMPTS {
+        if std.sys.Fs.exists(written)? { lines = std.sys.Fs.read_text(written)?.lines() }
+        if lines.len() >= 2 { break }
+        std.time.sleep(std.time.millis(PAUSE_MS))
+    }
+    if lines.len() < 2 { fail Failed { message: "Chrome did not start" } }
+    step([std.path.join(folder, "run-checks"), "ws://127.0.0.1:${lines[0]}${lines[1]}", "http://localhost:$port/"], folder)?
+}
+
+/// Tests `packages/page`, with a program that tries everything in it.
+fn page_tests(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("page")?
+    let _ = own_veintap(root, work)?
+    let program = std.path.join(work, "program")
+    let page = std.path.join(work, "page")
+    let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
+    let _ = sync(std.path.join(root, "packages/page"), std.path.join(program, "page"), ["package.lock", "test"])?
+    let _ = sync(std.path.join(root, "packages/page/test/app"), std.path.join(program, "app"), ["package.lock"])?
+    write(std.path.join(program, "workspace.blood"), workspace_text(["page", "app"], version, ""))?
+    std.sys.Fs.make_dir_all(page)?
+    for (from, name) in [("test", "index.html"), ("js", "page.js")] { let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/page/$from/$name"), std.path.join(page, name))? }
+    step(["blood", "pkg", "lock"], program)?
+    step(["blood", "lint"], program)?
+    step(island("veintap.page_test.root", std.path.join(page, "app.wasm")), program)?
+    in_chrome(root, work, page, "packages/page/test/checks")?
+}

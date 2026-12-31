@@ -32,7 +32,7 @@ priv fn build(from: str, parts: str, out: str, revision: str) needs { std.sys.Fs
 
     let links = Links {
         css: site.add_asset("styles.css", "$from/styles.css")?,
-        script: site.add_asset("page.js", "$from/page.js")?,
+        script: site.url("/program/start.js"),
         gpu_script: site.add_asset("blood-gpu.js", "$parts/blood-gpu.min.js")?,
         islands: site.add_asset("demo.wasm", "$parts/demo.wasm")?,
         picker: site.url("/picker/veintap.js"),
@@ -46,6 +46,7 @@ priv fn build(from: str, parts: str, out: str, revision: str) needs { std.sys.Fs
     for name in ["blood", "point", "menu"] { links.screens.push(std.text.from_utf8_lossy(std.sys.Fs.read("$from/page/screens/$name.txt")?)) }
     // These find each other by name, so they keep their names.
     for name in ["veintap.js", "demo.js", "veintap.wasm"] { site.add_raw_file("picker/$name", "$parts/$name")? }
+    for name in ["start.js", "page.js", "site.wasm"] { site.add_raw_file("program/$name", "$parts/$name")? }
     if std.sys.Fs.exists("$parts/canvas/demo.js")? {
         links.canvas = site.url("/canvas/demo.js")
         for file in std.sys.Fs.list("$parts/canvas")? { site.add_raw_file("canvas/${file.name}", "$parts/canvas/${file.name}")? }
@@ -75,7 +76,7 @@ priv fn count(text: str, part: str) -> u64 { text.split(part).len() - 1 }
 /// The lines of the site's own Blood source, without its tests.
 priv fn blood_lines(from: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
     let n: u64 = 0
-    for folder in ["page", "demo"] {
+    for folder in ["page", "demo", "program"] {
         for file in std.sys.Fs.list("$from/$folder")? {
             if !file.name.ends_with(".blood") || file.name.ends_with("_tests.blood") { continue }
             n += count(std.text.from_utf8_lossy(std.sys.Fs.read("$from/$folder/${file.name}")?), "\n")

@@ -286,7 +286,7 @@ priv fn draw_block(block: Block, clips: str, mut v: web.View<web.NoMsg>) {
     }
 }
 
-/// The still. page.js puts the video over it.
+/// The still. The page's program puts the video over it.
 priv fn draw_clip(name: str, about: str, clips: str, mut v: web.View<web.NoMsg>) {
     v.div { v =>
         v.class("clip")

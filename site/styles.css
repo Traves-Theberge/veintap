@@ -148,7 +148,7 @@ body::before { content: ""; position: absolute; z-index: -1; top: 0; left: 40px;
 .command__copy .icon { display: block; width: 20px; height: 20px; }
 .command__copy .command__done, .command__copy[data-copied] .command__idle { display: none; }
 .command__copy[data-copied] .command__done { display: block; }
-html:not([data-js]) :is(.command__copy, .theme) { visibility: hidden; }
+@media (scripting: none) { .command__copy, .theme { visibility: hidden; } }
 
 /* As high as the film before anything of it is there. */
 .film { position: relative; overflow: hidden; aspect-ratio: 16 / 9; border-width: 1px; border-radius: var(--lg); background: var(--canvas); }

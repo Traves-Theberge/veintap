@@ -54,7 +54,7 @@ test "the libraries are gathered by status" {
     ]
 }
 
-test "a clip in the guide is its still until page.js plays it" {
+test "a clip in the guide is its still until the page's program plays it" {
     let source = "[![A number, picked.](../film/clips/pick-one.webp)](https://a.b/guide/#pick-one)"
     assert veintap.site.blocks(source) == [.Clip("pick-one", "A number, picked.")]
     let html = veintap.site.guide_page(veintap.site.Links { clips: "/film/clips/" }, source).render()

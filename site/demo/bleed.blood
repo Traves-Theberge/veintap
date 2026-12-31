@@ -273,6 +273,8 @@ pub fn Bleed.form(mut b: Bleed, mut cmds: web.Cmds<Msg>) {
     shade("blood", FULL_VERT, "$WET$BLEED_MAIN", mut cmds)
 }
 
+pub fn Bleed.ask_again(b: Bleed, mut cmds: web.Cmds<Msg>) { if !b.film.is_empty() && !b.is_shaded { shade("blood", FULL_VERT, "$WET$BLEED_MAIN", mut cmds) } }
+
 /// The shader is ready: all is set up now, before the blood is needed.
 pub fn Bleed.shaded(mut b: Bleed, mut cmds: web.Cmds<Msg>) {
     b.is_shaded = true

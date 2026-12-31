@@ -41,7 +41,7 @@ priv const SPINNER: [str; 10] = ["·", "✢", "✳", "✶", "✻", "✽", "✻",
 priv const STORY_FRAME: u32 = 60
 priv const STORY_VIEW: u32 = 61
 priv const STORY_WIDE: u32 = 63
-/// A step of the hand, in page.js, is as long as its beat.
+/// A step of the hand, in the page's program, is as long as its beat.
 priv const PULSE_MS: f64 = 220.0
 
 pub fn Beat.ms(b: Beat) -> f64 {
@@ -100,7 +100,7 @@ pub fn Story.start(mut s: Story, mut cmds: web.Cmds<Msg>) {
     s.cue.start("stage", STORY_VIEW, mut cmds)
 }
 
-/// What page.js says: `copied` and the text, that the blood's shader is ready, or what `Cue.told` knows.
+/// What the page's program says: `copied` and the text, that the blood's shader is ready, or what `Cue.told` knows.
 pub fn Story.told(mut s: Story, text: str, mut cmds: web.Cmds<Msg>) -> bool {
     if text.starts_with("copied\n") {
         // Only the element's own line, as in a prompt. The comment is before it, and what is around it after.
@@ -111,6 +111,7 @@ pub fn Story.told(mut s: Story, text: str, mut cmds: web.Cmds<Msg>) -> bool {
         s.bleed.shaded(mut cmds)
         return false
     }
+    if text == ANYONE { s.bleed.ask_again(mut cmds) }
     match s.cue.told(text, mut cmds) {
         .Play => s.play(mut cmds),
         .Stop => cmds.port("stage", "stop"),
