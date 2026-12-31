@@ -49,6 +49,7 @@ fn site(root: str, lock: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process }
     let _ = std.sys.Fs.copy_file(lock, std.path.join(source, "package.lock"))?
     step(["blood", "pkg", "lock"], source)?
     step(["blood", "test", "site/page"], source)?
+    step(["blood", "test", "site/demo"], source)?
     step([veintap.clone(), "instrument", source.clone(), "-o", copy.clone(), "--no-picker"], work)? // the demo page loads it by itself
     step(["blood", "pkg", "lock"], copy)?
     step(island("veintap.demo.root", std.path.join(gathered, "demo.wasm")), copy)?

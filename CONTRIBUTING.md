@@ -75,6 +75,7 @@ The site builds to `dist/site`:
 
 ```bash
 ./scripts/blood.sh site
+CHROME=/path/to/chrome ./scripts/blood.sh site-tests    # uses it as a visitor would
 ```
 
 ## Before you open a pull request
