@@ -150,7 +150,7 @@ fn web_tests(root: str, only: [str]) needs { std.sys.Clock, std.sys.Env, std.sys
     let _ = sync(std.path.join(root, "tests/guide/shop"), shop, ["package.lock"])?
     step(["blood", "pkg", "lock"], shop)?
     step(island("counter.root", std.path.join(page, "assets/counter.wasm")), shop)?
-    let groups: Vec<Vec<str>> = [["keys", "page", "presence", "follow-1"], ["follow-2"], ["follow-3"], ["follow-4"]]
+    let groups: Vec<Vec<str>> = [["keys", "page", "presence", "follow-1", "api"], ["follow-2", "comments", "frames"], ["follow-3", "pick", "demo"], ["follow-4", "panels", "freeze"]]
     if !only.is_empty() { groups = [rest(only, 0)] }
     in_chrome(root, work, page, "packages/web/test/checks", Trial { server: .Some("packages/web/test/server"), groups: move groups })?
 }

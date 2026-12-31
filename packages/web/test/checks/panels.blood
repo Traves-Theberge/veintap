@@ -1,0 +1,162 @@
+/// What opens at an element: the comment, the context menu, and the label with its buttons.
+namespace checks
+
+const PATH: str = "src/main.blood:18:13"
+const ACTIVE_ROW: str = "hand.ui('#menu-list').getAttribute('aria-activedescendant')"
+const REFUSES: str = "document.execCommand = () => false; navigator.clipboard.writeText = () => Promise.reject(new Error('refused'))"
+
+fn panels(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("Enter opens a comment that goes before the context") { h.ends(try enter_comments(mut h)) }
+    if h.begins("the context menu copies the element or its path") { h.ends(try menu_copies(mut h)) }
+    if h.begins("the context menu: keyboard, sliding highlight, focus, and room at the edges") { h.ends(try menu_moves(mut h)) }
+    if h.begins("a menu row without a source is off") { h.ends(try menu_row_off(mut h)) }
+    if h.begins("a refused clipboard is reported, not hidden") { h.ends(try reports_refusal(mut h)) }
+    if h.begins("a click outside a comment asks first, and No keeps the text") { h.ends(try asks_first(mut h)) }
+    if h.begins("the label shows a slow copy, then Copied, and leads to the menu") { h.ends(try shows_slow_copy(mut h)) }
+    if h.begins("Retry copies after a refusal, and Ok lets go") { h.ends(try retries(mut h)) }
+    if h.begins("the label's arrow points at the pointer and the label stays in the window") { h.ends(try arrow_points(mut h)) }
+}
+
+fn enter_comments(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#reset")?
+    h.page.press("Enter")?
+    h.page.type_text("Make it <red>")?
+    h.page.press("Shift+Enter")?
+    h.page.type_text("and big")?
+    h.is("document.querySelector('#field').value", "typed text")?
+    h.page.press("Enter")?
+    h.copied("Make it <red>\nand big\n\n$RESET")?
+    h.hears("[]")?
+    h.clean()?
+}
+
+fn menu_copies(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.click_with("#reset", .Right)?
+    h.appears("#menu [role=\"menu\"]")?
+    h.is("hand.all('[role=\"menuitem\"] > span:first-child').map((el) => el.textContent)", "[\"Copy\",\"Comment\",\"Copy path\"]")?
+    h.is("hand.all('#menu .keys').map((el) => el.textContent)", "[\"Ctrl+C\",\"\"]")?
+    h.page.press("End")?
+    h.page.press("Enter")?
+    h.copied(PATH)?
+    h.hears("[]")?
+    h.start()?
+    h.click_with("#reset", .Right)?
+    h.click_ui("#item-0")?
+    h.copied(RESET)?
+    h.start()?
+    h.click_with("#inner", .Right)?
+    h.is("${only("#item-2")}.textContent", "Copy path of <button>")?
+}
+
+fn menu_moves(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("document.querySelector('#field').focus()")?
+    h.start_after(650)?
+    h.click_with("#reset", .Right)?
+    h.has_focus("menu-list")?
+    h.is(ACTIVE_ROW, "null")?
+    h.is("getComputedStyle(${only("#menu .rail")}).opacity", "0")?
+    h.page.press("ArrowDown")?
+    h.is(ACTIVE_ROW, "item-0")?
+    h.page.press("Tab")?
+    h.is(ACTIVE_ROW, "item-1")?
+    // It has 150 ms to get there. A busy computer draws the last frame later, so the time is read from the style.
+    h.is("getComputedStyle(hand.ui('#menu .rail')).transitionDuration.split(',').every((time) => parseFloat(time) <= 0.15)", "true")?
+    pause(150)
+    h.wait("hand.ui('#menu .rail').getAnimations().length === 0")?
+    h.lie_same(only("#menu .rail"), only("#item-1"), "x y width height", 1)?
+    let first = h.middle_of_ui("#item-0")?
+    h.page.move_to(first)?
+    h.is(ACTIVE_ROW, "item-0")?
+    h.click_with("#title", .Right)?
+    h.is("${only("#menu .line")}.textContent", "draw.button")?
+    h.page.press("Escape")?
+    h.is_picking(false)?
+    h.is("document.activeElement.id", "field")?
+    h.hears("[]")?
+
+    h.page.look(veintap.chrome.Look { width: 300, height: 160 })?
+    h.start_after(650)?
+    h.click_with("#reset", .Right)?
+    h.settled()
+    h.is("((box) => (box.x >= 0 && box.y >= 0 && box.x + box.width <= 300 && box.y + box.height <= 160 ? 'inside' : box))(hand.box(${only("#menu .panel")}))", "inside")?
+}
+
+fn menu_row_off(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.click_with("#orphan", .Right)?
+    h.is("${only("#item-2")}.matches(':disabled')", "true")?
+    h.is("${only("#item-0")}.matches(':disabled')", "false")?
+}
+
+fn reports_refusal(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run(REFUSES)?
+    h.start()?
+    h.click("#reset")?
+    h.appears("#retry")?
+    h.is("${only(".label .where")}.textContent", "Couldn't copy")?
+    h.clipboard("untouched")?
+    h.is_picking(true)?
+}
+
+fn asks_first(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#reset")?
+    h.page.press("Enter")?
+    h.page.type_text("Keep me")?
+    h.click("#title")?
+    h.has_focus("yes")?
+    h.is("${only("#label")}.textContent.includes('Discard?')", "true")?
+    h.click_ui("#no")?
+    h.has_focus("comment")?
+    h.is("${only("#comment")}.value", "Keep me")?
+    h.click("#title")?
+    h.page.press("Enter")?
+    h.is_picking(false)?
+    h.clipboard("untouched")?
+    h.hears("[]")?
+}
+
+fn shows_slow_copy(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("document.execCommand = () => false
+        const write = navigator.clipboard.writeText.bind(navigator.clipboard)
+        navigator.clipboard.writeText = (text) => new Promise((done) => (window.letGo = () => done(write(text))))")?
+    h.start()?
+    h.click("#reset")?
+    h.is("${only("#label .shimmer")}.textContent", "Copying…")?
+    h.run("window.letGo()")?
+    h.copied(RESET)?
+    h.click_ui("#more")?
+    h.appears("#menu")?
+    h.page.press("End")?
+    h.page.press("Enter")?
+    h.run("window.letGo()")?
+    h.copied(PATH)?
+}
+
+fn retries(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.real = document.execCommand.bind(document); $REFUSES")?
+    h.start()?
+    h.click("#reset")?
+    h.click_ui("#ok")?
+    h.counts("#retry", 0)?
+    h.click("#reset")?
+    h.appears("#retry")?
+    h.has_focus("retry")?
+    h.run("document.execCommand = window.real")?
+    h.page.press("Enter")?
+    h.copied(RESET)?
+}
+
+fn arrow_points(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    let right = h.spot("#title", "box.x + 200", "box.y + 5")?
+    h.page.move_to(right)?
+    h.frame()?
+    h.is("((gap) => (Math.abs(gap) <= 1 ? 'there' : gap))((({ x, width }) => x + width / 2 - ${right.0})(hand.box(${only("#label .arrow")})))", "there")?
+    let left = h.spot("#title", "box.x + 2", "box.y + 5")?
+    h.page.move_to(left)?
+    h.frame()?
+    h.is("((x) => (x >= 8 ? 'inside' : x))(hand.box(${only("#label .panel")}).x)", "inside")?
+}

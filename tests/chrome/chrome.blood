@@ -270,10 +270,10 @@ fn is_letter(name: str) -> bool {
 
 fn held_by(name: str) -> u32 { match name { "Alt" => 1, "Control" => 2, "Meta" => 4, "Shift" => 8, _ => 0 } }
 
-const NAMED: [(str, str, u32); 15] = [
+const NAMED: [(str, str, u32); 16] = [
     ("Shift", "ShiftLeft", 16), ("Control", "ControlLeft", 17), ("Alt", "AltLeft", 18), ("Meta", "MetaLeft", 91), ("Enter", "Enter", 13), ("Escape", "Escape", 27)
     ("Tab", "Tab", 9), ("Backspace", "Backspace", 8), ("Delete", "Delete", 46), (" ", "Space", 32), ("ArrowLeft", "ArrowLeft", 37), ("ArrowUp", "ArrowUp", 38)
-    ("ArrowRight", "ArrowRight", 39), ("ArrowDown", "ArrowDown", 40), ("/", "Slash", 191)
+    ("ArrowRight", "ArrowRight", 39), ("ArrowDown", "ArrowDown", 40), ("/", "Slash", 191), ("End", "End", 35)
 ]
 
 /// Where the key is, and the number that Windows gives it.

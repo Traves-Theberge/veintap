@@ -1,0 +1,231 @@
+/// The page's own object, `window.__VEINTAP__`, and the events that tell what happens.
+namespace checks
+
+/// What a call may be given, and a short name for the object.
+const CALL: str = "((picker, el) => picker"
+const WITH: str = ")(window.__VEINTAP__, (selector) => document.querySelector(selector))"
+const RECORD: str = "window.told = []
+    for (const name of 'activated deactivated hovered drag-started drag-ended comment-started comment-ended menu-opened element-selected copied copy-failed open-failed toolbar-changed'.split(' ')) {
+        window.addEventListener('veintap:' + name, ({ detail }) => window.told.push([name, detail]))
+    }"
+const TOLD: str = "window.told.splice(0).map(([name, detail]) => (detail.elements?.length ? name + ' ' + detail.elements.map((el) => el.id ?? el.tagName) : name))"
+const ADD_SOURCE: str = "{\"filePath\":\"src/main.blood\",\"lineNumber\":17,\"columnNumber\":13,\"componentName\":\"counter.draw\"}"
+
+fn api(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("picking is started, stopped and switched by calls, as often as you like") { h.ends(try calls_switch(mut h)) }
+    if h.begins("turned off, the toolbar is a tab and the keys start nothing") { h.ends(try turned_off(mut h)) }
+    if h.begins("elements are copied by a call, and nothing shows") { h.ends(try calls_copy(mut h)) }
+    if h.begins("an element's source, or that of the nearest one around it") { h.ends(try gives_source(mut h)) }
+    if h.begins("events tell what happens, in order, with the elements and their sources") { h.ends(try events_tell(mut h)) }
+    if h.begins("a listener may throw, or call the picker") { h.ends(try listener_throws(mut h)) }
+    if h.begins("options change at any time, and what isn't named stays") { h.ends(try options_change(mut h)) }
+    if h.begins("a script writes the copied text itself") { h.ends(try script_writes(mut h)) }
+    if h.begins("the toolbar's state is read, set, kept and told") { h.ends(try toolbar_state(mut h)) }
+    if h.begins("one picker to a page: a second start gives the first, and an ended one can't end the next") { h.ends(try one_picker(mut h)) }
+    if h.begins("a page that says so gets no picker") { h.ends(try no_picker(mut h)) }
+    if h.begins("one script can't change the object for the others, and a failing getContent copies nothing") { h.ends(try cannot_change(mut h)) }
+}
+
+/// Calls the page's object, as `getSource(el('#add'))`.
+fn Hand.does(mut h: Hand, call: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { let _ = h.js("$CALL.$call$WITH")? }
+fn Hand.gives(mut h: Hand, call: str, wanted: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { same(call, h.js("$CALL.$call$WITH")?, wanted)? }
+
+fn calls_switch(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for (name, is_on) in [("activate", true), ("activate", true), ("toggle", false), ("toggle", true), ("deactivate", false), ("deactivate", false), ("comment", true), ("comment", false)] {
+        h.does("$name()")?
+        same("isActive after $name", h.js("window.__VEINTAP__.isActive()")?, "$is_on")?
+    }
+    h.is_picking(false)?
+    h.does("comment()")?
+    h.click("#add")?
+    h.has_focus("comment")?
+    h.gives("getState().isCommenting", "true")?
+    h.clean()?
+}
+
+fn turned_off(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.does("activate()")?
+    h.does("setEnabled(false)")?
+    h.gives("isActive()", "false")?
+    h.gives("isEnabled()", "false")?
+    h.is("${only("#bar")}.classList.contains('folded')", "true")?
+    h.does("activate()")?
+    h.gives("isActive()", "false")?
+    h.does("setEnabled(true)")?
+    h.start()?
+}
+
+fn calls_copy(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.gives("copyElement(el('#add'))", "true")?
+    h.clipboard(ADD)?
+    h.gives("copyElement([el('#add'), el('#reset')])", "true")?
+    h.clipboard("$ADD\n$RESET")?
+    h.gives("getText(el('#reset'))", RESET)?
+    h.counts("#label", 0)?
+    for none in ["null", "el('#none')", "[]", "document.createElement('p')"] { h.gives("copyElement($none)", "false")? }
+    h.clipboard("$ADD\n$RESET")?
+    h.run(REFUSES)?
+    h.gives("copyElement(el('#add'))", "false")?
+    h.clean()?
+}
+
+fn gives_source(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.gives("getSource(el('#add'))", ADD_SOURCE)?
+    h.gives("getSource(el('#inner'))", ADD_SOURCE)?
+    h.gives("getSource(el('#orphan'))", "null")?
+    h.gives("getSource(null)", "null")?
+}
+
+fn events_tell(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run(RECORD)?
+    h.does("activate()")?
+    h.hover("#add")?
+    h.click("#add")?
+    h.copied(ADD)?
+    h.frame()?
+    h.is("window.told.map(([name]) => name)", "[\"activated\",\"hovered\",\"element-selected\",\"copied\",\"deactivated\"]")?
+    h.is("window.told[2][1].elements[0].element === document.querySelector('#add')", "true")?
+    // JSON leaves out what is undefined, and className is there all the same.
+    h.is("Object.keys(window.told[2][1].elements[0]).sort().join(' ')", "className columnNumber componentName element filePath id lineNumber tagName textContent")?
+    h.is("(({ tagName, id, className, textContent, filePath, lineNumber, columnNumber, componentName }) => [tagName, id, String(className), textContent, filePath, lineNumber, columnNumber, componentName])(window.told[2][1].elements[0])", "[\"button\",\"add\",\"undefined\",\"Add one\",\"src/main.blood\",17,13,\"counter.draw\"]")?
+    h.is("window.told[3][1].text", ADD)?
+    h.run("window.told = []")?
+    h.start()?
+    h.click_with("#reset", .Right)?
+    h.page.press("Enter")?
+    h.page.press("Escape")?
+    let title = h.middle("#title")?
+    h.start()?
+    h.drags(title, (title.0 + 40, title.1 + 5), 3)?
+    h.gives("getState().isDragging", "true")?
+    h.is("Object.keys(window.__VEINTAP__.getState().dragBounds)", "[\"x\",\"y\",\"width\",\"height\"]")?
+    h.page.press("Escape")?
+    h.page.release_mouse((title.0 + 40, title.1 + 5), .Left)?
+    h.page.press("Escape")?
+    h.is("$TOLD.filter((name) => !name.startsWith('hovered'))", "[\"activated\",\"menu-opened reset\",\"comment-started reset\",\"comment-ended\",\"deactivated\",\"activated\",\"drag-started\",\"drag-ended\",\"deactivated\"]")?
+}
+
+fn listener_throws(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.addEventListener('error', (event) => (event.preventDefault(), event.stopImmediatePropagation()))
+        window.addEventListener('veintap:hovered', () => { throw new Error('on purpose') })
+        window.addEventListener('veintap:hovered', async ({ detail }) => {
+            window.source = await window.__VEINTAP__.getSource(detail.elements[0].element)
+            window.__VEINTAP__.deactivate()
+        })")?
+    h.does("activate()")?
+    h.hover("#reset")?
+    h.frame()?
+    h.gives("isActive()", "false")?
+    h.is("window.source.lineNumber", "18")?
+}
+
+fn options_change(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.does("activate()")?
+    h.hover("#add")?
+    h.does("setOptions({ contextLines: 0 })")?
+    h.does("setOptions({ editorUrl: '/open?f={file}', toolbar: false })")?
+    h.gives("isActive()", "true")?
+    h.counts("#bar", 0)?
+    h.gives("getText(el('#add'))", "[<button id=\"add\">Add one</button> in counter.draw (at src/main.blood:17:13)]")?
+    h.click_with("#add", .Right)?
+    h.is("${only("#item-3")}.matches(':disabled')", "false")?
+    h.does("setOptions({ toolbar: true, contextLines: undefined })")?
+    h.counts("#bar", 1)?
+    h.gives("getText(el('#add'))", ADD)?
+}
+
+fn Hand.writes_by(mut h: Hand, body: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.run("window.__VEINTAP__.setOptions({ getContent: $body })")? }
+
+fn script_writes(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.writes_by("(elements, text) => elements.map((el) => el.id) + ': ' + text.split('\\n').length")?
+    h.start()?
+    h.click("#add")?
+    h.copied("add: 3")?
+    h.gives("copyElement([el('#add'), el('#reset')])", "true")?
+    h.clipboard("add,reset: 6")?
+    h.writes_by("() => undefined")?
+    h.start()?
+    h.click("#add")?
+    h.copied(ADD)?
+    h.writes_by("() => ''")?
+    h.gives("copyElement(el('#reset'))", "false")?
+    h.start()?
+    h.click("#reset")?
+    h.appears("#retry")?
+    h.page.press("Escape")?
+    h.page.press("Escape")?
+    // Nothing is written once picking has ended.
+    h.writes_by("() => new Promise((done) => (window.finish = () => done('too late')))")?
+    h.start()?
+    h.click("#reset")?
+    h.wait("window.finish")?
+    h.does("deactivate()")?
+    h.run("window.finish()")?
+    h.frame()?
+    h.clipboard(ADD)?
+    h.clean()?
+}
+
+fn toolbar_state(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.gives("getToolbarState()", "{\"edge\":\"bottom\",\"ratio\":0.5,\"collapsed\":false,\"enabled\":true,\"defaultAction\":\"copy\"}")?
+    h.run("window.states = []; window.end = window.__VEINTAP__.onToolbarStateChange((state) => window.states.push(state))")?
+    h.does("setToolbarState({ edge: 'left', ratio: 0.25 })")?
+    h.does("setToolbarState({ defaultAction: 'comment', enabled: false })")?
+    let last = "{\"edge\":\"left\",\"ratio\":0.25,\"collapsed\":true,\"enabled\":false,\"defaultAction\":\"comment\"}"
+    h.gives("getToolbarState()", last)?
+    h.is("window.states", "[{\"edge\":\"left\",\"ratio\":0.25,\"collapsed\":false,\"enabled\":true,\"defaultAction\":\"copy\"},$last]")?
+    h.is("localStorage.getItem('veintap-toolbar')", "left 2500 folded comment")?
+    h.run("window.end()")?
+    h.does("setToolbarState({ collapsed: false })")?
+    h.is("window.states.length", "2")?
+}
+
+fn one_picker(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.is("(async () => (await (await import('/veintap/veintap.js')).start({})) === window.__VEINTAP__)()", "true")?
+    h.is("(async () => {
+        const { start } = await import('/veintap/veintap.js')
+        const first = window.__VEINTAP__
+        window.inits = 0
+        window.addEventListener('veintap:init', ({ detail }) => (window.inits += detail === window.__VEINTAP__))
+        const late = first.getText(document.querySelector('#add'))
+        first.dispose()
+        const isGone = window.__VEINTAP__ === undefined && !document.querySelector('veintap-picker')
+        const afterwards = [await first.copyElement(document.querySelector('#add')), await first.getSource(document.querySelector('#add')), first.isActive(), typeof (await late)]
+        first.activate()
+        const next = await start({ toolbar: 'off' })
+        first.dispose()
+        return [isGone, afterwards, next === window.__VEINTAP__, window.inits, document.querySelectorAll('veintap-picker').length]
+    })()", "[true,[false,null,false,\"string\"],true,1,1]")?
+    h.does("activate()")?
+    h.gives("isActive()", "true")?
+    h.clean()?
+}
+
+fn no_picker(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.again()?
+    h.page.start_with(HELPERS)?
+    h.page.start_with("window.__VEINTAP_DISABLED__ = true")?
+    h.page.go("${h.origin}/")?
+    h.wait("document.readyState === 'complete' && document.querySelector('#page')")?
+    h.is("import('/veintap/veintap.js').then(({ ready }) => ready)", "null")?
+    h.is("document.querySelectorAll('veintap-picker').length", "0")?
+}
+
+fn cannot_change(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.is("(() => {
+        const picker = window.__VEINTAP__
+        const { activate } = picker
+        try { picker.activate = () => {} } catch {}
+        try { delete picker.close } catch {}
+        return picker.activate === activate && typeof picker.close === 'function'
+    })()", "true")?
+    h.run("const state = window.__VEINTAP__.getState()
+        state.elements.push(document.body)
+        state.toolbarState.edge = 'left'
+        window.__VEINTAP__.setOptions({ getContent: () => { throw new Error('on purpose') } })")?
+    h.gives("getToolbarState().edge", "bottom")?
+    h.gives("getState().elements.length", "0")?
+    h.gives("copyElement(el('#add'))", "false")?
+    h.clipboard("untouched")?
+    h.clean()?
+}

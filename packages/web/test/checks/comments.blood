@@ -1,0 +1,144 @@
+/// Comments: one after the other, their list, and what stays of them.
+namespace checks
+
+const WORDS: str = "hand.all('.note .words').map((el) => el.textContent)"
+const BOTH: str = "[\"Bigger\",\"Red\"]"
+
+fn comments(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("one comment follows the other, the toolbar counts them, and one copy takes them all") { h.ends(try counts_comments(mut h)) }
+    if h.begins("a comment in the list points at its element, and can be removed; clearing asks") { h.ends(try list_points(mut h)) }
+    if h.begins("comments are there after a reload, and still find their elements") { h.ends(try stay_after_reload(mut h)) }
+    if h.begins("a page without storage keeps its comments while it is open") { h.ends(try stay_without_storage(mut h)) }
+    if h.begins("the list works with the keyboard, and gives the focus back") { h.ends(try list_by_keys(mut h)) }
+    if h.begins("the next element is outlined at once, while the last one says Copied") { h.ends(try outlines_next(mut h)) }
+    if h.begins("Space opens a comment, also right after a click on the toolbar's button, and is typed in it") { h.ends(try space_opens(mut h)) }
+}
+
+fn Hand.writes_comment(mut h: Hand, words: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.appears("#comment")?
+    h.page.type_text(words)?
+    h.page.press("Enter")?
+    h.goes("#ask")?
+}
+
+fn Hand.comments_on(mut h: Hand, selector: str, words: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.click(selector)?
+    h.writes_comment(words)?
+}
+
+fn Hand.begins_comments(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.shown()
+    h.run("window.__VEINTAP__.comment()")?
+}
+
+fn two_comments(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.begins_comments()?
+    h.comments_on("#add", "Bigger")?
+    h.is("window.__VEINTAP__.isActive()", "true")?
+    h.comments_on("#reset", "Red")?
+    h.page.press("Escape")?
+    h.is("window.__VEINTAP__.isActive()", "false")?
+}
+
+fn Hand.count_says(mut h: Hand, wanted: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.is("${only("#count")}.textContent", wanted)? }
+
+fn copies_all(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.click_ui("#copyall")?
+    h.wait("hand.ui('#copyall')?.textContent.includes('Copied')")?
+    h.clipboard("Bigger\n\n$ADD\n\nRed\n\n$RESET")?
+}
+
+fn counts_comments(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.told = []; addEventListener('veintap:copied', ({ detail }) => window.told.push(detail.comments.map(({ text, elements }) => [text, ...elements.map(({ element, filePath }) => element.id + ' ' + filePath)])))")?
+    h.counts("#count", 0)?
+    two_comments(mut h)?
+    h.count_says("2")?
+    h.clipboard("Red\n\n$RESET")?
+    h.click_ui("#count")?
+    h.is(WORDS, BOTH)?
+    h.is("hand.all('.note .tag').map((el) => el.textContent)", "[\"draw.button\",\"draw.button\"]")?
+    copies_all(mut h)?
+    let (add, reset) = ("[\"Bigger\",\"add src/main.blood\"]", "[\"Red\",\"reset src/main.blood\"]")
+    h.is("window.told", "[[$add],[$reset],[$add,$reset]]")?
+    h.hears("[]")?
+    h.clean()?
+}
+
+fn list_points(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    two_comments(mut h)?
+    h.click_ui("#count")?
+    h.is("((box) => (box.x >= 0 && box.y >= 0 && box.x + box.width <= 900 && box.y + box.height <= 700 ? 'inside' : box))(hand.box(${only("#notes .panel")}))", "inside")?
+    let second = place(h.js("hand.middle(() => hand.all('.says')[1])")?)?
+    h.page.move_to(second)?
+    h.appears(".set rect.line")?
+    h.lie_same(only(".set rect.line"), "document.querySelector('#reset')", "x y width height", 1)?
+    h.click_ui(".remove")?
+    h.is(WORDS, "[\"Red\"]")?
+    h.count_says("1")?
+    h.click_ui("#clear")?
+    h.is(WORDS, "[\"Red\"]")?
+    h.click_ui("#clear")?
+    h.counts("#notes", 0)?
+    h.counts("#count", 0)?
+    h.reload()?
+    h.shown()
+    h.counts("#count", 0)?
+    h.clean()?
+}
+
+fn stay_after_reload(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    two_comments(mut h)?
+    h.reload()?
+    h.appears("#count")?
+    h.count_says("2")?
+    h.shown()
+    h.click_ui("#count")?
+    h.click_ui(".says")?
+    h.appears(".set rect.line")?
+    h.lie_same(only(".set rect.line"), "document.querySelector('#add')", "x y", 1)?
+    h.run("addEventListener('veintap:copied', ({ detail }) => (window.last = detail.comments.map((one) => one.elements[0].element.id)))")?
+    copies_all(mut h)?
+    h.is("window.last", "[\"add\",\"reset\"]")?
+    h.clean()?
+}
+
+fn stay_without_storage(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("Object.defineProperty(window, 'sessionStorage', { get: () => { throw new DOMException('no', 'SecurityError') } })")?
+    two_comments(mut h)?
+    h.count_says("2")?
+    h.clean()?
+}
+
+fn list_by_keys(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    two_comments(mut h)?
+    h.run("hand.ui('#count').focus()")?
+    h.page.press("Enter")?
+    h.appears("#notes")?
+    for key in ["Tab", "Tab", "Enter"] { h.page.press(key)? }
+    h.is(WORDS, "[\"Red\"]")?
+    h.page.press("Escape")?
+    h.counts("#notes", 0)?
+    h.has_focus("count")?
+    h.clean()?
+}
+
+fn outlines_next(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.begins_comments()?
+    h.comments_on("#add", "Bigger")?
+    h.hover("#reset")?
+    h.frame()?
+    h.counts("#flow rect.line", 1)?
+    h.is("${only(".label .where")}.textContent", "Copied")?
+    h.clean()?
+}
+
+fn space_opens(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.shown()
+    h.click_ui("#toggle")?
+    h.hover("#add")?
+    h.page.press(" ")?
+    h.writes_comment("Two words")?
+    h.clipboard("Two words\n\n$ADD")?
+    h.hears("[]")?
+    h.clean()?
+}

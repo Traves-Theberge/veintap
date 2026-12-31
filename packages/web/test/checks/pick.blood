@@ -1,0 +1,139 @@
+/// Pointing at elements: hovering, clicking and dragging.
+namespace checks
+
+const DIV_LINE: str = "\n  in counter.draw <div> (at src/main.blood:16:9)"
+const LABEL_LINE: str = "#label .line"
+const IDS: str = "navigator.clipboard.readText().then((text) => text.match(/^\\[<[^>]*>/gm).map((line) => line.match(/id=\"([^\"]*)\"/)[1]))"
+
+fn pick(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if h.begins("hover shows a highlight and a label with the function and the element") { h.ends(try hover_shows(mut h)) }
+    if h.begins("click copies, shows Copied, and the page receives no click") { h.ends(try click_copies(mut h)) }
+    if h.begins("an element with its own source copies in the contract's form") { h.ends(try copies_own_source(mut h)) }
+    if h.begins("a disabled button can be picked") { h.ends(try picks_disabled(mut h)) }
+    if h.begins("dragging selects by rectangle") { h.ends(try drag_selects(mut h)) }
+    if h.begins("a drag around a group takes what is in it, and shows that before") { h.ends(try drag_takes_group(mut h)) }
+    if h.begins("a small drag inside an element takes that element") { h.ends(try small_drag(mut h)) }
+    if h.begins("skips ignored elements and falls back to the element behind") { h.ends(try skips_ignored(mut h)) }
+    if h.begins("says when a source is unknown or belongs to an ancestor") { h.ends(try says_whose_source(mut h)) }
+    if h.begins("the highlight follows a scroll") { h.ends(try follows_scroll(mut h)) }
+}
+
+/// A place given from the box of an element of the page, as `box.x + 4, box.y + 4`.
+fn Hand.spot(mut h: Hand, selector: str, x: str, y: str) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { place(h.js("((box) => Math.round($x) + ' ' + Math.round($y))(hand.box(document.querySelector('$selector')))")?)? }
+
+fn Hand.label_says(mut h: Hand, wanted: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.is("${only(LABEL_LINE)}.textContent", wanted)? }
+
+fn hover_shows(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#reset")?
+    h.label_says("draw.button")?
+    h.lie_same("document.querySelector('#reset')", only("rect.line"), "x y width height", 3)?
+    // The label sits under the element.
+    h.is("((gap) => (gap >= 0 && gap < 20 ? 'under' : gap))(hand.box(${only("#label")}).y - document.querySelector('#reset').getBoundingClientRect().bottom)", "under")?
+    h.clean()?
+}
+
+fn click_copies(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.click("#inner")?
+    h.copied("[<em id=\"inner\">one</em> inside <button id=\"add\"> in counter.draw (ancestor's source, at src/main.blood:17:13)]$DIV_LINE$PAGE_LINE")?
+    h.hears("[]")?
+    h.goes("#label")?
+    h.click("#reset")?
+    if !h.events()?.contains("\"click:reset:\"") { fail veintap.chrome.Failed { message: "the page doesn't work again" } }
+    h.clean()?
+}
+
+fn copies_own_source(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    let add = h.spot("#add", "box.x + 4", "box.y + 4")?
+    h.page.click(add)?
+    h.copied(ADD)?
+}
+
+fn picks_disabled(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.click("#off")?
+    h.copied("[<button id=\"off\" disabled>Off</button> in counter.draw (at src/main.blood:19:13)]$DIV_LINE$PAGE_LINE")?
+}
+
+fn drag_selects(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    let from = h.spot("#title", "2", "box.y - 4")?
+    let to = h.spot("#prose", "300", "box.y + box.height + 3")?
+    h.drags(from, to, 4)?
+    h.frame()?
+    h.counts("rect.drag", 1)?
+    h.page.release_mouse(to, .Left)?
+    h.copied("[<h1 id=\"title\">Counter</h1> in counter.page (at src/main.blood:11:9)]$PAGE_LINE\n[<p id=\"prose\">Some prose to select.</p> in counter.page (at src/main.blood:12:9)]$PAGE_LINE")?
+    h.hears("[]")?
+    h.is("String(getSelection())", "")?
+}
+
+/// Drags from above an element to below it, this far outside. Gives where the mouse is, still pressed.
+fn Hand.drags_around(mut h: Hand, selector: str, room: i64) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let from = h.spot(selector, "box.x - $room", "box.y - $room")?
+    let to = h.spot(selector, "box.x + box.width + $room", "box.y + box.height + $room")?
+    h.drags(from, to, 4)?
+    h.frame()?
+    to
+}
+
+fn Hand.drops(mut h: Hand, at: (i64, i64)) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.release_mouse(at, .Left)?
+    h.wait("window.__VEINTAP__.isActive() === false")?
+}
+
+fn drag_takes_group(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("const cells = Array.from({ length: 9 }, (_, i) => '<button id=\"cell-' + i + '\" style=\"height:40px\"><i><b>' + i + '</b></i></button>').join('')
+        document.querySelector('#title').insertAdjacentHTML('beforebegin', '<div id=\"board\" style=\"display:grid;grid-template-columns:repeat(3,60px);gap:4px;margin:12px;width:max-content\">' + cells + '</div>')")?
+    h.start()?
+    let below = h.drags_around("#board", 3)?
+    h.counts(".inside", 9)?
+    let (cell, outline) = ("document.querySelector('#cell-4')", "hand.all('.inside')[4].querySelector('.line')")
+    h.lie_same(cell, outline, "x", 1)?
+    h.lie_same(cell, outline, "width", 2)?
+    h.drops(below)?
+    h.is(IDS, "[\"cell-0\",\"cell-1\",\"cell-2\",\"cell-3\",\"cell-4\",\"cell-5\",\"cell-6\",\"cell-7\",\"cell-8\"]")?
+    h.start()?
+    let under = h.drags_around("#buttons", 1)?
+    h.drops(under)?
+    h.is(IDS, "[\"add\",\"reset\",\"off\"]")?
+}
+
+fn small_drag(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    let from = h.spot("#prose", "box.x + 5", "box.y + 3")?
+    let to = h.spot("#prose", "box.x + 25", "box.y + 10")?
+    h.drags(from, to, 4)?
+    h.frame()?
+    h.counts(".inside", 1)?
+    h.drops(to)?
+    h.is("navigator.clipboard.readText().then((text) => text.slice(0, 15))", "[<p id=\"prose\">")?
+}
+
+fn skips_ignored(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#ignored")?
+    h.label_says("page.main")?
+}
+
+fn says_whose_source(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.click("#orphan")?
+    h.copied("[<p id=\"orphan\">Not from Blood</p> (source unknown)]")?
+    h.start()?
+    h.click("#broken")?
+    h.copied("[<p id=\"broken\">Broken attribute</p> inside <main id=\"page\"> in counter.page (ancestor's source, at src/main.blood:10:5)]")?
+}
+
+fn follows_scroll(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.start()?
+    h.hover("#row-a")?
+    h.label_says("row.p")?
+    let row = h.middle("#row-a")?
+    h.page.turn_wheel(row, (0, 24))?
+    h.wait("document.querySelector('#scroller').scrollTop >= 20")?
+    pause(150)
+    h.lie_same(only("rect.line"), "document.querySelector('#row-b')", "y", 3)?
+}
