@@ -9,7 +9,7 @@ const KEPT_OUT: [str; 5] = [".git", ".blood", "dist", "target", "package.lock"]
 
 fn variable(name: str, otherwise: str) -> str needs { std.sys.Env } { std.sys.Env.var_non_empty(name) ?? otherwise.clone() }
 
-pub fn blood(project: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+pub fn blood(project: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let home = std.sys.Env.var_non_empty("HOME") ?? fail Failed { message: "HOME is not set" }
     let cache = std.path.join(home, ".cache")
     let own = pinned(std.sys.Fs.read_text(std.path.join(project, "workspace.blood"))?)?
@@ -37,7 +37,7 @@ fn followed(path: str) -> str needs { std.sys.Fs } {
     at
 }
 
-fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let wanted = variable("VEINTAP_FREE_MB", "$FREE_MB")
     let need = std.num.parse_u64(wanted) catch { _ => fail Failed { message: "VEINTAP_FREE_MB is not a number: $wanted" } }
     while free_mb(std.sys.Fs.read_text("/proc/meminfo")?)? < need {

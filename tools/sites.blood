@@ -8,7 +8,7 @@ const CLOT_FILES: [str; 3] = ["index.html", "main.blood", "package.blood"]
 const OXY_POLICY: str = "default-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; form-action 'self'; base-uri 'self'"
 const OXY_STRICT: str = "$OXY_POLICY; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'"
 
-fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     match name {
         "guide" => guide(root)?
         "blood_clot" => clot_sites(root)?
@@ -18,7 +18,7 @@ fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, s
 }
 
 /// Serves the copies in `folder`, and runs the checks of tests/sites/checks called `group` on them.
-fn try_sites(root: str, work: str, folder: str, group: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn try_sites(root: str, work: str, folder: str, group: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let own = std.sys.Fs.resolve(folder)?
     in_chrome(root, work, own, "tests/sites/checks", Trial { server: .Some("tests/sites/server"), shared: ["packages/web/test/checks/hand.blood"], given: [own.clone()], groups: [[group.clone()]] })?
 }
@@ -36,7 +36,7 @@ fn instrumented(veintap: str, source: str, copy: str) needs { std.sys.Fs, std.sy
 }
 
 /// Two apps of blood-clot: our board, and the library's own counter. CLOT is a checkout at afe99ef.
-fn clot_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn clot_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let clot = checkout("CLOT", "ChandlerBaskins/blood-clot")?
     let work = work_folder("clot")?
     let veintap = own_veintap(root, work)?
@@ -70,7 +70,7 @@ fn build_clot(work: str, folder: str, app: str) needs { std.sys.Env, std.sys.Fs,
 
 /// Our page and those of Oxy's own examples. Oxy shows a page as it is, so there is nothing to compile. Its window needs C code with GTK
 /// and WebKit, which isn't built here. OXY is a checkout at 99cca4e.
-fn oxy_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn oxy_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let examples = std.path.join(checkout("OXY", "mysbryce/oxy")?, "examples")
     let work = work_folder("oxy")?
     let veintap = own_veintap(root, work)?
