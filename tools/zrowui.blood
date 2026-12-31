@@ -1,4 +1,4 @@
-/// ZrowUI has an engine of its own, with C code, so everything of it runs in a sandbox. It needs Blood 0.0.28.
+/// ZrowUI has an engine of its own, with C code, so everything of it runs in a sandbox. It needs Blood 0.0.28 or newer.
 namespace tools
 
 const ZROWUI: str = "packages/native-zrowui"
@@ -7,7 +7,7 @@ const ZROWUI_SAMPLE: str = "packages/native-zrowui/app/app.blood"
 /// Makes a workspace with ZrowUI, as published, and the marked copy of the sample.
 fn Bench.prepare_zrowui(mut b: Bench) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let from = b.library("https://github.com/StringNick/zrowui", "89558ecca6675d33ad66bcd8769820076c9b48fa")?
-    b.packages(["veintap", "index", "term", "native-core"])?
+    b.packages(["veintap", "index", "term", "native-core", "page"])?
     let _ = sync(std.path.join(b.root, ZROWUI), b.at(ZROWUI), ["package.lock"])?
     let _ = sync(std.path.join(from, "pkg"), b.at("library/pkg"), [])?
     for folder in [ZROWUI, "library/pkg"] {
@@ -32,7 +32,7 @@ fn Bench.zrowui(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, s
     b.prepare_zrowui()?
     for what in ["check", "lint"] {
         let command: Vec<str> = [what.clone()]
-        for part in ["mark", "marker", "adapter", "app", "web", "test"] { command.push("$ZROWUI/$part") }
+        for part in ["mark", "marker", "adapter", "app", "web", "host", "test"] { command.push("$ZROWUI/$part") }
         b.blood(command)?
     }
     b.blood(["test", "$ZROWUI/mark"])?
@@ -41,14 +41,13 @@ fn Bench.zrowui(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, s
     b.boxed_blood(command)?
 }
 
-/// Builds the sample as a page. VEINTAP_BUILD_FLAGS can replace `--opt z`: `--dev --symbols` builds faster and names functions in a crash.
-fn Bench.zrowui_sample(mut b: Bench) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+/// Builds the sample as a page in `out`. VEINTAP_BUILD_FLAGS can replace `--opt z`: `--dev --symbols` builds faster and names functions in a crash.
+fn Bench.zrowui_sample(mut b: Bench, out: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     b.prepare_zrowui()?
     let command: Vec<str> = ["build", "$ZROWUI/web", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "-o", "page.wasm"]
     for flag in variable("VEINTAP_BUILD_FLAGS", "--opt z").split(" ") { command.push(flag.clone()) }
     b.boxed_blood(command)?
-    let out = std.path.join(variable("VEINTAP_EXAMPLES_OUT", std.path.join(b.root, "dist/examples")), "zrowui")
+    step(island("$ZROWUI/host", "host.wasm"), b.work)?
     std.sys.Fs.make_dir_all(out)?
-    let _ = std.sys.Fs.copy_file(b.at("page.wasm"), std.path.join(out, "page.wasm"))?
-    for file in ["index.html", "host.js"] { let _ = std.sys.Fs.copy_file(b.at("$ZROWUI/web/$file"), std.path.join(out, file))? }
+    for (from, name) in [("page.wasm", "page.wasm"), ("host.wasm", "host.wasm"), ("$ZROWUI/web/index.html", "index.html"), ("packages/page/js/page.js", "page.js")] { let _ = std.sys.Fs.copy_file(b.at(from), std.path.join(out, name))? }
 }

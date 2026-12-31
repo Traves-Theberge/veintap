@@ -13,5 +13,10 @@
 <canvas id="surface" tabindex="0" aria-label="The ZrowUI sample"></canvas>
 <p>Click the page, then press Ctrl+C or Cmd+C to pick. Click a part to copy where it comes from.</p>
 <pre id="copy"></pre>
-<script type="module" src="host.js"></script>
+<script type="module">
+  import { start } from "./page.js";
+  const shared = {}, crash = (error) => { throw error; };
+  await start("host.wasm", crash, shared);
+  await start("host.wasm", crash, shared);
+</script>
 </html>
