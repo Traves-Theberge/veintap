@@ -34,7 +34,9 @@ layer Pages(folder: str, root: std.path.OsPath, hangs: str): http.App needs { st
             let asked = std.text.from_utf8_lossy(req.query())
             if !asked.is_empty() {
                 let text = std.sys.Fs.read_text(std.path.join(folder, "fixture.html")) catch { _ => return http.Response.status(404) }
-                answer = page(text.replace("veintap.js\"", "veintap.js\" ${asked.replace("=", "=\"").replace("&", "\" ")}\""))
+                let options = ""
+                std.url.decode_component(asked.replace("=", "=\"").replace("&", "\" "), mut options) catch { std.Malformed { .. } => return http.Response.status(400) }
+                answer = page(text.replace("veintap.js\"", "veintap.js\" $options\""))
             }
         }
         answer.with_header("content-security-policy", POLICY)

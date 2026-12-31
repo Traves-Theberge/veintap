@@ -16,8 +16,12 @@ pub fn main() -> u8 {
         for i in 2..args.len() {
             match args[i] {
                 "keys" => keys(mut h)
+                "kinds" => kinds(mut h)
+                "look" => look(mut h)
+                "open" => open(mut h)
                 "page" => page_checks(mut h)
                 "presence" => presence(mut h)
+                "toolbar" => toolbar(mut h)
                 _ => { std.sys.Stdio.eprintln("FAIL there are no checks called ${args[i]}"); h.failed += 1 }
             }
         }
