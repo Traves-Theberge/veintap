@@ -69,7 +69,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | [What works in our tests](../packages/native-bloodcell/README.md). Needs [a way in for tools](https://github.com/Traves-Theberge/veintap/issues/3) |
 | [Vein](https://github.com/atresnjo/vein), by atresnjo | In progress | Picking works in [a real Mac app](../packages/native-vein/README.md). [What it lacks](https://github.com/Traves-Theberge/veintap/issues/27): a try on a phone, first of all. Written for Blood 0.0.26 |
 | [bone-native](https://github.com/tuancookiez-hub/bone-native) | Planned | |
-| [ZrowUI](https://github.com/StringNick/zrowui) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/53) |
+| [ZrowUI](https://github.com/StringNick/zrowui) | Tested | [How to add it](../packages/native-zrowui/README.md) to an app with a frame loop of its own. Every component but `camera_view`, which needs a camera. Apps that start with its `run` need [more](https://github.com/Traves-Theberge/veintap/issues/75). ZrowUI needs Blood 0.0.28 |
 | [Flodd](https://github.com/herox215/flodd) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/54) |
 | [Spectrin](https://github.com/emmachase/spectrin) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/55) |
 | [HemoUI](https://github.com/bloodworksdev/hemoui) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/56) |

@@ -1,0 +1,11 @@
+/// Writes the development copy of a ZrowUI app, in which every view knows the call that made it.
+Package {
+    name: "veintap.zrowui.marker"
+    version: "0.4.0"
+    entry: "veintap.zrowui.marker.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "veintap.native", caps: [] }
+        Dep { name: "veintap.zrowui.mark", caps: [] }
+    ]
+}

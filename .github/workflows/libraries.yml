@@ -61,7 +61,12 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
-        adapter: [native-vein, native-ichor, native-blood-native, native-bloodcell, native-hemlock]
+        adapter: [native-vein, native-ichor, native-blood-native, native-bloodcell, native-hemlock, native-zrowui]
+        exclude:
+          # ZrowUI itself needs 0.0.28.
+          - { blood: 0.0.25, adapter: native-zrowui }
+          - { blood: 0.0.26, adapter: native-zrowui }
+          - { blood: 0.0.27, adapter: native-zrowui }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:

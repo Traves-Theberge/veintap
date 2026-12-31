@@ -1,0 +1,149 @@
+/// What the page calls. `host.js` is the other half.
+namespace veintap.zrowui.web
+
+struct Shown {
+    app: veintap.zrowui.sample.State
+    veintap: veintap.zrowui.Veintap
+}
+
+const KEY: std.hot.BoxKey<zrowui_wasm_runtime.WasmRunnerBox<Shown, veintap.zrowui.sample.Msg>> = std.hot.box_key<zrowui_wasm_runtime.WasmRunnerBox<Shown, veintap.zrowui.sample.Msg>>()
+
+fn draw(mut s: Shown) -> zrowui_ui.View<veintap.zrowui.sample.Msg> { s.veintap.over(veintap.zrowui.sample.page(mut s.app)) }
+
+fn update(mut s: Shown, move msg: veintap.zrowui.sample.Msg, move ev: zrowui_ui.UiEvent) { veintap.zrowui.sample.update(mut s.app, move msg, move ev) }
+
+fn settle(mut s: Shown, mut session: zrowui_ui.AppSession<veintap.zrowui.sample.Msg>) -> bool {
+    // The outline comes last: it goes around what the lists have settled on.
+    if veintap.zrowui.sample.settle(mut s.app, mut session) { return true }
+    s.veintap.settle(mut session)
+}
+
+fn with_page(work: (mut zrowui_wasm_runtime.WasmAppRunner<Shown, veintap.zrowui.sample.Msg>) -> i32) -> i32 needs { zrowui_wasm_runtime.WasmSlotC } {
+    let raw = zrowui_wasm_runtime.WasmSlotC.slot_get()
+    if raw == 0 { return 0 }
+    let .Claimed(ticket) = std.hot.try_box_ticket(raw, KEY) else { return 0 }
+    let (lease, held) = std.hot.box_open(move ticket)
+    let out = if held.slot.is_empty() { 0 } else { work(mut held.slot[0]) }
+    std.hot.box_restore(move lease, move held)
+    out
+}
+
+/// Whether Veintap keeps the event from the app.
+fn is_heard(mut r: zrowui_wasm_runtime.WasmAppRunner<Shown, veintap.zrowui.sample.Msg>, ev: zrowui_engine.HostInput) -> bool {
+    let heard = r.state.veintap.hear(mut r.sess, ev)
+    if heard { r.frame_dirty = true }
+    heard
+}
+
+@export("page_open")
+pub fn page_open(width: f32, height: f32, density: f32) -> i32 {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } {
+        let ground = zrowui_ui.Theme.dark().bg_canvas
+        let shown = Shown { app: veintap.zrowui.sample.State {}, veintap: .of([veintap.zrowui.mark.File { name: PATH, text: SOURCE }]) }
+        let made = try zrowui_wasm_runtime.WasmAppRunner.init<Shown, veintap.zrowui.sample.Msg>("Veintap in ZrowUI", width, height, density, true, ground, move shown)
+        let .Ok(runner) = move made else { return -1 }
+        match std.hot.try_box_new(zrowui_wasm_runtime.WasmRunnerBox.new<Shown, veintap.zrowui.sample.Msg>(move runner)) {
+            .Ok(raw) => { zrowui_wasm_runtime.WasmSlotC.slot_set(raw); 0 }
+            .Err(dropped) => { dropped.close(); -2 }
+        }
+    }
+}
+
+@export("page_resize")
+pub fn page_resize(width: f32, height: f32, density: f32) {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } { let _ = with_page() { mut r => { r.resize(width, height, density); 0 } } }
+}
+
+@export("page_tick")
+pub fn page_tick(now_ms: f64) -> i32 {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } { with_page() { mut r => r.tick(now_ms, draw, settle) } }
+}
+
+@export("page_pointer")
+pub fn page_pointer(kind: i32, x: f32, y: f32, button: i32, mods: i32) {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } {
+        let _ = with_page() { mut r =>
+            let what: zrowui_engine.HostInputKind = match kind { 1 => .PointerDown, 2 => .PointerUp, 3 => .PointerExit, _ => .PointerMove }
+            if !is_heard(mut r, zrowui_engine.HostInput.pointer(what, x, y, button.to_u32(), mods.to_u32(), 0)) { r.pointer(kind, x, y, button, mods, update) }
+            0
+        }
+    }
+}
+
+@export("page_wheel")
+pub fn page_wheel(x: f32, y: f32, dx: f32, dy: f32, mods: i32) -> i32 {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } { with_page() { mut r => if r.wheel(x, y, dx, dy, mods, update) { 1 } else { 0 } } }
+}
+
+@export("page_key")
+pub fn page_key(is_down: i32, code: i32, mods: i32) -> i32 {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } {
+        with_page() { mut r =>
+            let name = match code { 13 => "Enter", 27 => "Escape", 37 => "ArrowLeft", 38 => "ArrowUp", 39 => "ArrowRight", 40 => "ArrowDown", 67 => "c", _ => "" }
+            let what: zrowui_engine.HostInputKind = if is_down != 0 { .KeyDown } else { .KeyUp }
+            if is_heard(mut r, zrowui_engine.HostInput.key_press(what, name, 0, mods.to_u32(), 0)) { return 1 }
+            r.key(is_down, code, mods, update)
+            0
+        }
+    }
+}
+
+@export("page_text")
+pub fn page_text(bytes: [u8]) {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } {
+        let text = std.text.from_utf8_lossy(bytes)
+        let _ = with_page() { mut r => { if !r.state.veintap.picker.is_active { r.text(text, update) }; 0 } }
+    }
+}
+
+/// How many bytes of `text` there are. They are in `out` when they fit.
+fn give(text: str, mut out: [u8]) -> i32 {
+    let bytes = std.bytes.of_str(text)
+    if bytes.len() <= out.len() { for i in 0..bytes.len() { out[i] = bytes[i] } }
+    bytes.len().to_i32()
+}
+
+/// What a click has copied since the last call.
+@export("page_copy")
+pub fn page_copy(mut out: [u8]) -> i32 {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } {
+        let copy = ""
+        let _ = with_page() { mut r => { copy = r.state.veintap.take_copy() ?? ""; 0 } }
+        give(copy, mut out)
+    }
+}
+
+/// What the outline is around: left, top, width, height, label.
+@export("page_target")
+pub fn page_target(mut out: [u8]) -> i32 {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } {
+        let text = ""
+        let _ = with_page() { mut r =>
+            if r.state.veintap.picker.mark(veintap.zrowui.shot(mut r.sess)) is .Some(mark) { text = "${mark.rect.x}\t${mark.rect.y}\t${mark.rect.w}\t${mark.rect.h}\t${mark.label}" }
+            0
+        }
+        give(text, mut out)
+    }
+}
+
+/// Everything that shows, for the check in `sweep.mjs`: the part of it that can be seen, its call, its text, and whether it is ZrowUI's own.
+@export("page_parts")
+pub fn page_parts(mut out: [u8]) -> i32 {
+    provide { zrowui_wasm_runtime.WasmRuntimeC } {
+        let text = ""
+        let _ = with_page() { mut r =>
+            let shot = veintap.zrowui.shot(mut r.sess)
+            for i in 0..shot.items.len() {
+                let .Some(seen) = shot.visible(i) else { continue }
+                let place = ""
+                if !shot.items[i].sites.is_empty() {
+                    let at = shot.items[i].sites[0].to_u64()
+                    place = "${r.state.veintap.picker.source.index.sites[at].line}:${r.state.veintap.picker.source.index.sites[at].call}"
+                }
+                text.push("${seen.x}\t${seen.y}\t${seen.w}\t${seen.h}\t$place\t${shot.items[i].tag}\t${shot.items[i].label}\t${shot.items[i].parent ?? i}\n")
+            }
+            0
+        }
+        give(text, mut out)
+    }
+}

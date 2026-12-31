@@ -26,6 +26,8 @@ Some libraries are built from a changed copy. The build fetches the library and 
 
 ichor, Oxy and jersco's Vein aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
 
+ZrowUI has an engine of its own, so [its sample](../packages/native-zrowui/README.md#try-it) is built apart from these.
+
 ## Build one
 
 You need what [CONTRIBUTING.md](../CONTRIBUTING.md) lists, and git. From the repo's folder, on Linux or WSL:
