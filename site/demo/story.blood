@@ -22,6 +22,7 @@ pub struct Story {
     pub bleed: Bleed = Bleed {}
     priv ticks: u64 = 0
     priv has_frame: bool = false
+    priv has_written: bool = false
 }
 
 pub const PROMPT: str = "make this bleed"
@@ -108,6 +109,10 @@ pub fn Story.told(mut s: Story, text: str, mut cmds: web.Cmds<Msg>) -> bool {
     }
     if text == SHADED {
         s.bleed.shaded(mut cmds)
+        return false
+    }
+    if text == WRITTEN {
+        s.has_written = true
         return false
     }
     if text == ANYONE { s.bleed.ask_again(mut cmds) }
@@ -218,7 +223,8 @@ pub fn Story.advance(mut s: Story, ms: f64, mut cmds: web.Cmds<Msg>) -> bool {
         is_changed = is_changed || ticks != s.ticks
         s.ticks = ticks
     }
-    if part < 1.0 { return is_changed }
+    let is_writing = s.beat == .Write && !s.has_written && s.beat_ms < WRITTEN_MS
+    if part < 1.0 || is_writing { return is_changed }
     if s.beat == .Rest {
         s.cue.is_playing = false
         s.cue.pass(mut cmds)
@@ -233,6 +239,7 @@ pub fn Story.is_working(s: Story) -> bool { s.beat is .Retreat | .Work | .Dismis
 priv fn Story.enter(mut s: Story, beat: Beat, mut cmds: web.Cmds<Msg>) {
     s.beat = beat
     s.beat_ms = 0.0
+    s.has_written = false
     match beat {
         .Travel => cmds.port("stage", "go .window__address ${beat.ms()}"),
         .Pick => cmds.port("stage", "pick"),
