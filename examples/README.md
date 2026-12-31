@@ -57,7 +57,7 @@ PLAYWRIGHT=/path/to/playwright-core node examples/live.mjs ui_kit
 
 ## Results
 
-The run on GitHub of 30 December 2026: everything passes on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28. The numbers are from 0.0.28. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
+The run on GitHub of 30 December 2026: everything passes on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28. Blood Material and Dracula need 0.0.26 or newer. The numbers are from 0.0.28. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
 
 | Library | Parts picked | Outlines within 0.5 px | Live checks | Known limits |
 |---|---|---|---|---|
@@ -70,7 +70,9 @@ The run on GitHub of 30 December 2026: everything passes on Blood 0.0.25, 0.0.26
 | bloodcn | 319 of 319 | 133 of 133 | 42 of 42 | 1 on 0.0.25 |
 | TOTEMui | 337 of 337 | 178 of 178 | 42 of 42 | - |
 | Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |
+| Blood Material | 257 of 257 | 161 of 161 | 42 of 42 | - |
+| Dracula | 262 of 262 | 141 of 141 | 42 of 42 | - |
 
-Together that is 2,611 parts. One known limit:
+Together that is 3,130 parts. One known limit:
 
 - bloodcn, on Blood 0.0.25: the check "a checkbox says whether it's checked" can't pass, because shadcn.checkbox gives its state to a row, and ui takes it from a button only.

@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.3.0)
+
 ### Added
 
 - [Blood Material](https://github.com/sargunv/blood-material) and [Dracula](https://github.com/sinhong2011/dracula) are supported. Each has a sample app, and every component is tested. Both need Blood 0.0.26 or newer.
@@ -196,7 +200,8 @@ The first public version.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.5...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.3.0...main
+[0.3.0]: https://github.com/Traves-Theberge/veintap/compare/v0.2.5...v0.3.0
 [0.2.5]: https://github.com/Traves-Theberge/veintap/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Traves-Theberge/veintap/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Traves-Theberge/veintap/compare/v0.2.2...v0.2.3
