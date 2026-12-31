@@ -10,11 +10,13 @@ const USAGE: str = """
 usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a copy of the project
        tools exec COMMAND ARGS..      any other command
        tools native NAME [OPTIONS]    tests the adapter of a library with a renderer of its own
+       tools compat NAME [OPTIONS]    tests the picker with a library made with `ui`
        tools pin FOLDER VERSION       pins a copy of the project to a version of Blood
        tools fetch URL REVISION       downloads a commit once and prints its folder
        tools embed NAMESPACE FILE..   prints a Blood file that holds the text of each file
        tools older-vein FOLDER        changes atresnjo's Vein for Blood 0.0.25
        tools add-blood-native APP [FILE..]   puts the picker in an app made with blood-native
+       tools add-vein-ui ENGINE       puts the picker in a copy of Vein UI's engine
 """
 
 pub fn main() -> u8 {
@@ -44,6 +46,8 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys
         "embed" => { if args.len() < 3 { fail Failed { message: USAGE } }; std.sys.Stdio.write_out(embedded(args[1], ".", rest(args, 2))?)? }
         "older-vein" => { if args.len() != 2 { fail Failed { message: USAGE } }; older_vein(args[1])? }
         "add-blood-native" => { if args.len() < 2 { fail Failed { message: USAGE } }; add_blood_native(args[1], rest(args, 2))? }
+        "compat" => { if args.len() < 2 { fail Failed { message: USAGE } }; compat(root, args[1], rest(args, 2))? }
+        "add-vein-ui" => { if args.len() != 2 { fail Failed { message: USAGE } }; add_vein_ui(std.sys.Env.var_non_empty("VEINTAP_ROOT") ?? root.clone(), args[1])? }
         _ => { return false }
     }
     true
@@ -63,6 +67,21 @@ pub fn rest(args: [str], from: u64) -> Vec<str> {
 
 /// Runs a command with this one's input and output, and returns its exit code as a shell would.
 pub fn run_in(argv: [str], cwd: str) -> u8 needs { std.sys.Process } fails { std.sys.IoError } {
+    let exit = std.sys.run_raw_inherit(raw(argv, cwd), std.sys.SpawnOptions { stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true })?
+    code_of(exit)
+}
+
+/// What a command said, its errors after the rest, and its exit code.
+struct Said { text: str, code: u8 }
+
+fn output(argv: [str], cwd: str) -> Said needs { std.sys.Process } fails { std.sys.IoError } {
+    let said = std.sys.run_bytes_batch([raw(argv, cwd)], 1)?
+    let text = std.text.from_utf8_lossy(said[0].stdout).clone()
+    text.push(std.text.from_utf8_lossy(said[0].stderr))
+    Said { text, code: code_of(said[0].status) }
+}
+
+fn raw(argv: [str], cwd: str) -> std.sys.RawCommand {
     let words: Vec<std.bytes.Bytes> = []
     for word in argv {
         let bytes = std.bytes.Bytes.new()
@@ -71,6 +90,7 @@ pub fn run_in(argv: [str], cwd: str) -> u8 needs { std.sys.Process } fails { std
     }
     let command = std.sys.RawCommand.new(move words)
     command.cwd = cwd.clone()
-    let exit = std.sys.run_raw_inherit(command, std.sys.SpawnOptions { stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true })?
-    match exit { .Code { code } => code, .Signal { number } => 128u8 + number, .Unknown => 1 }
+    command
 }
+
+fn code_of(exit: std.sys.Exit) -> u8 { match exit { .Code { code } => code, .Signal { number } => 128u8 + number, .Unknown => 1 } }

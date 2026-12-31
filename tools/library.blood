@@ -1,10 +1,13 @@
 /// What the tests of libraries share: getting a library, changing a copy of it, and a workspace around it.
 namespace tools
 
+const BLOOD_URL: str = "https://github.com/anomalyco/blood"
+const BLOOD_26: str = "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
+
 /// Where the copies and downloads of these tests are kept.
 fn work_folder(kind: str) -> str needs { std.sys.Env } fails { Failed } {
     let home = std.sys.Env.var_non_empty("HOME") ?? fail Failed { message: "HOME is not set" }
-    variable("VEINTAP_NATIVE_WORK", std.path.join(home, ".cache/veintap-$kind"))
+    variable("VEINTAP_${kind.to_upper()}_WORK", std.path.join(home, ".cache/veintap-$kind"))
 }
 
 /// Downloads that commit once and returns its folder. Runs nothing from it.
@@ -23,10 +26,9 @@ pub fn fetch(work: str, url: str, revision: str) -> str needs { std.sys.Fs, std.
 
 /// `text` with every match of `pattern` replaced. In `by`, `$1` is the first group. A pattern with `(?m)` has `^` and `$` for each line.
 pub fn replaced(text: str, pattern: str, by: str) -> str fails { Failed, std.Malformed } {
-    let matcher = regex.Matcher.compile(pattern, regex.CompileOptions { budget: .Runtime }) catch { regex.Refused { .. } => fail Failed { message: "not a pattern: $pattern" } }
     let out = std.bytes.Bytes.new()
     let at: u64 = 0
-    for found in matcher.captures_all(text) {
+    for found in matcher(pattern)?.captures_all(text) {
         let whole = found.get(0) ?? continue
         out.push_str(text[at..whole.lo])
         regex.expand_template_into(by, text, found, mut out)
@@ -34,6 +36,10 @@ pub fn replaced(text: str, pattern: str, by: str) -> str fails { Failed, std.Mal
     }
     out.push_str(text[at..text.len()])
     std.text.Builder.from_bytes(move out)?.finish()
+}
+
+fn matcher(pattern: str) -> regex.Matcher fails { Failed } {
+    regex.Matcher.compile(pattern, regex.CompileOptions { budget: .Runtime }) catch { regex.Refused { .. } => fail Failed { message: "not a pattern: $pattern" } }
 }
 
 /// Makes these changes, patterns with what replaces them, in one file.

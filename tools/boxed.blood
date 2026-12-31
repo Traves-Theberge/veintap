@@ -1,0 +1,33 @@
+/// Runs the code of others apart from this computer.
+namespace tools
+
+const BWRAP: str = "/usr/bin/bwrap"
+
+/// The words that start a command in a sandbox. It sees only `work`, the toolchain, system files and a package cache, `packages`,
+/// and has no network, session or home. That cache has to be filled first, because the sandbox can't download.
+fn boxed(work: str, packages: str, command: [str]) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? fail Failed { message: "HOME is not set" }
+    let toolchain = parent(followed(which("blood")?))
+    std.sys.Fs.make_dir_all(packages)?
+    let out: Vec<str> = [BWRAP, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--ro-bind", "/usr", "/usr"]
+    for (from, to) in [("usr/bin", "/bin"), ("usr/lib", "/lib"), ("usr/lib64", "/lib64")] { for word in ["--symlink", from, to] { out.push(word.clone()) } }
+    for (how, path) in [("--ro-bind", "/etc/ld.so.cache"), ("--ro-bind-try", "/etc/alternatives"), ("--ro-bind-try", "/etc/fonts")] { for word in [how, path, path] { out.push(word.clone()) } }
+    for word in ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run", "--tmpfs", home] { out.push(word.clone()) }
+    for (how, from, to) in [("--ro-bind", toolchain, toolchain), ("--bind", work, work), ("--bind", packages, std.path.join(home, ".cache/blood"))] { for word in [how, from, to] { out.push(word.clone()) } }
+    for (name, value) in [("HOME", home.clone()), ("PATH", "$toolchain:/usr/bin"), ("LANG", "C.UTF-8"), ("BLOOD_TOOLCHAIN", "local"), ("BLOOD_JOBS", variable("BLOOD_JOBS", "4")), ("BLOOD_THREADS", variable("BLOOD_THREADS", "4"))] {
+        for word in ["--setenv", name, value] { out.push(word.clone()) }
+    }
+    out.push("--chdir")
+    out.push(work.clone())
+    for word in command { out.push(word.clone()) }
+    out
+}
+
+/// The file that a command's name stands for.
+fn which(name: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError } {
+    for folder in variable("PATH", "").split(":") {
+        let path = std.path.join(folder, name)
+        if !folder.is_empty() && std.sys.Fs.exists(path)? { return path }
+    }
+    fail Failed { message: "$name is not on the PATH" }
+}

@@ -1,0 +1,94 @@
+/// A library's own copy of `ui` can be older than 0.0.24, which added the scale of an element and a reader of its names, or have
+/// fewer roles. The copy of Veintap that is built against it does without.
+namespace tools
+
+struct OwnUi { text: str }
+
+fn OwnUi.read(folder: str) -> OwnUi needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let text = "\n"
+    for path in files(folder, [])? { if path.ends_with(".blood") { text.push(std.sys.Fs.read_text(path)?); text.push("\n") } }
+    OwnUi { text }
+}
+
+fn OwnUi.has(u: OwnUi, words: str) -> bool { u.text.contains(words) }
+
+fn OwnUi.has_line(u: OwnUi, pattern: str) -> bool fails { Failed } { matcher("(?m)^$pattern")?.is_match(u.text) }
+
+/// Fits the packages in `work`/packages to the library's `ui`.
+fn OwnUi.fit(u: OwnUi, work: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let packages = std.path.join(work, "packages")
+    for entry in std.sys.Fs.list(packages)? {
+        if !(entry.kind is .Dir) { continue }
+        let folder = std.path.join(packages, entry.name)
+        remove_tests(folder, false)?
+        if std.sys.Fs.exists(std.path.join(folder, "package.blood"))? { edit(std.path.join(folder, "package.blood"), [("(?m)^ *test_deps:.*\\n", "")])? }
+    }
+    let picker: Vec<(str, str)> = []
+    if !u.has("fn SemTree.name_bytes") { picker.push(("\\.name_bytes\\(\\)", ".bytes")) }
+    for role in ["RadioButton", "Image", "Dialog", "Heading"] {
+        if !u.has_line(" *$role,?$$")? { picker.push((" \\| \\.$role\\b", "")); picker.push(("(?m)^ *\\.$role => .*\\n", "")) }
+    }
+    if !u.has("enum Glass") { picker.push((" \\|\\| !\\(s\\.glass is ui\\.Glass\\.Flat\\)", "")) }
+    if !u.has("const MARK_CLICK_LABEL") { picker.push(("mark\\.extra != ui\\.engine\\.MARK_CLICK_LABEL", "true")) }
+    if !u.has("    vibrancy: bool") { picker.push(("\\|\\| s\\.vibrancy ", "")) }
+    if !u.has("    frost: f32") { picker.push(("\\|\\| s\\.frost > 0\\.0 ", "")) }
+    let has_scale = u.has("fn Shown.scale_at")
+    if !has_scale { picker.push(("w\\.slab\\.shown\\.scale(?:_y)?_at\\([a-z]*\\)", "1.0")); picker.push(("\\bitem\\.scale\\b", "1.0")) }
+    edit_all(std.path.join(packages, "veintap"), ".blood", picker)?
+    if u.has_line("    Fit\\b")? { edit(std.path.join(packages, "veintap/format.blood"), [("(?m)^( *)\\.Surface \\{ \\.\\. \\} => \"surface\"", "$${0}\n$${1}.Fit { .. } => \"fit\"")])? }
+    for path in files(std.path.join(packages, "overlay"), [])? {
+        if !path.ends_with(".blood") { continue }
+        if !u.has("stretch_finish_all") { edit(path, [("(?m)^.*w\\.eph\\.stretch_finish_all\\(.*\\n", "")])? }
+        if !has_scale { write(path, without_fields(std.sys.Fs.read_text(path)?))? }
+    }
+}
+
+/// Takes `ui` from the workspace, where the library's copy is, in place of Blood's.
+fn use_own_ui(package: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    edit(package, [("(?m)^(.*name: \"ui(?:\\.web)?\".*?) source: \\.Blood,", "$${1}"), ("(?m)^(.*name: \"ui\".*?), allow_callbacks: \\[[^\\]]*\\]", "$${1}")])?
+}
+
+/// `text` without the fields `scale`, `anchor_x` and `anchor_y` of its struct literals.
+fn without_fields(text: str) -> str {
+    let out = ""
+    let kept: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        if text[at..text.len()].starts_with(",") || text[at..text.len()].starts_with("\n") {
+            if field_end(text, at + 1) is .Some(end) { out.push(text[kept..at]); kept = end; at = end; continue }
+        }
+        at += 1
+        while at < text.len() && !text.is_char_boundary(at) { at += 1 }
+    }
+    out.push(text[kept..text.len()])
+    out.replace(", scale }", " }")
+}
+
+/// Where the value of such a field ends, when one starts at `from`.
+fn field_end(text: str, from: u64) -> Option<u64> {
+    let bytes = text.as_bytes()
+    let at = from
+    while at < bytes.len() && is_space(bytes[at]) { at += 1 }
+    let name_end: Option<u64> = .None
+    for name in ["scale: ", "anchor_x: ", "anchor_y: "] { if starts(bytes, at, name) { name_end = .Some(at + name.len()) } }
+    let start = name_end?
+    // A field that is declared, and not given a value.
+    if starts(bytes, start, "f32") || starts(bytes, start, "Option") { return .None }
+    at = start
+    let depth: u64 = 0
+    while at < bytes.len() {
+        let byte = bytes[at]
+        if byte == b'(' || byte == b'{' { depth += 1 } else if byte == b')' || byte == b'}' { if depth == 0 { break }; depth -= 1 } else if depth == 0 && (byte == b',' || byte == b'\n') { break }
+        at += 1
+    }
+    if at == start || at >= bytes.len() || bytes[at] == b')' { .None } else { .Some(at) }
+}
+
+fn is_space(byte: u8) -> bool { byte == b' ' || byte == b'\n' || byte == b'\t' || byte == b'\r' }
+
+fn starts(bytes: [u8], at: u64, word: str) -> bool {
+    let wanted = word.as_bytes()
+    if at + wanted.len() > bytes.len() { return false }
+    for i in 0..wanted.len() { if bytes[at + i] != wanted[i] { return false } }
+    true
+}

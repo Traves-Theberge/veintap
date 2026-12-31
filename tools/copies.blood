@@ -1,0 +1,193 @@
+/// The libraries that are tested, and built as samples, from a changed copy, because they don't build as published. Each says
+/// where its code is, and `change` edits a throwaway copy of it.
+namespace tools
+
+struct Copied {
+    url: str
+    revision: str
+    /// The packages of the copy that the workspace takes in.
+    members: Vec<str>
+    /// The folder of the library's own copy of `ui`, which Veintap is then built against.
+    own_ui: str = ""
+    /// The library has C code, which is compiled and run without network, session or home.
+    is_boxed: bool = false
+    /// Leaves the overlay out, where that copy of `ui` can't run it: only picking is tested.
+    is_core: bool = false
+    /// Adds the dependencies that a newer Blood wants to see.
+    does_declare: bool = false
+    /// A test that may take three minutes.
+    slow: str = ""
+}
+
+const SIZE_NAME: (str, str) = ("\\bui\\.app\\.Size\\b", "ui.Size")
+const DEPS: str = "deps: ["
+
+/// How the library `name` is copied, or nothing when it is tested as published.
+fn copied(name: str, is_newer: bool, version: str) -> Option<Copied> fails { Failed } {
+    match name {
+        "bloody" => .Some(Copied { url: "https://github.com/hackrlabsinc/bloody-ui", revision: "6e3c4cf4d4d8f5dd2d22c388d48aae439732d8d2", members: ["lib"] })
+        "buk" => .Some(Copied { url: "https://github.com/NoxLoveYa/blood-ui-kit", revision: "04e93ffa46e459d35316af36ac104e5e0c6fbcba", members: ["kit"], is_boxed: true, does_declare: is_newer })
+        "cosmospan" => .Some(Copied { url: "https://github.com/cosmospan/vein", revision: "8faace1d04fc8ca39e1b8612f278a78dae5e0fd3", members: ["cosmospan"] })
+        "ichor" => .Some(Copied { url: "https://github.com/flazouh/ichor", revision: "1349c1507cfced91e7134d9c83af800c10b611b1", members: ["ichor"], is_boxed: true, does_declare: is_newer })
+        "nako" => .Some(Copied {
+            url: "https://github.com/QuillDev/nako-ui"
+            // Its newest code, which Nako Native has too, is for Blood 0.0.27. For older ones, the commit of our update.
+            revision: if is_before(version, "0.0.27")? { "e61dc907d362d12b889d5338ad853016d88b330d" } else { "805b777475d39c1f37136169caee79899c1cb3a9" }
+            members: ["kit/ui", "kit/abi", "kit/authority", "kit/doc", "kit/handoff", "kit/render_plan", "kit/tokens", "ui"]
+            own_ui: "kit/ui", is_boxed: true, does_declare: is_newer
+        })
+        "oxy" => .Some(Copied { url: "https://github.com/mysbryce/oxy", revision: "99cca4ea03a394a5c1cd25d42b9535db0156aeac", members: ["pkg/oxy", "pkg/oxy/style", "pkg/oxy/native"], is_boxed: true, does_declare: is_newer })
+        "totem" => .Some(Copied { url: "https://github.com/Traves-Theberge/blood-totem", revision: "ab1b8e6057cbd0cb7a63a5d65065c7c667940d3c", members: ["."] })
+        "vein" => .Some(Copied {
+            url: "https://github.com/jersco/vein", revision: "35647d455bd61bfa4c6519c9ccde95b8cea2c347", members: ["pkg/**"], own_ui: "pkg/ui", is_boxed: true, is_core: true, does_declare: is_newer
+            slow: "veintap.compat.vein.pages.tests.every component of Vein is named, wherever it is picked"
+        })
+        "vein_ui" => .Some(Copied {
+            url: "https://github.com/pyro-swift/vein-ui", revision: "53584d2f967403f4595b2697ddeea80cd24dc83e", own_ui: "pkg/ui", does_declare: is_newer
+            members: ["engine", "pkg/abi", "pkg/color", "pkg/gpu", "pkg/motion", "pkg/ui", "pkg/ui/authority", "pkg/ui/doc", "pkg/ui/handoff", "pkg/ui/render_plan", "pkg/ui/tokens"]
+        })
+        _ => .None
+    }
+}
+
+/// Changes the copy of library `name` in folder `at`.
+fn change(root: str, name: str, at: str, is_newer: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    match name {
+        "bloody" => {
+            for gone in ["gallery", "www", "web", "lib/native"] { std.sys.Fs.remove_tree(std.path.join(at, gone))? }
+            remove_tests(std.path.join(at, "lib"), false)?
+            // Its C opens and drags windows, blurs behind them and shares the GPU. No component calls it, so none is compiled.
+            edit(std.path.join(at, "lib/package.blood"), [("(?m)^.*c_sources: \\[.*\\n", "")])?
+        }
+        "buk" => if is_newer {
+            // What Blood 0.0.26 renamed or asks for: https://github.com/anomalyco/blood/issues/11549 is why `bar` needs the bound.
+            edit(std.path.join(at, "kit/run.blood"), [
+                ("(?m)^( *)ui\\.dispatch_commit\\((mut w), move sink\\)$$", "$${1}ui.dispatch_enqueue($${2}, move sink)\n$${1}ui.start_refresh_draft($${2})")
+                ("mark\\.input_handler", "mark.input_mask != 0u16")
+            ])?
+            for file in ["entry", "colour"] { edit(std.path.join(at, "kit/$file.blood"), [("(mark_input_last|take_input_event)\\(mut v\\)", "$${1}(mut v, ui.InputMask.all())")])? }
+            for file in ["bar", "list"] { edit(std.path.join(at, "kit/$file.blood"), [("(?m)^pub fn (bar|list)<M>", "pub fn $${1}<M: std.Storable>")])? }
+            add_dep(std.path.join(at, "kit"), "Dep { name: \"ui.doc\", source: .Blood }")?
+        }
+        "cosmospan" => change_cosmospan(at)?
+        "ichor" => {
+            rename_motion(std.path.join(at, "ichor"))?
+            // `Rig`, its tool for tests, keeps the scene to itself, and an inspector has to see that.
+            edit(std.path.join(at, "ichor/core/rig.blood"), [("pub struct Rig<S, Msg> \\{ priv w: ", "pub struct Rig<S, Msg> { pub w: ")])?
+            if is_newer { edit_all(std.path.join(at, "ichor"), "", [SIZE_NAME])? }
+        }
+        "nako" => if is_newer {
+            // Blood 0.0.26 refuses these two without the bound: https://github.com/anomalyco/blood/issues/11549
+            edit(std.path.join(at, "ui/controls.blood"), [("(?m)^pub fn press_at<Msg>", "pub fn press_at<Msg: std.Storable>")])?
+            edit(std.path.join(at, "ui/sheet.blood"), [("(?m)^pub fn sheet<Msg: std\\.Clone>", "pub fn sheet<Msg: std.Clone + std.Storable>")])?
+        }
+        "oxy" => if is_newer { edit_all(std.path.join(at, "pkg/oxy"), ".blood", [SIZE_NAME])? }
+        "totem" => {
+            std.sys.Fs.remove_tree(std.path.join(at, "gallery"))?
+            // Batches name files from the root of the workspace, which is another one here.
+            edit(std.path.join(at, "package.blood"), [("(?m)^    batches: \\[[\\s\\S]*?^    \\].*\\n", "")])?
+        }
+        "vein" => change_vein(at)?
+        "vein_ui" => change_vein_ui(root, at)?
+        _ => fail Failed { message: "no changes for $name" }
+    }
+}
+
+/// Vein is copied into an app, in the app's own namespace. Here its files are a package, so that they stay out of this repository.
+fn change_cosmospan(at: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let to = std.path.join(at, "cosmospan")
+    std.sys.Fs.make_dir_all(to)?
+    let _ = std.sys.Fs.copy_file(std.path.join(at, "official/theme.blood"), std.path.join(to, "theme.blood"))?
+    let from = std.path.join(at, "official/components")
+    for entry in std.sys.Fs.list(from)? { if entry.name.ends_with(".blood") { let _ = std.sys.Fs.copy_file(std.path.join(from, entry.name), std.path.join(to, entry.name))? } }
+    keep_only(at, ["cosmospan"])?
+    edit_all(to, ".blood", [("(?m)^namespace app$$", "namespace cosmospan")])?
+    write(std.path.join(to, "package.blood"), COSMOSPAN)?
+}
+const COSMOSPAN: str = "Package {\n    name: \"cosmospan\"\n    version: \"0.5.0\"\n    deps: [\n        Dep { name: \"ui\", source: .Blood, allow_ffi: true, allow_callbacks: [\"blood_ui_live_relayout_cb\"] }\n    ]\n}\n"
+
+/// Its components, with the packages that they need and without its tools, plugins, apps and tests.
+/// `words_made` holds an app's translations: `vein` writes it for each app, and this one has none.
+fn change_vein(at: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let pkg = std.path.join(at, "pkg")
+    for entry in std.sys.Fs.list(pkg)? { if entry.kind is .Dir && !has(["abi", "color", "gpu", "markdown", "motion", "native", "ui", "vein"], entry.name) { std.sys.Fs.remove_tree(std.path.join(pkg, entry.name))? } }
+    for part in ["vein", "markdown"] {
+        remove_tests(std.path.join(pkg, part), true)?
+        edit(std.path.join(pkg, "$part/package.blood"), [("(?m)^.*test_deps.*\\n", "")])?
+    }
+    std.sys.Fs.make_dir_all(std.path.join(pkg, "words_made"))?
+    write(std.path.join(pkg, "words_made/package.blood"), "Package { name: \"words_made\" }\n")?
+    write(std.path.join(pkg, "words_made/words.blood"), "$WORDS_MADE\n")?
+}
+const WORDS_MADE: str = """
+namespace words_made
+
+pub fn tested() -> u32 { 0 }
+pub fn set_of(_app: str) -> u32 { 0 }
+pub fn number(_set: u32, _tag: str) -> u32 { 4294967294 }
+pub fn tag_of(_language: u32) -> str { "en" }
+pub fn look(_set: u32, _language: u32, text: str) -> str { text.clone() }
+"""
+
+/// The engine stands on Blood 0.0.26's `ui` with two patches of its own, which are Blood code only. This does what its
+/// scripts/prepare-blood26-portable.sh does, and then adds the picker to the engine.
+fn change_vein_ui(root: str, at: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = fetch(work_folder("examples")?, BLOOD_URL, BLOOD_26)?
+    for name in ["ui", "abi", "color", "gpu", "motion"] { let _ = sync(std.path.join(from, "pkg/$name"), std.path.join(at, "pkg/$name"), [], .All)? }
+    // Without the ceiling, git would take the patches for changes to a repository around this folder, and skip them.
+    for name in ["composite", "layout-environment"] { step(["env", "GIT_CEILING_DIRECTORIES=${parent(at)}", "git", "apply", "--whitespace=nowarn", "patches/blood-v0.0.26-$name.patch"], at)? }
+    edit(std.path.join(at, "pkg/ui/package.blood"), [("(?m)^    test_deps: \\[Dep.*\\n", "")])?
+    for part in ["pkg", "engine"] { remove_tests(std.path.join(at, part), true)? }
+    keep_only(at, ["engine", "pkg", "LICENSE"])?
+    add_vein_ui(root, std.path.join(at, "engine"))?
+}
+
+/// Adds Veintap to a copy of Vein UI's engine, for development only. Every change is marked `veintap`. It stops when the engine
+/// isn't as it knows it.
+fn add_vein_ui(root: str, engine: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let file = std.path.join(engine, "identity.blood")
+    let text = std.sys.Fs.read_text(file)?
+    if text.contains("veintap") { fail Failed { message: "Veintap is in this copy already" } }
+    for (old, new) in [
+        ("\nenum Message {", "\npub enum Message {")
+        ("\nstruct Model { ", "\npub struct Model { veintap: veintap.overlay.Grab = no_grab(), wakeup: ui.Wakeup = .Idle, ")
+        ("draw_portal(n, spec, m.environment, mut v) } }\n    }\n", "draw_portal(n, spec, m.environment, mut v) } }\n    }\n    m.veintap.paint(mut v)\n")
+        ("    let kind = t.scene.step_with(t.model, mut shell, text, draw_model)", "    let kind = t.step_with_veintap(mut shell, text)")
+        ("(t.pending_backing is .None) && t.scene.wants_frame_now() }", "(t.pending_backing is .None) && (t.scene.wants_frame_now() || t.veintap_wakes()) }")
+    ] { text = first(text, old, new) ?? fail Failed { message: "the engine has changed, this isn't in identity.blood: $old" } }
+    write(file, text)?
+    let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/compat/vein_ui/embed/veintap.blood.in"), std.path.join(engine, "veintap.blood"))?
+    let package = std.path.join(engine, "package.blood")
+    write(package, first(std.sys.Fs.read_text(package)?, DEPS, "deps: [Dep { name: \"veintap.overlay\", allow_ffi: true }, Dep { name: \"veintap.index\" }, ") ?? fail Failed { message: "$package has no deps" })?
+}
+
+/// Blood 0.0.24 moved these names out of `ui`. Renames them in one package of a copy.
+fn rename_motion(package: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    edit_all(package, ".blood", [("\\bui\\.motion\\.([A-Z])", "motion.$${1}")])?
+    add_dep(package, "Dep { name: \"motion\", source: .Blood }")?
+}
+
+/// Puts `dep` first in the `deps` of the package in that folder, if it has some.
+fn add_dep(folder: str, dep: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let path = std.path.join(folder, "package.blood")
+    if first(std.sys.Fs.read_text(path)?, DEPS, "deps: [\n        $dep,") is .Some(text) { write(path, text)? }
+}
+
+/// `text` with the first `old` replaced, or nothing when it isn't there.
+fn first(text: str, old: str, new: str) -> Option<str> {
+    let at = text.find(old) ?? return .None
+    .Some("${text[0..at]}$new${text[at + old.len()..text.len()]}")
+}
+
+fn remove_tests(folder: str, is_deep: bool) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for path in files(folder, [])? { if path.ends_with("_tests.blood") && (is_deep || parent(path) == folder) { std.sys.Fs.remove(path)? } }
+}
+
+fn keep_only(folder: str, names: [str]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for entry in std.sys.Fs.list(folder)? { if !has(names, entry.name) { std.sys.Fs.remove_tree(std.path.join(folder, entry.name))? } }
+}
+
+fn parent(path: str) -> str {
+    let end = path.rfind("/") ?? return "."
+    path[0..end].clone()
+}
