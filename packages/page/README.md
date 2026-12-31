@@ -21,4 +21,6 @@ button.set("textContent", veintap.page.text("Ready"))?
 - **While the program is at work**, a callback that its own call causes, as `focus()` does, waits until the program is done, and can't give the page an answer.
 - **A program that crashes** ends. `start` takes a function that hears of it.
 
+For work on thousands of elements, `items` gives a whole list in one call, `numbers` several fields, and `get_named` and `call_named` take a name that the page already has.
+
 Each call to the page has a price. On our site, a pointer event that finds an element, sets its value and sends an event takes about 19 µs, and 8 µs in JavaScript.

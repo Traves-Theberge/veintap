@@ -15,6 +15,8 @@ const FILES = {
   "/fixture.css": ["fixture.css", "text/css"],
   "/fixture.js": ["fixture.js", "text/javascript"],
   "/veintap/veintap.js": ["../js/veintap.js", "text/javascript"],
+  "/veintap/page.js": ["../../page/js/page.js", "text/javascript"],
+  "/veintap/hands.wasm": [`${built}/hands.wasm`, "application/wasm"],
   "/veintap/demo.js": ["../js/demo.js", "text/javascript"],
   "/kinds": ["kinds.html", "text/html"],
   "/kinds.css": ["kinds.css", "text/css"],

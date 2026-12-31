@@ -31,7 +31,7 @@ Put `data-veintap-ignore` on anything that must not be picked.
 
 ## Include it, in development only
 
-Serve `js/veintap.js` and `veintap.wasm` from one folder and add this to the **development** page:
+Serve `js/veintap.js`, `page.js` of [`veintap.page`](../page), `veintap.wasm` and `hands.wasm` from one folder and add this to the **development** page:
 
 ```html
 <script type="module" src="/veintap/veintap.js"></script>
@@ -113,17 +113,16 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 
 ## How it is built
 
-`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `api.blood` tells a page's script what happens, `island.blood` the wasm exports. `js/veintap.js` does only what wasm without host imports cannot:
+`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `api.blood` tells a page's script what happens, `island.blood` the wasm exports. blood-web runs only programs that never call the page, so what needs the page is done outside this one. [`veintap.hands`](../hands), a second program in Blood, does the reading. `js/veintap.js` does the rest, and is moving there too:
 
-| The JS | Why |
+| `js/veintap.js` | Why |
 |---|---|
-| Hit-tests, walks the DOM, reads rects, text and attributes | There is no DOM access from the wasm |
 | Listens on `window` in the capture phase, and keeps presses and handled keys from the page | blood-web hears events only inside its own root, and too late to stop them |
 | Writes the clipboard and reports whether it worked | blood-web's clipboard command drops failures |
 | Makes the shadow root, puts it in the top layer, adopts the stylesheet | Isolation, and staying above dialogs under a strict CSP |
 | Reports the sizes of the label and menus, and toolbar presses with their times | Panels are placed by their size, and a drag must continue outside our root |
 | Stops animations and `requestAnimationFrame` loops, and pins the look of hovered elements | Only a page's script can |
-| Measures the picked elements in every frame while something is drawn, after the page's own callbacks and before paint | The outline, label and arrow stay on an element that moves |
+| Asks for the places of the picked elements in every frame while something is drawn, after the page's own callbacks and before paint | The outline, label and arrow stay on an element that moves |
 | Moves focus in and gives it back | blood-web can focus, but not restore |
 | Removes everything if the wasm traps | A broken picker must not block the page |
 
@@ -134,7 +133,7 @@ From the repository root, in WSL:
 ```sh
 ./scripts/blood.sh test packages/web
 ./scripts/blood.sh check packages/web && ./scripts/blood.sh lint packages/web
-./scripts/blood.sh exec bash -c 'mkdir -p target && blood build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z'
+./scripts/blood.sh exec bash -c 'mkdir -p target && blood build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z && blood build veintap.hands.root -o target/hands.wasm --emit cdylib --target wasm32-unknown-unknown --opt z'
 ```
 
 The browser tests, in `test/browser/`, run side by side. They also need `js/blood-dom.min.js` from the pinned blood-web commit in `target/`, and Playwright with its Chromium. `target/counter.wasm`, blood-web's counter example, is optional. `TARGET` names another folder for these files, and `SHOTS` one for screenshots:

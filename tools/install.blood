@@ -86,7 +86,7 @@ fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.F
     defer { let _ = try remove_if_there(work) }
     let built = std.path.join(work, "built")
     std.sys.Fs.make_dir_all(built)?
-    package_workspace(root, work, used_packages(root, ["cli", "web"])?)?
+    package_workspace(root, work, used_packages(root, ["cli", "web", "hands"])?)?
     // Veintap is built with the Blood that builds your apps.
     let own = pinned(std.sys.Fs.read_text(std.path.join(work, "workspace.blood"))?)?
     let version = variable("BLOOD_VERSION", own)
@@ -97,7 +97,7 @@ fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.F
     let kept = std.path.join(root, "target/blood-dom.min.js")
     if std.sys.Fs.exists(kept)? { let _ = std.sys.Fs.copy_file(kept, dom)? }
     download("https://raw.githubusercontent.com/anomalyco/blood-web/${web_revision(std.path.join(root, "packages/web/package.blood"))?}/js/blood-dom.min.js", DOM_SUM, dom)?
-    for (from, name) in [("packages/web/js/veintap.js", "veintap.js"), ("LICENSE", "LICENSE")] { let _ = std.sys.Fs.copy_file(std.path.join(root, from), std.path.join(built, name))? }
+    for (from, name) in [("packages/web/js/veintap.js", "veintap.js"), ("packages/page/js/page.js", "page.js"), ("LICENSE", "LICENSE")] { let _ = std.sys.Fs.copy_file(std.path.join(root, from), std.path.join(built, name))? }
     // The source of the picker for apps made with ui: Blood builds it into the development copy.
     for name in ["index", "veintap", "overlay"] {
         let from = std.path.join(root, "packages/$name")
@@ -113,11 +113,12 @@ fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.F
     step(["blood", "pkg", "lock"], work)?
     step(["blood", "build", "veintap.cli.main", "-o", "built/$program"], work)?
     step(island("veintap.web.root", "built/veintap.wasm"), work)?
+    step(island("veintap.hands.root", "built/hands.wasm"), work)?
 
     std.sys.Fs.make_dir_all(share)?
     // A running program can't be written over, but it can be replaced.
     for old in [program.clone(), "packages"] { remove_if_there(std.path.join(share, old))? }
-    for name in [program.clone(), "veintap.js", "veintap.wasm", "blood-dom.min.js", "LICENSE"] { let _ = std.sys.Fs.copy_file(std.path.join(built, name), std.path.join(share, name))? }
+    for name in [program.clone(), "veintap.js", "page.js", "veintap.wasm", "hands.wasm", "blood-dom.min.js", "LICENSE"] { let _ = std.sys.Fs.copy_file(std.path.join(built, name), std.path.join(share, name))? }
     let _ = sync(std.path.join(built, "packages"), std.path.join(share, "packages"), [])?
     let bin = if is_windows { share.clone() } else { std.path.join(prefix, "bin") }
     if !is_windows {

@@ -45,7 +45,7 @@ priv fn build(from: str, parts: str, out: str, revision: str) needs { std.sys.Fs
     }
     for name in ["blood", "point", "menu"] { links.screens.push(std.text.from_utf8_lossy(std.sys.Fs.read("$from/page/screens/$name.txt")?)) }
     // These find each other by name, so they keep their names.
-    for name in ["veintap.js", "demo.js", "veintap.wasm"] { site.add_raw_file("picker/$name", "$parts/$name")? }
+    for name in ["veintap.js", "demo.js", "page.js", "veintap.wasm", "hands.wasm"] { site.add_raw_file("picker/$name", "$parts/$name")? }
     for name in ["start.js", "page.js", "site.wasm"] { site.add_raw_file("program/$name", "$parts/$name")? }
     if std.sys.Fs.exists("$parts/canvas/demo.js")? {
         links.canvas = site.url("/canvas/demo.js")

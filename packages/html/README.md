@@ -37,4 +37,4 @@ Only the attribute is added, and no line moves. Files that aren't UTF-8 are copi
     PLAYWRIGHT=/path/to/playwright-core node --test packages/compat/blood_clot/browser.mjs packages/compat/oxy_webview/browser.mjs
     PLAYWRIGHT=/path/to/playwright-core node --test packages/compat/veinjs/browser.mjs
 
-The one with `oxy_webview` needs `veintap.wasm` and `blood-dom.min.js` in `target/`, or in the folder `TARGET`.
+The one with `oxy_webview` needs `veintap.wasm`, `hands.wasm` and `blood-dom.min.js` in `target/`, or in the folder `TARGET`.

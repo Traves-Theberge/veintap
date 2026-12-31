@@ -2,20 +2,15 @@
 // read rects and attributes, see keys before the page does, or write the clipboard. This file does only
 // that: it reports facts, and applies the requests that come back. Every decision is in ../picker.blood.
 // Development only: do not ship it.
+import { start as startProgram } from "./page.js";
+
 const HOST_PORT = 20;
-const [FIELD, RECORD, FRAME, PART, ATTR] = ["\x1f", "\x1e", "\x1d", "\x1c", "\x1b"];
-const XHTML = "http://www.w3.org/1999/xhtml";
+const [FIELD, RECORD, PART] = ["\x1f", "\x1e", "\x1c"];
 const TEXT_MAX = 400;
-const NODES_MAX = 2000;
-const ATTRS_MAX = 100;
-const CHAIN_MAX = 32;
 const COMMENTS_KEY = "veintap-comments";
-const CANDIDATES_MAX = 2000;
 // Checkboxes and buttons have no text to copy, so the shortcut still works on them.
 const FIELDS =
   "input:not([type=button],[type=checkbox],[type=color],[type=file],[type=image],[type=radio],[type=range],[type=reset],[type=submit]),textarea,select,[role=textbox],[role=searchbox],[role=combobox]";
-// What someone sees as one thing, whatever it is made of. So is anything with text of its own.
-const WHOLES = "a[href],button,tr,summary,label,select,svg,picture,video,canvas,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch]";
 const PRESSES =
   "pointerdown pointerup mousedown mouseup click dblclick auxclick contextmenu touchstart touchend dragstart".split(" ");
 const PAGE_STYLE = "*{cursor:crosshair!important;touch-action:none!important}";
@@ -203,79 +198,12 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   let hasMoved = false;
   let hasScrolled = false;
 
-  // Blood names elements by number; weak references let the page free what it removes.
-  let lastId = 0;
-  const ids = new WeakMap();
-  const elements = new Map();
-  const idOf = (el) => {
-    let id = ids.get(el);
-    if (!id) {
-      ids.set(el, (id = ++lastId));
-    }
-    if (!elements.has(id)) elements.set(id, new WeakRef(el));
-    return id;
-  };
-  const top = scope ?? document.body;
-  const elementOf = (id) => (id ? elements.get(id)?.deref() : top);
-  const frameOf = (doc) => (doc === document ? null : doc.defaultView?.frameElement);
-  const isInPage = (el) => el.isConnected && (el.ownerDocument === document || Boolean(frameOf(el.ownerDocument)?.isConnected));
-
-  const clean = (s) => String(s ?? "").slice(0, TEXT_MAX * 4).replace(/[\x1b-\x1f]/g, " ");
-  const parentOf = (el) => {
-    if (el.parentElement) return el.parentElement;
-    const tree = el.getRootNode();
-    return tree.host || frameOf(tree) || null;
-  };
-  const tagOf = (el) => clean(el.localName);
-  // Blood counts from the top left of the window, or of the scope, and so does the host.
-  let origin = [0, 0];
-  // Where a frame's document begins in the document around it, and how much larger it is drawn.
-  const insideOf = (frame) => {
-    const r = frame.getBoundingClientRect();
-    const style = getComputedStyle(frame);
-    const px = (...names) => names.reduce((sum, name) => sum + parseFloat(style[name]), 0);
-    const isWhole = style.boxSizing === "border-box";
-    const wide = px("width") + (isWhole ? 0 : px("paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"));
-    const high = px("height") + (isWhole ? 0 : px("paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"));
-    const [scaleX, scaleY] = [r.width / wide || 1, r.height / high || 1];
-    return [r.left + px("borderLeftWidth", "paddingLeft") * scaleX, r.top + px("borderTopWidth", "paddingTop") * scaleY, scaleX, scaleY];
-  };
-  /** Left, top, right and bottom in this window, for elements in frames too. */
-  const edgesOf = (el) => {
-    const r = el.getBoundingClientRect();
-    let edges = [r.left, r.top, r.right, r.bottom];
-    for (let frame = frameOf(el.ownerDocument); frame; frame = frameOf(frame.ownerDocument)) {
-      const [x, y, scaleX, scaleY] = insideOf(frame);
-      edges = edges.map((n, i) => (i % 2 ? y + n * scaleY : x + n * scaleX));
-    }
-    return edges;
-  };
-  const sizesOf = (el, unit) => {
-    const [left, top, right, bottom] = edgesOf(el).map((n, i) => Math.round((n - origin[i % 2]) * unit));
-    return [left, top, right - left, bottom - top];
-  };
-  const rectOf = (el) => sizesOf(el, 1);
-  // The box to draw at, in hundredths of a pixel: x, y, width, height, whether it is in the page, and its corners.
-  const boxOf = (el) => {
-    if (!el || !isInPage(el)) return [0, 0, 0, 0, 0, 0];
-    if (!el.checkVisibility({ visibilityProperty: true })) return [0, 0, 0, 0, 1, 0];
-    const box = sizesOf(el, 100);
-    const radius = getComputedStyle(el).borderTopLeftRadius;
-    const corner = radius.includes("%") ? (parseFloat(radius) / 100) * Math.min(box[2], box[3]) : parseFloat(radius) * 100;
-    return [...box, 1, Math.round(corner)];
-  };
   const placeSheet = new CSSStyleSheet();
-  let zoom = 1;
-  const place = () => {
-    const r = scope?.getBoundingClientRect();
-    const [x, y] = r ? [r.left, r.top] : [0, 0];
-    // A zoom on the page's root would enlarge everything that is drawn a second time.
-    const now = document.documentElement.currentCSSZoom ?? 1;
-    if (x === origin[0] && y === origin[1] && now === zoom) return;
-    origin = [x, y];
-    zoom = now;
-    placeSheet.replaceSync(`:host{transform:translate(${x}px,${y}px)!important;zoom:${1 / zoom}!important}`);
-  };
+  // The program in ../../hands. It reads elements, and names them by number. `x` and `y` are where the picker counts from:
+  // the top left of the window, or of the scope.
+  const hands = { host, scope, shield, frameSheet, placeSheet };
+  const isInPage = (el) => el.isConnected && (el.ownerDocument === document || Boolean(el.ownerDocument.defaultView?.frameElement?.isConnected));
+  const clean = (s) => String(s ?? "").slice(0, TEXT_MAX * 4).replace(/[\x1b-\x1f]/g, " ");
   const isUi = (event) => event.composedPath()[0] !== shield && event.composedPath().includes(host);
   const isIn = (event, selector) => event.composedPath().some((el) => el.matches?.(selector) && el.getRootNode() === shadow);
 
@@ -300,52 +228,10 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   const ask = (name, list) =>
     new Promise((done) => {
       questions.set(++lastQuestion, done);
-      send(name, `${lastQuestion}\n${list.map((el) => describe(idOf(el))).join(RECORD)}`);
+      send(name, `${lastQuestion}\n${hands.describe(list)}`);
       if (!app) done("");
     });
   const sendFields = (name, ...fields) => send(name, fields.join(FIELD));
-
-  const candidate = (el) => {
-    let flags = el === host ? "u" : "";
-    let depth = 0;
-    let up = el;
-    for (; up && up !== scope; up = parentOf(up)) {
-      depth++;
-      if (!flags && up.hasAttribute("data-veintap-ignore")) flags = "i";
-    }
-    if (scope && !up) flags ||= "i";
-    if (el === el.ownerDocument.documentElement || el === el.ownerDocument.body) flags += "r";
-    if (!el.checkVisibility({ visibilityProperty: true })) flags += "h";
-    const isWhole = el.matches(WHOLES) || [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
-    return [idOf(el), ...rectOf(el), depth, flags, isWhole ? 1 : 0, clean(`${el.localName}.${el.classList[0] ?? ""}`)].join(FIELD);
-  };
-  const sendCandidates = (list) => send("candidates", list.slice(0, CANDIDATES_MAX).map(candidate).join(RECORD));
-
-  const under = (tree, x, y, found = new Set()) => {
-    // A shadow tree also reports what is outside it, so two of them could lead to each other for ever.
-    found.add(tree);
-    for (const el of tree.elementsFromPoint(x, y)) {
-      if (found.has(el)) continue;
-      if (el !== host && el.shadowRoot && !found.has(el.shadowRoot)) under(el.shadowRoot, x, y, found);
-      const inner = el.localName === "iframe" && el.contentDocument;
-      if (inner) {
-        const [left, top, scaleX, scaleY] = insideOf(el);
-        under(inner, (x - left) / scaleX, (y - top) / scaleY, found);
-      }
-      found.add(el);
-    }
-    return found;
-  };
-
-  /** What is at a point of the page, the innermost element first, without what keeps the pointer from it. */
-  const beneath = (x, y) => {
-    frameSheet.disabled = true;
-    shield.style.pointerEvents = "none";
-    const found = [...under(document, x, y)].filter((node) => node.nodeType === 1);
-    shield.style.pointerEvents = "";
-    frameSheet.disabled = false;
-    return found;
-  };
 
   const hasRoom = (way, at, size, whole, overflow, isRoot) =>
     way !== 0 && (isRoot || /auto|scroll/.test(overflow)) && (way < 0 ? at > 1 : at + size < whole - 1);
@@ -354,7 +240,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     if (event.ctrlKey) return;
     const unit = [1, WHEEL_LINE_PX, window.innerHeight][event.deltaMode];
     const [left, top] = [event.deltaX * unit, event.deltaY * unit];
-    for (let el = beneath(event.clientX, event.clientY)[0]; el && el !== document.scrollingElement; el = parentOf(el)) {
+    for (let el = hands.beneath(event.clientX, event.clientY)[0]; el && el !== document.scrollingElement; el = hands.parentOf(el)) {
       const isRoot = el === el.ownerDocument.scrollingElement;
       const { overflowX, overflowY } = getComputedStyle(el);
       if (!hasRoom(top, el.scrollTop, el.clientHeight, el.scrollHeight, overflowY, isRoot) && !hasRoom(left, el.scrollLeft, el.clientWidth, el.scrollWidth, overflowX, isRoot)) continue;
@@ -366,66 +252,14 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
 
   // The shield kept it from the page that the pointer left these, so their tooltips would stay.
   const tellLeft = (hovered) => {
-    const now = pointer && beneath(pointer[0] + origin[0], pointer[1] + origin[1])[0];
+    const now = pointer && hands.beneath(pointer[0] + hands.x, pointer[1] + hands.y)[0];
     const stays = new Set();
-    for (let el = now; el; el = parentOf(el)) stays.add(el);
+    for (let el = now; el; el = hands.parentOf(el)) stays.add(el);
     const left = hovered.filter((el) => el.isConnected && !stays.has(el)).reverse();
     for (const [Kind, name] of [[PointerEvent, "pointer"], [MouseEvent, "mouse"]]) {
       left[0]?.dispatchEvent(new Kind(`${name}out`, { bubbles: true, cancelable: true, composed: true, relatedTarget: now }));
       for (const el of left) el.dispatchEvent(new Kind(`${name}leave`, { relatedTarget: now }));
     }
-  };
-
-  const everything = function* (tree) {
-    for (const el of tree.children) {
-      if (el === host) continue;
-      yield el;
-      if (el.shadowRoot) yield* everything(el.shadowRoot);
-      if (el.localName === "iframe" && el.contentDocument) yield* everything(el.contentDocument);
-      yield* everything(el);
-    }
-  };
-
-  const SKIPPED_TEXT = "script,style,noscript,template,[hidden],[aria-hidden=true]";
-  const deepText = (el) => {
-    let text = "";
-    if (el.matches(SKIPPED_TEXT)) return text;
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, (node) =>
-      node.nodeType === 1 && node.matches(SKIPPED_TEXT) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-    );
-    for (let i = 0; i < NODES_MAX && text.length < TEXT_MAX && walker.nextNode(); i++) {
-      if (walker.currentNode.nodeType === 3) text += `${walker.currentNode.data.slice(0, TEXT_MAX)} `;
-    }
-    return clean(text);
-  };
-  const ownText = (el) => {
-    let text = "";
-    if (el.matches(SKIPPED_TEXT)) return text;
-    for (let node = el.firstChild, i = 0; node && i < NODES_MAX && text.length < TEXT_MAX; node = node.nextSibling, i++) {
-      if (node.nodeType === 3) text += `${node.data.slice(0, TEXT_MAX)} `;
-    }
-    return clean(text);
-  };
-  // Long values are cut in Blood; this only keeps a page's data URLs from being copied around.
-  const attrsOf = (el) => [...el.attributes].slice(0, ATTRS_MAX).map(({ name, value }) => `${clean(name)}=${clean(value.slice(0, TEXT_MAX))}`).join(ATTR);
-  const lineOf = (el) =>
-    [tagOf(el), ownText(el), deepText(el), attrsOf(el), clean(el.getAttribute("data-veintap")), el.namespaceURI === XHTML ? 0 : 1].join(PART);
-  const describe = (id) => {
-    const el = elementOf(id);
-    if (!el || !isInPage(el)) return [id, ...boxOf(null), ""].join(FIELD);
-    const chain = [lineOf(el)];
-    for (let up = parentOf(el); up && chain.length < CHAIN_MAX; up = parentOf(up)) {
-      if (up.hasAttribute("data-veintap")) chain.push(lineOf(up));
-    }
-    return [id, ...boxOf(el), chain.join(FRAME)].join(FIELD);
-  };
-
-  const beside = (el, way) => {
-    const list = [];
-    if (way === "down") return [...(el.shadowRoot?.children || []), ...el.children];
-    const next = { up: parentOf, left: (at) => at.previousElementSibling, right: (at) => at.nextElementSibling }[way];
-    for (let at = next(el); at && list.length < CANDIDATES_MAX; at = next(at)) list.push(at);
-    return list;
   };
 
   // `copy` events reach us first (window, capture), so the page can neither read nor change the text.
@@ -457,53 +291,9 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
 
   const contentOf = async (list, text) => String((await options.getContent(list, text)) ?? text);
 
-  // An island may replace its nodes. The new one is found by its mark, or by its place below a mark.
-  const isMarked = (el) => el.hasAttribute("data-veintap");
-  const marksLike = ({ marked, tag, mark }) =>
-    [...(marked?.ownerDocument ?? document).getElementsByTagName(tag)].filter((other) => other.getAttribute("data-veintap") === mark);
-  const anchorOf = (el) => {
-    const steps = [];
-    let marked = el;
-    while (marked && !isMarked(marked)) {
-      steps.unshift([marked.localName, [...(marked.parentElement?.children ?? [])].indexOf(marked)]);
-      marked = marked.parentElement;
-    }
-    if (!marked) return null;
-    const anchor = { marked, tag: marked.localName, mark: marked.getAttribute("data-veintap"), steps };
-    const twins = marksLike(anchor);
-    return { ...anchor, place: twins.indexOf(marked), count: twins.length };
-  };
-  const replacementOf = (anchor) => {
-    if (!anchor) return null;
-    let { marked } = anchor;
-    if (!marked || !isInPage(marked)) {
-      const twins = marksLike(anchor);
-      if (twins.length !== anchor.count) return null;
-      marked = twins[anchor.place];
-    }
-    for (const [name, index] of anchor.steps) {
-      marked = marked?.children[index];
-      if (marked?.localName !== name) return null;
-    }
-    return marked;
-  };
-  const followed = (id) => {
-    const el = elementOf(Number(id));
-    if (el && isInPage(el)) return el;
-    const next = replacementOf(anchors.get(id) ?? kept.get(id));
-    if (!next) return null;
-    elements.set(Number(id), new WeakRef(next));
-    ids.set(next, Number(id));
-    anchors.set(id, anchorOf(next));
-    return next;
-  };
-
   // While something is drawn, every frame measures last: after the page's frame callbacks and layout,
   // and just before the browser paints. Only a resize observer runs there, so a box of ours changes its
   // size in each frame. The deeper box gives a second look, after resize observers of the page.
-  const anchors = new Map();
-  // Where the elements of comments are, without the elements themselves: it outlives them, and the page.
-  const kept = new Map();
   let tracked = "";
   let lastBoxes = "";
   let isWatching = false;
@@ -513,8 +303,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   const flip = (el) => el.style.setProperty("width", el.style.width === "1px" ? "2px" : "1px");
   const follow = () => {
     if (!tracked) return;
-    place();
-    const boxes = tracked.split(",").map((id) => [id, ...boxOf(followed(id))].join(FIELD)).join(RECORD);
+    const boxes = hands.boxes(tracked);
     if (boxes !== lastBoxes) send("boxes", (lastBoxes = boxes));
   };
   const probes = new ResizeObserver((entries) => {
@@ -539,7 +328,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   let state = [];
   let texts = 0;
   let lastText = "";
-  const elementsOf = (list) => (list ? list.split(",").map((id) => elementOf(Number(id))).filter(Boolean) : []);
+  const elementsOf = (list) => (list ? list.split(",").map(hands.elementOf).filter(Boolean) : []);
   const toolbarState = () => {
     const [edge, ratio, fold, defaultAction] = state[6].split(" ");
     return { edge, ratio: ratio / 10000, collapsed: fold === "folded", enabled: state[2] === "1", defaultAction };
@@ -548,7 +337,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     filePath ? { filePath, lineNumber: Number(line), columnNumber: Number(column), componentName: owner || null } : null;
   const detailOf = (record) => {
     const parts = record.split(PART);
-    const element = elementOf(Number(parts[0])) ?? followed(parts[0]);
+    const element = hands.elementOf(parts[0]) ?? hands.followed(parts[0]);
     if (!element) return [];
     const [id, className] = ["id", "class"].map((name) => element.getAttribute(name) || undefined);
     return [{ element, tagName: element.localName, id, className, textContent: (element.innerText ?? element.textContent).slice(0, 100), ...sourceOf(parts) }];
@@ -602,8 +391,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       }
       texts++;
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== pageSheet && sheet !== frameSheet);
-      // The rest stays known: the "Copied" label can still open the menu of what was copied.
-      for (const [id, ref] of elements) if (!ref.deref()?.isConnected && !anchors.has(String(id))) elements.delete(id);
+      hands.forget();
     },
     loops() {
       isWatchingLoops = true;
@@ -621,34 +409,23 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     },
     hit(point) {
       const [x, y] = point.split(",").map(Number);
-      sendCandidates(beneath(x + origin[0], y + origin[1]));
+      send("candidates", hands.hit(x + hands.x, y + hands.y));
     },
     walk(request) {
-      const [id, way] = request.split(",");
-      const el = elementOf(Number(id));
-      sendCandidates(el ? beside(el, way) : []);
+      send("candidates", hands.walk(...request.split(",")));
     },
     scan(request) {
-      const [x, y, w, h] = request.split(",").map(Number);
-      const list = [];
-      for (const el of everything(top)) {
-        const [left, top, width, height] = rectOf(el);
-        if (left < x + w && left + width > x && top < y + h && top + height > y) list.push(el);
-      }
-      sendCandidates(list);
+      send("candidates", hands.scan(...request.split(",").map(Number)));
     },
     inspect(list) {
-      send("elements", list.split(",").map((id) => describe(Number(id))).join(RECORD));
+      send("elements", hands.inspect(list));
     },
     track(list) {
       if (list === tracked) return;
       tracked = list;
       lastBoxes = "";
-      for (const id of anchors.keys()) if (!list.split(",").includes(id)) anchors.delete(id);
-      if (list) {
-        for (const id of list.split(",")) if (!anchors.has(id)) anchors.set(id, anchorOf(followed(id)));
-        watchFrames();
-      }
+      hands.track(list);
+      if (list) watchFrames();
     },
     async copy(text) {
       const mine = ++texts;
@@ -701,17 +478,14 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     },
     // For this tab only. A page without storage, such as a sandboxed frame, keeps them while it is open.
     keep(text) {
-      const list = text.slice(0, text.indexOf("\n")).split(",").filter(Boolean);
-      const places = list.map((id) => [id, anchorOf(followed(id)) ?? kept.get(id)]).filter(([, place]) => place);
-      kept.clear();
-      for (const [id, place] of places) kept.set(id, { ...place, marked: null });
+      const places = hands.keep(text.slice(0, text.indexOf("\n")));
       try {
         if (text.endsWith("\n")) sessionStorage.removeItem(COMMENTS_KEY);
-        else sessionStorage.setItem(COMMENTS_KEY, JSON.stringify({ text, places: [...kept], lastId }));
+        else sessionStorage.setItem(COMMENTS_KEY, JSON.stringify({ text, ...JSON.parse(places) }));
       } catch {}
     },
     reveal(id) {
-      followed(id)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      hands.followed(id)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     },
     capture() {
       try {
@@ -727,7 +501,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   // The top layer puts the picker above the page's dialogs and popovers; the last one shown is on top.
   const raise = () => {
     if (!host.isConnected) document.documentElement.append(host);
-    place();
+    hands.place();
     if (isDemo) return;
     try {
       if (host.matches(":popover-open")) host.hidePopover();
@@ -760,7 +534,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       signal: listening.signal,
     });
 
-  const at = (event) => [Math.round(event.clientX - origin[0]), Math.round(event.clientY - origin[1])];
+  const at = (event) => [Math.round(event.clientX - hands.x), Math.round(event.clientY - hands.y)];
   const dropBar = (event) => {
     if (event.pointerId !== barPointer) return;
     pullBar();
@@ -854,10 +628,10 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   /** The comments of this tab from before the page was loaded. Their elements are looked for once they are needed. */
   const restoreComments = () => {
     try {
-      const { text, places, lastId: last } = JSON.parse(sessionStorage.getItem(COMMENTS_KEY));
-      for (const [id, place] of places) kept.set(id, place);
-      lastId = Math.max(lastId, last);
-      send("kept", text);
+      const saved = JSON.parse(sessionStorage.getItem(COMMENTS_KEY));
+      if (!saved) return;
+      hands.restore(saved);
+      send("kept", saved.text);
     } catch {}
   };
 
@@ -886,14 +660,14 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       watch(document, "visibilitychange", () => document.hidden && send("hidden"));
     }
     watch(window, "scroll", () => {
-      place();
+      hands.place();
       if (!isHolding) return;
       hasScrolled = true;
       schedule();
     });
     const view = () => {
-      place();
-      sendFields("view", ...(scope ? rectOf(scope).slice(2) : [document.documentElement.clientWidth, window.innerHeight]));
+      hands.place();
+      sendFields("view", ...(scope ? [Math.round(scope.getBoundingClientRect().right - hands.x), Math.round(scope.getBoundingClientRect().bottom - hands.y)] : [document.documentElement.clientWidth, window.innerHeight]));
     };
     watch(window, "resize", view);
     if (scope) {
@@ -992,7 +766,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
         isCopying: isCopying === "1",
         isCommenting: mode === "commenting",
         isMenuOpen: mode === "menu",
-        targetElement: target === "0" ? null : (elementOf(Number(target)) ?? null),
+        targetElement: target === "0" ? null : (hands.elementOf(target) ?? null),
         elements: elementsOf(group),
         dragBounds: mode === "dragging" ? { x, y, width, height } : null,
         toolbarState: toolbarState(),
@@ -1026,6 +800,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   document.documentElement.append(host);
   try {
     const { mountWasm } = await import(runtime());
+    await startProgram(new URL("hands.wasm", base), stop, hands);
     app = await mountWasm(new URL(options.wasm || "veintap.wasm", options.wasm ? document.baseURI : base).href, root, {
       state: optionLines(),
     });

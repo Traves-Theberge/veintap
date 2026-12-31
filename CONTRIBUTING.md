@@ -28,6 +28,7 @@ The picker's browser tests need the picker built first. `PLAYWRIGHT` is the fold
 
 ```bash
 ./scripts/blood.sh build veintap.web.root -o target/veintap.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
+./scripts/blood.sh build veintap.hands.root -o target/hands.wasm --emit cdylib --target wasm32-unknown-unknown --opt z
 PLAYWRIGHT=/path/to/playwright-core node packages/web/test/browser.mjs
 ```
 
