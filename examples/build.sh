@@ -62,6 +62,7 @@ if [ -n "$own_ui" ]; then
     has_in_ui 'fn SemTree.name_bytes' || sed -i 's/a11y\.curr\.name_bytes()/a11y.curr.bytes/' "$work/packages/ui_web/surface.blood"
     has_in_ui 'fn Shown.live_row_len' || sed -i 's/shown\.live_row_len()/std.num.min<u64>(shown.presented.len(), shown.exiting_from.to_u64())/' "$work/packages/ui_web/surface.blood"
     ! has_in_ui 'struct FieldSelection' || sed -i 's/ui\.doc\.Selection {/ui.FieldSelection {/' "$work/packages/ui_web/surface.blood"
+    has_in_ui 'struct FieldSelection' || sed -i 's/ui\.FieldSelection {/ui.doc.Selection {/' "$work/packages/ui_web/surface.blood"
     . "$root/packages/compat/own_ui.sh"
     (cd "$work" && for_own_ui)
     sed -i '/name: "ui\(\.web\)\?"/s/ source: \.Blood,//; /name: "ui"/s/, allow_callbacks: \[[^]]*\]//' "$work"/packages/*/package.blood
