@@ -40,10 +40,8 @@ pub fn page_open(width: f32, height: f32, density: f32) -> i32 {
     provide { zrowui_wasm_runtime.WasmRuntimeC } {
         let ground = zrowui_ui.Theme.dark().bg_canvas
         let shown = Shown { app: veintap.zrowui.sample.State {}, veintap: .of([veintap.zrowui.mark.File { name: PATH, text: SOURCE }]) }
-        let made: Option<zrowui_wasm_runtime.WasmAppRunner<Shown, veintap.zrowui.sample.Msg>> = try {
-            .Some(zrowui_wasm_runtime.WasmAppRunner.init<Shown, veintap.zrowui.sample.Msg>("Veintap in ZrowUI", width, height, density, true, ground, move shown)?)
-        } catch { zrowui_core_wire.WireError.Version | .Malformed | .TooLarge | .StaleHandle | .HandleMismatch | .Limit | .InvalidMove | .Busy | .TextRange | .BadUtf8 | .OutOfMemory | .BadProp | .QueueFull | .Shutdown | .Unavailable | .Render | .EffectRedaction | .EffectVibrancy | .FormatUnavailable | .StaleVersion | .Duplicate | .Incompatible | .CaptureRefused => .None }
-        let .Some(runner) = move made else { return -1 }
+        let made = try zrowui_wasm_runtime.WasmAppRunner.init<Shown, veintap.zrowui.sample.Msg>("Veintap in ZrowUI", width, height, density, true, ground, move shown)
+        let .Ok(runner) = move made else { return -1 }
         match std.hot.try_box_new(zrowui_wasm_runtime.WasmRunnerBox.new<Shown, veintap.zrowui.sample.Msg>(move runner)) {
             .Ok(raw) => { zrowui_wasm_runtime.WasmSlotC.slot_set(raw); 0 }
             .Err(dropped) => { dropped.close(); -2 }
