@@ -1,0 +1,192 @@
+/// Builds one library's sample, with Veintap in it, as a page in dist/examples/NAME: `./scripts/blood.sh sample NAME`.
+/// It uses the browser host in Blood's repository, at the toolchain's version, which is fetched once. BLOOD_REPO names a checkout to
+/// use in its place, and VEINTAP_EXAMPLES_OUT another folder for the page.
+namespace tools
+
+/// The files of Blood's browser host that a page needs.
+const HOST: [str; 6] = ["abi", "trap", "host", "window", "render", "editor"]
+
+struct Sample {
+    root: str
+    name: str
+    work: str
+    out: str
+    version: str
+    blood: str
+    app: str
+    how: Copied
+}
+
+fn sample(root: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = std.path.join(root, "examples/$name")
+    if !std.sys.Fs.exists(std.path.join(from, "app.blood"))? { fail Failed { message: "no sample named $name" } }
+    let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
+    let cache = work_folder("examples")?
+    let s = Sample {
+        root: root.clone(), name: name.clone(), work: std.path.join(cache, name), version: version.clone(), blood: blood_source(cache, version)?
+        out: std.path.join(variable("VEINTAP_EXAMPLES_OUT", std.path.join(root, "dist/examples")), name)
+        app: std.sys.Fs.read_text(std.path.join(from, "app.blood"))?
+        how: copied(name, is_before("0.0.25", version)?, version)? ?? Copied { url: "", revision: "", members: [] }
+    }
+    copy_veintap(root, s.work, ["package.lock", "*_tests.blood"])?
+    let _ = sync(from, s.at("packages/example"), ["package.lock"], .Gone)?
+    // An app that doesn't have its own state uses the shared one.
+    let shared = if matcher("(?m)^struct Model")?.captures(s.app).is_some() { "" } else { std.sys.Fs.read_text(std.path.join(root, "examples/shared.blood"))? }
+    if !shared.is_empty() { write(s.at("packages/example/shared.blood"), shared)? }
+    if !s.how.url.is_empty() { let _ = vendored(root, name, s.how, cache, s.work, is_before("0.0.25", version)?)? }
+    let own = if s.how.own_ui.is_empty() { .None } else { .Some(OwnUi.read(s.at("vendor/${s.how.own_ui}"))?) }
+    remove_if_there(s.at("packages/ui_web"))?
+    if own is .Some(u) { s.fit_host(u)? }
+    let members: Vec<str> = ["packages/*"]
+    for member in s.how.members { members.push("vendor/$member") }
+    write_workspace(s.work, members, version)?
+
+    // An app can take a library's messages, and names them.
+    let message = "Msg"
+    if matcher("(?m)^/// Its messages are `(.*)`\\.$$")?.captures(s.app) is .Some(found) { if found.get(1) is .Some(at) { message = s.app[at.lo..at.hi].clone() } }
+    write(s.at("packages/example/frame.blood"), s.frame()?.replace("<Msg>", "<$message>"))?
+    forget_other_version(s.work, version)?
+    s.lock(from)?
+    write(s.at("packages/example/grab.blood"), s.grab(shared, message)?)?
+    step(["blood", "build", "example", "--all-errors", "--dev", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", "surface.wasm"], s.work)?
+    s.page(own)?
+}
+
+fn Sample.at(s: Sample, path: str) -> str { std.path.join(s.work, path) }
+
+/// A checkout of Blood at `version`.
+fn blood_source(cache: str, version: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    if std.sys.Env.var_non_empty("BLOOD_REPO") is .Some(folder) { return folder }
+    let revision = match version {
+        "0.0.25" => "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+        "0.0.26" => BLOOD_26
+        "0.0.27" => "635fdfc3b31d20361847ba01d5da6d3fd8193937"
+        "0.0.28" => "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+        _ => fail Failed { message: "set BLOOD_REPO to a checkout of Blood $version" }
+    }
+    fetch(cache, BLOOD_URL, revision)?
+}
+
+/// A library with its own copy of `ui` gets Blood's browser adapter, built against that copy. An older copy names some things otherwise.
+fn Sample.fit_host(s: Sample, u: OwnUi) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let _ = sync(std.path.join(s.blood, "pkg/ui/web"), s.at("packages/ui_web"), ["*_tests.blood", "js"], .All)?
+    let changes: Vec<(str, str)> = []
+    if !u.has("fn SemTree.name_bytes") { changes.push(("a11y\\.curr\\.name_bytes\\(\\)", "a11y.curr.bytes")) }
+    if !u.has("fn Shown.live_row_len") { changes.push(("shown\\.live_row_len\\(\\)", "std.num.min<u64>(shown.presented.len(), shown.exiting_from.to_u64())")) }
+    changes.push(if u.has("struct FieldSelection") { ("ui\\.doc\\.Selection \\{", "ui.FieldSelection {") } else { ("ui\\.FieldSelection \\{", "ui.doc.Selection {") })
+    edit(s.at("packages/ui_web/surface.blood"), changes)?
+    u.fit(s.work)?
+    for entry in std.sys.Fs.list(s.at("packages"))? { use_own_ui(s.at("packages/${entry.name}/package.blood"))? }
+}
+
+/// Blood's own entry for a page, with the picker in it. Once the first frame is drawn, one key that no keyboard has starts what the app does by itself.
+fn Sample.frame(s: Sample) -> str needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(std.path.join(s.blood, "tools/ui-preview/frame.blood"))?
+    text = replaced(text, "(?m)^namespace preview", "namespace example")?
+    text = replaced(text, "(?m)^struct State \\{\\n(?:[^}\\n].*\\n|\\n)*\\}.*\\n", "")?
+    text = text.replace("model: Model {}", "model: Model {}\n        grab: new_grab()")
+    text = text.replace("s.surface.step_with(mut s.model, now_ns, kind, mods, a, b, draw, on)", "veintap.overlay.step(mut s.grab, mut s.surface, mut s.model, now_ns, kind, mods, a, b, draw, on)")
+    let last = "    ui.web.write_header(h, mut header)\n"
+    text.replace("\n$last", "\n    if !s.has_started {\n        s.has_started = true\n        h = veintap.overlay.step(mut s.grab, mut s.surface, mut s.model, now_ns, ui.engine.EV_KEY, 0, START_KEY, 0, draw, on)\n    }\n$last")
+}
+
+fn Sample.lock(s: Sample, from: str) needs { std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let kept = std.path.join(from, "package.lock")
+    let is_there = std.sys.Fs.exists(kept)?
+    if is_there { let _ = std.sys.Fs.copy_file(kept, s.at("package.lock"))? }
+    if is_there && std.sys.Fs.stat(std.path.join(from, "package.blood"))?.modified.ns <= std.sys.Fs.stat(kept)?.modified.ns { return }
+    step(["blood", "pkg", "lock"], s.work)?
+    let _ = std.sys.Fs.copy_file(s.at("package.lock"), kept)?
+}
+
+/// The picker of the sample, with the text of its source. The library's own source is in it too, so that a copy can say where in the
+/// library a part is drawn. That is read from Blood's package cache or from the changed copy, and goes into the page only, never into
+/// the repository.
+fn Sample.grab(s: Sample, shared: str, message: str) -> str needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let rest = std.sys.Fs.read_text(std.path.join(s.root, "examples/grab.blood.in"))?.replace("EXAMPLE_PATH", "examples/${s.name}/app.blood")
+    if s.app.contains("\nfn hidden_nodes") { rest = rest.replace("set_hidden([])", "set_hidden(hidden_nodes())") }
+    rest = rest.replace("<Msg>", "<$message>").replace("move msg: Msg", "move msg: $message")
+    let out = "namespace example\n\nconst SOURCE: str = \"${as_text(s.app)}\"\nconst SHARED: str = \"${as_text(shared)}\"\n$rest\nfn scan_libraries(mut index: veintap.index.Index) {\n"
+    for (package, folder) in s.library_folders()? {
+        for path in files(folder, [])? {
+            if !path.ends_with(".blood") || path.ends_with("_tests.blood") || path.ends_with("/package.blood") { continue }
+            out.push("    veintap.index.scan_library(\"$package/${path[folder.len() + 1..path.len()]}\", \"${as_text(std.sys.Fs.read_text(path)?)}\", mut index)\n")
+        }
+    }
+    out.push("}\n")
+    out
+}
+
+/// The name of each package of the library, and where its source is.
+fn Sample.library_folders(s: Sample) -> Vec<(str, str)> needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let out: Vec<(str, str)> = []
+    for member in s.how.members {
+        let end = member.rfind("/") catch { NotFound { .. } => 0 }
+        let name = if member == "." { s.name.clone() } else if end == 0 { member.clone() } else { member[end + 1..member.len()].clone() }
+        out.push((name, if member == "." { s.at("vendor") } else { s.at("vendor/$member") }))
+    }
+    let cache = variable("XDG_CACHE_HOME", std.path.join(variable("HOME", ""), ".cache"))
+    for locked in locked_packages(std.sys.Fs.read_text(s.at("package.lock"))?) {
+        if locked.url.is_empty() || locked.url.contains("anomalyco/blood") { continue }
+        let folder = std.path.join(cache, "blood/v1/pkgs/${locked.hash}")
+        if std.sys.Fs.exists(std.path.join(folder, "package.blood"))? { out.push((locked.name.clone(), folder)) }
+    }
+    if s.name == "ui_kit" { out.push(("ui.kit", std.path.join(s.blood, "pkg/ui/kit"))) }
+    out
+}
+
+/// `text` as it is written between the quotes of a string.
+fn as_text(text: str) -> str {
+    let out = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$$", "$$$$").replace("\n", "\\n")
+    if !text.is_empty() && !text.ends_with("\n") { out.push("\\n") }
+    out
+}
+
+/// Puts the page together. It stops when a file of Blood isn't as it knows it.
+fn Sample.page(s: Sample, own: Option<OwnUi>) needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    std.sys.Fs.make_dir_all(s.out)?
+    let _ = std.sys.Fs.copy_file(s.at("surface.wasm"), s.to("surface.wasm"))?
+    for name in HOST { let _ = std.sys.Fs.copy_file(std.path.join(s.blood, "pkg/ui/web/js/$name.js"), s.to("$name.js"))? }
+    let packages = variable("VEINTAP_PACKAGES", std.path.join(s.root, "packages"))
+    let _ = std.sys.Fs.copy_file(std.path.join(packages, "overlay/js/overlay.js"), s.to("overlay.js"))?
+    let _ = std.sys.Fs.copy_file(std.path.join(s.blood, "pkg/ui/linux/shaders.wgsl.inc"), s.to("ui.wgsl"))?
+    // It draws the triangles and icons that the host skips.
+    let _ = std.sys.Fs.copy_file(std.path.join(s.root, "examples/extras.js"), s.to("extras.js"))?
+
+    // Blood's browser host gives each letter the same width when it lays text out, and then cuts what doesn't fit: wide letters lose
+    // their ends. Here such text may run over its box by a little.
+    s.must_edit("render.js", "(?m)^      ink\\.rect\\(x, y, w, h\\)$$", "      const spill = Math.min(0.3 * w + 2, 24)\n      ink.rect(x - spill, y, w + 2 * spill, h)")?
+    if own is .Some(u) {
+        // Blood 0.0.26 went from sixteenths of a point to sixty-fourths for the size of a text. A library's own `ui` can be of the other sort than the host.
+        let units = if u.has("RUN_SIZE_UNITS_PER_PT") || u.has("size_milli.to_f32() / 64.0") { 64 } else { 16 }
+        edit(s.to("render.js"), [("izeMilli / (?:16|64)\\)", "izeMilli / $units)")])?
+    }
+    s.must_edit("host.js", "(?m)^    lastInterleaved = !!draw\\(.*", "$${0}\n    paintExtras(frame, scale, ink, overlayInk)")?
+    let host = first("\n${std.sys.Fs.read_text(s.to("host.js"))?}", "\nimport ", "\nimport { paintExtras } from './extras.js'\nimport ") ?? fail Failed { message: "host.js has changed" }
+    write(s.to("host.js"), host[1..host.len()])?
+    s.must_edit("window.js", "(?m)^  const handle = (?:guard|callExport)\\(.*", "$${0}\n  globalThis.veintapHost = { exports: e, handle }")?
+
+    let _ = std.sys.Fs.copy_file(std.path.join(s.blood, "tools/ui-preview/index.html"), s.to("index.html"))?
+    edit(s.to("index.html"), [
+        ("(?m)^.*data-example.*\\n", "")
+        ("data-height=\"134\"", "data-height=\"640\"")
+        ("<title>.*", "<title>Veintap in ${s.name}</title><link rel=\"icon\" href=\"data:,\">")
+        ("488px", "640px")
+        ("<(section|aside|footer)>", "<$${1} hidden>")
+        ("<style>", "<style>[hidden]{display:none!important}body{background:#0d0304!important}#surface{background:#1c0608!important}")
+        ("<script type=\"module\" src=\"host\\.js\">", "<script type=\"module\" src=\"overlay.js\"></script>\n$${0}")
+    ])?
+    write(s.to("checks.json"), "{}\n")?
+    let list = std.path.join(s.root, "dist/examples")
+    std.sys.Fs.make_dir_all(list)?
+    for name in ["index.html", "samples.json"] { let _ = std.sys.Fs.copy_file(std.path.join(s.root, "examples/$name"), std.path.join(list, name))? }
+}
+
+fn Sample.to(s: Sample, name: str) -> str { std.path.join(s.out, name) }
+
+fn Sample.must_edit(s: Sample, name: str, pattern: str, by: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(s.to(name))?
+    let next = replaced(text, pattern, by)?
+    if next == text { fail Failed { message: "$name of Blood has changed" } }
+    write(s.to(name), next)?
+}

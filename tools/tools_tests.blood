@@ -83,5 +83,7 @@ test "what `blood test` said about failures" {
 }
 
 test "the packages of a lock file" {
-    std.test.assert_eq("names", tools.locked_packages("  LockedDep {\n name: \"a\"\n url: \"u\"\n hash: \"blake3:12\"\n") == [("a", "12")], true)
+    let locked = tools.locked_packages("  LockedDep {\n name: \"a\"\n url: \"u\"\n hash: \"blake3:12\"\n }\n LockedDep {\n name: \"b\"\n }")
+    std.test.assert_eq("how many", locked.len(), 2)
+    std.test.assert_eq("the first", "${locked[0].name} ${locked[0].url} ${locked[0].hash}", "a u 12")
 }

@@ -155,25 +155,29 @@ fn link_library(package: str, name: str, work: str) needs { std.sys.Env, std.sys
     // The library's package, where it isn't named after its folder here.
     let wanted = name.clone()
     if matcher("(?m)^ *Dep \\{ name: \"([a-z._]*)\", source: \\.Git")?.captures(package) is .Some(found) { if found.get(1) is .Some(at) { wanted = package[at.lo..at.hi].clone() } }
-    for (locked, hash) in locked_packages(std.sys.Fs.read_text(std.path.join(work, "package.lock"))?) {
-        if locked != wanted { continue }
+    for locked in locked_packages(std.sys.Fs.read_text(std.path.join(work, "package.lock"))?) {
+        if locked.name != wanted { continue }
         let link = std.path.join(work, "library")
         if (std.sys.Fs.read_link(link) ?? "") != "" { std.sys.Fs.remove(link)? }
-        std.sys.Fs.symlink(std.path.join(std.sys.Env.var_non_empty("HOME") ?? "", ".cache/blood/v1/pkgs/$hash"), link)?
+        std.sys.Fs.symlink(std.path.join(std.sys.Env.var_non_empty("HOME") ?? "", ".cache/blood/v1/pkgs/${locked.hash}"), link)?
         return
     }
 }
 
-/// The name and the hash of each package in a lock file.
-fn locked_packages(lock: str) -> Vec<(str, str)> {
-    let out: Vec<(str, str)> = []
-    let name = ""
+struct Locked { name: str, url: str = "", hash: str = "" }
+
+/// The packages of a lock file.
+fn locked_packages(lock: str) -> Vec<Locked> {
+    let out: Vec<Locked> = []
     for line in lock.lines() {
         let words = line.split("\"")
         if words.len() < 2 { continue }
         let key = words[0].trim()
-        if key == "name:" { name = words[1].clone() }
-        if key == "hash:" && words[1].starts_with("blake3:") { out.push((name.clone(), words[1]["blake3:".len()..words[1].len()].clone())) }
+        if key == "name:" { out.push(Locked { name: words[1].clone() }) }
+        if out.is_empty() { continue }
+        let last = out.len() - 1
+        if key == "url:" { out[last].url = words[1].clone() }
+        if key == "hash:" { out[last].hash = words[1].replace("blake3:", "") }
     }
     out
 }
