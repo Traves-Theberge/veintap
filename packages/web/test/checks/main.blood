@@ -15,6 +15,10 @@ pub fn main() -> u8 {
         let h = Hand { page, origin: args[1][0..args[1].len() - 1].clone() }
         for i in 2..args.len() {
             match args[i] {
+                "follow-1" => follow(mut h, 0)
+                "follow-2" => follow(mut h, 1)
+                "follow-3" => follow(mut h, 2)
+                "follow-4" => follow(mut h, 3)
                 "keys" => keys(mut h)
                 "page" => page_checks(mut h)
                 "presence" => presence(mut h)

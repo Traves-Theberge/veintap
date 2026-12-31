@@ -1,0 +1,240 @@
+/// What is drawn must be where the element is, in every frame. Each case moves things in its own way, while an element is hovered, chosen
+/// by keys, just copied, or one of several. `follow.js` compares the two in the page.
+namespace checks
+
+const MAX_PX: f64 = 0.5
+const MIN_FRAMES: f64 = 10.0
+/// The menu opens in 220 ms.
+const OPENS_MS: i64 = 260
+const FOLLOW_GROUPS: u64 = 4
+const ONE: str = "() => [document.querySelector('#one')]"
+const TWO: str = "() => [document.querySelector('#two')]"
+const BOTH: str = "() => [...document.querySelectorAll('#one, #two')]"
+const ANIMATED: str = r##"async () => {
+          document.querySelector("#holder").animate([{ transform: "none" }, { transform: "translate(90px, 40px) scale(1.3) rotate(8deg)" }], { duration: 300, iterations: 2, direction: "alternate" });
+          await window.frames_(40);
+        }"##
+
+/// What happens to the window from outside the page.
+@derive(Copy, Eq)
+enum Outside { Nothing, Wheel, Sizes, Zooms, Pinches }
+
+/// `set` runs before the pick, `moves` while the boxes are watched, and `outside` beside it. `find` gives the element.
+struct Case {
+    name: str
+    set: str = ""
+    find: str = ONE
+    moves: str = "() => window.frames_(45)"
+    outside: Outside = .Nothing
+    /// Too little of it is left to cover with a drag.
+    is_cut: bool = false
+    scale: f64 = 1.0
+}
+
+/// How an element comes to have a box.
+@derive(Copy, Eq, Show)
+enum Way { Hovered, Keys, Copied, Commented, Menu, Dragged, OneOfTwo }
+const WAYS: [Way; 7] = [.Hovered, .Keys, .Copied, .Commented, .Menu, .Dragged, .OneOfTwo]
+
+const CASES: [Case; 27] = [
+    Case { name: "a panel opens beside it, without a scroll or resize", moves: r##"() => {
+          const outer = document.querySelector("#outer");
+          outer.style.transition = "margin-left 400ms";
+          outer.style.marginLeft = "51.3px";
+          return window.frames_(40);
+        }"## }
+    Case { name: "script moves it after the picker's frame callback", moves: r##"() => window.play(400, (t) => (document.querySelector("#before").style.height = `${120 + 90.7 * t}px`))"## }
+    Case { name: "a resize observer of the page moves it", moves: r##"() => {
+          const before = document.querySelector("#before");
+          new ResizeObserver(() => (document.querySelector("#outer").style.paddingTop = `${before.offsetWidth / 7}px`)).observe(before);
+          return window.play(400, (t) => (before.style.width = `${700 - 300 * t}px`));
+        }"## }
+    Case { name: "CSS transitions of translate, scale and rotate", moves: r##"async () => {
+          const one = document.querySelector("#one");
+          one.style.transition = "translate 200ms, scale 200ms, rotate 200ms";
+          for (const [name, value] of [["translate", "80px 33px"], ["scale", "1.7"], ["rotate", "30deg"]]) {
+            one.style[name] = value;
+            await window.frames_(14);
+          }
+        }"## }
+    Case { name: "a CSS animation of an ancestor", moves: ANIMATED }
+    Case { name: "the page scrolls smoothly", moves: r##"() => (window.scrollTo({ top: 70, behavior: "smooth" }), window.frames_(45))"## }
+    Case { name: "nested scrolling with momentum", set: r##"() => {
+          const outer = document.querySelector("#outer");
+          outer.style.cssText = "height:300px;overflow:auto";
+          document.querySelector("#holder").style.cssText = "height:260px;overflow:auto;margin-top:30px";
+          document.querySelector("#two").style.marginBottom = "600px";
+        }"##, moves: r##"() =>
+        window.play(500, (t) => {
+          const fling = 1 - (1 - t) ** 3;
+          document.querySelector("#holder").scrollTop = 50 * fling;
+          document.querySelector("#outer").scrollTop = 20.4 * fling;
+        })"## }
+    Case { name: "the mouse wheel over a nested scroller", set: r##"() => {
+          document.querySelector("#holder").style.cssText = "height:200px;overflow:auto";
+          document.querySelector("#two").style.marginBottom = "600px";
+        }"##, moves: r##"() => window.frames_(45)"##, outside: .Wheel }
+    Case { name: "a sticky element", set: r##"() => {
+          document.querySelector("#outer").style.height = "900px";
+          document.querySelector("#holder").style.cssText = "position:sticky;top:20px";
+        }"##, moves: r##"() => window.play(500, (t) => window.scrollTo(0, 260 * t))"## }
+    Case { name: "the window changes size", set: r##"() => (document.querySelector("#outer").style.cssText = "margin-left:33%;width:50%")"##, moves: r##"() => window.frames_(45)"##, outside: .Sizes }
+    Case { name: "browser zoom", moves: r##"() => window.frames_(45)"##, outside: .Zooms }
+    Case { name: "pinch zoom", moves: r##"async () => {
+          await window.frames_(20);
+          await window.play(200, (t) => window.scrollTo(0, 60 * t));
+        }"##, outside: .Pinches }
+    Case { name: "ancestors with transform, zoom, filter and contain", set: r##"() => {
+          document.querySelector("#page").style.cssText = "transform:translate(13.7px,9.1px) scale(1.1);transform-origin:0 0";
+          document.querySelector("#outer").style.cssText += ";zoom:1.25;filter:blur(0)";
+          document.querySelector("#holder").style.contain = "layout paint";
+        }"##, moves: r##"() => window.play(300, (t) => (document.querySelector("#outer").style.zoom = 1.25 - 0.2 * t))"## }
+    Case { name: "a page zoomed and transformed at its root", set: r##"() => (document.documentElement.style.cssText = "zoom:1.2;filter:contrast(1);transform:translate(7px,5px)")"##, moves: r##"() => window.play(300, (t) => (document.querySelector("#before").style.height = `${120 + 40 * t}px`))"## }
+    Case { name: "a body with margin, border and offset", set: r##"() => (document.body.style.cssText = "margin:17.3px 0 0 23.9px;border:3px solid;position:relative;left:11.2px;top:-4.6px")"##, moves: r##"() => window.play(300, (t) => (document.body.style.left = `${11.2 + 30 * t}px`))"## }
+    Case { name: "in a same-origin frame that is scaled, bordered and scrolled", set: r##"async () => {
+          const frame = document.createElement("iframe");
+          Object.assign(frame.dataset, { inset: "11", scale: "1.2" });
+          frame.style.cssText = "border:4px solid;padding:7px;width:300.5px;height:200px;transform:scale(1.2);transform-origin:0 0;margin-bottom:60px";
+          const loaded = new Promise((done) => (frame.onload = done));
+          frame.src = "/inner.html";
+          document.querySelector("#holder").prepend(frame);
+          await loaded;
+          document.querySelector("#one").remove();
+          frame.contentDocument.body.style.height = "900px";
+        }"##, find: r##"() => [document.querySelector("iframe").contentDocument.querySelector("#one")]"##, moves: r##"async () => {
+          const frame = document.querySelector("iframe");
+          await window.play(300, (t) => (frame.style.marginLeft = `${60.7 * t}px`));
+          await window.play(300, (t) => frame.contentWindow.scrollTo(0, 25 * t));
+        }"## }
+    Case { name: "in a shadow root", set: r##"() => {
+          const root = document.querySelector("#holder").attachShadow({ mode: "open" });
+          root.append(document.querySelector("#one"), document.createElement("slot"));
+        }"##, find: r##"() => [document.querySelector("#holder").shadowRoot.querySelector("#one")]"##, moves: r##"() => window.play(300, (t) => (document.querySelector("#before").style.height = `${120 + 70 * t}px`))"## }
+    Case { name: "right to left", set: r##"() => {
+          document.documentElement.dir = "rtl";
+          document.querySelector("#outer").style.marginRight = "150.2px";
+        }"##, moves: r##"() => window.play(300, (t) => (document.querySelector("#outer").style.width = `${420 - 120.7 * t}px`))"## }
+    Case { name: "text that wraps over more and more lines", set: r##"() => {
+          const one = document.querySelector("#one");
+          one.innerHTML = "<span>Words that fill several lines when there is little room</span>";
+          one.style.width = "auto";
+          one.style.fontSize = "20px";
+        }"##, find: r##"() => [document.querySelector("#one span")]"##, moves: r##"() => window.play(400, (t) => (document.querySelector("#outer").style.width = `${420 - 230 * t}px`))"## }
+    Case { name: "a font that loads late", moves: r##"async () => {
+          document.querySelector("#one").style.fontFamily = "Late, monospace";
+          await window.frames_(3);
+          await document.fonts.ready;
+          await window.frames_(10);
+        }"## }
+    Case { name: "borders and rounded corners", set: r##"() => (document.querySelector("#one").style.cssText = "border:5.5px solid;border-radius:14px;padding:3px")"##, moves: r##"() => window.play(300, (t) => (document.querySelector("#one").style.borderWidth = `${5.5 + 9 * t}px`))"## }
+    Case { name: "partly outside the window", set: r##"() => (document.querySelector("#outer").style.marginLeft = "-30.4px")"##, moves: r##"() => window.play(300, (t) => (document.querySelector("#outer").style.marginLeft = `${-30.4 - 50 * t}px`))"##, is_cut: true }
+    Case { name: "it is replaced by its island", moves: r##"async () => {
+          const holder = document.querySelector("#holder");
+          for (let i = 0; i < 4; i++) {
+            await window.frames_(5);
+            const next = holder.cloneNode(true);
+            next.style.marginLeft = `${i * 13.3}px`;
+            document.querySelector("#holder").replaceWith(next);
+          }
+          await window.frames_(5);
+        }"## }
+    Case { name: "1.25 device pixels to a CSS pixel", moves: ANIMATED, scale: 1.25 }
+    Case { name: "1.5 device pixels to a CSS pixel", moves: ANIMATED, scale: 1.5 }
+    Case { name: "2 device pixels to a CSS pixel", moves: ANIMATED, scale: 2.0 }
+    Case { name: "3 device pixels to a CSS pixel", moves: ANIMATED, scale: 3.0 }
+]
+
+/// Every fourth case, from this one on.
+fn follow(mut h: Hand, part: u64) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    for i in 0..CASES.len() {
+        if i % FOLLOW_GROUPS == part && h.begins("follows: ${CASES[i].name}") { h.ends(try follows(mut h, CASES[i])) }
+    }
+}
+
+fn follows(mut h: Hand, one: Case) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for way in WAYS {
+        if way == .Dragged && (one.find != ONE || one.is_cut) { continue }
+        try { follows_as(mut h, one, way)? } catch { veintap.chrome.Failed { message } => fail veintap.chrome.Failed { message: "$way: $message" } }
+    }
+}
+
+fn follows_as(mut h: Hand, one: Case, way: Way) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.fresh()?
+    h.page.look(veintap.chrome.Look { width: 900, height: 700, scale: one.scale })?
+    h.page.start_with(HELPERS)?
+    h.visit("follow")?
+    if !one.set.is_empty() { h.run("await (${one.set})()")? }
+    h.start()?
+    let watched = spot(mut h, if way == .OneOfTwo { TWO } else { one.find })?
+    let found = picks(mut h, one.find, way)?
+    pause(OPENS_MS)
+    h.run("window.stop = window.watch($found, [${watched.0}, ${watched.1}])")?
+    // It goes on by itself, while the window changes.
+    h.run("window.seen = window.frames_(3).then(${one.moves}).then(() => window.frames_(3)).then(() => window.stop())")?
+    changes(mut h, one.outside, watched)?
+    h.run("await window.seen")?
+    h.clean()?
+    let frames = number(h.js("window.seen.then(({ frames }) => frames)")?)?
+    if frames <= MIN_FRAMES { fail veintap.chrome.Failed { message: "only $frames frames" } }
+    let off = number(h.js("window.seen.then(({ box, label, arrow }) => Math.max(box, label, arrow))")?)?
+    if off > MAX_PX { fail veintap.chrome.Failed { message: "off by $off px: ${h.js("window.seen")?}" } }
+}
+
+/// A point on the element, in the window.
+fn spot(mut h: Hand, find: str) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    place(h.js("(() => {
+        const el = ($find)()[0], r = el.getClientRects()[0], frame = el.ownerDocument.defaultView.frameElement
+        let [x, y] = [r.left + Math.min(r.width, 60) / 2, r.top + r.height / 2]
+        if (frame) {
+            const f = frame.getBoundingClientRect();
+            [x, y] = [f.left + (11 + x) * 1.2, f.top + (11 + y) * 1.2]
+        }
+        return Math.round(Math.max(x, 4)) + ' ' + Math.round(y)
+    })()")?)?
+}
+
+/// Gives the function that finds the elements which must have a box, or `null` for the one under the mouse.
+fn picks(mut h: Hand, find: str, way: Way) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    if way == .Dragged {
+        let edge = "[...document.querySelectorAll('#one, #two')].map((el) => el.getBoundingClientRect())"
+        let from = place(h.js("((boxes) => Math.round(Math.max(1, Math.min(...boxes.map(({ left }) => left)) - 6)) + ' ' + Math.round(Math.min(...boxes.map(({ top }) => top)) - 5))($edge)")?)?
+        let to = place(h.js("((boxes) => Math.round(Math.max(...boxes.map(({ right }) => right)) + 6) + ' ' + Math.round(Math.max(...boxes.map(({ bottom }) => bottom)) + 5))($edge)")?)?
+        h.page.move_to(from)?
+        h.page.press_mouse(from, .Left)?
+        for i in [1i64, 2, 3] { h.page.move_to((from.0 + (to.0 - from.0) * i / 3, from.1 + (to.1 - from.1) * i / 3))? }
+        h.page.release_mouse(to, .Left)?
+        return BOTH
+    }
+    let at = spot(mut h, find)?
+    match way {
+        .Hovered => {
+            h.page.move_to(at)?
+            return "null"
+        }
+        .Keys | .Commented => {
+            h.page.move_to(at)?
+            pause(40)
+            for key in if way == .Keys { ["ArrowUp", "ArrowDown"] } else { ["Enter", ""] } { if !key.is_empty() { h.page.press(key)? } }
+        }
+        .Menu => h.page.click_with(at, .Right)?
+        .OneOfTwo => {
+            h.page.key_down("Shift")?
+            h.page.click(at)?
+            let other = spot(mut h, TWO)?
+            h.page.click(other)?
+            return "() => [...($find)(), document.querySelector('#two')]"
+        }
+        _ => h.page.click(at)?
+    }
+    find.clone()
+}
+
+fn changes(mut h: Hand, outside: Outside, at: (i64, i64)) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    match outside {
+        .Nothing => {}
+        .Wheel => for _ in 0..6 { h.page.turn_wheel(at, (0, 7))? }
+        .Sizes => for width in [820u32, 700, 610] { h.page.look(veintap.chrome.Look { width, height: width - 100 })? }
+        .Zooms => for (width, height, scale) in [(818u32, 636u32, 1.1f64), (720, 560, 1.25), (600, 467, 1.5)] { h.page.look(veintap.chrome.Look { width, height, scale })? }
+        .Pinches => for scale in ["1.3", "1.9"] { let _ = h.page.call("Emulation.setPageScaleFactor", "{\"pageScaleFactor\":$scale}")? }
+    }
+}
