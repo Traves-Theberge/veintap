@@ -81,6 +81,34 @@ $work
     out
 }
 
+/// Tries to get out of the sandbox, and says what worked. Each line is a way out and a command that must fail in it.
+fn check_box() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+    let base = std.path.join(variable("HOME", ""), ".cache/veintap-box")
+    let work = std.path.join(base, "work")
+    std.sys.Fs.make_dir_all(work)?
+    let secret = std.path.join(base, "secret.txt")
+    std.sys.Fs.write(secret, std.bytes.of_str("secret"))?
+    let toolchain = parent(followed(which("blood")?))
+    // First what has to work, or the rest would say nothing.
+    step(boxed(work, std.path.join(base, "packages"), ["sh", "-c", "touch inside && blood -V >/dev/null"])?, work)?
+    let open: u64 = 0
+    for (what, command) in [
+        ("reads a file of the home folder", "cat $secret")
+        ("writes beside its folder", "touch ../outside && cat $base/outside")
+        ("changes the toolchain", "touch $toolchain/changed")
+        ("has a network", "tail -n +3 /proc/net/dev | grep -v ' lo:'")
+        ("sees the environment", "env | grep VEINTAP_ROOT")
+        ("sees other programs", "test \"$$(ls /proc | grep -c '^[0-9]')\" -gt 9")
+        ("sees the disks of Windows", "ls /mnt")
+    ] {
+        let said = output(boxed(work, std.path.join(base, "packages"), ["sh", "-c", command])?, work)?
+        if said.code == 0 { open += 1 }
+        std.sys.Stdio.write_out("${if said.code == 0 { "OPEN" } else { "closed" }}: $what\n")?
+    }
+    if std.sys.Fs.exists(std.path.join(base, "outside"))? { fail Failed { message: "the sandbox wrote beside its folder" } }
+    if open > 0 { fail Failed { message: "the sandbox is open in $open ways" } }
+}
+
 /// The file that a command's name stands for.
 fn which(name: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError } {
     for folder in variable("PATH", "").split(":") {
