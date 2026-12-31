@@ -427,7 +427,7 @@ fn tree(s: App) -> Vec<vein_ui_engine.Node> {
         17 save save in page Save
         17 save off in page Off
         18 Node name in page Name
-        19 Node menu in - page|save
+        19 Node menu in - 
         """)
     std.test.assert_eq("owner", index.sites[0].owner, "app.save")
 }

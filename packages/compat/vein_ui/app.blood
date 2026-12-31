@@ -54,16 +54,30 @@ pub fn tree(rows: [vein_ui_engine.Node], is_open: bool) -> Vec<vein_ui_engine.No
         vein_ui_engine.Node { key: "scroller", kind: .Scroll, layout: ui.Box.fixed(200.0, 60.0), children: [
             vein_ui_engine.Node { key: "body", kind: .Column, layout: ui.Box { h: .Hug }, children: numbered(5) }
         ] }
+        section("Prepared", [action("panel", "Panel", 6)])
     ] }
     let roots = [move page]
     for row in rows { roots.push(row.clone()) }
-    if is_open {
-        roots.push(vein_ui_engine.Node { key: "menu", kind: .Portal { spec: vein_ui_engine.OverlaySpec { anchor: vein_ui_engine.node_id("page", "title"), dismiss_action: 9 } }, layout: ui.Box.fixed(160.0, 70.0), paint: vein_ui_engine.NodePaint { fill_role: .Some(.Surface) }, children: [
+    if layer(is_open) is .Some(node) { roots.push(node.clone()) }
+    roots
+}
+
+fn layer(is_open: bool) -> Option<vein_ui_engine.Node> {
+    match is_open {
+        true => .Some(vein_ui_engine.Node { key: "menu", kind: .Portal { spec: vein_ui_engine.OverlaySpec { anchor: vein_ui_engine.node_id("page", "title"), dismiss_action: 9 } }, layout: ui.Box.fixed(160.0, 70.0), paint: vein_ui_engine.NodePaint { fill_role: .Some(.Surface) }, children: [
             action("rename", "Rename", 4)
             vein_ui_engine.Node { key: "remove", kind: .Button { label: "Remove", action: 5 }, layout: ui.Box.fixed(120.0, 28.0) }
         ] })
+        false => .None
     }
-    roots
+}
+
+/// What it holds is put together before the node itself.
+fn section(title: str, move body: Vec<vein_ui_engine.Node>) -> vein_ui_engine.Node {
+    let children: Vec<vein_ui_engine.Node> = [vein_ui_engine.Node { key: "title", kind: .Text { label: title.clone() }, layout: ui.Box.fixed(200.0, 24.0) }]
+    for i in 0..2 { children.push(vein_ui_engine.Node { key: "bar$i", kind: .Text { label: "Bar $i" }, layout: ui.Box.fixed(60.0, 20.0) }) }
+    for node in move body { children.push(move node) }
+    vein_ui_engine.Node { key: title.clone(), kind: .Column, layout: ui.Box { w: .Fill, h: .Hug }, children: move children }
 }
 
 fn numbered(count: u64) -> Vec<vein_ui_engine.Node> {

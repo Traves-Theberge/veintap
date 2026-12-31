@@ -98,7 +98,8 @@ as_text() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/$$/g' "$1" | awk '{ pri
 {
     printf 'namespace example\n\nconst SOURCE: str = "%s"\n' "$(as_text "$root/examples/$name/app.blood")"
     printf 'const SHARED: str = "%s"\n' "$(if [ -n "$shared" ]; then as_text "$root/examples/shared.blood"; fi)"
-    sed "s|EXAMPLE_PATH|examples/$name/app.blood|" "$root/examples/grab.blood.in"
+    sed "s|EXAMPLE_PATH|examples/$name/app.blood|" "$root/examples/grab.blood.in" |
+        if grep -q '^fn hidden_nodes' "$root/examples/$name/app.blood"; then sed 's/set_hidden(\[\])/set_hidden(hidden_nodes())/'; else cat; fi
     printf '\nfn scan_libraries(mut index: veintap.index.Index) {\n'
     library_folders | while read -r package folder; do
         find "$folder" -name '*.blood' ! -name '*_tests.blood' ! -name package.blood | sort | while read -r file; do

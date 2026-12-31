@@ -33,6 +33,6 @@ export const CHECKS = {
   bloody: { ...COMMON, inComponent: "Two units are left.", cellRow: /in item 2, item 2 in/, cellAt: 'v.text("cell"', numberAt: 'v.text("cell"' },
   cosmospan: { ...COMMON, inComponent: "Two units are left.", cellRow: /in item 2, item 2 in/, cellAt: 'v.text("cell"', numberAt: 'v.text("cell"' },
   // The app's own helpers give its texts.
-  vein_ui: { ...COMMON, cellAt: 'words("customer"', numberAt: 'words("amount"', itemAt: 'words("name"' },
+  vein_ui: { ...COMMON, inComponent: "let blood = draw()", cellAt: 'words("customer"', numberAt: 'words("amount"', itemAt: 'words("name"' },
   nako: { ...COMMON, inComponent: "Notifications", limits: { "a checkbox says whether it's checked": "nako.ui.tick_box gives its button the state selected, so a copy says that" } },
 };

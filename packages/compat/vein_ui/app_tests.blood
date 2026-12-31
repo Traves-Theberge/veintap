@@ -27,6 +27,15 @@ test "every kind of node leads to where it is declared" {
     }
 }
 
+test "nodes that were put together before the one that holds them lead to their own declarations" {
+    provide { std.sys.Host } {
+        let b = open(false, 620.0)?
+        b.expect("title", b.text("Prepared"), b.line_of("vein_ui_engine.Node { key: \"title\", kind: .Text { label: title", 0))
+        for i in 0..2 { b.expect("bar $i", b.text("Bar $i"), b.line_of("vein_ui_engine.Node { key: \"bar", 1)) }
+        b.expect("given", b.text("Panel"), b.line_of("action(\"panel\"", 0))
+    }
+}
+
 test "a narrow window shows the other children" {
     provide { std.sys.Host } {
         let b = open(false, 400.0)?
@@ -39,6 +48,9 @@ test "what is in a portal leads to its own declaration" {
         let b = open(true, 620.0)?
         b.expect("helper", b.text("Rename"), b.line_of("action(\"rename\"", 0))
         b.expect("node", b.text("Remove"), b.line_of("vein_ui_engine.Node { key: \"remove\"", 0))
+        // The engine names a box of its own in the portal "panel". The app has a button with that key.
+        let copied = b.context(b.text("Rename"))
+        std.test.assert_eq(copied, copied.contains(b.line_of("vein_ui_engine.Node { key: \"menu\"", 0)) && !copied.contains("\"panel\""), true)
     }
 }
 

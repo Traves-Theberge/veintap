@@ -88,6 +88,9 @@ fn Model.move_up(mut m: Model, id: u64) {
     }
 }
 
+/// What the engine draws around the app's nodes. build.sh hands it to the picker.
+fn hidden_nodes() -> Vec<ui.Id> { vein_ui_engine.wrappers() }
+
 fn ink() -> ui.Color { ui.Color.srgb(251, 238, 234, 1.0) }
 fn faint() -> ui.Color { ui.Color.srgb(190, 160, 158, 1.0) }
 fn accent() -> ui.Color { ui.Color.srgb(225, 29, 46, 1.0) }
@@ -111,7 +114,7 @@ fn tree(m: Model) -> Vec<vein_ui_engine.Node> {
         section("Nesting", nesting())
         section("Text", [
             words("paragraph", "Red cells live for about four months.", 300.0, ink())
-            vein_ui_engine.Node { key: "code", kind: .Text { label: "let blood = draw()" }, layout: ui.Box.fixed(160.0, 22.0), paint: vein_ui_engine.NodePaint { bg: .Some(panel()), color: .Some(ink()), radius: 4.0 }, typography: .Some(vein_ui_engine.NodeTypography { face: .Mono }) }
+            vein_ui_engine.Node { key: "code", kind: .Text { label: "let blood = draw()" }, layout: ui.Box.fixed(160.0, 22.0), paint: vein_ui_engine.NodePaint { color: .Some(ink()) }, typography: .Some(vein_ui_engine.NodeTypography { face: .Mono }) }
         ])
         section("Grid", [cards()])
     ] }]
@@ -138,7 +141,10 @@ fn words(key: str, text: str, width: f32, color: ui.Color) -> vein_ui_engine.Nod
 }
 
 fn badge(key: str, text: str) -> vein_ui_engine.Node {
-    vein_ui_engine.Node { key: key.clone(), kind: .Text { label: text.clone() }, layout: ui.Box.fixed(100.0, 20.0), paint: vein_ui_engine.NodePaint { bg: .Some(accent()), color: .Some(ink()), radius: 6.0 }, typography: .Some(vein_ui_engine.NodeTypography { size_pt: .Some(12.0), align: .Center }) }
+    // A text has no background, so it stands in a box that has one.
+    vein_ui_engine.Node { key: key.clone(), kind: .Column, layout: ui.Box { w: .Fixed(110.0), h: .Hug, pad: ui.Insets { left: 6.0, top: 2.0, right: 6.0, bottom: 2.0 } }, paint: vein_ui_engine.NodePaint { bg: .Some(accent()), radius: 6.0 }, children: [
+        vein_ui_engine.Node { key: "text", kind: .Text { label: text.clone() }, layout: ui.Box { w: .Fill, h: .Fixed(18.0) }, paint: vein_ui_engine.NodePaint { color: .Some(ink()) }, typography: .Some(vein_ui_engine.NodeTypography { size_pt: .Some(12.0), align: .Center }) }
+    ] }
 }
 
 fn buttons(m: Model) -> Vec<vein_ui_engine.Node> {
@@ -255,8 +261,8 @@ fn cards() -> vein_ui_engine.Node {
     vein_ui_engine.Node { key: "cards", kind: .Grid { plan: ui.GridPlan {
         columns: [ui.GridColumn.fr(1.0), ui.GridColumn.fr(2.0)], cells: [ui.GridCell { row: 0, col: 0 }, ui.GridCell { row: 0, col: 1 }]
     } }, layout: ui.Box { w: .Fill, h: .Hug, gap: 10.0 }, children: [
-        vein_ui_engine.Node { key: "one", kind: .Text { label: "One part" }, layout: ui.Box { w: .Fill, h: .Fixed(30.0) }, paint: vein_ui_engine.NodePaint { bg: .Some(panel()), color: .Some(ink()) } }
-        vein_ui_engine.Node { key: "two", kind: .Text { label: "Two parts" }, layout: ui.Box { w: .Fill, h: .Fixed(30.0) }, paint: vein_ui_engine.NodePaint { bg: .Some(panel()), color: .Some(ink()) } }
+        card("one", "One part", words("note", "A third of the width", 160.0, ink()))
+        card("two", "Two parts", words("note", "The rest of it", 160.0, ink()))
     ] }
 }
 

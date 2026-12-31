@@ -442,7 +442,8 @@ fn can_reach(r: Resolver, d: ui.engine.Decl, node: u64, site: u32, enclosing: [F
 
 /// Without a block in common, the site is in a function called from the enclosing one. A site in
 /// the enclosing function itself would have been written in the block, except where the block is
-/// opened by hand and has no lexical extent, or where the function calls itself. Otherwise its key
+/// opened by hand and has no lexical extent, where the enclosing one is a value that was given what
+/// it holds, or where the function calls itself. Otherwise its key
 /// only happens to be one that a component uses for a node of its own.
 fn by_owner(r: Resolver, d: ui.engine.Decl, node: u64, called: [Fit], enclosing: [Fit], steps: [Step]) -> Vec<Fit> {
     let same: Vec<Fit> = []
@@ -456,7 +457,7 @@ fn by_owner(r: Resolver, d: ui.engine.Decl, node: u64, called: [Fit], enclosing:
             let site = r.index.sites[outer.site.to_u64()]
             if site.owner == owner {
                 is_same = true
-                if opens_by_hand(site.call) || is_recursive(r, owner) { is_by_hand = true }
+                if opens_by_hand(site.call) || is_tree_node(site.call) || is_recursive(r, owner) { is_by_hand = true }
             }
         }
         if is_same { same.push(fit) } else { other.push(fit) }
@@ -632,6 +633,15 @@ fn Resolver.ask_library(r: Resolver, d: ui.engine.Decl, node: u64, mut fits: Vec
     if by_app && !by_library { for i in 0..fits.len() { fits[i].is_nested = true } }
 }
 
+/// Whether `node` is the panel that Vein UI draws in the portal around it, not a node of the app's with that key.
+fn is_portal_panel(r: Resolver, d: ui.engine.Decl, node: u64, steps: [Step]) -> bool {
+    if steps.is_empty() || local_hash(parent_id(d, node), d.id[node]) != key_hash(PORTAL_PANEL_KEY) { return false }
+    let around = steps[steps.len() - 1]
+    if d.parent[node] == ui.NO_NODE || d.parent[node].to_u64() != around.node { return false }
+    for fit in around.fits { if is_portal(r.index.sites[fit.site.to_u64()]) { return true } }
+    false
+}
+
 fn trace(r: Resolver, d: ui.engine.Decl, node: u64) -> Trace {
     let root = node
     if node >= d.len() || r.index.sites.is_empty() { return Trace { root } }
@@ -640,7 +650,7 @@ fn trace(r: Resolver, d: ui.engine.Decl, node: u64) -> Trace {
     for at in way_to(r, d, node) {
         let raw = raw_fits(r, d, at)
         let enclosing: Vec<Fit> = if steps.is_empty() { [] } else { with_stand_ins(r, steps[steps.len() - 1].fits, d.kind[steps[steps.len() - 1].node]) }
-        let fits = narrow(r, d, at, raw, enclosing, gap, steps)
+        let fits = if is_portal_panel(r, d, at, steps) { [] } else { narrow(r, d, at, raw, enclosing, gap, steps) }
         if fits.len() > 1 && ordinal_of(local_hash(parent_id(d, at), d.id[at])) is .Some(_) {
             if by_order(r, d, at, fits) is .Some(fit) { fits = [fit] }
         }

@@ -8,8 +8,8 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Added
 
-- [nako-ui](https://github.com/QuillDev/nako-ui) works at its newest code, with a sample app. What an app writes on a `Paper`, as [Nako Native](https://github.com/QuillDev/nako-native) does, leads to the call that wrote it.
-- [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift, is supported, with a sample app. A node of its tree leads to the line that declares it.
+- [nako-ui](https://github.com/QuillDev/nako-ui) is tested at its newest code, with a sample app. What an app writes on a `Paper`, as [Nako Native](https://github.com/QuillDev/nako-native) does, leads to the call that wrote it.
+- [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift, is tested, with a sample app. A node of its tree leads to the line that declares it. Its engine needs [a small addition](packages/compat/vein_ui/embed/README.md) that `veintap dev` can't make yet.
 
 ### Fixed
 

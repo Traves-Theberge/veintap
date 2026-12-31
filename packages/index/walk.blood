@@ -383,7 +383,7 @@ priv fn Walk.tree_node(mut w: Walk, i: u64, last: u64) -> bool {
                 if w.word_at(at) == "key" { key = at + 2 }
                 if w.word_at(at) == "kind" && w.word_at(at + 3) == "Portal" { is_portal = true }
                 // `kind: .Button { label: "Save", action: 1 }`
-                if w.word_at(at) == "kind" && w.mark_at(at + 4) == '{' && w.pairs[at + 4] != NONE { shown.push(Arg { from: at + 4, to: w.pairs[at + 4] }) }
+                if w.word_at(at) == "kind" && !is_portal && w.mark_at(at + 4) == '{' && w.pairs[at + 4] != NONE { shown.push(Arg { from: at + 4, to: w.pairs[at + 4] }) }
                 if one_of(w.word_at(at), ["label", "value"]) { shown.push(Arg { from: at + 2, to: at + 3 }) }
             }
             at = w.after(at)

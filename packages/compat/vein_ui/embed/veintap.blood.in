@@ -9,10 +9,14 @@ fn no_grab() -> veintap.overlay.Grab {
     veintap.overlay.Grab.new(veintap.index.Index {}, veintap.overlay.Options { enabled: false })
 }
 
+/// What the engine draws around an app's nodes, for `Grab.set_hidden`.
+pub fn wrappers() -> Vec<ui.Id> { [ui.key(ROOT_KEY), ui.key(ROOT_KEY).child(CONTENT_KEY)] }
+
 const REDRAWS_MAX: u64 = 3
 
 pub fn Tree.inspect(mut t: Tree, move grab: veintap.overlay.Grab) {
     t.model.veintap = move grab
+    t.model.veintap.set_hidden(wrappers())
     t.scene.invalidate()
 }
 

@@ -16,12 +16,20 @@ fn without_suffix(name: str) -> str {
     name.clone()
 }
 
+/// Whether `call` is a node of Vein UI. It is a value: what it holds may be put together before it, in a variable.
+fn is_tree_node(call: str) -> bool { method_of(call) == "Node" || method_of(call) == "Group" }
+
+/// Vein UI draws a portal as a layer with this key in it, and the portal's nodes in that.
+const PORTAL_PANEL_KEY: str = "panel"
+
+fn is_portal(site: veintap.index.Site) -> bool { site.component && is_tree_node(site.call) }
+
 /// Whether `site` calls one of `ui.View`'s own containers, whose children are written in its block,
 /// or is a node of Vein UI, whose children are written in it.
 fn is_container(site: veintap.index.Site) -> bool {
     if site.component { return false }
     let method = method_of(site.call)
-    if method == "Node" || method == "Group" { return true }
+    if is_tree_node(site.call) { return true }
     let base = without_suffix(if method.starts_with("open_") { method[5..method.len()].clone() } else { method })
     for name in ["row", "col", "stack", "scroll", "grid", "list", "vstack", "hstack", "zstack"] {
         if base == name { return true }
