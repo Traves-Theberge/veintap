@@ -17,7 +17,12 @@ const POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connec
 
 let browser;
 before(async () => { browser = await chromium.launch({ headless: true, channel: "chrome" }); });
-after(() => browser?.close());
+const servers = new Set();
+// An open server would keep a failed run going until the job's time is up.
+after(async () => {
+  for (const server of servers) server.close(), server.closeAllConnections();
+  await browser?.close();
+});
 
 const serve = async (folder, csp) => {
   const server = createServer(async (request, response) => {
@@ -32,6 +37,7 @@ const serve = async (folder, csp) => {
       response.writeHead(404).end();
     }
   });
+  servers.add(server);
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 };
