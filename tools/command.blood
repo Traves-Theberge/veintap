@@ -12,32 +12,32 @@ fn must_have(path: str, words: str) needs { std.sys.Fs } fails { Failed, std.sys
 /// Copies two sites, builds the copy of one, and asks `veintap serve` for its page.
 fn try_command(root: str, veintap: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let port = variable("PORT", "8123")
-    in_temporary({ work =>
-        let help = output([veintap.clone(), "help"], work)?
-        if help.code != 0 || !help.text.contains("veintap dev <dir>") { fail Failed { message: "veintap help says:\n${help.text}" } }
-        for site in ["manual", "plain"] { let _ = sync(std.path.join(root, "tests/guide/$site"), std.path.join(work, site), [])? }
-        let manual = std.path.join(work, "manual")
-        let version = output(["blood", "--version"], work)?.text.split(" ")
-        if version.len() < 2 { fail Failed { message: "blood --version names no version" } }
-        edit(std.path.join(manual, "package.blood"), [("toolchain: \"[^\"]*\"", "toolchain: \"${version[1].trim()}\"")])?
-        let before = sums(manual)?
+    let work = temporary()?
+    defer { let _ = try remove_if_there(work) }
+    let help = output([veintap.clone(), "help"], work)?
+    if help.code != 0 || !help.text.contains("veintap dev <dir>") { fail Failed { message: "veintap help says:\n${help.text}" } }
+    for site in ["manual", "plain"] { let _ = sync(std.path.join(root, "tests/guide/$site"), std.path.join(work, site), [])? }
+    let manual = std.path.join(work, "manual")
+    let version = output(["blood", "--version"], work)?.text.split(" ")
+    if version.len() < 2 { fail Failed { message: "blood --version names no version" } }
+    edit(std.path.join(manual, "package.blood"), [("toolchain: \"[^\"]*\"", "toolchain: \"${version[1].trim()}\"")])?
+    let before = sums(manual)?
 
-        step([veintap.clone(), "index", "manual", "-o", "index.txt"], work)?
-        must_have(std.path.join(work, "index.txt"), "pages.blood")?
-        step([veintap.clone(), "dev", "plain"], work)?
-        must_have(std.path.join(work, "plain-dev/about/index.html"), "src=\"veintap/veintap.js\"")?
-        if std.sys.Fs.read(std.path.join(work, "plain-dev/about/veintap/veintap.wasm"))?.is_empty() { fail Failed { message: "the plain copy has no picker" } }
-        step([veintap.clone(), "dev", "manual"], work)?
-        if sums(manual)? != before { fail Failed { message: "veintap dev changed the source" } }
-        let copy = std.path.join(work, "manual-dev")
-        step(["blood", "pkg", "lock"], copy)?
-        step(["blood", "run"], copy)?
-        must_have(std.path.join(copy, "dist/manual/index.html"), "data-veintap=\"pages.blood:")?
+    step([veintap.clone(), "index", "manual", "-o", "index.txt"], work)?
+    must_have(std.path.join(work, "index.txt"), "pages.blood")?
+    step([veintap.clone(), "dev", "plain"], work)?
+    must_have(std.path.join(work, "plain-dev/about/index.html"), "src=\"veintap/veintap.js\"")?
+    if std.sys.Fs.read(std.path.join(work, "plain-dev/about/veintap/veintap.wasm"))?.is_empty() { fail Failed { message: "the plain copy has no picker" } }
+    step([veintap.clone(), "dev", "manual"], work)?
+    if sums(manual)? != before { fail Failed { message: "veintap dev changed the source" } }
+    let copy = std.path.join(work, "manual-dev")
+    step(["blood", "pkg", "lock"], copy)?
+    step(["blood", "run"], copy)?
+    must_have(std.path.join(copy, "dist/manual/index.html"), "data-veintap=\"pages.blood:")?
 
-        let server = started([veintap.clone(), "serve", "manual-dev/dist/manual", "--base", "manual", "--port", port.clone()], work)?
-        defer { server.abort() }
-        served(work, port)?
-    })?
+    let server = started([veintap.clone(), "serve", "manual-dev/dist/manual", "--base", "manual", "--port", port.clone()], work)?
+    defer { (move server).abort() }
+    served(work, port)?
     std.sys.Stdio.write_out("veintap help, index, dev and serve work\n")?
 }
 
@@ -76,10 +76,10 @@ fn try_packed(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.sy
         let name = entry.name[0..entry.name.len() - ".sha256".len()].clone()
         let archive = std.path.join(std.sys.Fs.resolve(folder)?, name)
         if std.sys.Fs.read_text(std.path.join(folder, entry.name))? != "${sum_of(archive)?}  $name\n" { fail Failed { message: "$name has another SHA-256" } }
-        in_temporary({ unpacked =>
-            step([tar(), "-xf", archive.clone(), "-C", unpacked.clone()], unpacked)?
-            for inner in std.sys.Fs.list(unpacked)? { try_command(root, std.path.join(unpacked, "${inner.name}/${if std.os.windows() { "veintap.exe" } else { "veintap" }}"))? }
-        })?
+        let unpacked = temporary()?
+        defer { let _ = try remove_if_there(unpacked) }
+        step([tar(), "-xf", archive.clone(), "-C", unpacked.clone()], unpacked)?
+        for inner in std.sys.Fs.list(unpacked)? { try_command(root, std.path.join(unpacked, "${inner.name}/${if std.os.windows() { "veintap.exe" } else { "veintap" }}"))? }
     }
     if count == 0 { fail Failed { message: "no archive in $folder" } }
 }

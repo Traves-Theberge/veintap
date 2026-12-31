@@ -159,21 +159,21 @@ fn pick_in_chrome(root: str, work: str) needs { std.sys.Clock, std.sys.Env, std.
 
     let port = variable("PORT", "8137")
     let chrome = variable("CHROME", "google-chrome")
-    in_temporary({ profile =>
-        let server = started([std.path.join(work, "local/bin/veintap"), "serve", page.clone(), "--port", port.clone()], profile)?
-        defer { server.abort() }
-        let browser = started([chrome.clone(), "--headless", "--remote-debugging-port=0", "--user-data-dir=$profile/chrome", "--no-first-run", "--enable-unsafe-swiftshader", "about:blank"], profile)?
-        defer { browser.abort() }
-        let written = std.path.join(profile, "chrome/DevToolsActivePort")
-        let lines: Vec<str> = []
-        for _ in 0..CHROME_ATTEMPTS {
-            if std.sys.Fs.exists(written)? { lines = std.sys.Fs.read_text(written)?.lines() }
-            if lines.len() >= 2 { break }
-            std.time.sleep(std.time.millis(PAUSE_MS))
-        }
-        if lines.len() < 2 { fail Failed { message: "Chrome did not start" } }
-        step([std.path.join(folder, "veintap-picks"), "ws://127.0.0.1:${lines[0]}${lines[1]}", "http://localhost:$port/"], folder)?
-    })?
+    let profile = temporary()?
+    defer { let _ = try remove_if_there(profile) }
+    let server = started([std.path.join(work, "local/bin/veintap"), "serve", page.clone(), "--port", port.clone()], profile)?
+    defer { (move server).abort() }
+    let browser = started([chrome.clone(), "--headless", "--remote-debugging-port=0", "--user-data-dir=$profile/chrome", "--no-first-run", "--enable-unsafe-swiftshader", "about:blank"], profile)?
+    defer { (move browser).abort() }
+    let written = std.path.join(profile, "chrome/DevToolsActivePort")
+    let lines: Vec<str> = []
+    for _ in 0..CHROME_ATTEMPTS {
+        if std.sys.Fs.exists(written)? { lines = std.sys.Fs.read_text(written)?.lines() }
+        if lines.len() >= 2 { break }
+        std.time.sleep(std.time.millis(PAUSE_MS))
+    }
+    if lines.len() < 2 { fail Failed { message: "Chrome did not start" } }
+    step([std.path.join(folder, "veintap-picks"), "ws://127.0.0.1:${lines[0]}${lines[1]}", "http://localhost:$port/"], folder)?
 }
 
 const CHROME_ATTEMPTS: u64 = 300
