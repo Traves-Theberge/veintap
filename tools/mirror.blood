@@ -9,7 +9,7 @@ const KEPT_OUT: [str; 5] = [".git", ".blood", "dist", "target", "package.lock"]
 
 fn variable(name: str, otherwise: str) -> str needs { std.sys.Env } { std.sys.Env.var_non_empty(name) ?? otherwise.clone() }
 
-pub fn blood(project: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError, std.Malformed } {
+pub fn blood(project: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let home = std.sys.Env.var_non_empty("HOME") ?? fail Failed { message: "HOME is not set" }
     let cache = std.path.join(home, ".cache")
     let own = pinned(std.sys.Fs.read_text(std.path.join(project, "workspace.blood"))?)?
@@ -28,16 +28,16 @@ pub fn blood(project: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env
 fn followed(path: str) -> str needs { std.sys.Fs } {
     let at = path.clone()
     for _ in 0..8 {
-        let next = std.sys.Fs.read_link(at) catch { _ => break }
+        let next = std.sys.Fs.read_link(at) ?? break
         if next.starts_with("/") { at = next } else {
-            let end = at.rfind("/") catch { _ => break }
+            let end = at.rfind("/") ?? break
             at = std.path.join(at[0..end].clone(), next)
         }
     }
     at
 }
 
-fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError, std.Malformed } {
+fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let wanted = variable("VEINTAP_FREE_MB", "$FREE_MB")
     let need = std.num.parse_u64(wanted) catch { _ => fail Failed { message: "VEINTAP_FREE_MB is not a number: $wanted" } }
     while free_mb(std.sys.Fs.read_text("/proc/meminfo")?)? < need {
@@ -45,11 +45,13 @@ fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> 
         std.time.sleep(std.time.seconds(WAIT_SECONDS))
     }
     let _ = copy_pinned(project, mirror, KEPT_OUT, own, version)?
-    let is_other = args.len() > 0 && args[0] == "exec"
-    let command: Vec<str> = if is_other { rest(args, 1) } else { ["blood"] }
-    if !is_other { for arg in args { command.push(arg.clone()) } }
-    if command.is_empty() { fail Failed { message: "exec needs a command" } }
-    let code = run_in(command, mirror)?
+    let code: u8 = 0
+    if args.is_empty() { fail Failed { message: "no command for Blood" } }
+    if !ours(args, mirror)? {
+        let command: Vec<str> = ["blood"]
+        for arg in args { command.push(arg.clone()) }
+        code = run_in(command, mirror)?
+    }
     // The locks and the output of another version stay in its mirror.
     if version != own { return code }
     for path in files(mirror, [".blood"])? {
@@ -60,7 +62,7 @@ fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> 
     }
     for name in ["dist", "target"] {
         let made = std.path.join(mirror, name)
-        if std.sys.Fs.exists(made)? { let _ = sync(made, std.path.join(project, name), [], false)? }
+        if std.sys.Fs.exists(made)? { let _ = sync(made, std.path.join(project, name), [], .Nothing)? }
     }
     code
 }

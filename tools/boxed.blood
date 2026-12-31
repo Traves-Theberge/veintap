@@ -1,0 +1,118 @@
+/// Runs the code of others apart from this computer.
+namespace tools
+
+/// The words that start a command in a sandbox. It sees only `work`, the toolchain, system files and a package cache, `packages`,
+/// and has no network, session or home. That cache has to be filled first, because the sandbox can't download.
+fn boxed(work: str, packages: str, command: [str]) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? fail Failed { message: "HOME is not set" }
+    let toolchain = parent(followed(which("blood")?))
+    std.sys.Fs.make_dir_all(packages)?
+    // One word on a line.
+    let words = """
+/usr/bin/bwrap
+--unshare-all
+--die-with-parent
+--new-session
+--clearenv
+--ro-bind
+/usr
+/usr
+--symlink
+usr/bin
+/bin
+--symlink
+usr/lib
+/lib
+--symlink
+usr/lib64
+/lib64
+--ro-bind
+/etc/ld.so.cache
+/etc/ld.so.cache
+--ro-bind-try
+/etc/alternatives
+/etc/alternatives
+--ro-bind-try
+/etc/fonts
+/etc/fonts
+--proc
+/proc
+--dev
+/dev
+--tmpfs
+/tmp
+--tmpfs
+/run
+--tmpfs
+$home
+--ro-bind
+$toolchain
+$toolchain
+--bind
+$work
+$work
+--bind
+$packages
+$home/.cache/blood
+--setenv
+HOME
+$home
+--setenv
+PATH
+$toolchain:/usr/bin
+--setenv
+LANG
+C.UTF-8
+--setenv
+BLOOD_TOOLCHAIN
+local
+--setenv
+BLOOD_JOBS
+${variable("BLOOD_JOBS", "4")}
+--setenv
+BLOOD_THREADS
+${variable("BLOOD_THREADS", "4")}
+--chdir
+$work
+"""
+    let out: Vec<str> = []
+    for word in words.lines() { if !word.is_empty() { out.push(word.clone()) } }
+    for word in command { out.push(word.clone()) }
+    out
+}
+
+/// Tries to get out of the sandbox, and says what worked. Each line is a way out and a command that must fail in it.
+fn check_box() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+    let base = std.path.join(variable("HOME", ""), ".cache/veintap-box")
+    let work = std.path.join(base, "work")
+    std.sys.Fs.make_dir_all(work)?
+    let secret = std.path.join(base, "secret.txt")
+    std.sys.Fs.write(secret, std.bytes.of_str("secret"))?
+    let toolchain = parent(followed(which("blood")?))
+    // First what has to work, or the rest would say nothing. What it writes beside its folder must not reach the disk.
+    step(boxed(work, std.path.join(base, "packages"), ["sh", "-c", "touch inside && touch ../outside && blood -V >/dev/null"])?, work)?
+    let open: u64 = 0
+    for (what, command) in [
+        ("reads a file of the home folder", "cat $secret")
+        ("changes the toolchain", "touch $toolchain/changed")
+        ("has a network", "tail -n +3 /proc/net/dev | grep -v ' lo:'")
+        ("sees the environment", "env | grep VEINTAP_ROOT")
+        ("sees other programs", "test \"$$(ls /proc | grep -c '^[0-9]')\" -gt 9")
+        ("sees the disks of Windows", "ls /mnt")
+    ] {
+        let said = output(boxed(work, std.path.join(base, "packages"), ["sh", "-c", command.clone()])?, work)?
+        if said.code == 0 { open += 1 }
+        std.sys.Stdio.write_out("${if said.code == 0 { "OPEN" } else { "closed" }}: $what\n")?
+    }
+    if std.sys.Fs.exists(std.path.join(base, "outside"))? { fail Failed { message: "the sandbox wrote beside its folder" } }
+    if open > 0 { fail Failed { message: "the sandbox is open in $open ways" } }
+}
+
+/// The file that a command's name stands for.
+fn which(name: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError } {
+    for folder in variable("PATH", "").split(":") {
+        let path = std.path.join(folder, name)
+        if !folder.is_empty() && std.sys.Fs.exists(path)? { return path }
+    }
+    fail Failed { message: "$name is not on the PATH" }
+}

@@ -1,4 +1,4 @@
-/// flazouh/ichor. Its own C code is compiled and run in the sandbox of `test.sh` only.
+/// flazouh/ichor. Its own C code is compiled and run in the sandbox of `tools/boxed.blood` only.
 Package {
     name: "veintap.compat.ichor"
     version: "0.1.0"

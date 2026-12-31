@@ -95,7 +95,7 @@ Try the picker in a sample app first:
 
 ```bash
 cd veintap
-bash examples/terminal/run.sh harbor    # or: tui, batatui, eddatui
+./scripts/tools.sh try-terminal harbor    # or: tui, batatui, eddatui
 ```
 
 Press **Ctrl+G**, click something with the mouse, and paste. The copied text goes through your terminal to your clipboard, so your terminal must allow that.

@@ -13,7 +13,7 @@ test "a tree is copied without what is skipped, and what is gone goes" {
         std.sys.write_text("/a/b/target/y", "2")?
         std.sys.write_text("/m/old", "3")?
         std.sys.write_text("/m/target/kept", "4")?
-        let _ = tools.sync("/a", "/m", ["target"], true)?
+        let _ = tools.sync("/a", "/m", ["target"])?
         assert std.sys.Fs.exists("/m/b/x")? && !std.sys.Fs.exists("/m/b/target")? && !std.sys.Fs.exists("/m/old")? && std.sys.Fs.exists("/m/target/kept")?
     }
 }
@@ -55,4 +55,35 @@ test "a lock that is a link leads to the lock of another project" {
         std.test.assert_eq("link", tools.followed("/c/ours.lock"), "/c/theirs.lock")
         std.test.assert_eq("no link", tools.followed("/c/none.lock"), "/c/none.lock")
     }
+}
+
+test "what is left out of a copy" {
+    let rules = ["package.lock", "/*_tests.blood", "/host"]
+    assert tools.is_left_out(rules, "package.lock", false) && tools.is_left_out(rules, "a_tests.blood", true) && !tools.is_left_out(rules, "a_tests.blood", false)
+    assert tools.is_left_out(rules, "host", true) && !tools.is_left_out(rules, "host", false) && !tools.is_left_out(rules, "hosts", true)
+}
+
+test "a pattern replaces line by line, with its groups" {
+    std.test.assert_eq("groups", tools.replaced("fn a<Msg>(f: b<Msg>(1))\nfn c<Msg>()", "(?m)^(.*?)<Msg>\\(", "$${1}<M>(")?, "fn a<M>(f: b<Msg>(1))\nfn c<M>()")
+    std.test.assert_eq("lines", tools.replaced("a\n@export(1)\nb\n", "(?m)^@export\\(.*\\n", "")?, "a\nb\n")
+    std.test.assert_eq("a block", tools.replaced("P {\n    ffi: Ffi {\n        x: {}\n    }\n    y\n}\n", "(?m)^    ffi: Ffi \\{[\\s\\S]*?^    \\}\\n", "")?, "P {\n    y\n}\n")
+    let refused: Option<str> = try tools.replaced("", "(", "")
+    assert refused.is_none()
+}
+
+test "fields of a newer `ui` are left out" {
+    std.test.assert_eq("a line", tools.without_fields("X {\n    a: 1\n    scale: s.of(1, (2)) * 2.0\n    anchor_x: 1.0,\n    b\n}"), "X {\n    a: 1,\n    b\n}")
+    std.test.assert_eq("inline", tools.without_fields("X { a, scale: 1.0, anchor_y: P { x: 1 }, b }"), "X { a, b }")
+    std.test.assert_eq("declared", tools.without_fields("struct X {\n    scale: f32\n}"), "struct X {\n    scale: f32\n}")
+    std.test.assert_eq("last", tools.without_fields("X { a, scale }"), "X { a }")
+}
+
+test "what `blood test` said about failures" {
+    std.test.assert_eq("names", tools.failed_tests("x\na.tests.the page (depth 0, Direct) native\n  fail cases=1: no\n") == ["a.tests.the page"], true)
+}
+
+test "the packages of a lock file" {
+    let locked = tools.locked_packages("  LockedDep {\n name: \"a\"\n url: \"u\"\n hash: \"blake3:12\"\n }\n LockedDep {\n name: \"b\"\n }")
+    std.test.assert_eq("how many", locked.len(), 2)
+    std.test.assert_eq("the first", "${locked[0].name} ${locked[0].url} ${locked[0].hash}", "a u 12")
 }

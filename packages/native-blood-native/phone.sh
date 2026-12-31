@@ -10,7 +10,7 @@ cp -r "$checkout/template/src" "$checkout/template/package.json" "$app/"
 rm -f "$app"/src/*_tests.blood
 sed -i '/^@derive(Eq, std\.Json)$/d; s/^pub struct State {$/&\n    pub picker: app.veintap.native.Picker/' "$app/src/main.blood"
 cp "$here/phone/picker.blood" "$app/src/"
-bash "$here/add.sh" "$app" src/main.blood
+"$here/../../scripts/tools.sh" add-blood-native "$app" src/main.blood
 cp "$here/phone/phone.test.mts" "$test"
 cd "$checkout"
 VEINTAP_APP="$app" node --test "$test"

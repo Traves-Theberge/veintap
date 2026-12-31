@@ -1,4 +1,4 @@
-/// nako-ui, which draws the apps of Nako Native. packages/compat/nako/copy.sh fetches it, with its own copy of `ui`.
+/// nako-ui, which draws the apps of Nako Native. tools/copies.blood fetches it, with its own copy of `ui`.
 Package {
     name: "example"
     version: "0.1.0"

@@ -1,4 +1,4 @@
-/// Vein, by cosmospan: copy.sh makes a package of the files that its tool copies into an app.
+/// Vein, by cosmospan: tools/copies.blood makes a package of the files that its tool copies into an app.
 Package {
     name: "veintap.compat.cosmospan"
     version: "0.1.0"

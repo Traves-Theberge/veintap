@@ -1,4 +1,4 @@
-/// The picker in Vein UI's engine. add.sh puts this file into a copy of the engine, for development only.
+/// The picker in Vein UI's engine. `add-vein-ui` puts this file into a copy of the engine, for development only.
 ///
 /// - An app that owns a `Tree` calls `tree.inspect(grab)` once, and `tree.hear(event)` before it hands an
 ///   event to the tree. What a click copied is in `tree.take_copy()`.

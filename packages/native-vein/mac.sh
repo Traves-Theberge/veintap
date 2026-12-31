@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the shop of app/ with the picker around it as a real Mac app, and picks in its window.
-# Usage, on a Mac with Xcode: mac.sh FOLDER. It builds and runs Vein's native code, which test.sh doesn't.
+# Usage, on a Mac with Xcode: mac.sh FOLDER. It builds and runs Vein's native code, which `native vein` doesn't.
 # The keyboard and the mouse are used, so leave them alone until it's done. Pictures go to ./shots.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; root="$(cd "$here/../.." && pwd)"
@@ -8,19 +8,19 @@ mkdir -p "$1" shots; work="$(cd "$1" && pwd)"; shots="$PWD/shots"
 export VEINTAP_NATIVE_WORK="$work"
 version="$(blood -V | awk '{ print $2 }')"
 VEIN_BLOOD="$(dirname "$(command -v blood)")"; export VEIN_BLOOD
-source="$(bash "$root/packages/native-core/fetch.sh" https://github.com/atresnjo/vein 3fee6eb22f62ae3824d7347c3058fb757c69441c)"
+source="$("$root/scripts/tools.sh" fetch https://github.com/atresnjo/vein 3fee6eb22f62ae3824d7347c3058fb757c69441c)"
 vein="$work/vein"
 rm -rf "$vein"; mkdir -p "$vein"
 rsync -a --exclude .git --exclude package.lock --exclude /apps "$source/" "$vein/"
 cd "$vein"
-BLOOD_VERSION="$version" bash -c '. "$1"' _ "$here/patch/older.sh"
+"$root/scripts/tools.sh" older-vein .
 sed -i '' "s/^BLOOD=0\.0\.26/BLOOD=$version/" bin/vein
 app=apps/veintapshop
 mkdir -p "$app" build
 for package in index term native-core native-vein; do rsync -a --exclude package.lock --exclude '*_tests.blood' --exclude /app "$root/packages/$package/" "packages/$package/"; done
 sed 's/^namespace veintap\.native_vein\.app/namespace veintapshop/' "$here/app/app.blood" > "$app/app.blood"
 cp "$here/mac/"* "$app/"
-(cd "$app" && bash "$here/embed.sh" veintapshop.sources app.blood) > "$work/sources.blood"; mv "$work/sources.blood" "$app/"
+(cd "$app" && "$root/scripts/tools.sh" embed veintapshop.sources app.blood) > "$work/sources.blood"; mv "$work/sources.blood" "$app/"
 sed -i '' 's#"apps/\*\*"#"apps/**", "packages/index", "packages/term", "packages/native-core", "packages/native-vein/adapter"#; s/^Workspace { /Workspace { toolchain: "'"$version"'", /' workspace.blood
 blood pkg lock
 built="$(bin/vein build veintapshop)"

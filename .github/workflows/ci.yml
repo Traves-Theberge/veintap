@@ -37,7 +37,7 @@ jobs:
       - run: ./scripts/blood.sh lint
       - run: ./scripts/blood.sh test
       - name: Test the tools behind the scripts
-        run: ./scripts/blood.sh exec bash -c "cd tools && blood check && blood test"
+        run: ./scripts/blood.sh exec bash -c "cd tools && blood pkg lock && blood check && blood lint && blood test"
       - name: Install the command and use it
         run: |
           ./scripts/install.sh
@@ -102,7 +102,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew install --quiet tmux
-          for test in packages/tui packages/eddatui adapters/batatui; do bash "$test/test.sh" test; bash "$test/test.sh" terminal; done
+          for picker in tui eddatui batatui; do ./scripts/tools.sh terminal "$picker"; ./scripts/tools.sh terminal "$picker" terminal; done
       # In windows on the runner's own screen, with a real mouse and clipboard.
       - name: Build apps to use on the screen
         run: ./tests/screen/build.sh "$RUNNER_TEMP/screen"

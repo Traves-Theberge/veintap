@@ -1,4 +1,4 @@
-/// The kitchen, drawn and driven without a terminal. `test.sh` puts this beside the instrumented copy.
+/// The kitchen, drawn and driven without a terminal. `tools/terminal.blood` puts this beside the instrumented copy.
 namespace kitchen
 
 struct Stage {
@@ -50,7 +50,7 @@ fn Stage.copied(st: Stage) -> str {
 }
 
 /// The place of the call that begins with `call`, found by searching the source as it was before
-/// `veintap instrument`. `test.sh` puts that in `SOURCE`.
+/// `veintap instrument`. `tools/terminal.blood` puts that in `SOURCE`.
 fn place(call: str) -> str {
     let line: u64 = 0
     let found = ""

@@ -4,7 +4,7 @@ Each folder tests one library on Blood 0.0.25 and every newer version. Its tests
 Veintap's answer with the line found by searching the source text, never with Veintap's own output.
 
 ```sh
-./scripts/blood.sh exec bash packages/compat/test.sh serum
+./scripts/blood.sh compat serum
 ```
 
 - `app.blood` is a small app, written as the library's guide shows. One of its tests goes through the overlay:
@@ -17,14 +17,14 @@ Veintap's answer with the line found by searching the source text, never with Ve
 - `harness/judge.blood` has the checks. `bugs/` has small cases with a stand-in library, and `shapes/` only scans source.
 
 Each library gets a workspace of its own, so these tests are not part of the default `blood test`.
-Libraries are pinned by revision with `caps: []`. Options in a library's `copy.sh`:
+Libraries are pinned by revision with `caps: []`. Options of a library in [`tools/copies.blood`](../../tools/copies.blood):
 
-- With a `copy.sh`, the library is tested as a changed copy. The changes are made in a throwaway checkout and are
+- A library that is named there is tested as a changed copy. The changes are made in a throwaway checkout and are
   listed in `changes.diff` of the workspace. "Changed copy" below never means that the published library works.
-- `own_ui` builds Veintap against the library's own copy of `ui`. Where that copy is older, `test.sh` adapts a copy of Veintap to it.
-- `core=yes` leaves the overlay out, where that copy can't run it, so only picking is tested.
+- `own_ui` builds Veintap against the library's own copy of `ui`. Where that copy is older, `tools/own_ui.blood` adapts a copy of Veintap to it.
+- `is_core` leaves the overlay out, where that copy can't run it, so only picking is tested.
 - `known.txt` has the tests that fail because of a known fault below. The kit passes when exactly those fail.
-- `sandbox=yes` builds and runs a library with C code of its own without network, session or home.
+- `is_boxed` builds and runs a library with C code of its own without network, session or home.
 
 ## Results
 

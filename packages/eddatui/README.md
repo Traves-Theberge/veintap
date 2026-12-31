@@ -5,7 +5,7 @@ The picker for terminal apps made with [eddacraft-tui](https://github.com/eddacr
 ## Try it
 
 ```bash
-bash examples/terminal/run.sh eddatui
+./scripts/tools.sh try-terminal eddatui
 ```
 
 ## Add it to an app

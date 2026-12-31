@@ -2,13 +2,13 @@
 
 An app hands [Vein UI](https://github.com/pyro-swift/vein-ui) a tree of nodes, and the engine keeps its scene to itself. So the picker goes into a copy of the engine. For development only: don't ship it.
 
-1. In a copy of your workspace, run `add.sh` on the engine's folder. It stops if the engine isn't as it knows it, which is commit `53584d2`.
+1. In a copy of your workspace, run `add-vein-ui` on the engine's folder. It stops if the engine isn't as it knows it, which is commit `53584d2`.
 
    ```sh
-   bash packages/compat/vein_ui/embed/add.sh path/to/engine
+   ./scripts/tools.sh add-vein-ui path/to/engine
    ```
 
-2. Add Veintap's packages `veintap`, `veintap.index` and `veintap.overlay` to that workspace. They have to be built against the same `ui` as the engine. `packages/compat/own_ui.sh` shows how our tests do that.
+2. Add Veintap's packages `veintap`, `veintap.index` and `veintap.overlay` to that workspace. They have to be built against the same `ui` as the engine. `tools/own_ui.blood` shows how our tests do that.
 3. Hand the tree a picker once, with the index of your source:
 
    ```blood

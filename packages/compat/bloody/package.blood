@@ -1,4 +1,4 @@
-/// Bloody UI, by hackrlabsinc, without its C code: copy.sh takes that out.
+/// Bloody UI, by hackrlabsinc, without its C code: tools/copies.blood takes that out.
 Package {
     name: "veintap.compat.bloody"
     version: "0.1.0"
