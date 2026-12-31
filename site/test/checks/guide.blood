@@ -199,6 +199,8 @@ fn clips_load_late(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.
 /// The video goes on, or doesn't for a while.
 fn clip_moves(mut h: Hand, wanted: bool) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
     let time = "${only_one("#pick-one video")}.currentTime"
+    // A slow computer shows a frame or two more before it stops.
+    if !wanted { h.waits("${only_one("#pick-one video")}.paused")? }
     let from = h.js(time)?
     if wanted { h.waits("$time !== $from")?; return }
     pause(400)

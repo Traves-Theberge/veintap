@@ -74,10 +74,10 @@ fn stage_bleeds(project: Project, mut h: Hand) needs { veintap.chrome.Driven, st
     h.holds("site.demo('#menu .panel').getBoundingClientRect().top >= document.querySelector('#sample').getBoundingClientRect().bottom", "'the menu is not under the headline'")?
     h.waits(ROW_SHOWN, STAGE_MS)?
     project.shot(mut h, "story-menu")?
-    h.waits("site.isSeen(site.demo('#comment'))")?
+    h.waits("site.isSeen(site.demo('#comment'))", STAGE_MS)?
     pause(800)
     project.shot(mut h, "story-comment")?
-    h.waits("site.isSeen(site.demo('.done'))")?
+    h.waits("site.isSeen(site.demo('.done'))", STAGE_MS)?
     pause(400)
     project.shot(mut h, "story-copied")?
     h.waits(seen("document.querySelector('.beside .chip')"), STAGE_MS)?
