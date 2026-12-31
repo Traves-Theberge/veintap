@@ -95,6 +95,7 @@ fn blood_source(cache: str, version: str) -> str needs { std.sys.Env, std.sys.Fs
         "0.0.26" => BLOOD_26
         "0.0.27" => "635fdfc3b31d20361847ba01d5da6d3fd8193937"
         "0.0.28" => "c3b7430d145ebedb7248e0b92a86780d14c8c211"
+        "0.0.29" => "e81cbcb1b714fe58b5f7105029795fb684385674"
         _ => fail Failed { message: "set BLOOD_REPO to a checkout of Blood $version" }
     }
     fetch(cache, BLOOD_URL, revision)?

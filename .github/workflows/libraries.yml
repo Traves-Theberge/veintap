@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       blood:
-        description: The versions of Blood, such as ["0.0.28"]. Without it, all of them.
+        description: The versions of Blood, such as ["0.0.29"]. Without it, all of them.
   schedule:
     - cron: "17 5 * * 1"
 
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
         library: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, material, dracula, bloody, cosmospan, pulse, plasma, buk, ichor, nako, vein_ui, vein, oxy, bloodshad, bugs, shapes]
         exclude:
           # Its own copy of `ui` doesn't build there: `ui.authority` and `ui` need each other.
@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
         adapter: [vein, ichor, blood-native, bloodcell, hemlock, zrowui]
         exclude:
           # ZrowUI itself needs 0.0.28.
@@ -89,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
         picker: [tui, eddatui, batatui]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
@@ -137,7 +137,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
         sample: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, material, dracula, bloody, cosmospan, nako, vein_ui]
         exclude:
           # They need `ui.InputMask` or `View.describe_label`, which came in 0.0.26.
@@ -166,7 +166,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
         page: [web, guide, ui, blood_clot, oxy_webview, veinjs]
         exclude:
           # VeinJs itself doesn't build there: `http` asks for `tls.Tls`.
