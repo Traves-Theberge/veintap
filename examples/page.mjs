@@ -60,6 +60,8 @@ export const openSample = async (browser, name, scale = 1, base = "http://127.0.
   page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
   await page.goto(`${base}${name}/`);
   await page.waitForFunction(() => window.veintapHost && window.veintapFrame?.runs.length > 5, null, { timeout: 20000 });
+  // The wheel moves the page too once the sample is at its end, and then the pointer would miss.
+  await page.addStyleTag({ content: "html{overflow:hidden}" });
   await sleep(300);
   const box = await page.evaluate(() => { const { x, y, width, height } = document.querySelector("#surface").getBoundingClientRect(); return { x, y, w: width, h: height }; });
   const frame = async () => { const { runs, ...rest } = await page.evaluate(() => window.readFrame()); return { runs: joinLetters(runs), ...rest }; };

@@ -13,6 +13,7 @@ const OPENERS = {
   hero: { menu: "Actions", tip: "", roles: "City", Billing: "Activity", Team: "Settings" },
   bloodcn: { menu: "Actions", tip: "", roles: "Choose a city", Billing: "Activity", Team: "Settings" },
   bloody: { tip: "", roles: "Engineer" },
+  nako: { tip: "", toast: "", roles: "" },
   totem: { dialog: "DIALOG", menu: "MENU", tip: "TIP", toast: "TOAST", Billing: "BILLING", Team: "TEAM" },
 };
 const STATES = [["page"], ["dialog", "Open dialog"], ["menu", "Open menu"], ["tip", "Show tip"], ["toast", "Show toast"], ["roles", "Select a role"], ["Billing", "Billing"], ["Team", "Team"]];

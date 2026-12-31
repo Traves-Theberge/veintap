@@ -45,7 +45,7 @@ rename_motion() {
     find "$1" -name '*.blood' -exec sed -i 's/\bui\.motion\.\([A-Z]\)/motion.\1/g' {} +
     sed -i '0,/deps: \[/s//deps: [\n        Dep { name: "motion", source: .Blood },/' "$1/package.blood"
 }
-members="" url="" rev=""
+members="" url="" rev="" own_ui=""
 if [ -f "$root/packages/compat/$name/copy.sh" ]; then
     . "$root/packages/compat/$name/copy.sh"
     source="$(fetch "$url" "$rev")"
@@ -53,6 +53,18 @@ if [ -f "$root/packages/compat/$name/copy.sh" ]; then
     rsync -a --delete --delete-excluded --exclude .git --exclude /workspace.blood "$source/" "$work/vendor/"
     (cd "$work/vendor" && change)
 fi
+# A library with its own copy of `ui` gets Blood's browser adapter built against that copy.
+if [ -n "$own_ui" ]; then
+    rsync -a --delete --exclude '*_tests.blood' --exclude js "$blood_repo/pkg/ui/web/" "$work/packages/ui_web/"
+    # An older copy names these otherwise.
+    has_in_ui() { grep -rqF --include='*.blood' "$1" "$work/vendor/$own_ui"; }
+    has_in_ui 'fn SemTree.name_bytes' || sed -i 's/a11y\.curr\.name_bytes()/a11y.curr.bytes/' "$work/packages/ui_web/surface.blood"
+    has_in_ui 'fn Shown.live_row_len' || sed -i 's/shown\.live_row_len()/std.num.min<u64>(shown.presented.len(), shown.exiting_from.to_u64())/' "$work/packages/ui_web/surface.blood"
+    ! has_in_ui 'struct FieldSelection' || sed -i 's/ui\.doc\.Selection {/ui.FieldSelection {/' "$work/packages/ui_web/surface.blood"
+    . "$root/packages/compat/own_ui.sh"
+    (cd "$work" && for_own_ui)
+    sed -i '/name: "ui\(\.web\)\?"/s/ source: \.Blood,//; /name: "ui"/s/, allow_callbacks: \[[^]]*\]//' "$work"/packages/*/package.blood
+else rm -rf "$work/packages/ui_web"; fi
 list='"packages/*"'
 for member in $members; do list="$list, \"vendor/$member\""; done
 printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.28"\n}\n' "$list" > "$work/workspace.blood"
@@ -100,6 +112,8 @@ cp surface.wasm "$blood_repo"/pkg/ui/web/js/{abi,trap,host,window,render,editor}
 # wide letters lose their ends. Here such text may run over its box by a little.
 grep -q '^      ink\.rect(x, y, w, h)$' "$out/render.js" || { echo "build.sh: render.js has changed, text may be cut" >&2; exit 1; }
 sed -i 's/^      ink\.rect(x, y, w, h)$/      const spill = Math.min(0.3 * w + 2, 24)\n      ink.rect(x - spill, y, w + 2 * spill, h)/' "$out/render.js"
+# An older copy of `ui` gives the size of a text in sixteenths of a point, not in sixty-fourths.
+if [ -n "$own_ui" ] && ! has_in_ui 'RUN_SIZE_UNITS_PER_PT'; then sed -i 's#izeMilli / 64)#izeMilli / 16)#' "$out/render.js"; fi
 # extras.js draws the triangles and icons that the host skips.
 cp "$root/examples/extras.js" "$out/"
 grep -q '^    lastInterleaved = !!draw(' "$out/host.js" && grep -qE '^  const handle = (guard|callExport)\(' "$out/window.js" || { echo "build.sh: host.js or window.js has changed" >&2; exit 1; }
