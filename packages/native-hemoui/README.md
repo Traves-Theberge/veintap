@@ -6,7 +6,7 @@ HemoUI is all in Blood, so nothing here needs a sandbox. It has no window of its
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.29 in `~/toolchains`:
 
 ```sh
 ./scripts/blood.sh sample hemoui

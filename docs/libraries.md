@@ -72,7 +72,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [ZrowUI](https://github.com/StringNick/zrowui) | Tested | [How to add it](../packages/native-zrowui/README.md) to an app with a frame loop of its own. Every component but `camera_view`, which needs a camera. Apps that start with its `run` need [more](https://github.com/Traves-Theberge/veintap/issues/75). ZrowUI needs Blood 0.0.28 |
 | [Flodd](https://github.com/herox215/flodd) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/54) |
 | [Spectrin](https://github.com/emmachase/spectrin) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/55) |
-| [HemoUI](https://github.com/bloodworksdev/hemoui) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/56) |
+| [HemoUI](https://github.com/bloodworksdev/hemoui) | Tested | [How to add it](../packages/native-hemoui/README.md). Every component, in our sample and in HemoUI's own demo. In the browser, as HemoUI has no window of its own yet. From Blood 0.0.26, because HemoUI doesn't build with 0.0.25 |
 | [Mayil](https://github.com/ChargingTrex/mayil) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/57) |
 | [BloodKit](https://github.com/copey02/bloodkit) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/58) |
 | [Serum](https://github.com/VM451/serum), by VM451 | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/59) |
