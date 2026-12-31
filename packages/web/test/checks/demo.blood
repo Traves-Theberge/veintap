@@ -1,0 +1,179 @@
+/// The scripted demo, which has a picker of its own inside a part of the page.
+namespace checks
+
+const HEADLINE: str = "[<h2 id=\"headline\">Headline</h2> in demo.window (at src/demo.blood:4:9)]\n  in demo.window <div> (at src/demo.blood:3:5)\n  in page.draw <main> (at src/page.blood:1:1)"
+/// `drawn.all` finds what the demo shows, and `drawn.one` waits for the only one.
+const DRAWN: str = "
+    const all = (selector) => [...(document.querySelector('veintap-demo')?.shadowRoot.querySelectorAll(selector) ?? [])]
+    const one = async (selector) => {
+        for (let i = 0; i < 100 && !all(selector).length; i++) await hand.wait(50)
+        const found = all(selector)
+        if (found.length !== 1) throw Error(found.length + ' of ' + selector)
+        return found[0]
+    }
+    window.drawn = { all, one, box: async (selector) => hand.box(await one(selector)) }
+"
+const CREATE: str = "(async () => {
+    const { createGrabDemo } = await import('/veintap/demo.js')
+    window.copies = []
+    window.demo = await createGrabDemo({
+        container: document.querySelector('#stage'),
+        scopeContainer: document.querySelector('#window'),
+        onCopy: (text) => void window.copies.push(text),
+    })
+})()"
+const HEADLINE_BOX: str = "hand.box(document.querySelector('#headline'))"
+
+fn demo(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if begins_demo(mut h, "the demo picks and copies with the real picker, and gives the text to the page") { h.ends(try demo_copies(mut h)) }
+    if begins_demo(mut h, "the demo ignores a person, whose input still reaches the page") { h.ends(try demo_ignores_person(mut h)) }
+    if begins_demo(mut h, "the demo picks nothing outside its scope, and its toolbar and glow stay inside") { h.ends(try demo_stays_inside(mut h)) }
+    if begins_demo(mut h, "the demo types a comment, presses keys and drags") { h.ends(try demo_types_and_drags(mut h)) }
+    if begins_demo(mut h, "cancel stops a step and what follows it; a disposed demo leaves the page as it was") { h.ends(try demo_ends(mut h)) }
+    if begins_demo(mut h, "the demo's box and label stay on the headline while a panel opens beside it") { h.ends(try demo_follows(mut h)) }
+}
+
+/// Starts a check in the page with the demo.
+fn begins_demo(mut h: Hand, name: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if !h.begins(name) { return false }
+    let opened = try open_demo(mut h)
+    if opened is .Err(problem) { h.ends(.Err(problem)); return false }
+    true
+}
+
+fn open_demo(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.reopen("demo")?
+    h.run(DRAWN)?
+    h.run("await $CREATE")?
+}
+
+fn demo_picks(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("
+        const { x, y } = window.demo.centerOf(document.querySelector('$selector'))
+        await window.demo.moveCursor(x, y, 60)
+        window.demo.api.activate()
+        window.demo.syncPointer()
+        await window.demo.wait(50)
+    ")?
+}
+
+fn demo_copies(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.is("getComputedStyle(document.querySelector('#stage')).position", "relative")?
+    demo_picks(mut h, "#headline")?
+    let box = h.js(HEADLINE_BOX)?
+    let line = h.js("drawn.box('rect.line')")?
+    h.holds("['x', 'y', 'width', 'height'].every((side) => Math.abs(($box)[side] - ($line)[side]) <= 3)", "[$box, $line]")?
+    let label = h.js("drawn.box('#label')")?
+    h.holds("((box, label) => label.y >= box.y + box.height && label.y < box.y + box.height + 20)($box, $label)", "[$box, $label]")?
+    h.run("const { x, y } = window.demo.centerOf(document.querySelector('#headline')); await window.demo.click(x, y)")?
+    h.wait("drawn.all('.done').some((el) => el.checkVisibility({ visibilityProperty: true }) && hand.box(el).width > 0 && hand.box(el).height > 0)")?
+    h.is("window.copies.length", "1")?
+    h.is("window.copies[0]", HEADLINE)?
+    h.is("window.demo.api.isActive()", "false")?
+    h.run("await window.demo.api.reset()")?
+    h.is("drawn.all('#label').length", "0")?
+    h.clipboard("untouched")?
+    h.is("Object.keys(localStorage).length", "0")?
+    h.counts("#label", 0)?
+    h.clean()?
+}
+
+fn demo_ignores_person(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    demo_picks(mut h, "#headline")?
+    let _ = h.events()?
+    let line = place(h.js("(({ x, y }) => Math.round(x + 5) + ' ' + Math.round(y + 5))(document.querySelector('#line').getBoundingClientRect())")?)?
+    h.page.move_to(line)?
+    pause(50)
+    let said = h.js("drawn.one('.say').then((el) => el.textContent)")?
+    if !said.contains("Picking") { fail veintap.chrome.Failed { message: "the demo says $said" } }
+    let wide = h.js("[$HEADLINE_BOX.width, (await drawn.box('rect.line')).width]")?
+    h.holds("Math.abs($wide[0] - $wide[1]) <= 3", wide)?
+    h.page.click(line)?
+    h.page.press("Escape")?
+    let heard = h.events()?
+    if !heard.contains("\"click:line:\"") { fail veintap.chrome.Failed { message: "the page heard $heard" } }
+    h.is("window.demo.api.isActive()", "true")?
+    h.is("window.copies", "[]")?
+    h.is("getComputedStyle(document.querySelector('#line')).cursor", "auto")?
+    let has_moved = false
+    for _ in 0..8 {
+        h.page.press("Tab")?
+        let focused = h.js("document.activeElement.localName")?
+        if focused == "veintap-demo" { fail veintap.chrome.Failed { message: "Tab goes into the demo" } }
+        if focused == "button" { has_moved = true }
+    }
+    if !has_moved { fail veintap.chrome.Failed { message: "Tab goes nowhere" } }
+}
+
+fn demo_stays_inside(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    demo_picks(mut h, "#terminal")?
+    h.is("drawn.all('.outlines rect').length", "0")?
+    h.shown()
+    let scope = h.js("hand.box(document.querySelector('#window'))")?
+    let bar = h.js("drawn.box('#bar .panel')")?
+    h.holds("((bar, scope) => Math.abs(bar.x + bar.width / 2 - scope.x - scope.width / 2) <= 3 && Math.abs(bar.y + bar.height + 16 - scope.y - scope.height) <= 3)($bar, $scope)", "[$bar, $scope]")?
+    h.run("window.scrollTo(0, 60); await window.demo.wait(100)")?
+    let moved = h.js("drawn.box('#bar .panel')")?
+    h.holds("Math.abs(($moved).y - ($bar).y + 60) <= 2", "[$bar, $moved]")?
+}
+
+fn demo_types_and_drags(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    demo_picks(mut h, "#headline")?
+    h.run("
+        window.demo.pressKey('Enter')
+        await window.demo.wait(50)
+        await window.demo.typeText('make this bigger', window.demo.getInput(), 5)
+        window.demo.pressKey('Enter', window.demo.getInput())
+        await window.demo.wait(50)
+    ")?
+    h.is("window.copies.length", "1")?
+    h.is("window.copies[0]", "make this bigger\n\n$HEADLINE")?
+    h.run("
+        window.demo.api.reset()
+        window.demo.setCursorPosition(4, 4)
+        window.demo.api.activate()
+        await window.demo.drag(395, 120, 80)
+        await window.demo.wait(50)
+    ")?
+    h.holds("/Headline[^]*A line of text/.test(window.copies[1])", "window.copies")?
+}
+
+fn demo_ends(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.holds("/one demo at a time/.test(await $CREATE.then(() => 'there is a second one', String))", "'a second demo is not refused'")?
+    h.run("
+        window.demo.api.activate()
+        const { x, y } = window.demo.centerOf(document.querySelector('#headline'))
+        const clicked = window.demo.click(x, y)
+        window.demo.cancel()
+        await clicked
+        window.demo.dispose()
+        window.demo.dispose()
+    ")?
+    h.is("window.copies", "[]")?
+    h.is("document.querySelectorAll('veintap-demo').length", "0")?
+    h.is("document.querySelector('#stage').style.position", "")?
+    h.is("document.querySelector('#stage').children.length", "2")?
+    h.run("await $CREATE")?
+    demo_picks(mut h, "#line")?
+    h.is("drawn.all('rect.line').length", "1")?
+    h.clean()?
+}
+
+fn demo_follows(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    demo_picks(mut h, "#headline")?
+    let seen = h.js("(async () => {
+        const headline = document.querySelector('#headline')
+        const { x, y } = window.demo.centerOf(headline)
+        await window.demo.click(x, y)
+        await window.demo.wait(60)
+        window.watched = 'veintap-demo'
+        const stop = window.watch(() => [headline])
+        document.querySelector('#window').style.cssText = 'display:grid;justify-items:center;transition:width 300ms, margin 300ms;'
+        await window.frames_(3)
+        document.querySelector('#window').style.width = '250.3px'
+        document.querySelector('#window').style.marginLeft = '31.7px'
+        await window.frames_(30)
+        return stop()
+    })()")?
+    h.holds("(({ frames, moved, box, label, arrow }) => frames > 25 && moved > 30 && box <= 0.5 && label <= 0.5 && arrow <= 0.5)($seen)", seen)?
+}

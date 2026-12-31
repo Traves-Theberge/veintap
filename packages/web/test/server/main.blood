@@ -2,7 +2,7 @@
 /// the ones here are for frames, and some come late.
 namespace server
 
-const POLICY: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; frame-src 'self' http://localhost:*; font-src 'self'"
+const POLICY: str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; frame-src 'self' http://localhost:* http://127.0.0.1:*; font-src 'self'"
 const FONT_MS: i64 = 150
 const SLOW_MS: i64 = 700
 const FILE_MAX_BYTES: u64 = 16_777_216
