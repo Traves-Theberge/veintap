@@ -185,7 +185,7 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
         }
     }
     older_vein(library)?
-    write(b.at("library/apps/gallery/probe_app.blood"), VEIN_PROBE)?
+    write(b.at("library/apps/gallery/probe_app.blood"), "$VEIN_PROBE\n")?
     // A test without a host has no files, so it brings the text of its sources.
     let app = "packages/native-vein/app"
     let gallery: Vec<str> = []

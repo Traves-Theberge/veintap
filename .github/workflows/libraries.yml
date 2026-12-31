@@ -54,14 +54,14 @@ jobs:
       - run: ./scripts/blood.sh exec bash packages/compat/test.sh ${{ matrix.library }}
 
   adapter:
-    name: ${{ matrix.adapter }}, Blood ${{ matrix.blood }}
+    name: native-${{ matrix.adapter }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
-        adapter: [native-vein, native-ichor, native-blood-native, native-bloodcell, native-hemlock]
+        adapter: [vein, ichor, blood-native, bloodcell, hemlock]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:
@@ -72,7 +72,7 @@ jobs:
         with:
           version: ${{ matrix.blood }}
       - uses: ./.github/actions/libraries
-      - run: ./scripts/blood.sh exec bash packages/${{ matrix.adapter }}/test.sh
+      - run: ./scripts/blood.sh native ${{ matrix.adapter }}
 
   terminal:
     name: ${{ matrix.picker }}, Blood ${{ matrix.blood }}

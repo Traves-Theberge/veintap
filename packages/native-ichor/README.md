@@ -18,14 +18,14 @@ Points at elements of an app written with [ichor](https://github.com/pc-style/ic
 From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
-./scripts/blood.sh exec bash packages/native-ichor/test.sh --show-output
+./scripts/blood.sh native ichor --show-output
 ```
 
 This downloads ichor, makes the changed copy in `~/.cache/veintap-native/ichor`, and runs the tests there. No window opens.
 
 ## In an app
 
-Until ichor builds with 0.0.25, this only works in a copy changed by `patch/patch.sh`.
+Until ichor builds with 0.0.25, this only works in a copy changed as [`tools/native.blood`](../../tools/native.blood) does.
 
 1. Before each build, write a marked copy of the source file that draws, and build that one. `marker` passes each call its place in the source. Lines don't move.
 
@@ -63,7 +63,7 @@ The outline is 0.0 px off when hovering, after a layout shift, a resize, at a de
 
 Tested without a window, in ichor's own scene. Not in a real window, and not on a Mac or Windows.
 
-`patch/` changes three things in the copy, and leaves out the packages that need C, Objective-C or a system library:
+Our test changes three things in its copy, and leaves out the packages that need C, Objective-C or a system library:
 
 - `@caller` parameters get an ordinary default, because 0.0.25 doesn't fill them.
 - 16 private fields that ichor reads across its packages are made public.

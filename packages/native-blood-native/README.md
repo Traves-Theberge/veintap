@@ -18,7 +18,7 @@ The phone reports which view was touched, and the outline is a child of that vie
 From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
-./scripts/blood.sh exec bash packages/native-blood-native/test.sh --show-output
+./scripts/blood.sh native blood-native --show-output
 ```
 
 This downloads blood-native and rubro to `~/.cache/veintap-native` and runs the tests there. It needs no phone, simulator or SDK.
@@ -30,7 +30,7 @@ Do this in a copy of your app, so that what you publish has nothing of Veintap. 
 1. Copy the picker into your sources, with the files that you want to pick in. Run this again after you change them, because the copy names their lines:
 
    ```sh
-   packages/native-blood-native/add.sh /path/to/your/app src/main.blood
+   ./scripts/tools.sh add-blood-native /path/to/your/app src/main.blood
    ```
 
 2. Give your state the picker, and take away its `@derive(Eq, std.Json)`. The app then starts fresh after a hot reload.

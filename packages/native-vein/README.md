@@ -22,7 +22,7 @@ Vein keeps no lines. But it numbers each view by the key in its call, and keeps 
 From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
-./scripts/blood.sh exec bash packages/native-vein/test.sh
+./scripts/blood.sh native vein
 ```
 
 This runs the picker in Vein's own test host, `vein.Probe`. It downloads Vein to `~/.cache/veintap-native`, makes a copy that names its files for this workspace, gives a few functions a bound for Blood 0.0.25, and runs the tests there. It builds none of Vein's native code, and opens no window.
@@ -42,7 +42,7 @@ Do this in a package for development that uses your app's package, so that what 
 2. Write your source into a Blood file. An app on a phone can't read it from your disk:
 
    ```sh
-   bash packages/native-vein/embed.sh my.dev.sources main.blood page.blood > sources.blood
+   ./scripts/tools.sh embed my.dev.sources main.blood page.blood > sources.blood
    ```
 
 3. Read it:
