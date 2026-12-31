@@ -37,7 +37,7 @@ jobs:
       - run: ./scripts/blood.sh lint
       - run: ./scripts/blood.sh test
       - name: Test the tools behind the scripts
-        run: ./scripts/blood.sh exec bash -c "cd tools && blood check && blood test"
+        run: ./scripts/blood.sh exec bash -c "cd tools && blood pkg lock && blood check && blood lint && blood test"
       - name: Install the command and use it
         run: |
           ./scripts/install.sh
