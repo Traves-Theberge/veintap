@@ -9,6 +9,7 @@ const TEXT_MAX = 400;
 const NODES_MAX = 2000;
 const ATTRS_MAX = 100;
 const CHAIN_MAX = 32;
+const COMMENTS_KEY = "veintap-comments";
 const CANDIDATES_MAX = 2000;
 // Checkboxes and buttons have no text to copy, so the shortcut still works on them.
 const FIELDS =
@@ -458,10 +459,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
 
   // An island may replace its nodes. The new one is found by its mark, or by its place below a mark.
   const isMarked = (el) => el.hasAttribute("data-veintap");
-  const marksLike = (el) => {
-    const mark = el.getAttribute("data-veintap");
-    return [...el.ownerDocument.querySelectorAll(el.localName)].filter((other) => other.getAttribute("data-veintap") === mark);
-  };
+  const marksLike = ({ marked, tag, mark }) =>
+    [...(marked?.ownerDocument ?? document).getElementsByTagName(tag)].filter((other) => other.getAttribute("data-veintap") === mark);
   const anchorOf = (el) => {
     const steps = [];
     let marked = el;
@@ -470,14 +469,15 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       marked = marked.parentElement;
     }
     if (!marked) return null;
-    const twins = marksLike(marked);
-    return { marked, steps, place: twins.indexOf(marked), count: twins.length };
+    const anchor = { marked, tag: marked.localName, mark: marked.getAttribute("data-veintap"), steps };
+    const twins = marksLike(anchor);
+    return { ...anchor, place: twins.indexOf(marked), count: twins.length };
   };
   const replacementOf = (anchor) => {
     if (!anchor) return null;
     let { marked } = anchor;
-    if (!isInPage(marked)) {
-      const twins = marksLike(marked);
+    if (!marked || !isInPage(marked)) {
+      const twins = marksLike(anchor);
       if (twins.length !== anchor.count) return null;
       marked = twins[anchor.place];
     }
@@ -490,7 +490,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   const followed = (id) => {
     const el = elementOf(Number(id));
     if (el && isInPage(el)) return el;
-    const next = replacementOf(anchors.get(id));
+    const next = replacementOf(anchors.get(id) ?? kept.get(id));
     if (!next) return null;
     elements.set(Number(id), new WeakRef(next));
     ids.set(next, Number(id));
@@ -502,6 +502,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
   // and just before the browser paints. Only a resize observer runs there, so a box of ours changes its
   // size in each frame. The deeper box gives a second look, after resize observers of the page.
   const anchors = new Map();
+  // Where the elements of comments are, without the elements themselves: it outlives them, and the page.
+  const kept = new Map();
   let tracked = "";
   let lastBoxes = "";
   let isWatching = false;
@@ -546,7 +548,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     filePath ? { filePath, lineNumber: Number(line), columnNumber: Number(column), componentName: owner || null } : null;
   const detailOf = (record) => {
     const parts = record.split(PART);
-    const element = elementOf(Number(parts[0]));
+    const element = elementOf(Number(parts[0])) ?? followed(parts[0]);
     if (!element) return [];
     const [id, className] = ["id", "class"].map((name) => element.getAttribute(name) || undefined);
     return [{ element, tagName: element.localName, id, className, textContent: (element.innerText ?? element.textContent).slice(0, 100), ...sourceOf(parts) }];
@@ -560,9 +562,16 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     // Listeners may call the picker, so they run once Blood is done.
     news(item) {
       if (isDemo) return;
-      const [name, ...records] = item.split(RECORD);
+      const [first, ...comments] = item.split(FIELD);
+      const [name, ...records] = first.split(RECORD);
       const detail = name === "toolbar-changed" ? toolbarState() : { elements: records.flatMap(detailOf) };
       if (name === "copied" || name === "copy-failed") detail.text = lastText;
+      if (name === "copied" || name === "copy-failed") {
+        detail.comments = comments.map((comment) => {
+          const [text, ...own] = comment.split(RECORD);
+          return { text, elements: own.flatMap(detailOf) };
+        });
+      }
       queueMicrotask(() => tell(name, detail));
     },
     answer(text) {
@@ -637,7 +646,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       lastBoxes = "";
       for (const id of anchors.keys()) if (!list.split(",").includes(id)) anchors.delete(id);
       if (list) {
-        for (const id of list.split(",")) if (!anchors.has(id)) anchors.set(id, anchorOf(elementOf(Number(id))));
+        for (const id of list.split(",")) if (!anchors.has(id)) anchors.set(id, anchorOf(followed(id)));
         watchFrames();
       }
     },
@@ -689,6 +698,20 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       if (!el) return;
       const now = [id, el.offsetWidth, el.offsetHeight];
       if (String(now) !== known) sendFields("size", ...now);
+    },
+    // For this tab only. A page without storage, such as a sandboxed frame, keeps them while it is open.
+    keep(text) {
+      const list = text.slice(0, text.indexOf("\n")).split(",").filter(Boolean);
+      const places = list.map((id) => [id, anchorOf(followed(id)) ?? kept.get(id)]).filter(([, place]) => place);
+      kept.clear();
+      for (const [id, place] of places) kept.set(id, { ...place, marked: null });
+      try {
+        if (text.endsWith("\n")) sessionStorage.removeItem(COMMENTS_KEY);
+        else sessionStorage.setItem(COMMENTS_KEY, JSON.stringify({ text, places: [...kept], lastId }));
+      } catch {}
+    },
+    reveal(id) {
+      followed(id)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     },
     capture() {
       try {
@@ -826,6 +849,16 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
       entered.add(doc);
       if (isWatchingLoops && !loops.has(doc)) loops.set(doc, watchLoops(win));
     }
+  };
+
+  /** The comments of this tab from before the page was loaded. Their elements are looked for once they are needed. */
+  const restoreComments = () => {
+    try {
+      const { text, places, lastId: last } = JSON.parse(sessionStorage.getItem(COMMENTS_KEY));
+      for (const [id, place] of places) kept.set(id, place);
+      lastId = Math.max(lastId, last);
+      send("kept", text);
+    } catch {}
   };
 
   const listenToPage = () => {
@@ -999,6 +1032,7 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     raise();
     listenToPage();
     if (!isDemo) {
+      restoreComments();
       window.__VEINTAP__ = api;
       tell("init", api);
     }

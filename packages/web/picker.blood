@@ -57,6 +57,13 @@ pub enum Msg {
     Dismiss
     /// The menu of what was just copied.
     More
+    /// The list of comments: the count opens it, and each comment is pointed out, shown or removed by its number.
+    Comments
+    PointComment(u32)
+    ShowComment(u32)
+    RemoveComment(u32)
+    ClearComments
+    CopyComments
     /// The pointer on the "Copied" label keeps it from fading.
     OverLabel(bool)
 }
@@ -72,6 +79,8 @@ pub struct Notice {
     pub tag: str
     /// Where it goes when it is about no element.
     pub anchor: Rect
+    /// Where it points in its element, also while the next one is looked at.
+    pub aim: Point = MIDDLE
     /// It stays until answered with Retry or Ok.
     pub can_retry: bool = false
     /// The address that wasn't opened; empty when it is about a copy.
@@ -118,6 +127,7 @@ pub struct Picker {
     /// A demo leaves nothing behind in the visitor's storage.
     pub is_demo: bool = false
     pub bar: Bar = Bar {}
+    pub comments: Comments = Comments {}
     /// What the next click does with its element.
     pub armed: Action = .Copy
     pub is_copying: bool = false
@@ -208,6 +218,7 @@ pub fn Picker.start_timer(mut p: Picker, ms: u32, mut out: Vec<Effect>) -> u32 {
 
 pub fn Picker.activate(mut p: Picker, mut out: Vec<Effect>) {
     if p.is_active() { return }
+    p.close_comments(mut out)
     p.mode = .Picking
     p.armed = .Copy
     p.is_from_bar = false
@@ -268,7 +279,7 @@ priv fn Picker.show_notice(mut p: Picker, text: str, ok: bool, mut out: Vec<Effe
         anchor = e.rect
         if !e.chain.is_empty() { tag = e.chain[0].tag_name() }
     }
-    p.notice = .Some(Notice { text: text.clone(), ok, tag, anchor, picked: move picked })
+    p.notice = .Some(Notice { text: text.clone(), ok, tag, anchor, aim: p.aim, picked: move picked })
     p.say = text.clone()
     p.fade_later(mut out)
 }
@@ -328,7 +339,7 @@ priv fn Picker.show_open_failure(mut p: Picker, mut out: Vec<Effect>) {
     let .Some(asked) = std.mem.replace(mut p.asked, .None) else { return }
     if p.mode == .Menu { p.back_to_picking(mut out) }
     p.say = "Couldn't open"
-    p.notice = .Some(Notice { text: "Couldn't open", ok: false, tag: "", anchor: Rect {}, url: asked.url.clone(), picked: asked.picked.clone() })
+    p.notice = .Some(Notice { text: "Couldn't open", ok: false, tag: "", anchor: Rect {}, aim: p.aim, url: asked.url.clone(), picked: asked.picked.clone() })
     p.wait_for_answer(mut out)
 }
 
@@ -366,6 +377,8 @@ priv fn Picker.finish(mut p: Picker, mut out: Vec<Effect>) {
 
 priv fn Picker.open_comment(mut p: Picker, mut out: Vec<Effect>) {
     if p.group().is_empty() { return }
+    // The last comment may still say that it was copied.
+    p.notice = .None
     p.mode = .Commenting
     p.comment = ""
     p.is_discarding = false
@@ -518,6 +531,7 @@ priv fn Picker.walk(mut p: Picker, way: Way, mut out: Vec<Effect>) {
 
 priv fn Picker.key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
     if p.bar_menu_key(k, mut out) { return }
+    if p.comments.is_open && k.key == "Escape" { out.push(.Eat); p.close_comments(mut out); return }
     let is_plain = (k.mods & (CTRL | META | ALT)) == 0
     if p.is_active() && p.is_copying {
         if k.key == "Escape" { out.push(.Eat); p.deactivate(mut out) }
@@ -796,6 +810,7 @@ priv fn Picker.receive(mut p: Picker, move list: Vec<Element>, mut out: Vec<Effe
         let group = p.group()
         if group.is_empty() { return }
         let text = if want == .Write { clipboard(group, p.comment, p.context_lines) } else { paths(group) }
+        if want == .Write { p.prepare_comment(group) }
         if text.is_empty() { p.back_to_picking(mut out); p.show_notice("No known source", false, mut out); return }
         p.is_copying = true
         out.push(.Copy(move text))
@@ -859,6 +874,7 @@ pub fn Picker.followed(p: Picker) -> Vec<u32> {
         for e in p.selected { list.push(e.id) }
         if p.target is .Some(t) && !list.contains(t.id) { list.push(t.id) }
     }
+    for e in p.comments.pointed_at() { if !list.contains(e.id) { list.push(e.id) } }
     if p.notice is .Some(n) { for e in n.picked { if !list.contains(e.id) { list.push(e.id) } } }
     list
 }
@@ -884,6 +900,7 @@ priv fn moved(old: Vec<Element>, boxes: Vec<Moved>) -> Vec<Element> {
 
 /// What is drawn goes with its element, and disappears with it.
 priv fn Picker.follow(mut p: Picker, boxes: Vec<Moved>, mut out: Vec<Effect>) {
+    p.follow_comments(boxes)
     if p.notice is .Some(n) && !n.picked.is_empty() {
         let now = n.clone()
         now.picked = moved(n.picked, boxes)
@@ -914,6 +931,7 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         .Down { at, button, ui } => {
             if ui { return }
             p.close_bar_menu(mut out)
+            p.close_comments(mut out)
             // Touch presses arrive without a move before them.
             if p.pointer is .Some(old) && old != at { p.is_keyed = false }
             p.pointer = .Some(at)
@@ -955,10 +973,12 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         .Blur => { p.release_hold(); p.press = .None; if p.mode == .Dragging { p.mode = .Picking } }
         .Hidden => if p.is_settled && p.mode != .Commenting { p.deactivate(mut out) },
         .Saved(text) => p.bar.restore(text),
+        .Kept(text) => p.restore_comments(text),
         .Size { name, size } => match name {
             "label" => p.label_size = size,
             "menu" => p.menu_size = size,
             "barmenu" => p.bar_menu_size = size,
+            "notes" => p.comments.size = size,
             _ => {}
         },
         .Scroll => {
@@ -972,15 +992,18 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         .Elements(list) => if p.is_active() { p.receive(move list, mut out) },
         .Boxes(boxes) => p.follow(boxes, mut out),
         .Copied(ok) => {
+            if p.comments.all == .Copying { p.comments_copied(ok, mut out); return }
             if !p.is_active() || !p.is_copying { return }
             p.is_copying = false
             if !ok { p.show_failure(mut out); return }
             let n = p.group().len()
             let text: str = if n > 1 { "Copied $n elements" } else { "Copied" }
             p.show_notice(text, true, mut out)
+            // Who picks to comment goes on with the next element. Escape ends it.
+            let goes_on = p.keep_comment(mut out) && p.armed == .Comment
             p.reset()
             out.push(.Restore)
-            p.let_go(mut out)
+            if goes_on { p.mode = .Picking } else { p.let_go(mut out) }
         }
         .OpenFailed => p.show_open_failure(mut out),
         .Activate(action) => {
@@ -996,6 +1019,7 @@ pub fn Picker.on_fact(mut p: Picker, move fact: Fact, mut out: Vec<Effect>) {
         .Reset => { p.deactivate(mut out); p.notice = .None; p.asked = .None },
         .Timer(id) => {
             p.bar_timer(id)
+            p.comments_timer(id)
             if id == p.fade_timer { p.set_fading(true) }
             if id == p.notice_timer { p.notice = .None }
             if id == p.label_timer { p.is_label_shaking = false }
@@ -1028,9 +1052,11 @@ priv fn Picker.toggle(mut p: Picker, mut out: Vec<Effect>) {
 
 priv fn Picker.show_more(mut p: Picker, mut out: Vec<Effect>) {
     let .Some(n) = p.notice else { return }
-    if p.is_active() || !n.ok || n.picked.is_empty() { return }
+    if (p.is_active() && p.mode != .Picking) || !n.ok || n.picked.is_empty() { return }
     let picked = n.picked.clone()
-    p.activate(mut out)
+    let aim = n.aim
+    if p.is_active() { p.notice = .None } else { p.activate(mut out) }
+    p.aim = aim
     p.target = .Some(picked[picked.len() - 1].clone())
     if picked.len() > 1 { p.selected = move picked }
     p.open_menu(mut out)
@@ -1061,6 +1087,12 @@ pub fn Picker.on_msg(mut p: Picker, msg: Msg, value: str, mut out: Vec<Effect>) 
         .Retry => p.retry(mut out),
         .Dismiss => p.accept_failure(mut out),
         .More => p.show_more(mut out),
+        .Comments => p.open_comments(mut out),
+        .PointComment(id) => if p.comments.is_open { p.point_at_comment(id) },
+        .ShowComment(id) => if p.comments.is_open { p.show_comment(id, mut out) },
+        .RemoveComment(id) => if p.comments.is_open { p.remove_comment(id, mut out) },
+        .ClearComments => if p.comments.is_open { p.clear_comments(mut out) },
+        .CopyComments => if p.comments.is_open { p.copy_comments(mut out) },
         .OverLabel(is_over) => {
             let .Some(n) = p.notice else { return }
             if !n.ok { return }

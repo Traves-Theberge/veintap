@@ -19,12 +19,13 @@ The first line shows the element with its own text and up to 8 attributes: first
 | Drag | Copy what the rectangle covers, outlined while you drag (Shift: add it to the selection). Around a group, that is each element in it; inside a single element, that element |
 | Arrow keys | Parent, child, previous, next |
 | Ctrl/Cmd+C again | Copy the current element |
-| Enter | Write a comment that goes before the context; Shift+Enter for a new line. A click outside asks before it is lost |
+| Enter | Write a comment that goes before the context; Shift+Enter for a new line. A click outside asks before it is lost. If picking was started to comment, it goes on with the next element |
+| Click on the toolbar's count | List the comments: point at one to see its element, click it to scroll there, remove one or all, or copy them all |
 | Right-click, Shift+F10 | Copy, Comment, Copy path, and Open once `data-editor-url` is set |
 | Ctrl/Cmd+O, or a click on the name in the menu or over a comment | Open the source in an editor, once `data-editor-url` is set |
 | Escape | Off |
 
-The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `veintap-toolbar`. The picker looks the same on every page: each panel and outline has a light and a dark edge, so that it shows on any background.
+The toolbar can be dragged to any edge and folded; folded, the picker is off. Right-click its button to choose the default action. Its place, fold and action are kept in `localStorage` under `veintap-toolbar`. Up to 100 comments are kept in `sessionStorage` under `veintap-comments`, for the tab only; without storage they last as long as the page. The picker looks the same on every page: each panel and outline has a light and a dark edge, so that it shows on any background.
 
 Put `data-veintap-ignore` on anything that must not be picked.
 
@@ -104,7 +105,7 @@ The picker is `window.__VEINTAP__`. The module's `ready` is a promise of the sam
 window.addEventListener("veintap:copied", ({ detail }) => console.log(detail.elements[0].filePath, detail.text));
 ```
 
-Events on `window`: `veintap:init` (its `detail` is the object), `activated`, `deactivated`, `hovered`, `drag-started`, `drag-ended`, `menu-opened`, `comment-started`, `comment-ended`, `element-selected`, `copied`, `copy-failed`, `open-failed` and `toolbar-changed`, each with `veintap:` before it. `detail.elements` lists `{ element, tagName, id, className, textContent, filePath, lineNumber, columnNumber, componentName }`; without a source the last four are missing.
+Events on `window`: `veintap:init` (its `detail` is the object), `activated`, `deactivated`, `hovered`, `drag-started`, `drag-ended`, `menu-opened`, `comment-started`, `comment-ended`, `element-selected`, `copied`, `copy-failed`, `open-failed` and `toolbar-changed`, each with `veintap:` before it. `detail.elements` lists `{ element, tagName, id, className, textContent, filePath, lineNumber, columnNumber, componentName }`; without a source the last four are missing. For `copied` and `copy-failed`, `detail.text` is the text and `detail.comments` lists the comments that were copied with it, `{ text, elements }`, the elements as above.
 
 `js/demo.js` exports `createGrabDemo({ container, scopeContainer, onCopy, wasm, runtime })`, a scripted demo for a website: the real picker, limited to `scopeContainer` and driven by made-up events. It writes nothing to the clipboard or to storage.
 
@@ -152,4 +153,5 @@ PLAYWRIGHT=/path/to/node_modules/playwright-core node packages/web/test/browser.
 - A loop is held only if it asks for each frame with `window.requestAnimationFrame`, not with a copy of it from before the picker started.
 - While picking, touch cannot scroll the page.
 - If the element that a comment is about is removed and nothing takes its place, the comment closes and its text is lost.
+- After a reload, a comment finds its element by its source and its place among others with the same source. If their number has changed, nothing is outlined; the comment can still be copied. Its source is the one from when it was written.
 - A page that requires Trusted Types can break `blood-dom` itself, and so the picker.

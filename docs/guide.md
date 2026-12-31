@@ -240,6 +240,8 @@ While you pick, a web page stands still: animations stop, and a menu that shows 
 
 **Add a comment.** Press **Enter**, type what you want changed, and press **Enter** again. The comment is copied above the source.
 
+**Comment on several things.** Right-click the toolbar's button and choose Comment. Then click an element, type, press **Enter**, and go on with the next one until **Esc**. The number on the toolbar says how many comments you have. Click it to see them, find their elements, remove some, or press **Copy all** to copy every comment with its source.
+
 [![Comment is chosen in the menu, 'make this bigger' is typed under the picked number, and it is copied.](../film/clips/add-comment.webp)](https://traves-theberge.github.io/veintap/guide/#add-comment)
 
 **Open the menu.** Right-click an element to copy it, comment on it, or copy only its path.

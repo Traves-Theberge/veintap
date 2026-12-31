@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RESET, bar, clean, click, context, copied, dragBar, events, hold, inner, isPicking, near, open, page, settled, shown, start, ui } from "../harness.mjs";
+import { RESET, bar, clean, click, clipboard, context, copied, dragBar, events, hold, inner, isPicking, near, open, page, settled, shown, start, ui } from "../harness.mjs";
 
 test("works by keyboard alone, from the toolbar", async () => {
   await ui("#toggle").focus();
@@ -123,7 +123,12 @@ test("right-click on the toolbar's button chooses the default action", async () 
   assert.equal(await inner(), "comment");
   await page.keyboard.type("Round it");
   await ui("#send").click();
-  await copied(`Round it\n\n${RESET}`);
+  await ui(".label .where", { hasText: "Copied" }).waitFor();
+  assert.equal(await clipboard(), `Round it\n\n${RESET}`);
+  // Who comments goes on with the next element.
+  assert.equal(await isPicking(), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await isPicking(), false);
 });
 
 test("the tooltip waits, then names the action", async () => {

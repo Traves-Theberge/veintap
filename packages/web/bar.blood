@@ -260,6 +260,7 @@ pub fn Picker.open_bar_menu(mut p: Picker, mut out: Vec<Effect>) {
     if p.bar.is_folded { return }
     p.hide_tip(mut out)
     if p.bar.menu == .Open { p.close_bar_menu(mut out); return }
+    p.close_comments(mut out)
     if p.mode == .Menu { p.back_to_picking(mut out) }
     p.bar.menu = .Open
     p.bar.row = .None
@@ -313,6 +314,7 @@ pub fn Picker.pull_bar(mut p: Picker, at: Point, ms: i64, mut out: Vec<Effect>) 
         p.bar.phase = .Dragging
         p.hide_tip(mut out)
         p.close_bar_menu(mut out)
+        p.close_comments(mut out)
         out.push(.Capture)
     }
     if p.bar.phase != .Dragging { return }
@@ -350,6 +352,7 @@ pub fn Picker.fold(mut p: Picker, is_folded: bool, mut out: Vec<Effect>) {
     if is_folded {
         p.hide_tip(mut out)
         p.close_bar_menu(mut out)
+        p.close_comments(mut out)
         p.deactivate(mut out)
         p.release_hold()
     } else {

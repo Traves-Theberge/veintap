@@ -1,0 +1,203 @@
+/// Comments stay after they were copied: the toolbar counts them, and its list shows, removes and copies them.
+namespace veintap.web
+
+/// The oldest goes when there are more.
+pub const COMMENTS_MAX: u64 = 100
+/// How long the button says what became of a copy.
+pub const COPIED_ALL_MS: u32 = 1500
+
+@derive(Copy, Eq, Show)
+pub enum CopyAll { Ready, Copying, Copied, Failed }
+
+@derive(Eq, Show)
+pub struct Comment {
+    pub id: u32
+    pub text: str
+    /// What was copied under it.
+    pub source: str
+    pub picked: Vec<Element>
+}
+
+pub struct Comments {
+    pub list: Vec<Comment> = []
+    pub is_open: bool = false
+    /// The comment whose elements are outlined on the page; 0 for none.
+    pub pointed: u32 = 0
+    pub all: CopyAll = .Ready
+    /// "Clear all" was pressed once.
+    pub is_clearing: bool = false
+    pub size: Size = Size {}
+    priv last_id: u32 = 0
+    priv timer: u32 = 0
+    /// On its way to the clipboard.
+    priv next: Option<Comment> = .None
+}
+
+/// The separators of the messages can't be typed, but they can be pasted.
+priv fn without_controls(s: str) -> str {
+    let out: str = ""
+    for c in s.chars() { std.text.push_scalar(mut out, if c < 32 && c != '\n' && c != '\t' { 32 } else { c }) }
+    out
+}
+
+/// The comment that is about to be copied. One without words is an ordinary copy.
+pub fn Picker.prepare_comment(mut p: Picker, picked: Vec<Element>) {
+    p.comments.next = .None
+    let text = without_controls(p.comment.trim())
+    if text.is_empty() { return }
+    p.comments.next = .Some(Comment { id: 0, text, source: clipboard(picked, "", p.context_lines), picked: picked.clone() })
+}
+
+/// Keeps the comment that was copied, and tells whether there was one.
+pub fn Picker.keep_comment(mut p: Picker, mut out: Vec<Effect>) -> bool {
+    let .Some(next) = std.mem.replace(mut p.comments.next, .None) else { return false }
+    // A demo leaves nothing behind.
+    if p.is_demo { return true }
+    p.comments.last_id += 1
+    p.comments.list.push(Comment { id: p.comments.last_id, text: next.text.clone(), source: next.source.clone(), picked: next.picked.clone() })
+    if p.comments.list.len() > COMMENTS_MAX { p.comments.list = [p.comments.list[i].clone() for i in 1..p.comments.list.len()] }
+    p.save_comments(mut out)
+    true
+}
+
+/// The comments with everything they are about, one after the other.
+pub fn Comments.text(c: Comments) -> str {
+    std.text.join(["${one.text}\n\n${one.source}" for one in c.list], "\n\n")
+}
+
+pub fn Comments.elements(c: Comments) -> Vec<Element> {
+    let out: Vec<Element> = []
+    for one in c.list { for e in one.picked { if index_of(out, e.id) is .None { out.push(e.clone()) } } }
+    out
+}
+
+/// The elements to outline while the list is open.
+pub fn Comments.pointed_at(c: Comments) -> Vec<Element> {
+    if c.is_open { for one in c.list { if one.id == c.pointed { return one.picked.clone() } } }
+    []
+}
+
+/// The numbers of the elements on the first line, for the adapter; then a record for each comment.
+pub fn Comments.saved(c: Comments) -> str {
+    let list: Vec<u32> = [e.id for e in c.elements()]
+    let records: Vec<str> = []
+    for one in c.list {
+        let picked: Vec<str> = []
+        for e in one.picked {
+            let tag: str = if e.chain.is_empty() { "" } else { e.chain[0].tag.clone() }
+            let raw: str = if e.source_at() is .Some(at) { e.chain[at].raw.clone() } else { "" }
+            picked.push("${e.id}\u{1c}$tag\u{1c}$raw")
+        }
+        records.push("${one.id}\u{1f}${one.text}\u{1f}${one.source}\u{1f}${std.text.join(picked, "\u{1d}")}")
+    }
+    "${ids(list)}\n${std.text.join(records, "\u{1e}")}"
+}
+
+/// Comments from before the page was loaded again. What they are about is known by number until it is looked at.
+pub fn Picker.restore_comments(mut p: Picker, saved: str) {
+    if !p.comments.list.is_empty() { return }
+    let start = saved.find("\n") catch { NotFound { .. } => return }
+    for record in cut(saved[(start + 1)..saved.len()].clone(), RECORD) {
+        let f = cut(record, FIELD)
+        if f.len() != 4 || f[1].is_empty() || p.comments.list.len() >= COMMENTS_MAX { continue }
+        let picked: Vec<Element> = []
+        for piece in cut(f[3], FRAME) {
+            let e = cut(piece, PART)
+            if u32_at(e, 0) == 0 { continue }
+            picked.push(Element { id: u32_at(e, 0), rect: Rect {}, chain: [Frame { tag: text_at(e, 1), raw: text_at(e, 2) }] })
+        }
+        // Numbered anew, because the page may have written over what was saved.
+        p.comments.last_id += 1
+        p.comments.list.push(Comment { id: p.comments.last_id, text: f[1].clone(), source: f[2].clone(), picked })
+    }
+}
+
+priv fn Picker.save_comments(p: Picker, mut out: Vec<Effect>) {
+    if !p.is_demo { out.push(.Keep(p.comments.saved())) }
+}
+
+pub fn Picker.open_comments(mut p: Picker, mut out: Vec<Effect>) {
+    if p.spend_click() || p.comments.list.is_empty() { return }
+    if p.comments.is_open { p.close_comments(mut out); return }
+    p.close_bar_menu(mut out)
+    p.hide_tip(mut out)
+    p.deactivate(mut out)
+    p.notice = .None
+    p.comments.is_open = true
+    p.comments.pointed = 0
+    p.comments.is_clearing = false
+    out.push(.Focus("#notes"))
+}
+
+pub fn Picker.close_comments(mut p: Picker, mut out: Vec<Effect>) {
+    if !p.comments.is_open { return }
+    p.comments.is_open = false
+    p.comments.pointed = 0
+    p.comments.is_clearing = false
+    out.push(.Restore)
+}
+
+/// Where they were is old, so nothing is drawn until the page has said where they are.
+pub fn Picker.point_at_comment(mut p: Picker, id: u32) {
+    if p.comments.pointed == id { return }
+    p.comments.pointed = id
+    for one in mut p.comments.list { if one.id == id { for e in mut one.picked { e.place(Rect {}, 0) } } }
+}
+
+pub fn Picker.show_comment(mut p: Picker, id: u32, mut out: Vec<Effect>) {
+    p.point_at_comment(id)
+    let picked = p.comments.pointed_at()
+    if !picked.is_empty() { out.push(.Reveal(picked[0].id)) }
+}
+
+pub fn Picker.remove_comment(mut p: Picker, id: u32, mut out: Vec<Effect>) {
+    p.comments.list = [one.clone() for one in p.comments.list if one.id != id]
+    p.comments.is_clearing = false
+    p.comments.pointed = 0
+    p.after_removal(mut out)
+}
+
+/// Asks first: a second press clears.
+pub fn Picker.clear_comments(mut p: Picker, mut out: Vec<Effect>) {
+    if !p.comments.is_clearing { p.comments.is_clearing = true; p.say = "Clear all comments?"; return }
+    p.comments.list = []
+    p.after_removal(mut out)
+}
+
+priv fn Picker.after_removal(mut p: Picker, mut out: Vec<Effect>) {
+    let n = p.comments.list.len()
+    p.say = if n == 0 { "No comments left." } else { "Removed. ${counted(n)} left." }
+    p.save_comments(mut out)
+    // The button that had the focus is gone.
+    if n == 0 { p.close_comments(mut out) } else { out.push(.Focus("#notes")) }
+}
+
+pub fn Picker.copy_comments(mut p: Picker, mut out: Vec<Effect>) {
+    if p.comments.all == .Copying || p.comments.list.is_empty() { return }
+    p.comments.all = .Copying
+    p.comments.is_clearing = false
+    out.push(.Copy(p.comments.text()))
+}
+
+pub fn Picker.comments_copied(mut p: Picker, ok: bool, mut out: Vec<Effect>) {
+    p.comments.all = if ok { .Copied } else { .Failed }
+    p.say = if ok { "Copied ${counted(p.comments.list.len())}." } else { "Couldn't copy" }
+    p.comments.timer = p.start_timer(COPIED_ALL_MS, mut out)
+}
+
+pub fn Picker.comments_timer(mut p: Picker, id: u32) {
+    if id == p.comments.timer && p.comments.all != .Copying { p.comments.all = .Ready }
+}
+
+pub fn counted(n: u64) -> str { if n == 1 { "1 comment" } else { "$n comments" } }
+
+/// What is outlined goes with its element. One that has gone may come back, so it stays in its comment.
+pub fn Picker.follow_comments(mut p: Picker, boxes: Vec<Moved>) {
+    if p.comments.pointed == 0 { return }
+    for one in mut p.comments.list {
+        if one.id != p.comments.pointed { continue }
+        for e in mut one.picked {
+            if box_of(boxes, e.id) is .Some(b) { e.place(if b.alive { b.exact } else { Rect {} }, b.corner) }
+        }
+    }
+}

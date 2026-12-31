@@ -176,6 +176,19 @@ textarea:placeholder-shown~#send{background:#fff1ef1c;color:var(--soft)}
 .top .tip{top:calc(100% + 14px);left:7px;translate:-50%}
 .left .tip{left:calc(100% + 14px);top:7px;translate:0 -50%}
 .right .tip{right:calc(100% + 14px);top:7px;translate:0 -50%}
+#count{position:absolute;right:-9px;top:-9px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--text);color:#8f0d1c;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 0 0 1.5px var(--low);animation:settle .22s var(--run)}
+#count::before{content:"";position:absolute;inset:-6px -6px 0 0}
+#count:hover{background:#fff}
+#notes{outline:none}
+#notes .panel{width:min(280px,100vw - 16px)}
+.notes{list-style:none;margin:0;padding:2px 4px;max-height:min(320px,50vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.note{display:flex;align-items:flex-start;border-radius:8px}
+.note:is(:hover,:focus-within){background:var(--hover)}
+.says{flex:1;min-width:0;flex-direction:column;align-items:flex-start;padding:6px 8px;border-radius:8px;transform:none}
+.words{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.says .tag{max-width:100%;font-size:11px;white-space:nowrap}
+.remove{width:24px;height:24px;margin:4px 4px 0 0;border-radius:6px;color:var(--soft)}
+.remove:hover{background:var(--press);color:var(--text)}
 .panel.shake,.bar.shake .panel{animation:shake .3s ease-out}
 .bar:is(.left,.right).shake .panel{animation-name:shake-y}
 :is(button,textarea):focus-visible{outline:1.5px solid var(--text);outline-offset:1px}
