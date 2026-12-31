@@ -215,7 +215,7 @@ fn drop() -> Vec<u8> {
 
 /// What a server could send.
 fn sent(th: zrowui_ui.Theme) -> zrowui_ui.ViewJsonDoc {
-    std.json.decode<zrowui_ui.ViewJsonDoc>(zrowui_ui.view_json_encode<Msg>("sent", zrowui_ui.text<Msg>("From a server", small(th)))) catch { _ => zrowui_ui.ViewJsonDoc.empty("sent") }
+    std.json.decode<zrowui_ui.ViewJsonDoc>(zrowui_ui.view_json_encode<Msg>("sent", zrowui_ui.text<Msg>("From a server", small(th)))) catch { std.json.Bad { .. } => zrowui_ui.ViewJsonDoc.empty("sent") }
 }
 
 fn drawings(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {

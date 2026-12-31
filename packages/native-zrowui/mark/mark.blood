@@ -136,6 +136,7 @@ fn Reader.plain(r: Reader, at: u64) -> Option<str> {
     veintap.index.plain_text(r.text[r.tokens[at].lo..r.tokens[at].hi])
 }
 
+@derive(Copy)
 struct Frame { close: u64, site: Option<u32> }
 
 fn builders_in(r: Reader, open: u64, mut out: Vec<str>) {

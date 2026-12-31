@@ -45,6 +45,7 @@ fn shared(a: veintap.native.Rect, b: veintap.native.Rect) -> veintap.native.Rect
 }
 
 /// The published boxes of the window, which are those of the last frame.
+@derive(Copy)
 struct Frame { root: zrowui_core_wire.Handle, slot: u64 }
 
 fn box_of<Msg>(s: zrowui_ui.AppSession<Msg>, frame: Frame, index: u32) -> Option<veintap.native.Rect> {
