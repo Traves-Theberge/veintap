@@ -1,0 +1,160 @@
+/// nako-ui. What it has no component for is in ../shared.blood. "On paper" is written the way the
+/// apps of Nako Native are: one function writes on a paper, and another shows it.
+namespace example
+
+struct Set { look: ui.Style, plain: ui.Style, field: nako.ui.EntryLook, tick: nako.ui.TickLook }
+
+fn set_of(look: Look) -> Set {
+    let own = ui.Style { font: ui.Font.sized(14.0, ui.FACE_MEDIUM), color: .Some(look.ink), bg: .Some(look.panel), border: .Some(look.line), border_w: 1.0, radius: 7.0, pad: ui.Insets.xy(12.0, 4.0) }
+    Set {
+        look: own, plain: ui.Style { font: ui.Font.sized(14.0, ui.FACE_REGULAR), color: .Some(look.ink), radius: 7.0, pad: ui.Insets.xy(8.0, 4.0) }
+        field: nako.ui.EntryLook { look: own, hint: .Some(look.faint) }
+        tick: nako.ui.TickLook { fill: .Some(look.accent), mark: .Some(look.ink), edge: .Some(look.line) }
+    }
+}
+
+const GEAR: str = "M4 7h16M4 12h16M4 17h16"
+const CROSS: str = "M6 6l12 12M18 6L6 18"
+const CHECK: str = "M5 12l5 5L20 7"
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let look = blood_look()
+    let s = set_of(look)
+    page(look, mut v, { mut v =>
+        buttons(m, s, look, mut v)
+        kit_badges(look, mut v)
+        kit_live(m, look, mut v)
+        kit_motion(m, look, mut v)
+        media(m, s, look, mut v)
+        loading(m, look, mut v)
+        form(m, s, look, mut v)
+        tabs(m, look, mut v)
+        kit_table(look, mut v)
+        openers(s, look, mut v)
+        list(m, s, look, mut v)
+        kit_nesting(look, mut v)
+        kit_text(look, mut v)
+        on_paper(m, look, mut v)
+    }, { mut v => layers(m, s, look, mut v) })
+}
+
+fn buttons(m: Model, s: Set, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Buttons", look) { mut v =>
+        line(mut v, "looks") { mut v =>
+            nako.ui.action(mut v, "default", "Default", 32.0, ui.Style { bg: .Some(look.accent), ..s.look }, true, .Click)
+            nako.ui.action(mut v, "secondary", "Secondary", 32.0, s.look, true, .Click)
+            nako.ui.action(mut v, "ghost", "Ghost", 32.0, s.plain, true, .Click)
+        }
+        line(mut v, "more") { mut v =>
+            nako.ui.icon_action(mut v, "settings", "Settings", nako.ui.Icon { path: GEAR }, s.look, .Click)
+            nako.ui.action(mut v, "off", "Disabled", 32.0, s.look, false, .Click)
+            v.text("count", "${m.clicks} clicks", faint(mut v, look))
+        }
+    }
+}
+
+fn media(m: Model, s: Set, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Media card", look) { mut v =>
+        nako.ui.press(mut v, "player", "Open the player", ui.Box { w: ui.Sizing.fixed(300.0), h: .Hug, gap: 8.0, pad: ui.Insets.all(14.0) }, s.look, true, .Play) { mut v =>
+            v.text("song", "Venous Return", words(mut v, 16.0, ui.FACE_SEMIBOLD, look.ink))
+            v.text("band", "The Capillaries", faint(mut v, look))
+            bars(m, look, mut v)
+        }
+    }
+}
+
+fn loading(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Loading", look) { mut v =>
+        nako.ui.meter(mut v, "progress", ui.Size { w: 300.0, h: 8.0 }, (m.ticks % 40).to_f32() / 40.0, .Some(look.panel), .Some(look.accent))
+        line(mut v, "wait") { mut v =>
+            ui.kit.spinner(mut v, "spinner", 18.0, look.accent)
+            v.text("text", "Loading results", faint(mut v, look))
+        }
+    }
+}
+
+fn form(m: Model, s: Set, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Form", look) { mut v =>
+        v.text("email_label", "Email", faint(mut v, look))
+        nako.ui.entry(mut v, "email", "Email", "ada@lovelace.dev", m.email, s.field, { move change => .Email(move change) })
+        line(mut v, "choices") { mut v =>
+            nako.ui.tick_box(mut v, "accept", "Accept terms", "Accept terms", if m.accepts { .On } else { .Off }, s.tick, true, .Accept)
+            v.text("accept_label", "Accept the terms of the lab", plain(mut v, look))
+        }
+        nako.ui.switch_row(mut v, "notify", "Notifications", 32.0, m.notifies, nako.ui.SwitchLook { size: ui.Size { w: 40.0, h: 24.0 }, knob: ui.Size { w: 18.0, h: 18.0 }, ink: .Some(look.ink), look: s.look }, s.plain, true, .Notify)
+        nako.ui.slider(mut v, "volume", "Volume", 220.0, m.volume, nako.ui.Slider { track: .Some(look.panel), fill: .Some(look.accent), knob: .Some(look.ink), edge: .Some(look.line) }, { value, _is_done => .Volume { value } })
+    }
+}
+
+fn tabs(m: Model, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Tabs", look) { mut v =>
+        nako.ui.tabs(mut v, "tabs", tab_names(), m.tab, nako.ui.TabsLook { font: ui.Font.sized(14.0, ui.FACE_MEDIUM), ink: .Some(look.ink), quiet: .Some(look.faint), line: .Some(look.accent), rest: .Some(look.line) }, { ix => .Go { ix } })
+        v.text("panel", tab_text(m.tab), plain(mut v, look))
+    }
+}
+
+fn openers(s: Set, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Overlays", look) { mut v =>
+        line(mut v, "openers") { mut v =>
+            nako.ui.action(mut v, "dialog", "Open dialog", 32.0, s.look, true, .Open { layer: .Dialog })
+            nako.ui.action(mut v, "menu", "Open menu", 32.0, s.look, true, .Open { layer: .Menu })
+        }
+    }
+}
+
+fn layers(m: Model, s: Set, look: Look, mut v: ui.View<Msg>) {
+    let dim = Option<ui.Color>.Some(ui.Color.srgb(0, 0, 0, 0.6))
+    if m.layer == .Dialog {
+        nako.ui.dialog(mut v, "ask", nako.ui.DialogFrame { w: 320.0, room: ui.Insets.all(18.0), dim, look: s.look }, .Close) { mut v =>
+            v.text("title", "Discard the sample?", words(mut v, 16.0, ui.FACE_SEMIBOLD, look.ink))
+            v.text("text", "It can't be used after this.", plain(mut v, look))
+            line(mut v, "answers") { mut v =>
+                nako.ui.action(mut v, "keep", "Keep it", 32.0, s.look, true, .Close)
+                nako.ui.action(mut v, "discard", "Discard", 32.0, s.look, true, .Close)
+            }
+        }
+    }
+    if m.layer == .Menu {
+        nako.ui.popup(mut v, "actions", 40.0, 60.0, 190.0, false, .None, s.look, .Close) { mut v =>
+            nako.ui.menu_item(mut v, "copy", "Duplicate", nako.ui.Icon { path: GEAR }, 32.0, s.plain, .Close)
+            nako.ui.menu_item(mut v, "archive", "Archive", nako.ui.Icon { path: CHECK }, 32.0, s.plain, .Close)
+            nako.ui.menu_item(mut v, "delete", "Delete", nako.ui.Icon { path: CROSS }, 32.0, s.plain, .Close)
+        }
+    }
+}
+
+fn list(m: Model, s: Set, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "List", look) { mut v =>
+        for ix in 0..m.tasks.len() {
+            v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.text_box("name", m.tasks[ix].name, .Fill, .Hug, plain(mut v, look))
+                nako.ui.action(mut v, "up", "Move up", 28.0, s.look, ix > 0, .Up { ix })
+                nako.ui.action(mut v, "remove", "Remove", 28.0, s.plain, true, .Remove { ix })
+            }
+        }
+        line(mut v, "add_row") { mut v => nako.ui.action(mut v, "add", "Add a task", 32.0, s.look, true, .Add) }
+    }
+}
+
+/// `own` is how many more than two people split the bill.
+fn write_bill(m: Model) -> nako.ui.Paper<Msg> {
+    let paper = nako.ui.Paper<Msg> { theme: nako.ui.Theme.dark() }
+    paper.open(nako.ui.spot(0.0, 0.0, 300.0, 250.0))
+    let page = nako.ui.Column { at: nako.ui.spot(0.0, 0.0, 280.0, 250.0), gap: 12.0 }
+    paper.write(page.next(24.0), "Split a bill", nako.ui.Type { size: 16.0, face: nako.ui.SEMIBOLD })
+    paper.number_field(page.next(36.0), nako.ui.NumberField { key: "bill", label: "Bill", text: "84.00", full: "84", unit: "$$" })
+    paper.segments(page.next(36.0), nako.ui.Segments { label: "People", words: ["Two", "Three", "Four"], picked: m.own % 3 }, [Msg.Own { ix: 0 }, Msg.Own { ix: 1 }, Msg.Own { ix: 2 }])
+    paper.write(page.next(28.0), "$$${84 / (m.own % 3 + 2)} each", nako.ui.Type { size: 20.0, face: nako.ui.SEMIBOLD })
+    paper.button(page.next(36.0), nako.ui.Button { label: "Send the bill" }, .Click)
+    paper
+}
+
+fn on_paper(m: Model, look: Look, mut v: ui.View<Msg>) {
+    let paper = write_bill(m)
+    section(mut v, "On paper", look) { mut v =>
+        v.stack("bill", ui.Box { w: ui.Sizing.fixed(300.0), h: ui.Sizing.fixed(250.0) }) { mut v =>
+            paper.show(mut v, { (_key: str, text: str) -> Msg => .OwnText(text.clone()) })
+        }
+    }
+}

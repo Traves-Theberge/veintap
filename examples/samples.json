@@ -12,9 +12,11 @@
     { "name": "material", "title": "Blood Material", "by": "sargunv", "note": "MIT licence." },
     { "name": "dracula", "title": "Dracula", "by": "sinhong2011", "note": "MIT licence." },
     { "name": "bloody", "title": "Bloody UI", "by": "hackrlabsinc", "note": "GPL-3.0 licence." },
-    { "name": "cosmospan", "title": "Vein", "by": "cosmospan", "note": "It has no licence, so build this page for yourself only." }
+    { "name": "cosmospan", "title": "Vein", "by": "cosmospan", "note": "It has no licence, so build this page for yourself only." },
+    { "name": "nako", "title": "nako-ui", "by": "QuillDev", "note": "With its own ui, and a paper as in the apps of Nako Native. It has no licence, so build this page for yourself only." },
+    { "name": "vein_ui", "title": "Vein UI", "by": "pyro-swift", "note": "MIT licence. Its engine draws in Blood's own browser surface." }
   ],
   "left_out": [
-    { "title": "ichor, Oxy, jersco's Vein, nako-ui", "why": "They have C code of their own, or a fork of ui, and run only in the test sandbox." }
+    { "title": "ichor, Oxy, jersco's Vein", "why": "They have C code of their own, or a fork of ui, and run only in the test sandbox." }
   ]
 }

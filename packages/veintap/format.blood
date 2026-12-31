@@ -87,7 +87,12 @@ fn label_of<Msg>(w: ui.Scene<Msg>, node: u64) -> str {
 /// Describes a live node of the last presented frame. A component's own call names the component;
 /// what the component drew inside keeps the name of its kind.
 pub fn Resolver.element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Element {
-    if is_word(node) { return r.word_element(w, node) }
+    let e = if is_word(node) { r.word_element(w, node) } else { r.node_element(w, node) }
+    r.lead_to_paper(w, node, mut e)
+    e
+}
+
+fn Resolver.node_element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Element {
     let d = w.slab.v.decl
     let t = trace(r, d, node)
     let e = Element { tag: tag_of(d, node), label: label_of(w, node), selector: t.selector.clone(), found: Found {} }

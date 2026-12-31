@@ -13,6 +13,8 @@ const OPENERS = {
   hero: { menu: "Actions", tip: "", roles: "City", Billing: "Activity", Team: "Settings" },
   bloodcn: { menu: "Actions", tip: "", roles: "Choose a city", Billing: "Activity", Team: "Settings" },
   bloody: { tip: "", roles: "Engineer" },
+  nako: { tip: "", toast: "", roles: "" },
+  vein_ui: { roles: "" },
   totem: { dialog: "DIALOG", menu: "MENU", tip: "TIP", toast: "TOAST", Billing: "BILLING", Team: "TEAM" },
 };
 const STATES = [["page"], ["dialog", "Open dialog"], ["menu", "Open menu"], ["tip", "Show tip"], ["toast", "Show toast"], ["roles", "Select a role"], ["Billing", "Billing"], ["Team", "Team"]];
@@ -31,7 +33,7 @@ const partsOf = (frame, isLayer, width) => {
 
 export const sweep = async (browser, name, { base, shots } = {}) => {
   const files = { [`examples/${name}/app.blood`]: readLines(`examples/${name}/app.blood`), "examples/shared.blood": readLines("examples/shared.blood") };
-  const usesShared = !files[`examples/${name}/app.blood`].some((line) => line.startsWith("enum Msg"));
+  const usesShared = !files[`examples/${name}/app.blood`].some((line) => line.startsWith("struct Model"));
   if (!usesShared) delete files["examples/shared.blood"];
   const seen = new Map(), misses = [], offs = [], unknown = new Set();
   // A text that the app's source has once must lead to that line, or to the call around it.

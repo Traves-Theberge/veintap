@@ -14,7 +14,13 @@ pub enum KeyKind {
     Auto
     /// `v.scope("panel", ..)`: declares no node, but its key joins the path of the nodes inside.
     Scope
+    /// Declares no node: it writes on a paper, which one later call shows as a whole. What it writes is
+    /// in `texts`, with `ANY` where something is filled in: `s.paper.write(spot, "Total: $sum", ..)`.
+    Painted
 }
+
+/// Stands in a text of a `Painted` site for what isn't spelled out.
+pub const ANY: str = "\u{2}"
 
 /// One call in the source that declares a node.
 @derive(Eq)

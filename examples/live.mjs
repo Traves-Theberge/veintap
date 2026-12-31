@@ -29,7 +29,7 @@ const drive = async (name) => {
     console.log(isRight ? "ok  " : "FAIL", `${name}: ${what}`, isRight ? "" : `\n       ${seen || "nothing was copied"}`);
   };
   const own = readLines(`examples/${name}/app.blood`), files = [[`examples/${name}/app.blood`, own]];
-  if (!own.some((line) => line.startsWith("enum Msg"))) files.push(["examples/shared.blood", readLines("examples/shared.blood")]);
+  if (!own.some((line) => line.startsWith("struct Model"))) files.push(["examples/shared.blood", readLines("examples/shared.blood")]);
   // The app's own file goes first: it leaves out the shared sections that it draws itself.
   const linesWith = (snippet) => files.map(([file, lines]) => lines.flatMap((line, index) => (line.includes(snippet) ? [[file, index + 1]] : []))).find((found) => found.length) ?? [];
   const leadsTo = (copy, snippet) => {
@@ -71,8 +71,8 @@ const drive = async (name) => {
     check("a checkbox says whether it's checked", /\s(un)?checked[ >]|\s(on|off)[ >]/.test(checked.split("\n")[0]), checked, 4);
     const tab = look.tab && (await pick(look.tab));
     if (look.tab) check("a tab says that it's selected", /\sselected[ >]/.test(tab.split("\n")[0]), tab, 4);
-    const inside = await pick(look.inComponent);
-    check("a text in a component is picked alone, with its component", names(inside, look.inComponent) && /inside <|<[\w]+\.[\w.]+ /.test(inside.split("\n")[0]), inside, 5);
+    const inside = look.inComponent && (await pick(look.inComponent));
+    if (look.inComponent) check("a text in a component is picked alone, with its component", names(inside, look.inComponent) && /inside <|<[\w]+\.[\w.]+ /.test(inside.split("\n")[0]), inside, 5);
     const innermost = await pick(look.innermost);
     check("the innermost text is picked, with the cards around it", names(innermost, look.innermost) && leadsTo(innermost, `"${look.innermost}"`) && innermost.split("\n").length > 2, innermost, 7);
     const cell = await pick(look.cell);
@@ -93,7 +93,7 @@ const drive = async (name) => {
       return [x + Math.min(w / 2, 60), y + h / 2];
     };
     const field = await sample.pickAt(...(await fieldSpot()));
-    check("a field gives its kind and placeholder or name", /^\[<(field|[\w.]*(field|input))/.test(field) && /^\[<[\w.]+ "|placeholder|label|name|key=/.test(field), field, 3);
+    check("a field gives its kind and placeholder or name", /^\[<(field|[\w.]*(field|input|entry))/.test(field) && /^\[<[\w.]+ "|placeholder|label|name|key=/.test(field), field, 3);
   });
 
   const app = part("app", async (sample) => {
