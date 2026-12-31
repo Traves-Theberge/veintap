@@ -14,6 +14,8 @@ pub struct Dialect {
     pub keyed: Vec<str> = []
     /// Functions of the app that draw don't all take the view first: `row(state, mut v)`.
     pub takes_view_late: bool = false
+    /// Methods of `plain` whose block draws with something else than the view: `ui.canvas { p => p.rect(..) }`.
+    pub apart: Vec<str> = []
 }
 
 /// An app's call sites, and which of them take a block to draw in.
@@ -31,6 +33,9 @@ pub struct Source {
     pub starts: Vec<str> = []
     /// The texts in each call's arguments, in order; one with holes in it as it is written. For a call without a key also those in its block.
     pub said: Vec<Vec<str>> = []
+    /// Where each call starts, in bytes, and the name that the view has there.
+    pub calls_at: Vec<u64> = []
+    pub views: Vec<str> = []
     /// Every function that was read, with its namespace.
     pub functions: Vec<str> = []
 }
@@ -126,7 +131,7 @@ pub fn line_col(text: str, at: u64) -> (u32, u32) {
     (line, col)
 }
 
-fn Reader.declare(mut r: Reader, mut out: Source, file: str, from: u64, last: u64, open: u64, key: str, kind: veintap.index.KeyKind, component: bool) {
+fn Reader.declare(mut r: Reader, mut out: Source, file: str, from: u64, last: u64, open: u64, key: str, kind: veintap.index.KeyKind, component: bool, view_name: str, dialect: Dialect) {
     let (line, col) = line_col(r.text, r.tokens[from].lo)
     let parent = r.frames[r.frames.len() - 1].site
     let site = out.index.sites.len()
@@ -138,7 +143,7 @@ fn Reader.declare(mut r: Reader, mut out: Source, file: str, from: u64, last: u6
         for i in open + 1..r.pairs[open] { if r.mark(i) == '{' && r.params(i) is .Some(_) { last_brace = i } }
     }
     if r.mark(end) == '{' && r.pairs[end] != NONE { last_brace = end }
-    if last_brace != NONE && last_brace < r.pairs.len() {
+    if last_brace != NONE && last_brace < r.pairs.len() && (component || !has(dialect.apart, r.word(last))) {
         r.blocks[last_brace] = site
         if r.params(last_brace) is .Some(params) { draws = !params.is_empty() && params[0] != "_" }
     }
@@ -147,6 +152,8 @@ fn Reader.declare(mut r: Reader, mut out: Source, file: str, from: u64, last: u6
         owner: r.owner.clone(), parent: if parent == NONE { .None } else { .Some(parent.to_u32()) }
     })
     out.draws.push(draws)
+    out.calls_at.push(r.tokens[from].lo)
+    out.views.push(view_name.clone())
     out.texts.push(if has_args { r.literal(open + 1) } else { "" })
     out.starts.push(if has_args { r.start_of(open + 1) } else { "" })
     let said: Vec<str> = []
@@ -202,15 +209,15 @@ fn Reader.start_of(r: Reader, at: u64) -> str {
     ""
 }
 
-/// Whether one of the arguments between the bracket at `open` and its partner is the view.
-fn Reader.passes_view(r: Reader, open: u64) -> bool {
-    if r.mark(open) != '(' { return false }
+/// The view, if it is one of the arguments between the bracket at `open` and its partner.
+fn Reader.passed_view(r: Reader, open: u64) -> Option<str> {
+    if r.mark(open) != '(' { return .None }
     let at = open + 1
     while at < r.pairs[open] {
-        if r.word(at) == "mut" && has(r.names, r.word(at + 1)) && (r.mark(at + 2) == ',' || at + 2 == r.pairs[open]) { return true }
+        if r.word(at) == "mut" && has(r.names, r.word(at + 1)) && (r.mark(at + 2) == ',' || at + 2 == r.pairs[open]) { return .Some(r.word(at + 1).to_owned()) }
         at = if has(["(", "[", "{"], r.text[r.tokens[at].lo..r.tokens[at].hi]) && r.pairs[at] != NONE { r.pairs[at] + 1 } else { at + 1 }
     }
-    false
+    .None
 }
 
 /// Reads the call whose path starts at `at`; returns the next token to visit.
@@ -221,17 +228,17 @@ fn Reader.call(mut r: Reader, mut out: Source, file: str, dialect: Dialect, at: 
     if !is_call { return last + 1 }
     if last == at + 2 && has(r.names, r.word(at)) {
         let method = r.word(last).to_owned()
-        if has(dialect.plain, method) { r.declare(mut out, file, at, last, open, "", .Auto, false) }
+        if has(dialect.plain, method) { r.declare(mut out, file, at, last, open, "", .Auto, false, r.word(at).to_owned(), dialect) }
         else if r.mark(open) == '(' && (r.is_key(open + 1) || has(dialect.keyed, method)) && !has(dialect.ignored, method) {
-            r.declare(mut out, file, at, last, open, r.literal(open + 1), .Named, false)
+            r.declare(mut out, file, at, last, open, r.literal(open + 1), .Named, false, r.word(at).to_owned(), dialect)
         }
         return last + 1
     }
     if r.mark(open) == '(' && r.word(open + 1) == "mut" && has(r.names, r.word(open + 2)) {
         let next = open + 3
         let key = if r.mark(next) == ',' && r.is_key(next + 1) { r.literal(next + 1) } else { "" }
-        r.declare(mut out, file, at, last, open, key, .Named, true)
-    } else if dialect.takes_view_late && r.passes_view(open) { r.declare(mut out, file, at, last, open, "", .Named, true) }
+        r.declare(mut out, file, at, last, open, key, .Named, true, r.word(open + 2).to_owned(), dialect)
+    } else if dialect.takes_view_late && r.passed_view(open) is .Some(name) { r.declare(mut out, file, at, last, open, "", .Named, true, name, dialect) }
     last + 1
 }
 

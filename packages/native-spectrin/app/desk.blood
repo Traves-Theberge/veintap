@@ -1,0 +1,91 @@
+/// A window's loop without a window, for the tests.
+namespace veintap.spectrin.desk
+
+const FRAME_SECS: f64 = 0.016
+const MAX_FRAMES: u64 = 400
+/// As many as `Window.frame` allows.
+const MAX_PASSES: u32 = 3
+/// Input that waited, and an outline that follows, are there after so many still frames.
+const STILL_FRAMES: u64 = 3
+
+pub struct Desk {
+    pub ui: sp.Ui
+    pub veintap: veintap.spectrin.Veintap
+    /// What came on the clipboard last.
+    pub copied: str = ""
+    pub is_still: bool = true
+}
+
+pub fn Desk.open(files: [veintap.spectrin.File], w: f32, h: f32) -> Desk {
+    let d = Desk { ui: sp.Ui.new(), veintap: veintap.spectrin.Veintap.of(files) }
+    d.ui.size = sp.vec2(w, h)
+    d
+}
+
+fn Desk.frame(mut d: Desk, move events: Vec<sp.Event>, view: (mut sp.Ui) -> ()) {
+    provide { sp.Fonts.Mono } {
+        d.ui.begin(move events, d.ui.now + FRAME_SECS)
+        for pass in 1..=MAX_PASSES {
+            d.veintap.hear(mut d.ui)
+            view(mut d.ui)
+            d.veintap.draw(mut d.ui)
+            if pass == MAX_PASSES { d.ui.again = false }
+            let is_done = d.ui.finish() == .Painted
+            if is_done || pass == MAX_PASSES { break }
+            d.ui.begin([], d.ui.now)
+        }
+        d.ui.again = false
+        for request in d.ui.requests { if request is .Copy(text) { d.copied = text.clone() } }
+    }
+}
+
+/// Gives the window these events and lets it run until nothing moves.
+pub fn Desk.send(mut d: Desk, move events: Vec<sp.Event>, view: (mut sp.Ui) -> ()) {
+    d.frame(move events) { ui => view(mut ui) }
+    let still: u64 = 0
+    for _ in 0..MAX_FRAMES {
+        d.frame([]) { ui => view(mut ui) }
+        still = if d.ui.unsettled { 0 } else { still + 1 }
+        if still == STILL_FRAMES { return }
+    }
+    d.is_still = false
+}
+
+/// Waits until a tooltip is there.
+pub fn Desk.wait(mut d: Desk, secs: f64, view: (mut sp.Ui) -> ()) { for _ in 0..(secs / FRAME_SECS).to_u64() { d.frame([]) { ui => view(mut ui) } } }
+
+pub fn Desk.key(mut d: Desk, key: sp.Key, mods: sp.Mods, view: (mut sp.Ui) -> ()) { d.send([sp.Event.KeyDown { key, mods, repeat: false }, sp.Event.KeyUp { key, mods }]) { ui => view(mut ui) } }
+
+pub fn Desk.toggle(mut d: Desk, view: (mut sp.Ui) -> ()) { d.key(.C, sp.Mods { ctrl: true }) { ui => view(mut ui) } }
+
+pub fn Desk.move_to(mut d: Desk, at: sp.Vec2, view: (mut sp.Ui) -> ()) { d.send([sp.Event.Move(at)]) { ui => view(mut ui) } }
+
+pub fn Desk.click(mut d: Desk, at: sp.Vec2, button: sp.MouseButton, view: (mut sp.Ui) -> ()) {
+    d.move_to(at) { ui => view(mut ui) }
+    d.send([sp.Event.Down { at, button, clicks: 1, mods: sp.Mods {} }]) { ui => view(mut ui) }
+    d.send([sp.Event.Up { at, button, mods: sp.Mods {} }]) { ui => view(mut ui) }
+}
+
+/// Where the last part with this text shows.
+pub fn Desk.place_of(d: Desk, label: str) -> Option<veintap.native.Rect> {
+    let shot = d.shot()
+    let found: Option<veintap.native.Rect> = .None
+    for i in 0..shot.items.len() { if shot.items[i].label == label && shot.visible(i) is .Some(rect) { found = .Some(rect) } }
+    found
+}
+
+/// What the window shows now. Between two frames it is still in `nodes`, and `begin` moves it.
+pub fn Desk.shot(d: Desk) -> veintap.native.Shot {
+    let ui = d.ui.clone()
+    ui.begin([], ui.now)
+    d.veintap.shot(ui)
+}
+
+pub fn Desk.survey(d: Desk) -> veintap.native.Survey {
+    let ui = d.ui.clone()
+    ui.begin([], ui.now)
+    d.veintap.survey(ui)
+}
+
+/// The middle of the last part with this text, or outside of the window.
+pub fn Desk.at(d: Desk, label: str) -> sp.Vec2 { if d.place_of(label) is .Some(r) { sp.vec2(r.x + r.w / 2.0, r.y + r.h / 2.0) } else { sp.vec2(-1.0, -1.0) } }

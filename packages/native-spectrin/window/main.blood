@@ -1,0 +1,15 @@
+/// How an app with a window of its own takes Veintap in.
+namespace veintap.spectrin.window
+
+pub fn main() { provide { std.Unsafe } { provide { sp.Native } { run() } } }
+
+pub fn run() needs { sp.Native, std.Unsafe } {
+    let state = veintap.spectrin.app.State {}
+    let picker = veintap.spectrin.Veintap.of([veintap.spectrin.File { name: veintap.spectrin.app.PATH, text: veintap.spectrin.app.SOURCE }])
+    let win = sp.open(title: "Blood bank", w: 1000.0, h: 760.0)
+    while win.frame() {
+        picker.hear(mut win.ui)
+        veintap.spectrin.app.view(mut state, mut win.ui)
+        picker.draw(mut win.ui)
+    }
+}

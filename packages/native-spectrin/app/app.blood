@@ -1,0 +1,276 @@
+/// A blood bank's page with every component that spectrin has.
+namespace veintap.spectrin.app
+
+pub struct State {
+    pub presses: u64 = 0
+    /// Which of the things that float is open.
+    pub open: str = ""
+    is_bold: bool = true
+    is_starred: bool = false
+    is_urgent: bool = true
+    has_news: bool = true
+    all: sp.Checked = .Mixed
+    plan: u64 = 1
+    unit: u64 = 0
+    is_cold: bool = true
+    align: u64 = 0
+    volume: f32 = 0.6
+    low: f32 = 20.0
+    high: f32 = 70.0
+    guests: f32 = 2.0
+    stars: u64 = 4
+    side: f32 = 160.0
+    name: str = "Lucy"
+    secret: str = "garlic"
+    query: str = ""
+    note: str = "Sleeps badly."
+    line: str = "One line"
+    area: str = "Two\nlines"
+    weight: f32 = 58.5
+    keys: Option<sp.Shortcut> = .None
+    kind: u64 = 2
+    group: u64 = 1
+    group_query: str = ""
+    pub city: str = ""
+    color: sp.Color = sp.rgb(0xd3132c)
+    day: sp.Day = sp.day(1893, 5, 3)
+    tab: u64 = 0
+    view: u64 = 0
+    page: u64 = 0
+    part: u64 = 0
+    has_section: bool = true
+    has_ward: bool = true
+    is_asking: bool = false
+    has_grid: bool = true
+    pub photo: sp.ImageId = .{}
+}
+
+const DROP: str = "M12 2.5C9 7 5.5 10.8 5.5 15a6.5 6.5 0 0 0 13 0C18.5 10.8 15 7 12 2.5z"
+const KINDS: [str; 4] = ["O negative", "O positive", "A negative", "A positive"]
+const CITIES: [str; 3] = ["Berlin", "Bern", "Bergen"]
+const UNITS: u64 = 1000
+const ROW_PX: f32 = 24.0
+
+pub fn view(mut s: State, mut ui: sp.Ui) {
+    let t = ui.theme
+    ui.col(w: .Fill, h: .Fill, bg: t.bg) { ui =>
+        ui.row(key: sp.BAR, w: .Fill, h: .Px(32.0), justify: .Between) { ui =>
+            bar(mut s, mut ui)
+            ui.window_buttons()
+        }
+        ui.scroll(key: "page", w: .Fill, h: .Fill, pad: 16.0, gap: 12.0) { ui =>
+            ui.text("Blood bank", size: 24.0, weight: .Bold, role: .Heading)
+            basics(s, mut ui)
+            buttons(mut s, mut ui)
+            choices(mut s, mut ui)
+            amounts(mut s, mut ui)
+            fields(mut s, mut ui)
+            lists(mut s, mut ui)
+            trees(mut s, mut ui)
+            pages(mut s, mut ui)
+            ui.grid(cols: 2, gap: 12.0) { ui =>
+                let _ = ui.color_picker("Paint", mut s.color)
+                let _ = ui.calendar("Arrival", mut s.day)
+                let _ = ui.color_field("Small", mut s.color)
+                let _ = ui.date_field("The same", mut s.day)
+            }
+            floating(mut s, mut ui)
+        }
+    }
+    above(mut s, mut ui)
+}
+
+fn bar(mut s: State, mut ui: sp.Ui) {
+    ui.menu_bar { ui =>
+        ui.bar_menu("File") { ui =>
+            if ui.menu_item("New unit") { s.presses += 1 }
+        }
+    }
+}
+
+fn panel(mut ui: sp.Ui, title: str, body: (mut sp.Ui) -> ()) {
+    ui.col(key: title.clone(), w: .Fill, gap: 8.0, pad: 12.0, radius: 8.0, bg: ui.theme.panel) { ui =>
+        ui.text(title, weight: .Semibold)
+        body(mut ui)
+    }
+}
+
+fn basics(s: State, mut ui: sp.Ui) {
+    let t = ui.theme
+    panel(mut ui, "Basics") { ui =>
+        ui.stack(h: .Px(40.0), bg: t.raised) { ui => ui.text("On a stack") }
+        ui.rich { mut p =>
+            p.text("Two ", fg: t.muted)
+            p.text("styles")
+        }
+        ui.row(gap: 8.0) { ui =>
+            ui.block(w: .Px(24.0), h: .Px(24.0), bg: t.accent)
+            ui.canvas(w: .Px(24.0), h: .Px(24.0)) { p => p.circle(sp.vec2(12.0, 12.0), 10.0) }
+            ui.icon(DROP, w: .Px(24.0), h: .Px(24.0))
+            ui.icon_in("M0 0h8v8H0z", sp.rect(0.0, 0.0, 8.0, 8.0), w: .Px(24.0), h: .Px(24.0))
+            ui.image(s.photo, w: .Px(24.0), h: .Px(24.0))
+            ui.stack(w: .Px(24.0), h: .Px(24.0), key: "crossed") { ui => ui.cross(16.0, t.muted) }
+            ui.avatar("Mina Harker")
+            ui.badge("New")
+            ui.key_hint("Ctrl+K")
+        }
+        ui.separator()
+        ui.row(h: .Px(24.0)) { ui => ui.separator_up() }
+        ui.card { ui => ui.text("On a card") }
+    }
+}
+
+fn buttons(mut s: State, mut ui: sp.Ui) {
+    panel(mut ui, "Buttons") { ui =>
+        ui.row(gap: 8.0, wrap: true) { ui =>
+            if ui.button("Donate", tone: .Accent) { s.presses += 1 }
+            if ui.button("Archive") {
+                s.presses += 1
+                ui.toast("Archived", key: "archived", action: "Undo")
+            }
+            if (ui.button_with(key: "with") { ui => ui.text("With a text") }) { s.presses += 1 }
+            let _ = ui.icon_button("Add", DROP)
+            let _ = ui.icon_toggle("Star", DROP, mut s.is_starred)
+            let _ = ui.link("A link")
+            ui.button_group { ui =>
+                let _ = ui.toggle_button("Bold", mut s.is_bold)
+            }
+            let _ = ui.chip("Urgent", mut s.is_urgent)
+            let _ = ui.tag("Plasma")
+            if (ui.card_button(key: "card") { ui => ui.text("A card to press") }) { s.presses += 1 }
+        }
+    }
+}
+
+fn choices(mut s: State, mut ui: sp.Ui) {
+    panel(mut ui, "Choices") { ui =>
+        let _ = ui.checkbox("Send me news", mut s.has_news)
+        let _ = ui.checkbox_mixed("Everything", mut s.all)
+        let _ = ui.switch("Cold", mut s.is_cold)
+        let _ = ui.radio_group("Plan", mut s.plan, ["Monthly", "Yearly"])
+        let _ = ui.segmented("Align", mut s.align, ["Left", "Center"])
+        ui.choices("Donation", gap: 8.0) { ui =>
+            for i in 0u64..2 {
+                ui.choice(key: "donation $i", pad: 8.0) { ui =>
+                    let _ = ui.choose(mut s.unit, i)
+                    ui.text(KINDS[i])
+                    ui.choice_mark()
+                }
+            }
+        }
+    }
+}
+
+fn amounts(mut s: State, mut ui: sp.Ui) {
+    panel(mut ui, "Amounts") { ui =>
+        let _ = ui.slider("Volume", mut s.volume, sp.range(0.0, 1.0))
+        let _ = ui.range_slider("Price", mut s.low, mut s.high, sp.range(0.0, 100.0))
+        ui.row(gap: 16.0, align: .Center) { ui =>
+            let _ = ui.slider_up("Height", mut s.volume, sp.range(0.0, 1.0), h: .Px(80.0))
+            let _ = ui.stepper("Guests", mut s.guests, sp.range(1.0, 9.0, step: 1.0))
+            let _ = ui.knob("Gain", mut s.volume, sp.range(0.0, 1.0))
+            let _ = ui.rating("Rating", mut s.stars, 5)
+        }
+        ui.progress("Upload", s.volume)
+        ui.progress_busy("Searching")
+        ui.row(gap: 16.0) { ui =>
+            ui.progress_ring("Storage", s.volume)
+            ui.spinner("Loading")
+            ui.skeleton(w: .Px(80.0), h: .Px(16.0))
+        }
+    }
+}
+
+fn fields(mut s: State, mut ui: sp.Ui) {
+    panel(mut ui, "Fields") { ui =>
+        let _ = ui.text_field("Name", mut s.name, titled: true)
+        let _ = ui.text_field("Password", mut s.secret, titled: true, password: true)
+        let _ = (ui.text_field_with("Amount", mut s.line) { ui, end => if end == .After { ui.text("kg") } })
+        let _ = ui.search_field("Search", mut s.query, hint: "Search donors")
+        let _ = ui.number_field("Weight", mut s.weight, sp.range(30.0, 200.0))
+        let _ = ui.shortcut_field("Shortcut", mut s.keys, titled: true)
+        let _ = ui.text_area("Note", mut s.note)
+        ui.col(key: "line", w: .Px(200.0), bg: ui.theme.raised) { ui => let _ = ui.edit_line(mut s.line) }
+        ui.col(key: "area", w: .Px(200.0), h: .Px(48.0), bg: ui.theme.raised) { ui => let _ = ui.edit_area(mut s.area, 2) }
+        let _ = ui.combo("Blood type", mut s.kind, KINDS)
+        let _ = (ui.combo_search("Group", mut s.group, KINDS, mut s.group_query) { ui, query => let _ = ui.search_field("Find a group", mut query) })
+        let _ = ui.text_field("City", mut s.city, hint: "Type a city")
+        let _ = ui.suggest(ui.field_id("City"), mut s.city, CITIES)
+    }
+}
+
+fn lists(mut s: State, mut ui: sp.Ui) {
+    panel(mut ui, "Lists") { ui =>
+        ui.row(key: "split", w: .Fill, h: .Px(120.0)) { ui =>
+            ui.col(w: .Px(s.side), h: .Fill, bg: ui.theme.raised) { ui => ui.text("Beside") }
+            let _ = ui.splitter("Side", mut s.side, sp.range(80.0, 300.0))
+            ui.list("units", UNITS, ROW_PX, row: .{ flow: .Row }, style: .{ w: .Fill, h: .Fill }) { ui, i =>
+                let _ = ui.twist(0, if i == 0 { .Some(true) } else { .None })
+                ui.text("Unit $i")
+            }
+        }
+        let columns = [sp.column("Donor", 160.0, grow: 1.0), sp.column("Group", 80.0)]
+        ui.table("donors", columns, UNITS, ROW_PX, style: .{ w: .Fill, h: .Px(120.0) }) { ui, i =>
+            ui.cell { ui => ui.badge("D$i") }
+            ui.cell_text("${KINDS[i % 4]} ${i / 4}")
+        }
+        ui.tiles("tiles", 6, sp.vec2(64.0, 40.0), style: .{ w: .Fill, h: .Px(48.0) }) { ui, i =>
+            ui.block(w: .Fill, h: .Fill, bg: ui.theme.accent, label: "Tile $i")
+        }
+    }
+}
+
+fn trees(mut s: State, mut ui: sp.Ui) {
+    panel(mut ui, "Trees") { ui =>
+        ui.tree("places") { ui =>
+            if (ui.branch("Ward", s.has_ward) { ui => let _ = ui.leaf("Room 1") }) is .Some(open) { s.has_ward = open }
+        }
+        if (ui.section("Rules", s.has_section) { ui => ui.text("Drink water") }) is .Some(open) { s.has_section = open }
+        if (ui.section_of("First aid", s.part, 0) { ui => ui.text("Lie down") }) is .Some(part) { s.part = part }
+        ui.fold("More") { ui => ui.text("Folded") }
+        ui.reveal(s.has_section) { ui => ui.text("Revealed") }
+    }
+}
+
+fn pages(mut s: State, mut ui: sp.Ui) {
+    panel(mut ui, "Pages") { ui =>
+        let _ = ui.tabs("papers", mut s.tab, ["Letters", "Diary"])
+        ui.pages("paper", s.tab, 2) { ui, i => ui.text("Paper $i") }
+        if (ui.tabs_of("views", s.view, 2) { ui, i, _ => ui.text("View $i") }) is .Some(at) { s.view = at }
+        if (ui.pager("steps", s.page, 2, across: true, style: .{ w: .Fill, h: .Px(48.0) }) { ui, i => ui.text("Step $i") }) is .Some(to) { s.page = to }
+    }
+}
+
+fn floating(mut s: State, mut ui: sp.Ui) {
+    panel(mut ui, "Floating") { ui =>
+        ui.row(gap: 8.0) { ui =>
+            ui.menu_button("Actions") { ui =>
+                ui.menu_title("Units")
+                if ui.menu_item("Discard") { s.presses += 1 }
+                let _ = ui.menu_check("Grid", mut s.has_grid)
+                ui.menu_line()
+                ui.submenu("Recent") { ui => let _ = ui.menu_item("Unit 7") }
+            }
+            if ui.button("Filter") { s.open = "popover" }
+            if (ui.popover(s.open == "popover", anchor: ui.last_id()) { ui => ui.text("Only fresh ones") }) is .Some(_) { s.open = "" }
+            if ui.button("Sort") { s.open = "menu" }
+            if (ui.menu(s.open == "menu", anchor: ui.last_id()) { ui => let _ = ui.menu_item("By date") }) is .Some(_) { s.open = "" }
+            let _ = ui.button("Point at me")
+            ui.tip("A tip, after a moment", anchor: ui.last_id())
+        }
+        ui.row(key: "right", pad: 16.0, bg: ui.theme.raised) { ui =>
+            ui.text("Right-click here")
+            ui.context_menu { ui => let _ = ui.menu_item("Paste") }
+        }
+    }
+}
+
+fn above(mut s: State, mut ui: sp.Ui) {
+    if (ui.dialog("New donor", s.open == "dialog") { ui =>
+        ui.text("Who is it?")
+        ui.dialog_buttons { ui => if ui.button("Cancel") { ui.close() } }
+    }) is .Some(_) { s.open = "" }
+    if (ui.sheet("Details", s.open == "sheet") { ui => ui.text("From the side") }) is .Some(_) { s.open = "" }
+    s.is_asking = s.open == "confirm"
+    if ui.confirm("Discard the unit?", "This can't be undone.", mut s.is_asking) is .Some(_) { s.open = "" }
+}
