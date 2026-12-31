@@ -10,6 +10,8 @@ struct Trial {
     options: Vec<str> = []
     /// A package that serves the page instead of `veintap serve`.
     server: Option<str> = .None
+    /// Files of others that belong to the checks.
+    shared: Vec<str> = []
     groups: Vec<Vec<str>> = [[]]
 }
 
@@ -19,6 +21,7 @@ fn in_chrome(root: str, work: str, page: str, checks: str, move trial: Trial = T
     let folder = std.path.join(work, "browser")
     let _ = sync(std.path.join(root, "tests/chrome"), std.path.join(folder, "chrome"), ["package.lock"])?
     let _ = sync(std.path.join(root, checks), std.path.join(folder, "checks"), ["package.lock"])?
+    for file in trial.shared { let _ = std.sys.Fs.copy_file(std.path.join(root, file), std.path.join(folder, "checks${file[file.rfind("/") ?? 0..file.len()]}"))? }
     let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
     let version = pinned(settings)?
     let members: Vec<str> = ["chrome", "checks"]
@@ -132,6 +135,7 @@ ${drawn.text}<script type="module" src="/veintap/veintap.js" data-runtime="/asse
 }
 
 /// Uses the web picker in its test pages. With names of files in packages/web/test/checks, it runs only those.
+/// With SHOTS=FOLDER, it takes pictures of every state instead.
 fn web_tests(root: str, only: [str]) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let work = work_folder("webtests")?
     let _ = own_veintap(root, work)?
@@ -152,6 +156,7 @@ fn web_tests(root: str, only: [str]) needs { std.sys.Clock, std.sys.Env, std.sys
     step(island("counter.root", std.path.join(page, "assets/counter.wasm")), shop)?
     let groups: Vec<Vec<str>> = [["keys", "page", "presence", "follow-1", "api", "look"], ["follow-2", "comments", "frames", "open"], ["follow-3", "pick", "demo", "toolbar"], ["follow-4", "panels", "freeze", "kinds"]]
     if !only.is_empty() { groups = [rest(only, 0)] }
+    if std.sys.Env.var_non_empty("SHOTS") is .Some(_) { groups = [["pictures-wide"], ["pictures-phone"]] }
     in_chrome(root, work, page, "packages/web/test/checks", Trial { server: .Some("packages/web/test/server"), groups: move groups })?
 }
 

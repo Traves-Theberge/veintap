@@ -1,0 +1,94 @@
+/// Sites made with libraries that have files of their own for a page, each marked, built and picked in.
+namespace tools
+
+/// The folders and files of a checkout of blood-clot that an app is made with.
+const CLOT_FOLDERS: [str; 3] = ["web", "js", "tools"]
+const CLOT_FILES: [str; 3] = ["index.html", "main.blood", "package.blood"]
+/// As `policy` in Oxy's pkg/oxy/webview/rules.blood writes it: for any page, and for `own_scripts_only`.
+const OXY_POLICY: str = "default-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob:; form-action 'self'; base-uri 'self'"
+const OXY_STRICT: str = "$OXY_POLICY; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'"
+
+fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    match name {
+        "guide" => guide(root)?
+        "blood_clot" => clot_sites(root)?
+        "oxy_webview" => oxy_sites(root)?
+        _ => fail Failed { message: "$name is not guide, blood_clot or oxy_webview" }
+    }
+}
+
+/// Serves the copies in `folder`, and runs the checks of tests/sites/checks called `group` on them.
+fn try_sites(root: str, work: str, folder: str, group: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let own = std.sys.Fs.resolve(folder)?
+    in_chrome(root, work, own, "tests/sites/checks", Trial { server: .Some("tests/sites/server"), shared: ["packages/web/test/checks/hand.blood"], given: [own.clone()], groups: [[group.clone()]] })?
+}
+
+/// A checkout that the caller has, by the name of a variable.
+fn checkout(name: str, address: str) -> str needs { std.sys.Env } fails { Failed } {
+    std.sys.Env.var_non_empty(name) ?? fail Failed { message: "$name must be the folder of a checkout of https://github.com/$address" }
+}
+
+/// `veintap instrument`, which must not change what it copies.
+fn instrumented(veintap: str, source: str, copy: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let before = sums(source)?
+    step([veintap.clone(), "instrument", source.clone(), "-o", copy.clone()], parent(source))?
+    if sums(source)? != before { fail Failed { message: "veintap instrument changed $source" } }
+}
+
+/// Two apps of blood-clot: our board, and the library's own counter. CLOT is a checkout at afe99ef.
+fn clot_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let clot = checkout("CLOT", "ChandlerBaskins/blood-clot")?
+    let work = work_folder("clot")?
+    let veintap = own_veintap(root, work)?
+    let out = std.path.join(work, "sites")
+    remove_if_there(out)?
+    for app in ["board", "counter"] {
+        let source = std.path.join(out, "$app/source")
+        let copy = std.path.join(out, "$app/copy")
+        std.sys.Fs.make_dir_all(source)?
+        for folder in CLOT_FOLDERS { let _ = sync(std.path.join(clot, folder), std.path.join(source, folder), [])? }
+        for file in CLOT_FILES { let _ = std.sys.Fs.copy_file(std.path.join(clot, file), std.path.join(source, file))? }
+        if app == "board" {
+            let own = std.path.join(root, "packages/compat/blood_clot/app")
+            let _ = sync(std.path.join(own, "board"), std.path.join(source, "board"), [])?
+            let _ = std.sys.Fs.copy_file(std.path.join(own, "index.html"), std.path.join(source, "index.html"))?
+        } else { let _ = sync(std.path.join(clot, "counter"), std.path.join(source, "counter"), [])? }
+        instrumented(veintap, source, copy)?
+        build_clot(work, copy, app)?
+    }
+    try_sites(root, work, out, "blood_clot")?
+}
+
+/// Builds an app of blood-clot. Its own programs run while it is built.
+fn build_clot(work: str, folder: str, app: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    for command in ["run tools/webc.blood -- $app --scope c0 --gen-dir gen --css-out dist", "build blood_web.main --target wasm32-unknown-unknown --emit cdylib -o dist/app.wasm"] {
+        let words: Vec<str> = ["env", "BLOOD_WASM_LD=$folder/tools/wasm-ld.sh", "blood"]
+        for word in command.split(" ") { words.push(word.clone()) }
+        step(boxed(folder, std.path.join(work, "packages"), words)?, folder)?
+    }
+}
+
+/// Our page and those of Oxy's own examples. Oxy shows a page as it is, so there is nothing to compile. Its window needs C code with GTK
+/// and WebKit, which isn't built here. OXY is a checkout at 99cca4e.
+fn oxy_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let examples = std.path.join(checkout("OXY", "mysbryce/oxy")?, "examples")
+    let work = work_folder("oxy")?
+    let veintap = own_veintap(root, work)?
+    let out = std.path.join(work, "sites")
+    remove_if_there(out)?
+    let pages: Vec<(str, str, str)> = [("tasks", std.path.join(root, "packages/compat/oxy_webview/page"), OXY_STRICT)]
+    for entry in std.sys.Fs.list(examples)? {
+        for inside in ["page", "webview/page"] {
+            let page = std.path.join(examples, "${entry.name}/$inside")
+            if std.sys.Fs.exists(page)? { pages.push(("example-${entry.name}", page, OXY_POLICY)) }
+        }
+    }
+    for (name, page, policy) in pages {
+        let source = std.path.join(out, "$name/source")
+        std.sys.Fs.make_dir_all(source)?
+        let _ = sync(page, source, [])?
+        instrumented(veintap, source, std.path.join(out, "$name/copy"))?
+        write(std.path.join(out, "$name/policy"), policy)?
+    }
+    try_sites(root, work, out, "oxy_webview")?
+}

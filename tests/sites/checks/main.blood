@@ -1,0 +1,33 @@
+namespace checks
+
+const BEFORE_GROUPS: u64 = 3
+
+pub fn main() -> u8 {
+    // Only for its type: the browser is on this computer, and is reached without TLS.
+    provide { std.sys.Host, tls.Unaudited } {
+        let args = std.os.args()
+        if args.len() <= BEFORE_GROUPS {
+            std.sys.Stdio.eprintln("give the address of the browser and of the page, the folder of the sites, and what to check")
+            return 2
+        }
+        let page = veintap.chrome.Page.blank(args[0]) catch { veintap.chrome.Failed { message } => {
+            std.sys.Stdio.eprintln("FAIL $message")
+            return 1
+        } }
+        let h = Hand { page, origin: "" }
+        let sites = Sites { folder: args[2].clone(), port: args[1][args[1].rfind(":") ?? 0..args[1].len() - 1].clone() }
+        for i in BEFORE_GROUPS..args.len() {
+            match args[i] {
+                "blood_clot" => blood_clot(sites, mut h)
+                "guide" => guide(sites, mut h)
+                "oxy_webview" => oxy_webview(sites, mut h)
+                _ => { std.sys.Stdio.eprintln("FAIL there are no checks called ${args[i]}"); h.failed += 1 }
+            }
+        }
+        std.sys.Stdio.eprintln("${h.done - h.failed} of ${h.done} checks pass")
+        let failed = h.failed
+        let Hand { page, .. } = move h
+        page.end()
+        if failed == 0 { 0 } else { 1 }
+    }
+}

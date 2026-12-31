@@ -1,0 +1,51 @@
+/// Serves built sites, each at an address of its own, because their pages and Veintap's files start at `/`.
+namespace server
+
+const FILE_MAX_BYTES: u64 = 67_108_864
+
+layer Sites(folder: str): http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/*path", 1)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        let host = std.text.from_utf8_lossy(req.header("host") ?? return http.Response.status(400))
+        let name = host[0..host.find(".") ?? return http.Response.status(404)].clone()
+        if name.is_empty() || name.contains("/") || name.contains("\\") { return http.Response.status(404) }
+        let site = std.path.join(folder, name)
+        let path = std.text.from_utf8_lossy(req.path())
+        if path.ends_with("/") { path.push("index.html") }
+        let answer = http.serve_file(std.path.OsPath.from_str(std.path.join(site, "copy")), path, req, http.FileOptions { cache_control: .Some("no-store"), max_buffered_bytes: FILE_MAX_BYTES })
+        // A site can have a policy, in a file beside its copy.
+        let policy = std.sys.Fs.read_text(std.path.join(site, "policy")) ?? return answer
+        answer.with_header("content-security-policy", policy.trim())
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 2 { return refuse("give a folder and a port") }
+        let port = std.num.parse_u16(args[1]) ?? return refuse("${args[1]} is no port")
+        try {
+            provide { Sites(std.sys.Fs.resolve(args[0])?) } {
+                let listener = http.listen(port)?
+                defer { std.sys.Net.close(move listener) ?? () }
+                let signals = std.sys.Signals.open([.Int, .Term])?
+                defer signals.close() ?? ()
+                http.serve_on_signals(listener, signals, http.ServeOptions { drain_ms: 100 }, { _ => .Continue })?
+            }
+            0
+        } catch {
+            std.sys.IoError { path, kind } => refuse("$path: ${kind.message()}")
+            _ => refuse("the server couldn't start")
+        }
+    }
+}
+
+fn refuse(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("server: $message")
+    1
+}

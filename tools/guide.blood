@@ -17,10 +17,10 @@ fn dev(veintap: str, folder: str, name: str, options: [str]) needs { std.sys.Fs,
     if sums(source)? != before { fail Failed { message: "veintap dev changed $source" } }
 }
 
-/// Copies five sites, and builds both the copy and the original of each into target/guide, where tests/guide/browser.mjs picks elements
-/// of the copies and searches the originals. CLOT is a checkout of https://github.com/ChandlerBaskins/blood-clot; without it, that site
-/// is left out.
-fn guide(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+/// Copies five sites as docs/guide.md says, builds both the copy and the original of each into target/guide, picks elements of the
+/// copies in Chrome and searches the originals. CLOT is a checkout of https://github.com/ChandlerBaskins/blood-clot; without it, that
+/// site is left out.
+fn guide(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let work = work_folder("guide")?
     let sites = std.path.join(work, "sites")
     let out = std.path.join(root, "target/guide")
@@ -71,6 +71,8 @@ fn guide(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
         }
         let _ = sync(std.path.join(sites, name), std.path.join(out, "$name/source"), ["/dist", "/target", "/.blood"])?
     }
+    write(std.path.join(out, "manual/policy"), "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'")?
+    try_sites(root, work, out, "guide")?
 }
 
 /// Builds a site as its own guide says. `name` is what it is a copy of.
@@ -87,14 +89,7 @@ fn build_site(work: str, folder: str, name: str) needs { std.sys.Env, std.sys.Fs
             step(["blood", "pkg", "lock"], folder)?
             step(["blood", "run"], folder)?
         }
-        // Its own programs run while it is built.
-        "clot" => {
-            for command in ["run tools/webc.blood -- counter --scope c0 --gen-dir gen --css-out dist", "build blood_web.main --target wasm32-unknown-unknown --emit cdylib -o dist/app.wasm"] {
-                let words: Vec<str> = ["env", "BLOOD_WASM_LD=$folder/tools/wasm-ld.sh", "blood"]
-                for word in command.split(" ") { words.push(word.clone()) }
-                step(boxed(folder, std.path.join(work, "packages"), words)?, folder)?
-            }
-        }
+        "clot" => build_clot(work, folder, "counter")?
         _ => {}
     }
 }

@@ -1,0 +1,165 @@
+/// Sites, their sources, and what a copy must say of them.
+namespace checks
+
+struct Sites { folder: str, port: str }
+
+/// A file, as marks name it, and what is in it.
+struct Source { file: str, text: str }
+
+/// A site that is open, and its sources.
+struct Site { sources: Vec<Source> }
+
+/// `seek("li", 2)`: the third visible element like this in the page and its shadow roots. The picker's own are left out.
+const SEEK: str = """
+globalThis.seek = (selector, at = 0) => {
+  const found = [];
+  const visit = (tree) => {
+    for (const el of tree.querySelectorAll("*")) {
+      if (el.localName === "veintap-picker") continue;
+      if (el.matches(selector) && el.checkVisibility() && el.getBoundingClientRect().width) found.push(el);
+      if (el.shadowRoot) visit(el.shadowRoot);
+    }
+  };
+  visit(document);
+  if (!found[at]) throw Error("the page shows no " + selector + " number " + at);
+  return found[at];
+};
+"""
+/// Every element with its mark, a line each.
+const MARKS: str = """
+(() => {
+  const found = [];
+  const visit = (tree) => {
+    for (const el of tree.querySelectorAll("*")) {
+      if (el.localName === "veintap-picker") continue;
+      found.push(el.localName + "\\t" + (el.getAttribute("data-veintap") ?? ""));
+      if (el.shadowRoot) visit(el.shadowRoot);
+    }
+  };
+  visit(document);
+  return found.join("\\n");
+})()
+"""
+/// Elements that nobody can point at.
+const UNSEEN: [str; 8] = ["html", "head", "body", "meta", "title", "style", "script", "link"]
+
+fn bad(message: str) -> veintap.chrome.Failed { veintap.chrome.Failed { message: message.clone() } }
+
+/// The groups of a pattern in a text.
+fn groups(pattern: str, text: str) -> Option<Vec<str>> fails { veintap.chrome.Failed } {
+    let matcher = regex.Matcher.compile(pattern, regex.CompileOptions { budget: .Runtime }) ?? fail bad("not a pattern: $pattern")
+    let found = matcher.captures(text) ?? return .None
+    let out: Vec<str> = []
+    for i in 1..found.len() { out.push(if found.get(i) is .Some(at) { text[at.lo..at.hi].clone() } else { "" }) }
+    .Some(out)
+}
+
+/// Starts a check on a page of this site. If the page doesn't open, the check fails.
+fn Sites.begins(sites: Sites, mut h: Hand, name: str, site: str, path: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
+    h.origin = "http://$site.localhost${sites.port}"
+    h.scripts = [SEEK]
+    h.begins_at(name, path)
+}
+
+/// What is written in a file of the site's source, as `file` in its marks.
+fn Sites.source(sites: Sites, site: str, path: str, file: str) -> Source needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    let from = std.path.join(sites.folder, "$site/source/$path")
+    let text = std.sys.Fs.read_text(from) catch { _ => fail bad("can't read $from") }
+    Source { file: file.clone(), text: text.replace("\r\n", "\n") }
+}
+
+/// `file:line:column` of the only place where this is written.
+fn Source.place(source: Source, written: str) -> str fails { veintap.chrome.Failed } {
+    let at = source.text.find(written) ?? fail bad("$written isn't in ${source.file}")
+    if source.text[at + written.len()..source.text.len()].contains(written) { fail bad("$written is in ${source.file} more than once") }
+    let before = source.text[0..at].clone()
+    let lines = before.split("\n")
+    let column: u64 = 1
+    for _ in lines[lines.len() - 1].chars() { column += 1 }
+    "${source.file}:${lines.len()}:$column"
+}
+
+/// At `file:line:column` stands the start tag of this element.
+fn is_tag_at(sources: [Source], tag: str, place: str) fails { veintap.chrome.Failed } {
+    let .Some(at) = groups("^(.+):(\\d+):(\\d+)$$", place)? else { fail bad("$place is no place") }
+    let there = ""
+    for source in sources {
+        if source.file != at[0] { continue }
+        let lines = source.text.split("\n")
+        let row = std.num.parse_u64(at[1]) ?? 0
+        if row == 0 || row > lines.len() { break }
+        let column = std.num.parse_u64(at[2]) ?? 0
+        let passed: u64 = 1
+        for c in lines[row - 1].chars() {
+            if passed >= column { there.push_char(c) }
+            passed += 1
+        }
+    }
+    if groups("^<([\\w.-]+)", there)? is .Some(found) { if found[0] == tag { return } }
+    fail bad("$place isn't a <$tag>, but: $there")
+}
+
+/// Each place in a copy holds the start tag of the element named with it.
+fn are_places_right(sources: [Source], copy: str) fails { veintap.chrome.Failed } {
+    let checked: u64 = 0
+    for line in copy.split("\n") {
+        let .Some(found) = groups("<([\\w.-]+).*?\\(at (.+:\\d+:\\d+)\\)", line)? else { continue }
+        is_tag_at(sources, found[0], found[1])?
+        checked += 1
+    }
+    if checked == 0 { fail bad("no place in $copy") }
+}
+
+/// Every mark in the page names the place of its element. Gives how many there are, and the elements without one.
+fn are_marks_right(mut h: Hand, sources: [Source]) -> (u64, Vec<str>) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let marked: u64 = 0
+    let unmarked: Vec<str> = []
+    for line in h.js(MARKS)?.split("\n") {
+        let words = line.split("\t")
+        if words[1].is_empty() { unmarked.push(words[0].clone()); continue }
+        is_tag_at(sources, words[0], words[1][0..words[1].rfind("|") ?? words[1].len()])?
+        marked += 1
+    }
+    (marked, unmarked)
+}
+
+/// The elements without a mark that somebody could point at.
+fn seen_ones(tags: [str]) -> str {
+    let out: Vec<str> = []
+    for tag in tags { if UNSEEN.find_index({ one => one == tag }).is_none() { out.push(tag.clone()) } }
+    std.text.join(out, " ")
+}
+
+/// Which element to point at, and how far to the right of its middle.
+struct Aim { at: u64 = 0, x: i64 = 0 }
+
+/// Points at an element and copies it.
+fn Hand.picks(mut h: Hand, selector: str, aim: Aim = Aim {}) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("await navigator.clipboard.writeText('untouched')")?
+    if h.js("hand.ui('#toggle')?.getAttribute('aria-pressed') ?? ''")? != "true" { h.hold(HOLD_MS)? }
+    let middle = place(h.js("hand.middle(() => seek('$selector', ${aim.at}))")?)?
+    let at = (middle.0 + aim.x, middle.1)
+    h.page.move_to(at)?
+    h.frame()?
+    h.page.click(at)?
+    h.wait("navigator.clipboard.readText().then((text) => text !== 'untouched')")?
+    h.says_copied()?
+    h.js("navigator.clipboard.readText()")?.replace("\r\n", "\n")
+}
+
+fn first_line(text: str) -> str { text.split("\n")[0].clone() }
+
+/// The first copied line is this element, at the place where the first source has `written`.
+fn Hand.is_picked(mut h: Hand, sources: [Source], selector: str, written: str, wanted: str, aim: Aim = Aim {}) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let copy = h.picks(selector, aim)?
+    same("the copy of $selector", first_line(copy), "[$wanted (at ${sources[0].place(written)?})]")?
+    are_places_right(sources, copy)?
+    h.clean()?
+    copy
+}
+
+/// Clicks as a person who isn't picking.
+fn Hand.uses(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let at = place(h.js("hand.middle(() => seek('$selector'))")?)?
+    h.page.click(at)?
+}
