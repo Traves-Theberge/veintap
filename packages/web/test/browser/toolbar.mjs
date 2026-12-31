@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { RESET, bar, clean, click, context, copied, dragBar, events, hold, inner, isPicking, near, open, page, settled, shown, start, ui } from "../harness.mjs";
+import { RESET, bar, clean, click, clipboard, context, copied, dragBar, events, frame, hold, inner, isPicking, near, open, page, settled, shown, start, ui } from "../harness.mjs";
 
 test("works by keyboard alone, from the toolbar", async () => {
   await ui("#toggle").focus();
@@ -123,14 +123,38 @@ test("right-click on the toolbar's button chooses the default action", async () 
   assert.equal(await inner(), "comment");
   await page.keyboard.type("Round it");
   await ui("#send").click();
-  await copied(`Round it\n\n${RESET}`);
+  await ui(".label .where", { hasText: "Copied" }).waitFor();
+  assert.equal(await clipboard(), `Round it\n\n${RESET}`);
+  // Who comments goes on with the next element.
+  assert.equal(await isPicking(), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await isPicking(), false);
 });
 
-test("the tooltip waits, then names the action", async () => {
+test("the tooltip waits, then lists what the picker can do, inside the window at every edge", async () => {
   await shown();
   await ui("#toggle").hover();
   await page.waitForTimeout(200);
   assert.equal(await ui(".tip").count(), 0);
   await ui(".tip").waitFor();
-  assert.equal(await ui(".tip").textContent(), "Copy");
+  assert.deepEqual(await ui(".tip .what").allTextContents(), ["Copy an element", "Comment", "Take several", "More options", "Stop"]);
+  assert.deepEqual(await ui(".tip kbd").allTextContents(), ["Ctrl", "C", "Enter", "Space", "Shift", "Esc"]);
+  assert.equal(await ui(".tip .how").nth(2).innerText().then((text) => text.replace(/\s+/g, " ")), "Drag or Shift click");
+  assert.equal(await ui("#toggle").getAttribute("aria-describedby"), "tip");
+  await page.keyboard.press("Escape");
+  assert.equal(await ui(".tip").count(), 0);
+  await ui("#toggle").click();
+  await ui("#toggle").click();
+  for (const [x, y] of [[5, 5], [895, 5], [5, 690], [895, 690], [5, 350]]) {
+    await dragBar(x, y);
+    await page.mouse.move(450, 350);
+    await page.waitForTimeout(900);
+    await ui("#toggle").hover();
+    await ui(".tip").waitFor();
+    await frame();
+    const [tip, box] = [await ui(".tip").boundingBox(), await bar()];
+    assert.ok(tip.x >= 0 && tip.y >= 0 && tip.x + tip.width <= 900 && tip.y + tip.height <= 700, `${x},${y}: ${JSON.stringify(tip)}`);
+    const isApart = tip.x >= box.x + box.width || tip.x + tip.width <= box.x || tip.y >= box.y + box.height || tip.y + tip.height <= box.y;
+    assert.ok(isApart, `it covers the toolbar at ${x},${y}`);
+  }
 });

@@ -6,6 +6,19 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- On web pages, comments are kept after they were copied. The toolbar counts them, and the count opens a list that points at each one's element, removes one or all, and copies them all at once, each above its own source. They stay until the tab is closed, also when the page is loaded again.
+- `veintap:copied` says which comments were in the copy: `detail.comments` lists `{ text, elements }`.
+- Resting the pointer on the toolbar's button shows what the picker can do, and with which keys. It only said "Copy" before.
+- On web pages, Space opens a comment on the picked element, like Enter.
+
+### Changed
+
+- When picking was started to comment, it goes on after each comment, so that the next one can follow. Escape ends it.
+- On web pages, a drag around a group, such as a row of buttons or the squares of a board, copies each of them and not the container around them. A card with a title and a text stays one element. A small drag inside an element takes that element instead of nothing.
+- What a drag will take is outlined before you let go.
+
 ## [0.4.0] - 2026-12-31
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.4.0)
