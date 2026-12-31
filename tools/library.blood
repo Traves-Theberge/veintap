@@ -7,7 +7,7 @@ const BLOOD_26: str = "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
 /// Where the copies and downloads of these tests are kept.
 fn work_folder(kind: str) -> str needs { std.sys.Env } fails { Failed } {
     let home = std.sys.Env.var_non_empty("HOME") ?? fail Failed { message: "HOME is not set" }
-    variable("VEINTAP_${kind.to_upper()}_WORK", std.path.join(home, ".cache/veintap-$kind"))
+    variable("VEINTAP_${kind.upper()}_WORK", std.path.join(home, ".cache/veintap-$kind"))
 }
 
 /// Downloads that commit once and returns its folder. Runs nothing from it.

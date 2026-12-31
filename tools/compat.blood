@@ -140,7 +140,7 @@ fn declare_deps(work: str) needs { std.sys.Fs, std.sys.Process } fails { Failed,
             last = each.clone()
             let words = each.split(" ")
             for path in files(std.path.join(work, "vendor"), [])? {
-                if !path.ends_with("/package.blood") || !matcher("(?m)^ *name: \"${words[0]}\"")?.is_match(std.sys.Fs.read_text(path)?) { continue }
+                if !path.ends_with("/package.blood") || !matcher("(?m)^ *name: \"${words[0]}\"")?.find(std.sys.Fs.read_text(path)?).is_some() { continue }
                 if !std.sys.Fs.read_text(path)?.contains(DEPS) { edit(path, [("(?m)^( *name: \"${words[0]}\")", "$${1}\n    deps: [\n    ]")])? }
                 add_dep(parent(path), "Dep { name: \"${words[1]}\" }")?
                 break
@@ -158,7 +158,7 @@ fn link_library(package: str, name: str, work: str) needs { std.sys.Env, std.sys
     for (locked, hash) in locked_packages(std.sys.Fs.read_text(std.path.join(work, "package.lock"))?) {
         if locked != wanted { continue }
         let link = std.path.join(work, "library")
-        if std.sys.Fs.read_link(link) ?? "" != "" { std.sys.Fs.remove(link)? }
+        if (std.sys.Fs.read_link(link) ?? "") != "" { std.sys.Fs.remove(link)? }
         std.sys.Fs.symlink(std.path.join(std.sys.Env.var_non_empty("HOME") ?? "", ".cache/blood/v1/pkgs/$hash"), link)?
         return
     }

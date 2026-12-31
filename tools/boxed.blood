@@ -1,24 +1,82 @@
 /// Runs the code of others apart from this computer.
 namespace tools
 
-const BWRAP: str = "/usr/bin/bwrap"
-
 /// The words that start a command in a sandbox. It sees only `work`, the toolchain, system files and a package cache, `packages`,
 /// and has no network, session or home. That cache has to be filled first, because the sandbox can't download.
 fn boxed(work: str, packages: str, command: [str]) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError } {
     let home = std.sys.Env.var_non_empty("HOME") ?? fail Failed { message: "HOME is not set" }
     let toolchain = parent(followed(which("blood")?))
     std.sys.Fs.make_dir_all(packages)?
-    let out: Vec<str> = [BWRAP, "--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--ro-bind", "/usr", "/usr"]
-    for (from, to) in [("usr/bin", "/bin"), ("usr/lib", "/lib"), ("usr/lib64", "/lib64")] { for word in ["--symlink", from, to] { out.push(word.clone()) } }
-    for (how, path) in [("--ro-bind", "/etc/ld.so.cache"), ("--ro-bind-try", "/etc/alternatives"), ("--ro-bind-try", "/etc/fonts")] { for word in [how, path, path] { out.push(word.clone()) } }
-    for word in ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run", "--tmpfs", home] { out.push(word.clone()) }
-    for (how, from, to) in [("--ro-bind", toolchain, toolchain), ("--bind", work, work), ("--bind", packages, std.path.join(home, ".cache/blood"))] { for word in [how, from, to] { out.push(word.clone()) } }
-    for (name, value) in [("HOME", home.clone()), ("PATH", "$toolchain:/usr/bin"), ("LANG", "C.UTF-8"), ("BLOOD_TOOLCHAIN", "local"), ("BLOOD_JOBS", variable("BLOOD_JOBS", "4")), ("BLOOD_THREADS", variable("BLOOD_THREADS", "4"))] {
-        for word in ["--setenv", name, value] { out.push(word.clone()) }
-    }
-    out.push("--chdir")
-    out.push(work.clone())
+    // One word on a line.
+    let words = """
+/usr/bin/bwrap
+--unshare-all
+--die-with-parent
+--new-session
+--clearenv
+--ro-bind
+/usr
+/usr
+--symlink
+usr/bin
+/bin
+--symlink
+usr/lib
+/lib
+--symlink
+usr/lib64
+/lib64
+--ro-bind
+/etc/ld.so.cache
+/etc/ld.so.cache
+--ro-bind-try
+/etc/alternatives
+/etc/alternatives
+--ro-bind-try
+/etc/fonts
+/etc/fonts
+--proc
+/proc
+--dev
+/dev
+--tmpfs
+/tmp
+--tmpfs
+/run
+--tmpfs
+$home
+--ro-bind
+$toolchain
+$toolchain
+--bind
+$work
+$work
+--bind
+$packages
+$home/.cache/blood
+--setenv
+HOME
+$home
+--setenv
+PATH
+$toolchain:/usr/bin
+--setenv
+LANG
+C.UTF-8
+--setenv
+BLOOD_TOOLCHAIN
+local
+--setenv
+BLOOD_JOBS
+${variable("BLOOD_JOBS", "4")}
+--setenv
+BLOOD_THREADS
+${variable("BLOOD_THREADS", "4")}
+--chdir
+$work
+"""
+    let out: Vec<str> = []
+    for word in words.lines() { if !word.is_empty() { out.push(word.clone()) } }
     for word in command { out.push(word.clone()) }
     out
 }

@@ -70,3 +70,18 @@ test "a pattern replaces line by line, with its groups" {
     let refused: Option<str> = try tools.replaced("", "(", "")
     assert refused.is_none()
 }
+
+test "fields of a newer `ui` are left out" {
+    std.test.assert_eq("a line", tools.without_fields("X {\n    a: 1\n    scale: s.of(1, (2)) * 2.0\n    anchor_x: 1.0,\n    b\n}"), "X {\n    a: 1,\n    b\n}")
+    std.test.assert_eq("inline", tools.without_fields("X { a, scale: 1.0, anchor_y: P { x: 1 }, b }"), "X { a, b }")
+    std.test.assert_eq("declared", tools.without_fields("struct X {\n    scale: f32\n}"), "struct X {\n    scale: f32\n}")
+    std.test.assert_eq("last", tools.without_fields("X { a, scale }"), "X { a }")
+}
+
+test "what `blood test` said about failures" {
+    std.test.assert_eq("names", tools.failed_tests("x\na.tests.the page (depth 0, Direct) native\n  fail cases=1: no\n") == ["a.tests.the page"], true)
+}
+
+test "the packages of a lock file" {
+    std.test.assert_eq("names", tools.locked_packages("  LockedDep {\n name: \"a\"\n url: \"u\"\n hash: \"blake3:12\"\n") == [("a", "12")], true)
+}

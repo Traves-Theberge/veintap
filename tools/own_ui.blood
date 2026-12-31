@@ -12,7 +12,7 @@ fn OwnUi.read(folder: str) -> OwnUi needs { std.sys.Fs } fails { std.sys.IoError
 
 fn OwnUi.has(u: OwnUi, words: str) -> bool { u.text.contains(words) }
 
-fn OwnUi.has_line(u: OwnUi, pattern: str) -> bool fails { Failed } { matcher("(?m)^$pattern")?.is_match(u.text) }
+fn OwnUi.has_line(u: OwnUi, pattern: str) -> bool fails { Failed } { matcher("(?m)^$pattern")?.find(u.text).is_some() }
 
 /// Fits the packages in `work`/packages to the library's `ui`.
 fn OwnUi.fit(u: OwnUi, work: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
@@ -50,23 +50,23 @@ fn use_own_ui(package: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError
 
 /// `text` without the fields `scale`, `anchor_x` and `anchor_y` of its struct literals.
 fn without_fields(text: str) -> str {
+    let bytes = std.bytes.of_str(text)
     let out = ""
     let kept: u64 = 0
     let at: u64 = 0
-    while at < text.len() {
-        if text[at..text.len()].starts_with(",") || text[at..text.len()].starts_with("\n") {
-            if field_end(text, at + 1) is .Some(end) { out.push(text[kept..at]); kept = end; at = end; continue }
-        }
-        at += 1
-        while at < text.len() && !text.is_char_boundary(at) { at += 1 }
+    while at < bytes.len() {
+        if is_one_of(bytes[at], ",\n") && field_end(bytes, at + 1) is .Some(end) {
+            out.push(text[kept..at])
+            kept = end
+            at = end
+        } else { at += 1 }
     }
     out.push(text[kept..text.len()])
     out.replace(", scale }", " }")
 }
 
 /// Where the value of such a field ends, when one starts at `from`.
-fn field_end(text: str, from: u64) -> Option<u64> {
-    let bytes = text.as_bytes()
+fn field_end(bytes: [u8], from: u64) -> Option<u64> {
     let at = from
     while at < bytes.len() && is_one_of(bytes[at], " \n\t\r") { at += 1 }
     let name_end: Option<u64> = .None
@@ -85,13 +85,12 @@ fn field_end(text: str, from: u64) -> Option<u64> {
 }
 
 fn is_one_of(byte: u8, these: str) -> bool {
-    for one in these.as_bytes() { if one == byte { return true } }
+    for i in 0..these.len() { if these.byte(i) == byte { return true } }
     false
 }
 
 fn starts(bytes: [u8], at: u64, word: str) -> bool {
-    let wanted = word.as_bytes()
-    if at + wanted.len() > bytes.len() { return false }
-    for i in 0..wanted.len() { if bytes[at + i] != wanted[i] { return false } }
+    if at + word.len() > bytes.len() { return false }
+    for i in 0..word.len() { if bytes[at + i] != word.byte(i) { return false } }
     true
 }
