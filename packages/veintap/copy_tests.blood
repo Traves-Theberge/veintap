@@ -21,6 +21,8 @@ fn draw(mut v: ui.View<u32>) {
         for i in 0..2 { v.row_at("queue", i, b) { mut v => v.text("name", s.names[i], s) } }
         lib.push_button(mut v, "locked", "Locked")
         lib.spelled_table(mut v, "stock", ["O negative", "A positive"])
+        lib.toasts(mut v, "news", "Saved")
+        lib.toast_queue(mut v, "queue", "Sent")
     }
 }
 """
@@ -55,6 +57,13 @@ fn spelled_table(mut v: ui.View<u32>, key: str, cells: [str]) {
         v.text("header", "Type", ui.StyleId.none())
         for i in 0..cells.len() { v.row("row-$i", ui.Box { h: .Hug }) { mut v => v.text("cell", cells[i], ui.StyleId.none()) } }
     }
+}
+/// As Bloody UI's and jersco's Vein's: the library makes the key of what it draws itself.
+fn toasts(mut v: ui.View<u32>, key: str, text: str) {
+    v.col("$key-Corner.BottomRight", ui.Box { h: .Hug }) { mut v => v.text("title", text, ui.StyleId.none()) }
+}
+fn toast_queue(mut v: ui.View<u32>, key: str, text: str) {
+    v.col("$key.3", ui.Box { h: .Hug }) { mut v => v.text("title", text, ui.StyleId.none()) }
 }
 /// As SerumUI's: a box that can be selected, and no role that says switch.
 fn switch_toggle(mut v: ui.View<u32>, key: str, label: str, is_on: bool) {
@@ -103,6 +112,8 @@ fn draw(_m: u32, mut v: ui.View<u32>) {
         for i in 0..2 { v.row_at("queue", i, ui.Box { h: .Hug }) { mut v => v.text("name", if i == 0 { "First" } else { "Second" }, ui.StyleId.none()) } }
         push_button(mut v, "locked", "Locked")
         spelled_table(mut v, "stock", ["O negative", "A positive"])
+        toasts(mut v, "news", "Saved")
+        toast_queue(mut v, "queue", "Sent")
     }
 }
 
@@ -173,6 +184,11 @@ test "row 8: a number that a library spells in the key of a row counts as its ro
     expect(at("stock").child("row-0").child("cell"), "[<text \"O negative\"> in row 1 inside <lib.spelled_table \"stock\"> in app.draw (at app.blood:18:9)]\n  drawn at lib/table.blood:12:65")
     expect(at("stock").child("row-1").child("cell"), "[<text \"A positive\"> in row 2 inside <lib.spelled_table \"stock\"> in app.draw (at app.blood:18:9)]\n  drawn at lib/table.blood:12:65")
     expect(at("stock").child("header"), "[<text \"Type\"> inside <lib.spelled_table \"stock\"> in app.draw (at app.blood:18:9)]\n  drawn at lib/table.blood:11:9")
+}
+
+test "a toast leads to its call, though the library adds a corner or a number to its key" {
+    expect(at("news-Corner.BottomRight").child("title"), "[<text \"Saved\"> inside <lib.toasts \"news\"> in app.draw (at app.blood:19:9)]")
+    expect(at("queue.3").child("title"), "[<text \"Sent\"> inside <lib.toast_queue \"queue\"> in app.draw (at app.blood:20:9)]")
 }
 
 test "row 7: components of a library don't use up the lines" {

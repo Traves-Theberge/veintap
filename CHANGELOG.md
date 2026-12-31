@@ -8,8 +8,9 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Added
 
-- [Blood Material](https://github.com/sargunv/blood-material) and [Dracula](https://github.com/sinhong2011/dracula) are supported. Each has a sample app, and every component is tested.
+- [Blood Material](https://github.com/sargunv/blood-material) and [Dracula](https://github.com/sinhong2011/dracula) are supported. Each has a sample app, and every component is tested. Both need Blood 0.0.26 or newer.
 - A copy says which row or item of a component it is from when the library spells the number in a key, as in `row-3`.
+- A stack of toasts leads to its call when the library adds a corner or a number to its key, as in jersco's Vein.
 
 ## [0.2.5] - 2026-12-30
 

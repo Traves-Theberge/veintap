@@ -23,6 +23,6 @@ test "every component of Vein is named, wherever it is picked" {
             j.audit_call(w, mut report, call, "$call(mut v, ", "page_$page", 0)
         }
         // The boxes of the first are drawn right on the page, with keys that Veintap can't read; the second draws in another tree.
-        std.test.assert_eq(report.text(), report.wrong_calls(), "vein.move_buttons vein.toasts")
+        std.test.assert_eq(report.text(), report.wrong_calls(), "vein.move_buttons")
     }
 }

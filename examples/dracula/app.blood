@@ -72,7 +72,7 @@ fn loading(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
         line(mut v, "wait") { mut v =>
             dracula.spinner(mut v, p, "spinner", "Loading results")
             dracula.progress_ring(mut v, "ring", ui.Size { w: 28.0, h: 28.0 }, p.line, p.accent, (m.ticks % 40).to_f32(), 40.0)
-            dracula.loading_button(mut v, p, "save", "Save", "Saving", if m.ticks % 16 < 8 { .Busy } else { .Ready }, .Primary, .Click)
+            dracula.loading_button(mut v, p, "save", "Save", "Saving", .Busy, .Primary, .Click)
         }
     }
 }
