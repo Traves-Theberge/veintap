@@ -179,3 +179,36 @@ fn Hand.clean(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrom
     h.run("")?
     if !h.page.problems.is_empty() { fail veintap.chrome.Failed { message: "the page has errors: ${std.text.join(h.page.problems, "\n")}" } }
 }
+
+/// JavaScript for the one element of the picker like this. None or several is an error.
+fn only(selector: str) -> str { "((all) => { if (all.length !== 1) throw Error(all.length + ' of them'); return all[0] })(hand.all('$selector'))" }
+
+/// Waits until the picker shows this.
+fn Hand.appears(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.wait("((el) => el?.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width)(hand.ui('$selector'))")? }
+
+/// Waits until the picker has none of these.
+fn Hand.goes(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.wait("!hand.ui('$selector')")? }
+
+/// The sides, of `x y width height`, on which two elements lie more than `most` pixels apart must be none. Both are JavaScript.
+fn Hand.lie_same(mut h: Hand, one: str, other: str, sides: str, most: i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.is("((a, b) => '$sides'.split(' ').filter((side) => !(Math.abs(a[side] - b[side]) <= $most)).map((side) => side + ' ' + a[side] + ' ' + b[side]))(hand.box($one), hand.box($other))", "[]")?
+}
+
+/// Presses the mouse at `from` and moves it to `to` in steps. It stays pressed.
+fn Hand.drags(mut h: Hand, from: (i64, i64), to: (i64, i64), steps: i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.move_to(from)?
+    h.page.press_mouse(from, .Left)?
+    for i in 1..steps + 1 { h.page.move_to((from.0 + (to.0 - from.0) * i / steps, from.1 + (to.1 - from.1) * i / steps))? }
+}
+
+/// Loads the page again as a person does, and waits for the picker.
+fn Hand.reload(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.isBefore = true")?
+    let _ = h.page.call("Page.reload", "{}")?
+    for _ in 0..200 {
+        // Fails while the one page goes and the other comes.
+        if (try h.js("!window.isBefore && document.readyState === 'complete' && Boolean(hand.ui('.say'))")) == .Ok("true") { return }
+        pause(25)
+    }
+    fail veintap.chrome.Failed { message: "the page didn't load again" }
+}

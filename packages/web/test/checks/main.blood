@@ -15,8 +15,12 @@ pub fn main() -> u8 {
         let h = Hand { page, origin: args[1][0..args[1].len() - 1].clone() }
         for i in 2..args.len() {
             match args[i] {
+                "api" => api(mut h)
+                "comments" => comments(mut h)
                 "keys" => keys(mut h)
                 "page" => page_checks(mut h)
+                "panels" => panels(mut h)
+                "pick" => pick(mut h)
                 "presence" => presence(mut h)
                 _ => { std.sys.Stdio.eprintln("FAIL there are no checks called ${args[i]}"); h.failed += 1 }
             }
