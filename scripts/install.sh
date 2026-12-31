@@ -35,8 +35,11 @@ use web
 mkdir "$work/packages" "$work/built"
 cp -r "${used[@]}" "$work/packages/"
 members=$(printf '"%s", ' "${used[@]}")
-printf 'Workspace {\n    members: [%s]\n    toolchain: "%s"\n%s\n}\n' "${members%, }" "$version" "$(sed -n '/^    grants: \[/,/^    \]/p' workspace.blood)" > "$work/workspace.blood"
-if [ -f package.lock ] && [ "$version" = "$oldest" ]; then cp package.lock "$work/"; fi
+pinned="$(sed -n 's/^ *toolchain: "\([^"]*\)".*/\1/p' workspace.blood)"
+printf 'Workspace {\n    members: [%s]\n    toolchain: "%s"\n%s\n}\n' "${members%, }" "$pinned" "$(sed -n '/^    grants: \[/,/^    \]/p' workspace.blood)" > "$work/workspace.blood"
+pin="$PWD/scripts/pin.sh"
+(cd "$work" && bash "$pin" "$version")
+if [ -f package.lock ] && [ "$version" = "$pinned" ]; then cp package.lock "$work/"; fi
 
 # blood-web's browser file, from the revision that the picker is built with.
 rev=$(sed -n 's/.*rev: "\([0-9a-f]*\)".*/\1/p' packages/web/package.blood)

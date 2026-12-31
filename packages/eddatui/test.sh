@@ -20,7 +20,7 @@ rsync -a --delete --exclude package.lock --exclude test "${VEINTAP_CLI_SOURCE:-$
 rsync -a --delete --exclude '*_tests.blood' "$EDDATUI/pkg/eddatui/" "$work/eddatui/"
 rsync -a --delete --exclude package.lock --exclude desk_tests.blood "$root/packages/eddatui/test/app/" "$work/source/"
 rsync -a --delete --exclude package.lock "$root/tests/tmux" "$root/packages/eddatui/test/terminal" "$work/"
-printf 'Workspace {\n    members: ["packages/*", "eddatui", "app", "tmux", "terminal"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/*", "eddatui", "app", "tmux", "terminal"]\n    toolchain: "0.0.28"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
 
 cd "$work"
 rm -rf app

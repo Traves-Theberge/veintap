@@ -38,7 +38,7 @@ rename_motion() {
 }
 
 # Blood 0.0.26 moved this name out of `ui.kit`, and gives an option.
-if [ "$name" = ui_kit ] && [ "${BLOOD_VERSION:-0.0.25}" != 0.0.25 ]; then
+if [ "$name" = ui_kit ] && [ "${BLOOD_VERSION:-0.0.28}" != 0.0.25 ]; then
     kit="$work/packages/compat/ui_kit"
     sed -i 's/=> \(ui\.kit\.rolling_number(.*\)ui\.kit\.\(Odometer\.new([^)]*)\)\(.*\)$/=> if motion.\2 is .Some(rolled) { \1rolled\3 }/' "$kit/pages.blood"
     sed -i "0,/deps: \[/s//deps: [\n        Dep { name: \"motion\", source: .Blood },/" "$kit/package.blood"
@@ -61,7 +61,7 @@ declare_deps() {
 }
 
 is_newer=no
-if [ "${BLOOD_VERSION:-0.0.25}" != 0.0.25 ]; then is_newer=yes; fi
+if [ "${BLOOD_VERSION:-0.0.28}" != 0.0.25 ]; then is_newer=yes; fi
 sandbox=no slow="" own_ui="" core=no declares=no members="" url="" rev=""
 if [ -f "$from/copy.sh" ]; then
     . "$from/copy.sh"
@@ -115,7 +115,7 @@ if [ "$core" = yes ]; then
     sed -i '/name: "veintap.overlay"\|name: "ui.web"/d' "$work/packages/compat/harness/package.blood"
     list="${list/, \"packages\/overlay\"/}"; list="${list/, \"packages\/compat\/host\"/}"
 fi
-printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n}\n' "$list" > "$work/workspace.blood"
+printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.28"\n}\n' "$list" > "$work/workspace.blood"
 if [ -f "$from/package.lock" ]; then cp -p "$from/package.lock" "$work/package.lock"; fi
 
 cd "$work"

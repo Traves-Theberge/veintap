@@ -5,7 +5,7 @@
 #   edit:     puts two lines above the tasks page of the source, and runs `veintap dev` again
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-work="${VEINJS_WORK:-$HOME/.cache/veintap-veinjs}-${BLOOD_VERSION:-0.0.25}"
+work="${VEINJS_WORK:-$HOME/.cache/veintap-veinjs}-${BLOOD_VERSION:-0.0.28}"
 . "$root/packages/compat/veinjs/sandbox.sh"
 
 # The browser's test edits the source, so every run starts from the same.

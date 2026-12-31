@@ -23,9 +23,11 @@ fetch() {
     echo "$folder"
 }
 # The commits of these releases.
-case "${BLOOD_VERSION:-0.0.25}" in
+case "${BLOOD_VERSION:-0.0.28}" in
     0.0.25) release=427981f4d5a53da52eaa1f70b75170bd23c2de46 ;;
     0.0.26) release=5e39bf1df33b6f948a10ad29dc8060682bf0233d ;;
+    0.0.27) release=635fdfc3b31d20361847ba01d5da6d3fd8193937 ;;
+    0.0.28) release=c3b7430d145ebedb7248e0b92a86780d14c8c211 ;;
     *) release="" ;;
 esac
 [ -n "${BLOOD_REPO:-$release}" ] || { echo "build.sh: set BLOOD_REPO to a checkout of Blood $BLOOD_VERSION" >&2; exit 1; }
@@ -53,7 +55,7 @@ if [ -f "$root/packages/compat/$name/copy.sh" ]; then
 fi
 list='"packages/*"'
 for member in $members; do list="$list, \"vendor/$member\""; done
-printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n}\n' "$list" > "$work/workspace.blood"
+printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.28"\n}\n' "$list" > "$work/workspace.blood"
 
 # Once the first frame is drawn, one key that no keyboard has starts what the app does by itself.
 sed -e 's/^namespace preview/namespace example/' -e '/^struct State {/,/^}/d' -e 's/model: Model {}/model: Model {}\n        grab: new_grab()/' \

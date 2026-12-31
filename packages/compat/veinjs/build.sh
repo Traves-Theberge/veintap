@@ -6,7 +6,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 from="$root/packages/compat/veinjs"
-work="${VEINJS_WORK:-$HOME/.cache/veintap-veinjs}-${BLOOD_VERSION:-0.0.25}"
+work="${VEINJS_WORK:-$HOME/.cache/veintap-veinjs}-${BLOOD_VERSION:-0.0.28}"
 rev="$(sed -n 's/.*vein\.git", rev: "\([0-9a-f]*\)".*/\1/p' "$from/app/web/package.blood")"
 source="$HOME/.cache/veintap-compat/sources/$rev"
 . "$from/sandbox.sh"
@@ -46,4 +46,4 @@ if grep -ril veintap "$work/production" --exclude-dir=blood; then echo "build.sh
 # Fills the store of `vein dev`, so that browser.mjs doesn't wait long. It ends the server at once.
 sandboxed "$work/app-dev/web" vein gen
 sandboxed "$work/app-dev/web" vein check
-echo "veinjs: built with Blood ${BLOOD_VERSION:-0.0.25} in $work"
+echo "veinjs: built with Blood ${BLOOD_VERSION:-0.0.28} in $work"

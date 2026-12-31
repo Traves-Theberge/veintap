@@ -4,6 +4,9 @@ name: Libraries
 # reads, has no secrets and is apart from CI. No page is kept: each holds the source of its library.
 on:
   workflow_dispatch:
+    inputs:
+      blood:
+        description: The versions of Blood, such as ["0.0.28"]. Without it, all of them.
   schedule:
     - cron: "17 5 * * 1"
 
@@ -26,11 +29,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26]
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
         library: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, pulse, plasma, buk, ichor, nako, vein, oxy, bloodshad, bugs, shapes]
         exclude:
           # Its own copy of `ui` doesn't build there: `ui.authority` and `ui` need each other.
           - { blood: 0.0.26, library: vein }
+          - { blood: 0.0.27, library: vein }
+          - { blood: 0.0.28, library: vein }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:
@@ -50,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26]
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
         adapter: [native-vein, native-ichor, native-blood-native, native-bloodcell, native-hemlock]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
@@ -71,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26]
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
         picker: [packages/tui, packages/eddatui, adapters/batatui]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
@@ -119,7 +124,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26]
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
         sample: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
@@ -148,7 +153,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26]
+        blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
         page: [web, guide, ui, blood_clot, oxy_webview, veinjs]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
