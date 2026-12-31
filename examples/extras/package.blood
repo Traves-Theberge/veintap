@@ -1,0 +1,10 @@
+/// Draws what Blood's browser host skips, for the pages of the samples.
+Package {
+    name: "extras"
+    version: "0.1.0"
+    entry: "extras.root"
+    caps: []
+    test_caps: []
+    deps: [Dep { name: "veintap.page", allow_ffi: true, caps: [] }]
+    ffi: Ffi { symbols: ["page_start", "page_called", "page_root"] }
+}

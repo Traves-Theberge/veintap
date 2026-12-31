@@ -34,6 +34,8 @@ fn start() -> App needs { veintap.page.Page } fails { veintap.page.Thrown } {
     say("call-named", list.call_named(veintap.page.text("indexOf"), [list.get("1")?])?.text()?)?
     say("null", if veintap.page.NULL.keep().is_there() || veintap.page.NONE.keep().is_there() { "there" } else { "nothing" })?
     say("list", veintap.page.list([veintap.page.number(1.0), veintap.page.text("b")])?.call("join", [veintap.page.text("-")])?.text()?)?
+    let bytes = veintap.page.WINDOW.get("Uint8Array")?.call("of", [veintap.page.number(7.0), veintap.page.number(255.0)])?.bytes()?
+    say("bytes", "${bytes.len()} ${bytes[1]}")?
     // The page runs this once the program is done, so the callback that it causes isn't late.
     button.soon("dispatchEvent", [veintap.page.WINDOW.get("Event")?.make([veintap.page.text("free")])?])?
     button.on("free", calls.add(.Free))?

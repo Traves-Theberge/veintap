@@ -24,6 +24,7 @@ pub extern service Page {
     fn is_same(one: u32, other: u32) -> u32 = "page_is_same"
     fn measure(at: u32) -> i32 = "page_measure"
     fn read(mut out: [u8]) = "page_read"
+    fn bytes(of: u32, mut out: [u8]) -> i32 = "page_bytes"
     fn thrown() -> u32 = "page_thrown"
     fn pass_on() = "page_pass_on"
     fn callback(id: u32) -> u32 = "page_callback"
@@ -131,6 +132,12 @@ pub fn Value.text(v: Value) -> str needs { Page } fails { Thrown } {
     let out: Vec<u8> = Vec.filled(length.to_u64(), 0u8)
     Page.read(mut out)
     std.text.from_utf8_lossy(out)
+}
+/// What is in a `Uint8Array`, or anything else with a `byteLength` whose items are bytes.
+pub fn Value.bytes(v: Value) -> Vec<u8> needs { Page } fails { Thrown } {
+    let out: Vec<u8> = Vec.filled(std.f64.max(0.0, v.number_of("byteLength")).to_u64(), 0u8)
+    let _ = checked(Page.bytes(v.at, mut out))?
+    out
 }
 pub fn Value.number(v: Value) -> f64 needs { Page } { Page.as_number(v.at) }
 /// Whether JavaScript takes it for true.
