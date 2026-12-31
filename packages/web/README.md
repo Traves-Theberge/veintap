@@ -144,7 +144,7 @@ The browser tests, in `test/browser/`, run side by side. They also need `js/bloo
 PLAYWRIGHT=/path/to/node_modules/playwright-core node packages/web/test/browser.mjs
 ```
 
-`test/kinds.html` is made from `test/kinds.blood.in`: `./scripts/blood.sh exec bash packages/web/test/kinds.sh packages/web/test/kinds.html`.
+`test/kinds.html` is made from `test/kinds.blood.in`: `./scripts/blood.sh kinds`.
 
 ## Limits
 

@@ -2,6 +2,7 @@
 namespace tools
 
 const CHROME_ATTEMPTS: u64 = 300
+const KINDS: str = "packages/web/test/kinds.html"
 
 /// How the page is served, and which checks run beside each other, each in a Chrome of its own.
 struct Trial {
@@ -90,6 +91,44 @@ fn overlay_tests(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.
     let _ = own_veintap(root, work)?
     overlay_page(root, work)?
     in_chrome(root, work, std.path.join(work, "page"), "packages/overlay/test/checks", Trial { options: ["--disable-gpu"] })?
+}
+
+/// Writes KINDS from kinds.blood.in, as `veintap instrument` and blood-web draw it.
+fn kinds_page(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("kinds")?
+    let veintap = own_veintap(root, work)?
+    let page = std.path.join(work, "page")
+    let app = std.path.join(work, "app")
+    package_workspace(root, page, ["web", "editor"])?
+    let marked = std.path.join(work, "marked")
+    for folder in [app.clone(), marked.clone()] { remove_if_there(folder)? }
+    std.sys.Fs.make_dir_all(std.path.join(app, "src"))?
+    let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/web/test/kinds.blood.in"), std.path.join(app, "src/main.blood"))?
+    // The picker's own package becomes the page's, because it already names blood-web.
+    let package = std.sys.Fs.read_text(std.path.join(page, "packages/web/package.blood"))?
+    for (old, new) in [
+        ("name: \"veintap.web\"", "name: \"shop.kinds\""), ("entry: \"veintap.web.root\"", "entry: \"shop.kinds.main\""), ("    caps: []\n    test_caps: []\n", "    caps: [.Stdio]\n")
+        ("    ffi: Ffi { symbols: [\"bw_*\"] }\n", "")
+    ] { package = first(package, old, new) ?? fail Failed { message: "packages/web/package.blood has changed" } }
+    remove_if_there(std.path.join(page, "packages/web"))?
+    step([veintap, "instrument", "app", "-o", "marked"], work)?
+    std.sys.Fs.make_dir_all(std.path.join(page, "packages/web"))?
+    let _ = std.sys.Fs.copy_file(std.path.join(marked, "src/main.blood"), std.path.join(page, "packages/web/main.blood"))?
+    write(std.path.join(page, "packages/web/package.blood"), package)?
+    step(["blood", "pkg", "lock"], page)?
+    step(["blood", "build", "shop.kinds.main", "-o", "kinds"], page)?
+    let drawn = output([std.path.join(page, "kinds")], page)?
+    if drawn.code != 0 { fail Failed { message: "the page wasn't drawn:\n${drawn.text}" } }
+    write(std.path.join(root, KINDS), """
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Kinds</title>
+<link rel="stylesheet" href="/kinds.css" />
+${drawn.text}<script type="module" src="/veintap/veintap.js" data-runtime="/assets/blood-dom.min.js" data-wasm="/veintap/veintap.wasm"></script>
+</html>
+
+""")?
 }
 
 /// Uses the web picker in its test pages. With names of files in packages/web/test/checks, it runs only those.

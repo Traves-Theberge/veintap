@@ -64,6 +64,7 @@ fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> 
         std.sys.Fs.make_dir_all(target[0..target.len() - "/package.lock".len()])?
         let _ = std.sys.Fs.copy_file(path, target)?
     }
+    if args[0] == "kinds" { let _ = std.sys.Fs.copy_file(std.path.join(mirror, KINDS), std.path.join(project, KINDS))? }
     for name in ["dist", "target"] {
         let made = std.path.join(mirror, name)
         if std.sys.Fs.exists(made)? { let _ = sync(made, std.path.join(project, name), [], .Nothing)? }
