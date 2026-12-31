@@ -67,5 +67,6 @@ test "a pattern replaces line by line, with its groups" {
     std.test.assert_eq("groups", tools.replaced("fn a<Msg>(f: b<Msg>(1))\nfn c<Msg>()", "(?m)^(.*?)<Msg>\\(", "$${1}<M>(")?, "fn a<M>(f: b<Msg>(1))\nfn c<M>()")
     std.test.assert_eq("lines", tools.replaced("a\n@export(1)\nb\n", "(?m)^@export\\(.*\\n", "")?, "a\nb\n")
     std.test.assert_eq("a block", tools.replaced("P {\n    ffi: Ffi {\n        x: {}\n    }\n    y\n}\n", "(?m)^    ffi: Ffi \\{[\\s\\S]*?^    \\}\\n", "")?, "P {\n    y\n}\n")
-    assert try tools.replaced("", "(", "") is .Err(_)
+    let refused = try tools.replaced("", "(", "")
+    assert refused is .Err(_)
 }

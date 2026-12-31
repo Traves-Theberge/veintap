@@ -39,8 +39,8 @@ fn own(args: [str], root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.
     match args[0] {
         "exec" => { if args.len() < 2 { fail Failed { message: "exec needs a command" } }; step(rest(args, 1), root)? }
         "native" => { if args.len() < 2 { fail Failed { message: USAGE } }; native(root, args[1], rest(args, 2))? }
-        "fetch" => { if args.len() != 3 { fail Failed { message: USAGE } }; std.sys.Stdio.println(fetch(work_folder("native")?, args[1], args[2])?) }
-        "embed" => { if args.len() < 3 { fail Failed { message: USAGE } }; std.sys.Stdio.print(embedded(args[1], ".", rest(args, 2))?) }
+        "fetch" => { if args.len() != 3 { fail Failed { message: USAGE } }; let folder = fetch(work_folder("native")?, args[1], args[2])?; std.sys.Stdio.write_out("$folder\n") }
+        "embed" => { if args.len() < 3 { fail Failed { message: USAGE } }; std.sys.Stdio.write_out(embedded(args[1], ".", rest(args, 2))?) }
         "older-vein" => { if args.len() != 2 { fail Failed { message: USAGE } }; older_vein(args[1])? }
         "add-blood-native" => { if args.len() < 2 { fail Failed { message: USAGE } }; add_blood_native(args[1], rest(args, 2))? }
         _ => { return false }

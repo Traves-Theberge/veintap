@@ -15,7 +15,7 @@ pub fn fetch(work: str, url: str, revision: str) -> str needs { std.sys.Fs, std.
     if std.sys.Fs.exists(part)? { std.sys.Fs.remove_tree(part)? }
     std.sys.Fs.make_dir_all(part)?
     step(["git", "init", "-q"], part)?
-    step(["git", "fetch", "-q", "--depth", "1", url, revision], part)?
+    step(["git", "fetch", "-q", "--depth", "1", url.clone(), revision.clone()], part)?
     step(["git", "-c", "core.hooksPath=/dev/null", "checkout", "-q", "FETCH_HEAD"], part)?
     std.sys.Fs.rename(part, folder)?
     folder

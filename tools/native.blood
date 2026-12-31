@@ -16,7 +16,7 @@ fn native(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs,
     let cache = work_folder("native")?
     let folder = if name == "vein" { "vein-atresnjo" } else { name.clone() }
     let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
-    let b = Bench { root: std.sys.Fs.canonicalize(root)?, work: std.path.join(cache, folder), cache, version }
+    let b = Bench { root: std.sys.Fs.resolve(root)?, work: std.path.join(cache, folder), cache, version }
     match name {
         "hemlock" => b.hemlock(options)?
         "bloodcell" => b.bloodcell(options)?
@@ -56,11 +56,11 @@ fn Bench.blood(b: Bench, args: [str]) needs { std.sys.Process } fails { Stopped,
 /// Checks and lints `parts` of the repository, then runs the tests of the last one.
 fn Bench.test(b: Bench, parts: [str], options: [str]) needs { std.sys.Process } fails { Stopped, std.sys.IoError } {
     for what in ["check", "lint"] {
-        let command = [what]
+        let command: Vec<str> = [what.clone()]
         for part in parts { command.push(part.clone()) }
         b.blood(command)?
     }
-    let command = ["test", parts[parts.len() - 1]]
+    let command: Vec<str> = ["test", parts[parts.len() - 1].clone()]
     for option in options { command.push(option.clone()) }
     b.blood(command)?
 }
@@ -135,7 +135,7 @@ fn Bench.ichor(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process
     b.blood(["lint", "packages/native-ichor/marker"])?
     b.blood(["check", "packages/native-core", "packages/native-ichor/adapter", app])?
     b.blood(["lint", "packages/native-core", "packages/native-ichor/adapter"])?
-    let command = ["test", app]
+    let command: Vec<str> = ["test", app.clone()]
     for option in options { command.push(option.clone()) }
     b.blood(command)?
 }
@@ -198,7 +198,7 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
     b.members.push("library/apps/gallery")
     b.start()?
     // The gallery takes about 30 seconds, which is where Blood stops a test.
-    let more = ["--timeout=veintap.native_vein.gallery.tests.every component of Vein in the gallery leads to its call=120"]
+    let more: Vec<str> = ["--timeout=veintap.native_vein.gallery.tests.every component of Vein in the gallery leads to its call=120"]
     for option in options { more.push(option.clone()) }
     b.test(["packages/native-core", "packages/native-vein/adapter", app], more)?
 }
@@ -230,6 +230,6 @@ fn add_blood_native(app: str, names: [str]) needs { std.sys.Env, std.sys.Fs } fa
             write(std.path.join(to, "${short}_${entry.name}"), replaced(text, "veintap\\.([a-z])", "app.veintap.$${1}")?)?
         }
     }
-    let picked = if names.is_empty() { ["src/main.blood"] } else { rest(names, 0) }
+    let picked: Vec<str> = if names.is_empty() { ["src/main.blood"] } else { rest(names, 0) }
     write(std.path.join(to, "sources.blood"), embedded("app.veintap.sources", app, picked)?)?
 }

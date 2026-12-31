@@ -47,8 +47,9 @@ fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> 
     let _ = copy_pinned(project, mirror, KEPT_OUT, own, version)?
     let code: u8 = 0
     if args.is_empty() { fail Failed { message: "no command for Blood" } }
-    let is_own = try own(args, mirror) catch { Stopped { code: other } => { code = other; true } }
-    if !is_own {
+    let done = try own(args, mirror)
+    if done is .Err(Stopped { code: other }) { return other }
+    if !(done?) {
         let command: Vec<str> = ["blood"]
         for arg in args { command.push(arg.clone()) }
         code = run_in(command, mirror)?
