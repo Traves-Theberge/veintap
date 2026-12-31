@@ -68,7 +68,7 @@ fn without_fields(text: str) -> str {
 fn field_end(text: str, from: u64) -> Option<u64> {
     let bytes = text.as_bytes()
     let at = from
-    while at < bytes.len() && is_space(bytes[at]) { at += 1 }
+    while at < bytes.len() && is_one_of(bytes[at], " \n\t\r") { at += 1 }
     let name_end: Option<u64> = .None
     for name in ["scale: ", "anchor_x: ", "anchor_y: "] { if starts(bytes, at, name) { name_end = .Some(at + name.len()) } }
     let start = name_end?
@@ -78,13 +78,16 @@ fn field_end(text: str, from: u64) -> Option<u64> {
     let depth: u64 = 0
     while at < bytes.len() {
         let byte = bytes[at]
-        if byte == b'(' || byte == b'{' { depth += 1 } else if byte == b')' || byte == b'}' { if depth == 0 { break }; depth -= 1 } else if depth == 0 && (byte == b',' || byte == b'\n') { break }
+        if is_one_of(byte, "({") { depth += 1 } else if depth == 0 && is_one_of(byte, ")},\n") { break } else if is_one_of(byte, ")}") { depth -= 1 }
         at += 1
     }
-    if at == start || at >= bytes.len() || bytes[at] == b')' { .None } else { .Some(at) }
+    if at == start || at >= bytes.len() || is_one_of(bytes[at], ")") { .None } else { .Some(at) }
 }
 
-fn is_space(byte: u8) -> bool { byte == b' ' || byte == b'\n' || byte == b'\t' || byte == b'\r' }
+fn is_one_of(byte: u8, these: str) -> bool {
+    for one in these.as_bytes() { if one == byte { return true } }
+    false
+}
 
 fn starts(bytes: [u8], at: u64, word: str) -> bool {
     let wanted = word.as_bytes()
