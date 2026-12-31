@@ -532,6 +532,8 @@ priv fn Picker.walk(mut p: Picker, way: Way, mut out: Vec<Effect>) {
 
 priv fn Picker.key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
     if p.bar_menu_key(k, mut out) { return }
+    // The page may want this key too.
+    if k.key == "Escape" { p.hide_tip(mut out) }
     if p.comments.is_open && k.key == "Escape" { out.push(.Eat); p.close_comments(mut out); return }
     let is_plain = (k.mods & (CTRL | META | ALT)) == 0
     if p.is_active() && p.is_copying {

@@ -137,12 +137,12 @@ test("the tooltip waits, then lists what the picker can do, inside the window at
   await page.waitForTimeout(200);
   assert.equal(await ui(".tip").count(), 0);
   await ui(".tip").waitFor();
-  const what = await ui(".tip .what").allTextContents();
-  assert.deepEqual(what, ["Start", "Copy", "Comment", "Take several", "More", "Stop", "Comment by click"]);
-  assert.deepEqual((await ui(".tip .how").allTextContents()).slice(0, 3), ["Click, or hold Ctrl+C", "Click an element", "Enter"]);
+  assert.deepEqual(await ui(".tip .what").allTextContents(), ["Copy an element", "Comment", "Take several", "More options", "Stop"]);
+  assert.deepEqual(await ui(".tip kbd").allTextContents(), ["Ctrl", "C", "Enter", "Esc"]);
   assert.equal(await ui("#toggle").getAttribute("aria-describedby"), "tip");
-  await ui("#toggle").click();
+  await page.keyboard.press("Escape");
   assert.equal(await ui(".tip").count(), 0);
+  await ui("#toggle").click();
   await ui("#toggle").click();
   for (const [x, y] of [[5, 5], [895, 5], [5, 690], [895, 690], [5, 350]]) {
     await dragBar(x, y);

@@ -683,35 +683,52 @@ priv fn draw_count(p: Picker, mut v: web.View<Msg>) {
 
 pub fn Picker.has_tip(p: Picker) -> bool { p.has_toolbar && p.bar.is_tip && !p.is_active() && !p.comments.is_open }
 
-/// What the picker can do, and how: `(what, how)`.
-pub fn Picker.tips(p: Picker) -> Vec<(str, str)> {
-    let command: str = if p.is_mac { "⌘" } else { "Ctrl+" }
-    let is_copy = p.bar.action == .Copy
-    let list: Vec<(str, str)> = [
-        ("Start", "Click, or hold ${command}C")
-        (p.bar.action.name(), "Click an element")
-        (if is_copy { "Comment" } else { "Copy" }, if is_copy { "Enter" } else { "${command}C" })
-        ("Take several", "Drag, or Shift+click")
-        ("More", "Right-click an element")
-    ]
-    if !p.editor_url.is_empty() { list.push(("Open the source", "${command}O")) }
-    list.push(("Stop", "Esc"))
-    list.push((if is_copy { "Comment by click" } else { "Copy by click" }, "Right-click here"))
+/// Something the picker can do: with the mouse, in words, or with keys, drawn as caps.
+@derive(Eq, Show)
+pub struct Tip {
+    pub what: str
+    pub how: str = ""
+    pub keys: Vec<str> = []
+}
+
+/// First what the button does, then what else can be done.
+pub fn Picker.tips(p: Picker) -> Vec<Tip> {
+    let command: str = if p.is_mac { "⌘" } else { "Ctrl" }
+    let hold: Vec<str> = [command.clone(), "C"]
+    // Holding the keys always copies, whatever the button does.
+    let list: Vec<Tip> = if p.bar.action == .Copy {
+        [Tip { what: "Copy an element", how: "Click or hold", keys: hold }, Tip { what: "Comment", keys: ["Enter"] }]
+    } else {
+        [Tip { what: "Comment on an element", how: "Click" }, Tip { what: "Copy", how: "Hold", keys: hold }]
+    }
+    list.push(Tip { what: "Take several", how: "Drag" })
+    list.push(Tip { what: "More options", how: "Right-click" })
+    if !p.editor_url.is_empty() { list.push(Tip { what: "Open the source", keys: [command, "O"] }) }
+    list.push(Tip { what: "Stop", keys: ["Esc"] })
     list
 }
 
 /// Shown while the pointer rests on the toolbar's button.
 priv fn draw_tip(p: Picker, mut v: web.View<Msg>) {
     if !p.has_tip() { return }
+    let tips = p.tips()
     v.div { v =>
         v.key("tip")
         v.id("tip")
-        v.class(if p.bar.is_tip_quick { "tip" } else { "tip slow" })
+        v.class("tip from-${p.bar.edge.name()}${if p.bar.is_tip_quick { "" } else { " slow" }}")
         v.role("tooltip")
-        for (what, how) in p.tips() {
-            v.span { v => v.class("what"); v.text(what) }
-            v.span { v => v.class("how"); v.text(how) }
+        for i in 0..tips.len() {
+            v.div { v =>
+                v.class(if i == 0 { "row head" } else { "row" })
+                v.span { v => v.class("what"); v.text(tips[i].what) }
+                v.span { v =>
+                    v.class("how")
+                    if !tips[i].how.is_empty() { v.span { v => v.text(tips[i].how) } }
+                    for key in tips[i].keys { v.el("kbd") { v => v.text(key) } }
+                }
+            }
         }
+        v.div { v => v.class("foot"); v.text(if p.bar.action == .Copy { "Right-click this button to comment instead" } else { "Right-click this button to copy instead" }) }
     }
 }
 
