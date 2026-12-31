@@ -1,0 +1,200 @@
+/// Vein, by cosmospan. What it has no component for is in ../shared.blood.
+namespace example
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let t = cosmospan.VeinTheme {}
+    let look = Look { page: t.base(), panel: t.soft(), line: t.line(), ink: t.ink(), faint: t.muted(), accent: t.tint() }
+    page(look, mut v, { mut v =>
+        buttons(m, t, look, mut v)
+        badges(t, look, mut v)
+        live(m, t, look, mut v)
+        kit_motion(m, look, mut v)
+        media(m, t, look, mut v)
+        loading(m, t, look, mut v)
+        form(m, t, look, mut v)
+        tabs(m, t, look, mut v)
+        table(t, look, mut v)
+        openers(t, look, mut v)
+        list(m, t, look, mut v)
+        nesting(m, t, look, mut v)
+        texts(t, look, mut v)
+        own(m, t, look, mut v)
+    }, { mut v => layers(m, t, look, mut v) })
+}
+
+fn buttons(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Buttons", look) { mut v =>
+        line(mut v, "looks") { mut v =>
+            cosmospan.vein_button(mut v, "default", t, "Default", .Click)
+            cosmospan.vein_button_styled(mut v, "secondary", t, "Secondary", ui.kit.ButtonStyle { kind: .Secondary }, .Click)
+            cosmospan.vein_button_outline(mut v, "outline", t, "Outline", .Click)
+            cosmospan.vein_button_styled(mut v, "ghost", t, "Ghost", ui.kit.ButtonStyle { kind: .Ghost }, .Click)
+            cosmospan.vein_button_styled(mut v, "danger", t, "Danger", ui.kit.ButtonStyle { kind: .Danger }, .Click)
+        }
+        line(mut v, "more") { mut v =>
+            cosmospan.vein_button_icon(mut v, "settings", t, "Settings", "gearshape", .Md, .Secondary, .Click)
+            cosmospan.vein_button_link(mut v, "link", t, "Read the guide", .Click)
+            cosmospan.vein_button_styled(mut v, "off", t, "Disabled", ui.kit.ButtonStyle { disabled: true }, .Click)
+            v.text("count", "${m.clicks} clicks", faint(mut v, look))
+        }
+    }
+}
+
+fn badges(t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Badges", look) { mut v =>
+        line(mut v, "badges") { mut v =>
+            cosmospan.vein_badge(mut v, "draft", t, "Draft", .Neutral)
+            cosmospan.vein_badge(mut v, "due", t, "Due soon", .Warn)
+            cosmospan.vein_badge(mut v, "danger", t, "Overdue", .Danger)
+            cosmospan.vein_badge(mut v, "live", t, "Live", .Ok)
+            cosmospan.vein_chip(mut v, "chip", t, "Design", .Click)
+        }
+    }
+}
+
+fn live(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Live data", look) { mut v =>
+        let list = stats(m)
+        line(mut v, "counters") { mut v =>
+            for ix in 0..list.len() { cosmospan.vein_stat(mut v, "counter$ix", t, list[ix].label, list[ix].value) }
+        }
+        clock(m, look, mut v)
+    }
+}
+
+fn media(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Media card", look) { mut v =>
+        cosmospan.vein_card(mut v, "player", t, "Now playing", "On the ward radio") { mut v =>
+            v.text("song", "Venous Return", words(mut v, 16.0, ui.FACE_SEMIBOLD, look.ink))
+            v.text("band", "The Capillaries", faint(mut v, look))
+            bars(m, look, mut v)
+            line(mut v, "controls") { mut v =>
+                cosmospan.vein_button_icon(mut v, "back", t, "Previous", "chevron.left", .Sm, .Ghost, .Click)
+                cosmospan.vein_button_styled(mut v, "play", t, if m.is_playing { "Pause" } else { "Play" }, ui.kit.ButtonStyle { kind: .Primary, size: .Sm }, .Play)
+                cosmospan.vein_button_icon(mut v, "next", t, "Next", "chevron.right", .Sm, .Ghost, .Click)
+            }
+        }
+    }
+}
+
+fn loading(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Loading", look) { mut v =>
+        cosmospan.vein_skeleton_lines(mut v, "lines", t, 2, 14.0)
+        cosmospan.vein_progress(mut v, "progress", t, (m.ticks % 40).to_f32() / 40.0, 260.0)
+        cosmospan.vein_meter(mut v, "meter", t, 0.77, 0.7, 0.9, 260.0)
+        line(mut v, "wait") { mut v =>
+            cosmospan.vein_spinner(mut v, "spinner", t, 18.0)
+            v.text("text", "Loading results", faint(mut v, look))
+        }
+    }
+}
+
+fn form(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Form", look) { mut v =>
+        cosmospan.vein_field(mut v, "email_field", t, "Email", "Shown to your team") { mut v =>
+            cosmospan.vein_input(mut v, "email", t, "Your email", m.email.value, { move text => .EmailText(move text) })
+        }
+        cosmospan.vein_select(mut v, "role", t, "Select a role", roles(), m.role, m.is_role_open, .ToggleRoles, { ix => .PickRole { ix } })
+        cosmospan.vein_checkbox(mut v, "accept", t, "Accept terms", if m.accepts { .Checked } else { .Unchecked }, .Accept)
+        cosmospan.vein_switch(mut v, "notify", t, "Notifications", m.notifies, .Notify)
+        cosmospan.vein_slider(mut v, "volume", t, "Volume", m.volume, ui.kit.SliderSpec { step: 0.05 }, { value => .Volume { value } })
+    }
+}
+
+fn tabs(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Tabs", look) { mut v =>
+        cosmospan.vein_tabs_styled(mut v, "tabs", t, tab_names(), m.tab, .Pill, { ix => .Go { ix } }) { mut v, ix =>
+            v.text("panel", tab_text(ix), plain(mut v, look))
+        }
+    }
+}
+
+fn cell_text(invoice: Invoice, column: u64) -> str {
+    match column { 0 => invoice.number.clone(), 1 => invoice.customer.clone(), 2 => invoice.status.clone(), _ => invoice.amount.clone() }
+}
+
+fn table(t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    let list = invoices()
+    section(mut v, "Table", look) { mut v =>
+        cosmospan.vein_table_columns(mut v, "invoices", t, ["Invoice", "Customer", "Status", "Amount"], list.len()) { mut v, row, column =>
+            v.text("cell", cell_text(list[row], column), plain(mut v, look))
+        }
+    }
+}
+
+fn openers(t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Overlays", look) { mut v =>
+        line(mut v, "openers") { mut v =>
+            cosmospan.vein_button_outline(mut v, "dialog", t, "Open dialog", .Open { layer: .Dialog })
+            cosmospan.vein_button_outline(mut v, "menu", t, "Open menu", .Open { layer: .Menu })
+            cosmospan.vein_button_outline(mut v, "tip", t, "Show tip", .Open { layer: .Tip })
+            cosmospan.vein_button_outline(mut v, "toast", t, "Show toast", .Open { layer: .Toast })
+        }
+    }
+}
+
+fn layers(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    cosmospan.vein_dialog(mut v, "ask", t, "Discard the sample?", m.layer == .Dialog, .Close) { mut v =>
+        v.text("text", "It can't be used after this.", plain(mut v, look))
+        line(mut v, "answers") { mut v =>
+            cosmospan.vein_button_outline(mut v, "keep", t, "Keep it", .Close)
+            cosmospan.vein_button_styled(mut v, "discard", t, "Discard", ui.kit.ButtonStyle { kind: .Danger }, .Close)
+        }
+    }
+    v.col("floats", ui.Box { w: ui.Sizing.fixed(300.0), h: .Hug, pad: ui.Insets.all(24.0) }) { mut v =>
+        cosmospan.vein_dropdown_menu_entries(mut v, "actions", t, [.Action { id: "copy", label: "Duplicate", shortcut: "D" }, .Separator, .Action { id: "archive", label: "Archive" }, .Action { id: "delete", label: "Delete", destructive: true }], ui.kit.MenuState { open: m.layer == .Menu }, ui.kit.MenuConfig {}, .Close, { _ix => .Close }, { _state => .Open { layer: .Menu } })
+        cosmospan.vein_tooltip_controlled(mut v, "hint", t, "Opens in a new window", m.layer == .Tip, ui.kit.TooltipConfig {})
+        if m.layer == .Toast { cosmospan.vein_toast(mut v, "saved", t, "All changes are stored", .Close) }
+    }
+}
+
+fn list(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "List", look) { mut v =>
+        for ix in 0..m.tasks.len() {
+            v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.text_box("name", m.tasks[ix].name, .Fill, .Hug, plain(mut v, look))
+                cosmospan.vein_button_styled(mut v, "up", t, "Move up", ui.kit.ButtonStyle { size: .Sm }, .Up { ix })
+                cosmospan.vein_button_styled(mut v, "remove", t, "Remove", ui.kit.ButtonStyle { kind: .Ghost, size: .Sm }, .Remove { ix })
+            }
+        }
+        line(mut v, "add_row") { mut v => cosmospan.vein_button(mut v, "add", t, "Add a task", .Add) }
+    }
+}
+
+fn nesting(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Nesting", look) { mut v =>
+        cosmospan.vein_card(mut v, "outer", t, "Outer card", "It holds another") { mut v =>
+            cosmospan.vein_card(mut v, "inner", t, "Inner card", "Inside the outer one") { mut v => v.text("core", "The innermost text", plain(mut v, look)) }
+        }
+        cosmospan.vein_accordion(mut v, "more", t, "Who can donate?", m.own % 2 == 0, .Own { ix: m.own + 1 }) { mut v =>
+            v.text("answer", "Most healthy adults.", plain(mut v, look))
+        }
+        clipped(look, mut v)
+    }
+}
+
+fn texts(t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Text", look) { mut v =>
+        cosmospan.vein_typography(mut v, "heading", t, "A heading", "And the words under it.", 22.0)
+        prose(look, mut v)
+        cosmospan.vein_divider(mut v, "rule", t)
+        line(mut v, "keys") { mut v =>
+            cosmospan.vein_kbd_shortcut(mut v, "key", t, ["Ctrl", "C"])
+            v.text("does", "copies what you point at", faint(mut v, look))
+        }
+    }
+}
+
+fn own(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Only in Vein", look) { mut v =>
+        cosmospan.vein_alert(mut v, "low", t, .Warn, "O negative is running low", "Two units are left.")
+        cosmospan.vein_segment(mut v, "view", t, ["Day", "Week", "Month"], m.own % 3, 212.0, { ix => .Own { ix } })
+        cosmospan.vein_calendar_navigate(mut v, "calendar", t, std.time.Date { year: 2026, month: 12, day: 1 }, cosmospan.VeinDays { start: 1 + m.own % 28 }, { _date => .Click }, { day => .Own { ix: day - 1 } })
+        cosmospan.vein_chart_plot(mut v, "groups", t, .Donut, ["A", "B", "AB", "O"], [84, 62, 21, 91], [t.accent, 0xf38960, 0x6277db, 0x1eac9b], m.own % 4, { ix => .Own { ix } })
+        cosmospan.vein_message(mut v, "message", t, "Charles Drew", "9:42 AM") { mut v => v.text("said", "Ready for review.", plain(mut v, look)) }
+        cosmospan.vein_trace_steps(mut v, "trace", t, ["Collect", "Test", "Store"], ["Done at nine", "In the lab", "Waiting"], 1, .Some(m.own % 3), { ix => .Own { ix } })
+        cosmospan.vein_code_block(mut v, "code", t, "Blood", ["let theme = VeinTheme {}"], "Copy", .Click)
+        cosmospan.vein_avatar(mut v, "ada", t, "AL", 36.0)
+    }
+}

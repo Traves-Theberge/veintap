@@ -1,7 +1,7 @@
 /// Writes into each element of an HTML page or template where it is written.
 Package {
     name: "veintap.html"
-    version: "0.3.0"
+    version: "0.3.1"
     caps: []
     deps: [
         Dep { name: "veintap.index", caps: [] }

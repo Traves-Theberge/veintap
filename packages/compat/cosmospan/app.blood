@@ -1,0 +1,27 @@
+/// Buttons in a card, a badge, a list and a dialog of cosmospan's Vein.
+namespace veintap.compat.cosmospan
+
+@derive(Copy, Eq)
+pub enum Msg { Save, Close }
+
+pub struct App { pub saves: u64 = 0, pub is_dialog_open: bool = false }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let t = cosmospan.VeinTheme {}
+        v.stack("root", ui.Box.fill()) { mut v =>
+            v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(20.0) }) { mut v =>
+                cosmospan.vein_card(mut v, "hero", t, "Plan", "Two units") { mut v =>
+                    cosmospan.vein_button(mut v, "save", t, "Save changes", .Save)
+                }
+                cosmospan.vein_badge(mut v, "unread", t, "Unread", .Ok)
+                cosmospan.vein_stat(mut v, "units", t, "Units", "1,284")
+                for i in 0..3 {
+                    v.row_at("issue", i, ui.Box { h: .Hug }) { mut v => cosmospan.vein_button(mut v, "open", t, "Issue $i", .Close) }
+                }
+            }
+            if a.is_dialog_open { cosmospan.vein_dialog(mut v, "confirm", t, "Delete issue", true, .Close) { mut v => cosmospan.vein_button(mut v, "yes", t, "Delete", .Save) } }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Save => a.saves += 1, _ => () } }
+}

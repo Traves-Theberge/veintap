@@ -1,6 +1,6 @@
 # UI library samples
 
-Eleven small apps, one for each Blood UI library, with Veintap in them. Each has the same sections, so you can compare how Veintap picks in each library. The sections are buttons, badges, live data, motion, a media card, loading, a form, tabs, a table, overlays, a list, nesting, text, and what only that library has.
+Thirteen small apps, one for each Blood UI library, with Veintap in them. Each has the same sections, so you can compare how Veintap picks in each library. The sections are buttons, badges, live data, motion, a media card, loading, a form, tabs, a table, overlays, a list, nesting, text, and what only that library has.
 
 | Folder | Library | Built from |
 |---|---|---|
@@ -15,12 +15,14 @@ Eleven small apps, one for each Blood UI library, with Veintap in them. Each has
 | `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | as published |
 | `material` | [Blood Material](https://github.com/sargunv/blood-material) | as published |
 | `dracula` | [Dracula](https://github.com/sinhong2011/dracula) | as published |
+| `bloody` | [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) | the library, without its C code |
+| `cosmospan` | [Vein](https://github.com/cosmospan/vein), by cosmospan | the files that its tool copies into an app |
 
 "With our update" is the commit of a pull request that we sent to the library, and that its author hasn't merged yet. [The list](../docs/libraries.md) links each one.
 
-Two libraries are too old for Blood 0.0.25. The build fetches them and changes some names. `packages/compat/NAME/copy.sh` shows each change.
+Some libraries are built from a changed copy. The build fetches the library and changes that copy. `packages/compat/NAME/copy.sh` shows each change.
 
-ichor, Oxy, Vein and nako-ui aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
+ichor, Oxy, jersco's Vein and nako-ui aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
 
 ## Build one
 
@@ -42,7 +44,7 @@ Open <http://localhost:8800/> and choose a sample that you built. Hold Ctrl+C or
 
 ## Don't put a page online without a check
 
-A built page contains the library's source, so that a copy can name the line that draws a part. Read the library's licence before you put such a page online.
+A built page contains the library's source, so that a copy can name the line that draws a part. Read the library's licence before you put such a page online. cosmospan's Vein has none, so keep its page to yourself.
 
 ## Test them
 
@@ -57,7 +59,7 @@ PLAYWRIGHT=/path/to/playwright-core node examples/live.mjs ui_kit
 
 ## Results
 
-The run on GitHub of 30 December 2026: everything passes on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28. Blood Material and Dracula need 0.0.26 or newer. The numbers are from 0.0.28. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
+The run on GitHub of 30 December 2026: everything passes on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28. Blood Material, Dracula, Bloody UI and Vein need 0.0.26 or newer. The numbers are from 0.0.28. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
 
 | Library | Parts picked | Outlines within 0.5 px | Live checks | Known limits |
 |---|---|---|---|---|
@@ -72,7 +74,9 @@ The run on GitHub of 30 December 2026: everything passes on Blood 0.0.25, 0.0.26
 | Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |
 | Blood Material | 257 of 257 | 161 of 161 | 42 of 42 | - |
 | Dracula | 262 of 262 | 141 of 141 | 42 of 42 | - |
+| Bloody UI | 284 of 284 | 163 of 163 | 42 of 42 | - |
+| Vein, by cosmospan | 319 of 319 | 144 of 144 | 42 of 42 | - |
 
-Together that is 3,130 parts. One known limit:
+Together that is 3,733 parts. One known limit:
 
 - bloodcn, on Blood 0.0.25: the check "a checkbox says whether it's checked" can't pass, because shadcn.checkbox gives its state to a row, and ui takes it from a button only.

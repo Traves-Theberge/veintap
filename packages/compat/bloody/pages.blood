@@ -1,0 +1,118 @@
+/// Every public component of Bloody UI, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.bloody.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 83] = ["bloodyui.autocomplete", "bloodyui.button", "bloodyui.icon_button", "bloodyui.copy_button", "bloodyui.code_block", "bloodyui.code_lines", "bloodyui.expandable", "bloodyui.color_swatch", "bloodyui.color_picker", "bloodyui.color_wheel", "bloodyui.command_menu", "bloodyui.curve_editor", "bloodyui.data_table", "bloodyui.date_input", "bloodyui.date_range_input", "bloodyui.badge", "bloodyui.avatar", "bloodyui.image", "bloodyui.picture_avatar", "bloodyui.card", "bloodyui.separator", "bloodyui.kbd", "bloodyui.document_tabs", "bloodyui.fading_text", "bloodyui.alert", "bloodyui.progress", "bloodyui.skeleton", "bloodyui.skeleton_text", "bloodyui.spinner", "bloodyui.progress_ring", "bloodyui.file_browser", "bloodyui.checkbox", "bloodyui.radio_group", "bloodyui.switch", "bloodyui.select", "bloodyui.gradient_bar", "bloodyui.gradient_editor", "bloodyui.histogram", "bloodyui.icon", "bloodyui.image_viewer", "bloodyui.input", "bloodyui.search_input", "bloodyui.password_input", "bloodyui.number_input", "bloodyui.code_input", "bloodyui.layer_list", "bloodyui.menu", "bloodyui.menu_button", "bloodyui.menu_bar", "bloodyui.menu_bar_menu", "bloodyui.tabs", "bloodyui.number_field", "bloodyui.dialog", "bloodyui.dialog_with", "bloodyui.tooltip", "bloodyui.panel_section", "bloodyui.phone_input", "bloodyui.photo_grid", "bloodyui.rating", "bloodyui.color_dot", "bloodyui.color_dots", "bloodyui.ruler", "bloodyui.scroll_area", "bloodyui.sidebar_search", "bloodyui.sidebar_layout", "bloodyui.sidebar_group", "bloodyui.sidebar_item", "bloodyui.sidebar_scroll", "bloodyui.slider", "bloodyui.slider_row", "bloodyui.split", "bloodyui.tags_input", "bloodyui.text_area", "bloodyui.text", "bloodyui.tile_grid", "bloodyui.time_input", "bloodyui.toasts", "bloodyui.tool_strip", "bloodyui.tool_flyout", "bloodyui.segmented", "bloodyui.toolbar_button", "bloodyui.tree", "bloodyui.window_drag_area"]
+
+pub struct Pages { pub page: u64, pub theme: bloodyui.Theme = bloodyui.Theme.dark() }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let menu = bloodyui.MenuState {}
+        menu.open_at(40.0, 40.0)
+        let picker = bloodyui.ColorPickerState {}
+        picker.open_under(ui.Rect { x: 40.0, y: 40.0, w: 20.0, h: 20.0 }, 0xe11d2e)
+        let toasts = bloodyui.ToastState {}
+        toasts.update(.Show(bloodyui.Toast { title: "Name", lasts_ms: .None }), { move _event => Msg.Go }, mut ui.Cmds.new<Msg>())
+        let bar = bloodyui.MenuBarState {}
+        bar.update(.Show(0), [bloodyui.Menu<Msg> { title: "Name" }], mut ui.Cmds.new<Msg>())
+        let strip = bloodyui.ToolStripState {}
+        strip.update(.Open(0))
+        let day = std.time.Date { year: 2026, month: 12, day: 30 }
+        let date = bloodyui.DateState.new(day, bloodyui.CalendarOptions {})
+        let range = bloodyui.DateRangeState.new(day, bloodyui.CalendarOptions {})
+        let bins = bloodyui.HistogramBins.of([1, 2, 3], [1, 2, 3], [1, 2, 3], [1, 2, 3])
+        let rows = bloodyui.TableState.new([bloodyui.TableColumn { title: "One" }, bloodyui.TableColumn { title: "Two" }], bloodyui.TableOptions {}, 2, { _row, _column => .Text("Name") })
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => bloodyui.autocomplete(mut v, a.theme, "the_autocomplete", bloodyui.Field { label: "Name" }, bloodyui.AutocompleteState {}, bloodyui.OptionList.of(["One", "Two"]), 200.0, { move _x => .Go })
+                1 => bloodyui.button(mut v, a.theme, "the_button", "Name", bloodyui.ButtonOptions {}, .Go)
+                2 => bloodyui.icon_button(mut v, a.theme, "the_icon_button", "Name", .AArrowDown, bloodyui.ButtonOptions {}, .Go)
+                3 => bloodyui.copy_button(mut v, a.theme, "the_copy_button", "Name", bloodyui.ButtonOptions {}, bloodyui.CopyState {}, { _x => .Go })
+                4 => bloodyui.code_block(mut v, a.theme, "the_code_block", "Name", "Name", bloodyui.CodeBlockState {}, { _x => .Go })
+                5 => bloodyui.code_lines(mut v, a.theme, "the_code_lines", "Name")
+                6 => bloodyui.expandable(mut v, "the_expandable", true, { mut v => v.text("in_expandable", "Inside", ui.StyleId.none()) })
+                7 => bloodyui.color_swatch(mut v, a.theme, "the_color_swatch", "Name", 1, bloodyui.ColorSwatchOptions {}, { _x => .Go })
+                8 => bloodyui.color_picker(mut v, a.theme, "the_color_picker", picker, { move _x => .Go })
+                9 => bloodyui.color_wheel(mut v, a.theme, "the_color_wheel", 20.0, 20.0, bloodyui.ColorWheelOptions {}, bloodyui.ColorWheelState {}, { _x => .Go })
+                10 => bloodyui.command_menu(mut v, a.theme, "the_command_menu", bloodyui.CommandState { is_open: true }, [bloodyui.Command { label: "One" }, bloodyui.Command { label: "Two" }], { move _x => .Go })
+                11 => bloodyui.curve_editor(mut v, a.theme, "the_curve_editor", [bloodyui.CurvePoint { x: 20.0, y: 20.0 }, bloodyui.CurvePoint { x: 20.0, y: 20.0 }], [20.0, 20.0], bloodyui.CurveOptions {}, bloodyui.CurveState {}, { _x => .Go })
+                12 => bloodyui.data_table(mut v, a.theme, "the_data_table", rows, { mut v, _x0, _x1 => v.text("in_data_table_1", "Inside", ui.StyleId.none()) }, { mut v, _x0 => v.text("in_data_table_2", "Inside", ui.StyleId.none()) }, { move _x => .Go })
+                13 => bloodyui.date_input(mut v, a.theme, "the_date_input", bloodyui.Field { label: "Name" }, date, { move _x => .Go })
+                14 => bloodyui.date_range_input(mut v, a.theme, "the_date_range_input", bloodyui.Field { label: "Name" }, range, { _x => .Go })
+                15 => bloodyui.badge(mut v, a.theme, "the_badge", "Name", .Neutral)
+                16 => bloodyui.avatar(mut v, a.theme, "the_avatar", "Name", "Name", 20.0)
+                17 => bloodyui.image(mut v, "the_image", "Name", ui.ImageId.none(), ui.Size { w: 120.0, h: 60.0 })
+                18 => bloodyui.picture_avatar(mut v, a.theme, "the_picture_avatar", "Name", "Name", ui.ImageId.none(), 20.0)
+                19 => bloodyui.card(mut v, a.theme, "the_card", "Name", .Full, { mut v => v.text("in_card", "Inside", ui.StyleId.none()) })
+                20 => bloodyui.separator(mut v, a.theme, "the_separator")
+                21 => bloodyui.kbd(mut v, a.theme, "the_kbd", "Name")
+                22 => bloodyui.document_tabs(mut v, a.theme, "the_document_tabs", "Name", [bloodyui.DocumentTab { id: 1, label: "One" }, bloodyui.DocumentTab { id: 1, label: "Two" }], 1, bloodyui.DocumentTabsOptions {}, bloodyui.DocumentTabsState {}, { _x => .Go })
+                23 => bloodyui.fading_text(mut v, a.theme, "the_fading_text", "Name", bloodyui.Class {}, false)
+                24 => bloodyui.alert(mut v, a.theme, "the_alert", .Neutral, "Name", "Name")
+                25 => bloodyui.progress(mut v, a.theme, "the_progress", "Name", 0.5)
+                26 => bloodyui.skeleton(mut v, a.theme, "the_skeleton", bloodyui.Class {})
+                27 => bloodyui.skeleton_text(mut v, a.theme, "the_skeleton_text", 1)
+                28 => bloodyui.spinner(mut v, a.theme, "the_spinner", "Name", 20.0)
+                29 => bloodyui.progress_ring(mut v, a.theme, "the_progress_ring", "Name", 0.5, 20.0)
+                30 => bloodyui.file_browser(mut v, a.theme, "the_file_browser", bloodyui.FileBrowserOptions {}, bloodyui.FileBrowserState {}, { move _x => .Go })
+                31 => bloodyui.checkbox(mut v, a.theme, "the_checkbox", "Name", .Checked, bloodyui.CheckboxOptions {}, .Go)
+                32 => bloodyui.radio_group(mut v, a.theme, "the_radio_group", ["One", "Two"], 1, { _x => .Go })
+                33 => bloodyui.switch(mut v, a.theme, "the_switch", "Name", false, .Go)
+                34 => bloodyui.select(mut v, a.theme, "the_select", "Name", ["One", "Two"], 1, true, .Go, { _x => .Go })
+                35 => bloodyui.gradient_bar(mut v, a.theme, "the_gradient_bar", [bloodyui.GradientStop { at: 20.0, color: a.theme.foreground }, bloodyui.GradientStop { at: 20.0, color: a.theme.foreground }], ui.Size { w: 120.0, h: 60.0 })
+                36 => bloodyui.gradient_editor(mut v, a.theme, "the_gradient_editor", "Name", [bloodyui.GradientStop { at: 20.0, color: a.theme.foreground }, bloodyui.GradientStop { at: 20.0, color: a.theme.foreground }], bloodyui.GradientEditorState {}, { _x => .Go })
+                37 => bloodyui.histogram(mut v, a.theme, "the_histogram", bins, bloodyui.HistogramOptions {}, bloodyui.HistogramState {}, { _x => .Go })
+                38 => bloodyui.icon(mut v, "the_icon", .AArrowDown, 20.0, a.theme.foreground)
+                39 => bloodyui.image_viewer(mut v, a.theme, "the_image_viewer", [bloodyui.ViewerImage { image: ui.ImageId.none(), area: ui.Rect { x: 0.0, y: 0.0, w: 200.0, h: 120.0 } }, bloodyui.ViewerImage { image: ui.ImageId.none(), area: ui.Rect { x: 0.0, y: 0.0, w: 200.0, h: 120.0 } }], bloodyui.ViewerOptions { picture: ui.Size { w: 120.0, h: 60.0 } }, bloodyui.ImageViewerState {}, { mut v, move _x0 => v.text("in_image_viewer", "Inside", ui.StyleId.none()) }, { _x => .Go })
+                40 => bloodyui.input(mut v, a.theme, "the_input", bloodyui.Field { label: "Name" }, { move _x => .Go })
+                41 => bloodyui.search_input(mut v, a.theme, "the_search_input", bloodyui.Field { label: "Name" }, { move _x => .Go })
+                42 => bloodyui.password_input(mut v, a.theme, "the_password_input", bloodyui.Field { label: "Name" }, bloodyui.PasswordState {}, { move _x => .Go })
+                43 => bloodyui.number_input(mut v, a.theme, "the_number_input", bloodyui.Field { label: "Name" }, bloodyui.NumberState.of(3, bloodyui.NumberOptions {}), { move _x => .Go })
+                44 => bloodyui.code_input(mut v, a.theme, "the_code_input", "Name", bloodyui.CodeState {}, "Name", { move _x => .Go })
+                45 => bloodyui.layer_list(mut v, a.theme, "the_layer_list", "Name", [bloodyui.LayerItem { id: 1, label: "One" }, bloodyui.LayerItem { id: 1, label: "Two" }], bloodyui.LayerListOptions {}, bloodyui.LayerListState {}, { move _x => .Go })
+                46 => bloodyui.menu(mut v, a.theme, "the_menu", [bloodyui.MenuItem<Msg> { label: "One", msg: .Some(.Go) }, bloodyui.MenuItem<Msg> { label: "Two", msg: .Some(.Go) }], menu, { _x => .Go })
+                47 => bloodyui.menu_button(mut v, a.theme, "the_menu_button", "Name", bloodyui.ButtonOptions {}, { _x => .Go })
+                48 => bloodyui.menu_bar(mut v, a.theme, "the_menu_bar", [bloodyui.Menu<Msg> { title: "One", items: [bloodyui.MenuItem<Msg> { label: "One", msg: .Some(.Go) }] }, bloodyui.Menu<Msg> { title: "Two", items: [bloodyui.MenuItem<Msg> { label: "Two", msg: .Some(.Go) }] }], bloodyui.MenuBarState {}, { _x => .Go })
+                49 => bloodyui.menu_bar_menu(mut v, a.theme, "the_menu_bar_menu", [bloodyui.Menu<Msg> { title: "One", items: [bloodyui.MenuItem<Msg> { label: "One", msg: .Some(.Go) }] }, bloodyui.Menu<Msg> { title: "Two", items: [bloodyui.MenuItem<Msg> { label: "Two", msg: .Some(.Go) }] }], bar, { _x => .Go })
+                50 => bloodyui.tabs(mut v, a.theme, "the_tabs", ["One", "Two"], 1, { _x => .Go })
+                51 => bloodyui.number_field(mut v, a.theme, "the_number_field", "Name", .Some(3.0), bloodyui.NumberFieldOptions {}, bloodyui.NumberFieldsState {}, { move _x => .Go })
+                52 => bloodyui.dialog(mut v, a.theme, "the_dialog", "Name", .Go, { mut v => v.text("in_dialog", "Inside", ui.StyleId.none()) })
+                53 => bloodyui.dialog_with(mut v, a.theme, "the_dialog_with", "Name", bloodyui.DialogOptions {}, .Go, { mut v => v.text("in_dialog_with", "Inside", ui.StyleId.none()) })
+                54 => bloodyui.tooltip(mut v, a.theme, "the_tooltip", "Name", 20.0, { mut v => v.text("in_tooltip", "Inside", ui.StyleId.none()) })
+                55 => bloodyui.panel_section(mut v, a.theme, "the_panel_section", "Name", true, .Go, { mut v => v.text("in_panel_section_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_panel_section_2", "Inside", ui.StyleId.none()) })
+                56 => bloodyui.phone_input(mut v, a.theme, "the_phone_input", bloodyui.Field { label: "Name" }, bloodyui.PhoneState.of("US", "555 0100"), { move _x => .Go })
+                57 => bloodyui.photo_grid(mut v, a.theme, "the_photo_grid", 2, bloodyui.PhotoGridOptions {}, bloodyui.PhotoGridState {}, { mut v, move _x0 => v.text("in_photo_grid", "Inside", ui.StyleId.none()) }, { _x => .Go })
+                58 => bloodyui.rating(mut v, a.theme, "the_rating", "Name", 1, bloodyui.RatingOptions {}, { _x => .Go })
+                59 => bloodyui.color_dot(mut v, a.theme, "the_color_dot", "Name", a.theme.foreground, 20.0)
+                60 => bloodyui.color_dots(mut v, a.theme, "the_color_dots", "Name", [bloodyui.ColorMark { label: "One", color: a.theme.foreground }, bloodyui.ColorMark { label: "Two", color: a.theme.foreground }], .Some(0), { _x => .Go })
+                61 => bloodyui.ruler(mut v, a.theme, "the_ruler", bloodyui.ViewerSpace { rect: ui.Rect { x: 0.0, y: 0.0, w: 200.0, h: 120.0 }, scale: 1.0, size: ui.Size { w: 200.0, h: 120.0 } }, bloodyui.RulerOptions {}, { _x => .Go })
+                62 => bloodyui.scroll_area(mut v, a.theme, "the_scroll_area", bloodyui.Class {}, { mut v => v.text("in_scroll_area", "Inside", ui.StyleId.none()) })
+                63 => bloodyui.sidebar_search(mut v, a.theme, bloodyui.SidebarLook {}, "the_sidebar_search", "Name", .Go)
+                64 => bloodyui.sidebar_layout(mut v, a.theme, "the_sidebar_layout", bloodyui.SidebarState {}, { _x => .Go }, { mut v, _x0 => v.text("in_sidebar_layout_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_sidebar_layout_2", "Inside", ui.StyleId.none()) })
+                65 => bloodyui.sidebar_group(mut v, a.theme, bloodyui.SidebarLook {}, "Group", { mut v => v.text("in_sidebar_group", "Inside", ui.StyleId.none()) })
+                66 => bloodyui.sidebar_item(mut v, a.theme, bloodyui.SidebarLook {}, .AArrowDown, "Item", false, .Go)
+                67 => bloodyui.sidebar_scroll(mut v, a.theme, bloodyui.SidebarLook {}, "the_sidebar_scroll", bloodyui.Class {}, { mut v => v.text("in_sidebar_scroll", "Inside", ui.StyleId.none()) })
+                68 => bloodyui.slider(mut v, a.theme, "the_slider", "Name", "Name", 0.5, bloodyui.SliderOptions {}, { _x => .Go })
+                69 => bloodyui.slider_row(mut v, a.theme, "the_slider_row", "Name", 0.5, bloodyui.SliderRowOptions {}, bloodyui.SliderRowState {}, { move _x => .Go })
+                70 => bloodyui.split(mut v, a.theme, "the_split", .Left, bloodyui.PaneState {}, { _x => .Go }, { mut v => v.text("in_split_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_split_2", "Inside", ui.StyleId.none()) })
+                71 => bloodyui.tags_input(mut v, a.theme, "the_tags_input", bloodyui.Field { label: "Name" }, bloodyui.TagsState {}, 200.0, { move _x => .Go })
+                72 => bloodyui.text_area(mut v, a.theme, "the_text_area", bloodyui.Field { label: "Name" }, bloodyui.TextAreaState.of("Ada"), 200.0, bloodyui.TextAreaRows {}, { move _x => .Go })
+                73 => bloodyui.text(mut v, a.theme, "the_text", "Name", bloodyui.Class {})
+                74 => bloodyui.tile_grid(mut v, a.theme, "the_tile_grid", 2, bloodyui.TileGridOptions {}, bloodyui.TileGridState {}, { mut v, _x0 => v.text("in_tile_grid", "Inside", ui.StyleId.none()) }, { _x => .Go })
+                75 => bloodyui.time_input(mut v, a.theme, "the_time_input", bloodyui.Field { label: "Name" }, bloodyui.TimeState.of(.Some(570), false), { move _x => .Go })
+                76 => bloodyui.toasts(mut v, a.theme, "the_toasts", toasts, { move _x => .Go })
+                77 => bloodyui.tool_strip(mut v, a.theme, "the_tool_strip", "Name", [bloodyui.ToolGroup { tools: [bloodyui.ToolItem { id: 1, label: "One", icon: .AArrowDown }, bloodyui.ToolItem { id: 1, label: "Two", icon: .AArrowDown }] }, bloodyui.ToolGroup { tools: [bloodyui.ToolItem { id: 1, label: "One", icon: .AArrowDown }, bloodyui.ToolItem { id: 1, label: "Two", icon: .AArrowDown }] }], bloodyui.ToolStripOptions {}, bloodyui.ToolStripState {}, { _x => .Go })
+                78 => bloodyui.tool_flyout(mut v, a.theme, "the_tool_flyout", [bloodyui.ToolGroup { tools: [bloodyui.ToolItem { id: 1, label: "One", icon: .AArrowDown }, bloodyui.ToolItem { id: 1, label: "Two", icon: .AArrowDown }] }, bloodyui.ToolGroup { tools: [bloodyui.ToolItem { id: 1, label: "One", icon: .AArrowDown }, bloodyui.ToolItem { id: 1, label: "Two", icon: .AArrowDown }] }], bloodyui.ToolStripOptions {}, strip, { _x => .Go })
+                79 => bloodyui.segmented(mut v, a.theme, "the_segmented", "Name", [bloodyui.Segment { label: "One" }, bloodyui.Segment { label: "Two" }], 1, bloodyui.SegmentedOptions {}, { _x => .Go })
+                80 => bloodyui.toolbar_button(mut v, a.theme, "the_toolbar_button", "Name", .AArrowDown, bloodyui.ToolbarButtonOptions {}, .Go)
+                81 => bloodyui.tree(mut v, a.theme, "the_tree", [bloodyui.TreeItem { id: 1, label: "One" }, bloodyui.TreeItem { id: 1, label: "Two" }], bloodyui.TreeOptions {}, bloodyui.TreeState {}, { move _x => .Go })
+                82 => bloodyui.window_drag_area(mut v, a.theme, "the_window_drag_area", bloodyui.Class {}, { mut v => v.text("in_window_drag_area", "Inside", ui.StyleId.none()) })
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}
