@@ -18,7 +18,7 @@ Hemlock has no licence. So none of its code is in this repository, and the tests
 
 ## Tested
 
-On 28 December 2026, with hemlock `7eccfa0` as a **changed copy**, on Linux: 3 of 3 tests pass with Blood 0.0.25 and with 0.0.26. The outline is 0.0 px off a list row through 60 frames of scrolling and layout shifts.
+On 30 December 2026, with hemlock `7eccfa0` as a **changed copy**, on Linux: 3 of 3 tests pass with Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28. The outline is 0.0 px off a list row through 60 frames of scrolling and layout shifts.
 
 Tested without a window, on `ui`'s own test surface. In the copy, `patch.sh` removes the functions that hemlock exports to C, because those need a permission that we haven't given. So hemlock as published isn't tested.
 

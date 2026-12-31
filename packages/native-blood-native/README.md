@@ -50,7 +50,7 @@ For copies on the phone, the app needs `expo-clipboard`, as for blood-native's o
 
 ## Tested
 
-On 29 December 2026, with blood-native `9784cc1` and rubro `025ac71` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25 and with 0.0.26.
+On 30 December 2026, with blood-native `9784cc1` and rubro `025ac71` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28.
 
 In an app built with our update to blood-native, on Blood 0.0.25, 3 of 3 tests pass: the app works as before, and a touch on its button or on a text copies the line, without the app getting the touch.
 

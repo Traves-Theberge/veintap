@@ -1,6 +1,6 @@
 # Compatibility
 
-Each folder tests one library on Blood 0.0.25 and 0.0.26. Its tests scan source, draw without a screen, pick, and compare
+Each folder tests one library on Blood 0.0.25 and every newer version. Its tests scan source, draw without a screen, pick, and compare
 Veintap's answer with the line found by searching the source text, never with Veintap's own output.
 
 ```sh
@@ -28,32 +28,32 @@ Libraries are pinned by revision with `caps: []`. Options in a library's `copy.s
 
 ## Results
 
-Measured on 29 December 2026, on Blood 0.0.25 and 0.0.26, with the same results on both unless the table says otherwise. "With our update" means the commit of a pull request that we sent to the library and that its author hasn't merged yet.
+Measured on 30 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28, with the same results on all unless the table says otherwise. "With our update" means the commit of a pull request that we sent to the library and that its author hasn't merged yet.
 
 | Library | Revision | How | Every component | Tests | What fails or isn't tested |
 |---|---|---|---|---|---|
-| `ui.kit` | v0.0.25 | as published | 44 of 44 | 6 of 6 | |
-| [SerumUI](https://github.com/rishabhx29/serumui) | `b58c55c` | with [our update](https://github.com/rishabhx29/serumui/pull/5) | 79 of 79 | 7 of 7 | |
-| [PoraUI](https://github.com/Porabuild/PoraUI) | `df12975` | with [our update](https://github.com/Porabuild/PoraUI/pull/24) | 106 of 106 | 7 of 7 | |
+| `ui.kit` | of each version | as published | 44 of 44 | 6 of 6 | |
+| [SerumUI](https://github.com/rishabhx29/serumui) | `003c45e` | as published | 79 of 79 | 7 of 7 | |
+| [PoraUI](https://github.com/Porabuild/PoraUI) | `4fb221b` | as published on 0.0.27 and newer. Before that, `df12975`, with [our update](https://github.com/Porabuild/PoraUI/pull/24) | 106 of 106 | 7 of 7 | |
 | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | `a0a0a76` | as published | 72 of 72 | 5 of 5 | |
 | [bloodmagic](https://github.com/voidfab/bloodmagic), `bm_glass` | `7c10e4e` | as published | 9 of 9 | 5 of 5 | |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | `58c9d4a` | as published | 2 of 2 | 6 of 6 | Charts only paint, so they lead to the app's box around them |
-| [Plasma](https://github.com/zomlit/plasma-ui) | `17a94a4` | with [our update](https://github.com/zomlit/plasma-ui/pull/43) | 79 of 79 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
-| [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published on 0.0.25, changed copy on 0.0.26, in the sandbox, without its window loop | 63 of 64 | 7 of 7 | 3: `picture_ring`. 5: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
+| [Plasma](https://github.com/zomlit/plasma-ui) | `d4a47e9` | as published | 79 of 79 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
+| [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published on 0.0.25, changed copy on newer ones, in the sandbox, without its window loop | 63 of 64 | 7 of 7 | 3: `picture_ring`. 5: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | `0a9a5ed` | with [our update](https://github.com/Ash20pk/pulse-blood/pull/16) | no pages | 3 of 3 | |
 | [bloodcn](https://github.com/dazacode/bloodcn) | `405df53` | with [our update](https://github.com/dazacode/bloodcn/pull/2) | 147 of 147 | 6 of 6 | |
 | [TOTEMui](https://github.com/neiii/blood-totem) | `ab1b8e6` | with our updates | 46 of 46 | 6 of 6 | The 6 functions that only paint lead to the app's box around them |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | `8ed8783` | as published | 56 of 56 | 6 of 6 | |
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
-| [nako-ui](https://github.com/QuillDev/nako-ui) | `e61dc90` | with its own `ui`, in the sandbox; changed copy on 0.0.26 | 24 of 24 | 5 of 5 | `drag_window` and `window_edges` draw nothing |
-| [Vein](https://github.com/jersco/vein), by jersco | `35647d4` | with its own `ui`, in the sandbox, without the overlay | 148 of 150 | 3 of 3 | 3: `move_buttons`. 4: `toasts`. Only on Blood 0.0.25: on 0.0.26 its own `ui` doesn't build |
+| [nako-ui](https://github.com/QuillDev/nako-ui) | `e61dc90` | with its own `ui`, in the sandbox; changed copy from 0.0.26 | 24 of 24 | 5 of 5 | `drag_window` and `window_edges` draw nothing |
+| [Vein](https://github.com/jersco/vein), by jersco | `35647d4` | with its own `ui`, in the sandbox, without the overlay | 148 of 150 | 3 of 3 | 3: `move_buttons`. 4: `toasts`. Only on Blood 0.0.25: from 0.0.26 its own `ui` doesn't build |
 | [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |
 
 A fault of Veintap or a library that a test shows is written down in the test, or in `known.txt` when the whole test
-fails. So a red test is always news. GitHub runs all of this every week, on both versions of Blood.
+fails. So a red test is always news. GitHub runs all of this every week, on all four versions of Blood.
 
-The changed copies of Blood UI Kit and nako-ui on 0.0.26 follow what that version renamed, and give the message type of a few
+The changed copies of Blood UI Kit and nako-ui from 0.0.26 follow what that version renamed, and give the message type of a few
 functions the bound `std.Storable`, because of [a fault in Blood 0.0.26](https://github.com/anomalyco/blood/issues/11549).
 
 The changed copy of ichor renames `ui.motion.X` to `motion.X`, which Blood 0.0.24
@@ -65,7 +65,7 @@ HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and
 |---|---|---|---|
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | `afe99ef` | as published | 5 of 5 browser tests. It has no loops or child components |
 | Oxy, webview | `99cca4e` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
-| [VeinJs](https://github.com/tsiresymila1/vein) | `f0f979e` | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. Its package `react`, which is C, and `.tsx` components are untested |
+| [VeinJs](https://github.com/tsiresymila1/vein) | `f0f979e` | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. From 0.0.27 this version of VeinJs doesn't build. Its package `react`, which is C, and `.tsx` components are untested |
 
 nako-ui and blood-clot have no licence file for their own code, so none of it is copied here.
 
@@ -76,7 +76,7 @@ Libraries with native views or a renderer of their own are tested beside their p
 
 | Library | Revision | How | Result |
 |---|---|---|---|
-| [Vein](https://github.com/atresnjo/vein), by atresnjo | `3fee6eb` | as published on 0.0.26, changed copy on 0.0.25, in its own test host | 140 of 142 components, 13 of 13 tests, with Blood 0.0.25 and 0.0.26. [What fails or isn't tested](../native-vein/README.md) |
+| [Vein](https://github.com/atresnjo/vein), by atresnjo | `3fee6eb` | as published on 0.0.26, changed copy on 0.0.25, in its own test host | 140 of 142 components, 13 of 13 tests, on all four versions. [What fails or isn't tested](../native-vein/README.md) |
 
 ## Known faults of Veintap
 
