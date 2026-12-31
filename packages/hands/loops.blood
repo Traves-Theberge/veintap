@@ -1,0 +1,168 @@
+/// Holds the page's `requestAnimationFrame` loops. This is in the guard: the page asks for frames at any moment, also while the picker
+/// is at work, and needs its answer at once.
+namespace veintap.hands
+
+/// A callback that asked for itself so often is a loop. One that runs once is never held.
+const LOOP_RUNS: f64 = 4.0
+
+struct Window {
+    document: veintap.page.Value
+    window: veintap.page.Value
+    request: veintap.page.Value
+    cancel: veintap.page.Value
+    ask: veintap.page.Value
+    drop: veintap.page.Value
+    before: veintap.page.Value
+    after: veintap.page.Value
+    /// How often a function asked for itself.
+    runs: veintap.page.Value
+    /// What waits for its turn: its number leads to the numbers of the calls around it, and to the function.
+    waiting: veintap.page.Value
+    held: veintap.page.Value
+    /// The numbers that the page knows of what was held, and the new ones.
+    replayed: veintap.page.Value
+    /// The function whose turn it is.
+    turn: Option<veintap.page.Value> = .None
+    is_again: bool = false
+    is_held: bool = false
+    last_held: f64 = 0.0
+}
+
+struct Loops { windows: Vec<Window>, string: veintap.page.Value }
+
+fn Loops.new() -> Loops needs { veintap.page.Page } fails { veintap.page.Thrown } { Loops { windows: [], string: veintap.page.WINDOW.get("String")?.keep() } }
+
+fn made(name: str) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { veintap.page.WINDOW.get(name)?.make([])?.keep() }
+
+/// Minds the loops of these documents, and forgets those of documents that have gone. By document: a frame that loads another
+/// page keeps its window.
+fn Loops.enter(mut l: Loops, documents: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    for i in 0..l.windows.len() {
+        let old = l.windows[i].document
+        if !old.is_there() { continue }
+        let window = old.get("defaultView")?
+        if !window.is_there() || !window.get("document")?.is(old) { l.windows[i].forget() }
+    }
+    for document in documents.items() {
+        let is_known = false
+        for old in l.windows { if old.document.is(document) { is_known = true } }
+        if is_known { continue }
+        let window = document.get("defaultView")?
+        let i = l.windows.len()
+        let own = Window {
+            document: document.keep(), window: window.keep(), request: window.get("requestAnimationFrame")?.keep(), cancel: window.get("cancelAnimationFrame")?.keep()
+            ask: calls.add(.AskFrame(i)), drop: calls.add(.DropFrame(i)), before: calls.add(.BeforeFrame(i)), after: calls.add(.AfterFrame(i))
+            runs: made("WeakMap")?, waiting: made("Map")?, held: made("Map")?, replayed: made("Map")?
+        }
+        window.set("requestAnimationFrame", own.ask)?
+        window.set("cancelAnimationFrame", own.drop)?
+        l.windows.push(own)
+    }
+}
+
+fn Window.forget(mut w: Window) needs { veintap.page.Page } {
+    for value in [w.document, w.window, w.request, w.cancel, w.runs, w.waiting, w.held, w.replayed] { value.forget() }
+    if w.turn is .Some(turn) { turn.forget() }
+    w.turn = .None
+    w.document = veintap.page.NONE
+}
+
+fn Window.is_loop(w: Window, call: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let runs = w.runs.call("get", [call])?
+    runs.is_there() && runs.number() >= LOOP_RUNS
+}
+
+/// The browser itself calls the function, between two calls of ours, so that an error of the page stays the page's.
+fn Window.queue(w: Window, call: veintap.page.Value, known: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let before = w.request.call("call", [w.window, w.before.call("bind", [veintap.page.NONE, call])?])?
+    let id = w.request.call("call", [w.window, call])?
+    let after = w.request.call("call", [w.window, w.after.call("bind", [veintap.page.NONE, call, id, known])?])?
+    let _ = w.waiting.call("set", [id, veintap.page.list([before, after, call])?])?
+    id
+}
+
+fn Window.ask(mut w: Window, call: veintap.page.Value, string: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if w.turn is .Some(turn) {
+        // blood-web makes a new function for each frame of an island, always from the same text.
+        if call.is(turn) || string.call("call", [veintap.page.NONE, call])?.is(string.call("call", [veintap.page.NONE, turn])?) {
+            w.is_again = true
+            if !w.is_held {
+                let runs = w.runs.call("get", [turn])?
+                let _ = w.runs.call("set", [call, veintap.page.number(if runs.is_there() { runs.number() + 1.0 } else { 1.0 })])?
+            }
+        }
+    }
+    if w.is_held && w.is_loop(call)? {
+        w.last_held -= 1.0
+        let id = veintap.page.number(w.last_held)
+        let _ = w.held.call("set", [id, call])?
+        return id
+    }
+    w.queue(call, veintap.page.NONE)?
+}
+
+fn Window.before(mut w: Window, args: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    w.turn = .Some(args.get("0")?.keep())
+    w.is_again = false
+}
+
+fn Window.after(mut w: Window, args: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let call = args.get("0")?
+    if !w.is_again { let _ = w.runs.call("delete", [call])? }
+    if w.turn is .Some(turn) { turn.forget() }
+    w.turn = .None
+    let _ = w.waiting.call("delete", [args.get("1")?])?
+    if args.get("2")?.is_there() { let _ = w.replayed.call("delete", [args.get("2")?])? }
+}
+
+/// Takes back what has not had its turn. Whose turn it is keeps the call after it.
+fn Window.take_back(w: Window, id: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let around = w.waiting.call("get", [id])?
+    if !around.is_there() { return false }
+    if w.turn is .Some(turn) { if turn.is(around.get("2")?) { return true } }
+    for one in [around.get("0")?, id, around.get("1")?] { let _ = w.cancel.call("call", [w.window, one])? }
+    let _ = w.waiting.call("delete", [id])?
+    true
+}
+
+fn Window.drop(w: Window, id: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if w.held.call("delete", [id])?.flag() { return }
+    let next = w.replayed.call("get", [id])?
+    let real = if next.is_there() { next } else { id }
+    if !w.take_back(real)? { let _ = w.cancel.call("call", [w.window, real])? }
+    let _ = w.replayed.call("delete", [id])?
+}
+
+fn Window.hold(mut w: Window) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    w.is_held = true
+    for id in veintap.page.WINDOW.get("Array")?.call("from", [w.waiting.call("keys", [])?])?.items() {
+        let call = w.waiting.call("get", [id])?.get("2")?
+        if !w.is_loop(call)? { continue }
+        if w.turn is .Some(turn) { if turn.is(call) { continue } }
+        if w.take_back(id)? { let _ = w.held.call("set", [id, call])? }
+    }
+}
+
+fn Window.release(mut w: Window) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    w.is_held = false
+    for pair in veintap.page.WINDOW.get("Array")?.call("from", [w.held])?.items() {
+        let id = pair.get("0")?
+        let _ = w.replayed.call("set", [id, w.queue(pair.get("1")?, id)?])?
+    }
+    let _ = w.held.call("clear", [])?
+}
+
+/// Gives the page its own functions back.
+fn Loops.close(mut l: Loops) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    for i in 0..l.windows.len() {
+        let w = l.windows[i]
+        // The window of a page that has gone may belong to another origin now.
+        if !w.document.is_there() || !w.document.get("defaultView")?.is_there() { continue }
+        if w.window.get("requestAnimationFrame")?.is(w.ask) { w.window.set("requestAnimationFrame", w.request)? }
+        if w.window.get("cancelAnimationFrame")?.is(w.drop) { w.window.set("cancelAnimationFrame", w.cancel)? }
+        l.windows[i].document = veintap.page.NONE
+    }
+}
+
+fn Loops.hold(mut l: Loops) needs { veintap.page.Page } fails { veintap.page.Thrown } { for i in 0..l.windows.len() { if l.windows[i].document.is_there() { l.windows[i].hold()? } } }
+fn Loops.release(mut l: Loops) needs { veintap.page.Page } fails { veintap.page.Thrown } { for i in 0..l.windows.len() { if l.windows[i].document.is_there() { l.windows[i].release()? } } }

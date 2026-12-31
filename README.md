@@ -164,7 +164,7 @@ Blood keeps no data about components while an app runs, so Veintap has two ways 
 | [`veintap.html`](packages/html) | Marks the elements of plain `.html` pages |
 | [`veintap.web`](packages/web) | The picker for blood-web pages |
 | [`veintap.embed`](packages/embed) | Finds the source of an element from its keys, for programs with a picker of their own |
-| [`veintap.hands`](packages/hands) | Reads the page's elements for the web picker |
+| [`veintap.hands`](packages/hands) | What the web picker does in the page: elements, pointer and keys, clipboard, freezing |
 | [`veintap.page`](packages/page) | Lets a Blood program use the page it runs in, through one small loader |
 | [`veintap.editor`](packages/editor) | Makes the addresses that open a source in an editor, for the web picker |
 | [`veintap.overlay`](packages/overlay) | The picker for `ui` apps |

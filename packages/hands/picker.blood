@@ -1,0 +1,423 @@
+/// One picker: what `veintap.web` asks for is done here, and what happens in the page is told to it.
+namespace veintap.hands
+
+const HOST_PORT: f64 = 20.0
+const COMMENTS_KEY: str = "veintap-comments"
+const PAGE_STYLE: str = "*{cursor:crosshair!important;touch-action:none!important}"
+// Frames would take the pointer and send its clicks to their own page. Off while we look what is there.
+const FRAME_STYLE: str = "iframe,frame,object,embed{pointer-events:none!important}"
+
+/// Functions that the page gets again and again.
+struct Ours { frame: veintap.page.Value, next: veintap.page.Value, press_end: veintap.page.Value, fill: veintap.page.Value, tried: veintap.page.Value, late: veintap.page.Value, content: veintap.page.Value, opened: veintap.page.Value, unopened: veintap.page.Value, heard: veintap.page.Value, keys: Vec<(str, veintap.page.Value)>, on_window: Vec<(str, veintap.page.Value)>, on_document: Vec<(str, veintap.page.Value)> }
+
+struct Picker {
+    /// What the page's side shares with both programs.
+    shared: veintap.page.Value
+    options: veintap.page.Value
+    is_demo: bool
+    reader: Reader
+    host: veintap.page.Value
+    shadow: veintap.page.Value
+    shield: veintap.page.Value
+    root: veintap.page.Value
+    probe: veintap.page.Value
+    deep_probe: veintap.page.Value
+    probes: veintap.page.Value
+    page_sheet: veintap.page.Value
+    frame_sheet: veintap.page.Value
+    place_sheet: veintap.page.Value
+    guard: veintap.page.Value
+    undo: veintap.page.Value
+    /// Tells every listener at once that the picker has ended.
+    listening: veintap.page.Value
+    signal: veintap.page.Value
+    /// Requests of the picker's program that wait to be read. The page puts them here itself, so none is missed.
+    inbox: veintap.page.Value
+    /// As they were before the page's loops were minded.
+    request: veintap.page.Value
+    cancel: veintap.page.Value
+    entered: veintap.page.Value
+    ours: Ours
+    api: veintap.page.Value = veintap.page.NONE
+    app: veintap.page.Value = veintap.page.NONE
+    sizes: veintap.page.Value = veintap.page.NONE
+    is_watching_loops: bool = false
+    is_frozen: bool = false
+    hovered: Vec<veintap.page.Value> = []
+    is_holding: bool = false
+    is_press_held: bool = false
+    press_timer: f64 = 0.0
+    /// The key event under way.
+    current: veintap.page.Value = veintap.page.NONE
+    pointer: Option<(i64, i64)> = .None
+    prior_focus: veintap.page.Value = veintap.page.NONE
+    bar_pointer: Option<f64> = .None
+    bar_at: Option<(i64, i64, i64)> = .None
+    frame: f64 = 0.0
+    has_moved: bool = false
+    has_scrolled: bool = false
+    tracked: str = ""
+    last_boxes: str = ""
+    is_watching: bool = false
+    is_wide: bool = false
+    is_deep_wide: bool = false
+    state: Vec<str> = []
+    texts: u64 = 0
+    last_text: str = ""
+    questions: Vec<(u64, Question)> = []
+    last_question: u64 = 0
+    jobs: Vec<(u64, Job)> = []
+    last_job: u64 = 0
+    writes: Vec<Write> = []
+}
+
+/// A function that the page calls without this program, so that what it causes finds the program free.
+fn soon(v: veintap.page.Value, name: str, args: [veintap.page.Value]) needs { veintap.page.Page } fails { veintap.page.Thrown } { let _ = veintap.page.WINDOW.call("queueMicrotask", [v.bind(name, args)?])? }
+
+fn integer(n: i64) -> veintap.page.Value needs { veintap.page.Page } { veintap.page.number(n.to_f64()) }
+
+fn Picker.send(mut p: Picker, name: str, data: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !p.app.is_there() { return }
+    let _ = p.app.call("notify", [veintap.page.number(HOST_PORT), veintap.page.number(0.0), veintap.page.text("$name\n$data")]) catch { veintap.page.Thrown { message } => return p.stop(message)? }
+    // Every answer has a header, so an empty one means that an earlier call trapped.
+    if p.app.number_of("lastBytes") == 0.0 { return p.stop("")? }
+    p.drain()?
+}
+
+/// A broken picker must never leave the page unusable.
+fn Picker.stop(mut p: Picker, why: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    p.close()?
+    let _ = veintap.page.WINDOW.get("console")?.call("error", [veintap.page.text("veintap: the picker stopped"), veintap.page.text(why)])?
+}
+
+fn Picker.drain(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    loop {
+        let event = p.inbox.call("shift", [])?
+        if !event.is_there() { break }
+        let detail = event.get("detail")?.text()?
+        let at = detail.find(" ") ?? continue
+        let data = detail[at + 1..detail.len()].clone()
+        p.request(detail[0..at], data)?
+    }
+}
+
+fn Picker.request(mut p: Picker, name: str, data: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match name {
+        "state" => {
+            let state: Vec<str> = []
+            for part in data.split(FIELD) { state.push(part.clone()) }
+            p.state = state
+        }
+        "news" => p.news(data)?
+        "answer" => {
+            let at = data.find(" ") ?? return
+            p.answer(std.num.parse_u64(data[0..at]) ?? 0, data[at + 1..data.len()].clone())?
+        }
+        "style" => {
+            let sheet = veintap.page.WINDOW.get("CSSStyleSheet")?.make([])?
+            let _ = sheet.call("replaceSync", [veintap.page.text(data)])?
+            p.shadow.set("adoptedStyleSheets", veintap.page.list([sheet, p.place_sheet])?)?
+        }
+        "hold" => p.hold(data == "1")?
+        "loops" => {
+            p.is_watching_loops = true
+            p.enter_frames()?
+        }
+        "freeze" => p.freeze(data == "1")?
+        "eat" => if p.current.is_there() {
+            let _ = p.current.call("preventDefault", [])?
+            let _ = p.current.call("stopImmediatePropagation", [])?
+        }
+        "hit" => {
+            let n = numbers_in(data)
+            let found = p.reader.beneath(n[0] + p.reader.x, n[1] + p.reader.y)?
+            let text = p.reader.candidates(found)?
+            p.send("candidates", text)?
+        }
+        "walk" => {
+            let words = data.split(",")
+            let found = p.reader.beside(words[0], if words.len() > 1 { words[1] } else { "" })?
+            let text = p.reader.candidates(found)?
+            p.send("candidates", text)?
+        }
+        "scan" => {
+            let n = numbers_in(data)
+            let text = p.reader.scan(n[0], n[1], n[2], n[3])?
+            p.send("candidates", text)?
+        }
+        "inspect" => {
+            let text = p.reader.describe_all(data)?
+            p.send("elements", text)?
+        }
+        "track" => {
+            if data == p.tracked { return }
+            p.tracked = data.clone()
+            p.last_boxes = ""
+            p.reader.track(data)?
+            if !data.is_empty() { p.watch_frames()? }
+        }
+        "copy" => p.copy_text(data)?
+        "open" => p.open(data)?
+        "focus" => p.focus(data)?
+        "restore" => p.restore_focus()?
+        "size" => {
+            let id = data.split(",")[0]
+            let el = p.shadow.call("getElementById", [veintap.page.text(id)])?
+            if !el.is_there() { return }
+            let (wide, high) = (el.number_of("offsetWidth").to_i64(), el.number_of("offsetHeight").to_i64())
+            if "$id,$wide,$high" != data { p.send("size", "$id$FIELD$wide$FIELD$high")? }
+        }
+        "keep" => p.keep_comments(data)?
+        "reveal" => {
+            let el = p.reader.followed(data)?
+            if el.is_there() { let _ = el.call("scrollIntoView", [veintap.page.object([("block", veintap.page.text("nearest")), ("behavior", veintap.page.text("smooth"))])?])? }
+        }
+        "capture" => if p.bar_pointer is .Some(id) { let _ = try p.capture(id) }
+        _ => {}
+    }
+}
+
+fn Picker.capture(p: Picker, id: f64) needs { veintap.page.Page } fails { veintap.page.Thrown } { let _ = p.shadow.call("getElementById", [veintap.page.text("bar")])?.call("setPointerCapture", [veintap.page.number(id)])? }
+
+/// Four, whatever the text says.
+fn numbers_in(words: str) -> [f64; 4] {
+    let out: [f64; 4] = [0.0; 4]
+    let parts = words.split(",")
+    for i in 0..std.num.min<u64>(parts.len(), 4) { out[i] = (std.num.parse_i64(parts[i]) ?? 0).to_f64() }
+    out
+}
+
+fn Picker.hold(mut p: Picker, is_on: bool) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    p.is_holding = is_on
+    if is_on {
+        if !p.is_demo {
+            let _ = p.page_sheet.call("replaceSync", [veintap.page.text(PAGE_STYLE)])?
+            let sheets = veintap.page.WINDOW.get("document")?.get("adoptedStyleSheets")?
+            if !sheets.call("includes", [p.page_sheet])?.flag() { let _ = sheets.call("push", [p.page_sheet, p.frame_sheet])? }
+        }
+        p.raise()?
+        if p.pointer.is_some() {
+            p.has_moved = true
+            p.schedule()?
+        }
+        return
+    }
+    p.texts += 1
+    undress(p.shared)?
+    p.reader.forget()?
+}
+
+fn Picker.freeze(mut p: Picker, is_on: bool) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if is_on { p.enter_frames()? }
+    let_go(p.undo)?
+    let hovered = std.mem.take(mut p.hovered)
+    if p.is_frozen { p.tell_left(hovered)? }
+    for el in hovered { el.forget() }
+    if is_on {
+        let found = hold_still(p.host, p.guard, p.undo) catch {
+            veintap.page.Thrown { message } => {
+                let_go(p.undo)?
+                warn("the page can't be held still: $message")?
+                let none: Vec<veintap.page.Value> = []
+                none
+            }
+        }
+        for el in found { p.hovered.push(el.keep()) }
+    }
+    p.is_frozen = is_on
+    let _ = p.guard.call("still", [veintap.page.flag(is_on)])?
+    let _ = p.shield.get("classList")?.call("toggle", [veintap.page.text("on"), veintap.page.flag(is_on)])?
+}
+
+/// The shield kept it from the page that the pointer left these, so their tooltips would stay.
+fn Picker.tell_left(p: Picker, hovered: [veintap.page.Value]) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let now = veintap.page.NONE
+    if p.pointer is .Some((x, y)) {
+        let found = p.reader.beneath(x.to_f64() + p.reader.x, y.to_f64() + p.reader.y)?
+        if found.len() > 0 { now = found[0] }
+    }
+    let stays = veintap.page.WINDOW.get("Set")?.make([])?
+    let up = now
+    while up.is_there() {
+        let _ = stays.call("add", [up])?
+        up = p.reader.parent(up)?
+    }
+    let left: Vec<veintap.page.Value> = []
+    for i in 0..hovered.len() {
+        let el = hovered[hovered.len() - 1 - i]
+        if el.get("isConnected")?.flag() && !stays.call("has", [el])?.flag() { left.push(el) }
+    }
+    if left.len() == 0 { return }
+    for (kind, name) in [("PointerEvent", "pointer"), ("MouseEvent", "mouse")] {
+        let class = veintap.page.WINDOW.get(kind)?
+        let out = veintap.page.object([("bubbles", veintap.page.flag(true)), ("cancelable", veintap.page.flag(true)), ("composed", veintap.page.flag(true)), ("relatedTarget", now)])?
+        soon(left[0], "dispatchEvent", [class.make([veintap.page.text("${name}out"), out])?])?
+        for el in left { soon(el, "dispatchEvent", [class.make([veintap.page.text("${name}leave"), veintap.page.object([("relatedTarget", now)])?])?])? }
+    }
+}
+
+/// The top layer puts the picker above the page's dialogs and popovers; the last one shown is on top.
+fn Picker.raise(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !p.host.get("isConnected")?.flag() { let _ = veintap.page.WINDOW.get("document")?.get("documentElement")?.call("append", [p.host])? }
+    p.reader.place()?
+    if !p.is_demo { let _ = try p.show_on_top() }
+}
+
+fn Picker.show_on_top(p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.host.call("matches", [veintap.page.text(":popover-open")])?.flag() { let _ = p.host.call("hidePopover", [])? }
+    let _ = p.host.call("showPopover", [])?
+}
+
+// While something is drawn, every frame measures last: after the page's frame callbacks and layout, and just before the browser
+// paints. Only a resize observer runs there, so a box of ours changes its size in each frame. The deeper box gives a second
+// look, after resize observers of the page.
+fn Picker.watch_frames(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.is_watching { return }
+    p.is_watching = true
+    let _ = p.probes.call("observe", [p.probe])?
+    let _ = p.probes.call("observe", [p.deep_probe])?
+    let _ = p.next_frame(p.ours.next)?
+}
+
+fn Picker.next_frame(p: Picker, callback: veintap.page.Value) -> f64 needs { veintap.page.Page } fails { veintap.page.Thrown } { p.request.call("call", [veintap.page.WINDOW, callback])?.number() }
+
+fn widen(el: veintap.page.Value, is_wide: bool) needs { veintap.page.Page } fails { veintap.page.Thrown } { let _ = el.get("style")?.call("setProperty", [veintap.page.text("width"), veintap.page.text(if is_wide { "2px" } else { "1px" })])? }
+
+fn Picker.on_next(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    p.is_watching = !p.tracked.is_empty() && p.app.is_there()
+    if !p.is_watching {
+        let _ = p.probes.call("disconnect", [])?
+        return
+    }
+    p.is_wide = !p.is_wide
+    widen(p.probe, p.is_wide)?
+    let _ = p.next_frame(p.ours.next)?
+}
+
+fn Picker.on_probed(mut p: Picker, entries: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !p.tracked.is_empty() {
+        let boxes = p.reader.boxes(p.tracked)?
+        if boxes != p.last_boxes {
+            p.last_boxes = boxes.clone()
+            p.send("boxes", boxes)?
+        }
+    }
+    for entry in entries.items() {
+        if entry.get("target")?.is(p.probe) {
+            p.is_deep_wide = !p.is_deep_wide
+            return widen(p.deep_probe, p.is_deep_wide)?
+        }
+    }
+}
+
+/// Pointer moves and scrolls arrive faster than frames; only the newest matters.
+fn Picker.schedule(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } { if p.frame == 0.0 { p.frame = p.next_frame(p.ours.frame)? } }
+
+fn Picker.pull_bar(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.bar_at is .Some((x, y, time)) {
+        p.bar_at = .None
+        p.send("pull", "$x$FIELD$y$FIELD$time")?
+    }
+}
+
+fn Picker.on_frame(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    p.frame = 0.0
+    p.pull_bar()?
+    if !p.is_holding { return }
+    if p.has_moved { if p.pointer is .Some((x, y)) { p.send("move", "$x$FIELD$y")? } }
+    if p.has_scrolled { p.send("scroll", "")? }
+    p.has_moved = false
+    p.has_scrolled = false
+}
+
+fn active(tree: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { tree.get("activeElement")? }
+
+fn Picker.focus(mut p: Picker, selector: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.is_demo { return }
+    if !p.prior_focus.is_there() {
+        let now = active(veintap.page.WINDOW.get("document")?)?
+        p.prior_focus = (if now.is(p.host) { active(p.shadow)? } else { now }).keep()
+    }
+    let el = p.shadow.call("querySelector", [veintap.page.text(selector)])?
+    if el.is_there() { p.give_focus(el)? }
+}
+
+/// While the page is held still, it hears nothing of this. Otherwise it does, and what it does then must find this program free.
+fn Picker.give_focus(p: Picker, el: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let quietly = veintap.page.object([("preventScroll", veintap.page.flag(true))])?
+    if p.is_frozen { let _ = el.call("focus", [quietly])? } else { soon(el, "focus", [quietly])? }
+}
+
+fn Picker.restore_focus(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let document = veintap.page.WINDOW.get("document")?
+    let now = active(document)?
+    if (now.is(p.host) || now.is(document.get("body")?)) && p.prior_focus.is_there() && p.prior_focus.get("focus")?.is_there() { p.give_focus(p.prior_focus)? }
+    p.prior_focus.forget()
+    p.prior_focus = veintap.page.NONE
+}
+
+/// An address on this server is its own "open in editor" request; any other is a link to an editor.
+fn Picker.open(p: Picker, url: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if url.starts_with("/") {
+        let _ = veintap.page.WINDOW.call("fetch", [veintap.page.text(url)])?.call("then", [p.ours.opened.call("bind", [veintap.page.NONE, veintap.page.text(url)])?, p.ours.unopened.call("bind", [veintap.page.NONE, veintap.page.text(url)])?])?
+        return
+    }
+    let link = veintap.page.WINDOW.get("document")?.call("createElement", [veintap.page.text("a")])?
+    link.set("href", veintap.page.text(url))?
+    let small = url.lower()
+    if small.starts_with("http:") || small.starts_with("https:") {
+        link.set("target", veintap.page.text("_blank"))?
+        link.set("rel", veintap.page.text("noopener noreferrer"))?
+    }
+    let _ = link.call("click", [])?
+}
+
+fn Picker.not_opened(mut p: Picker, url: str, reason: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    warn("couldn't open $url: $reason")?
+    p.send("openfailed", "")?
+}
+
+/// For this tab only. A page without storage, such as a sandboxed frame, keeps them while it is open.
+fn Picker.keep_comments(mut p: Picker, text: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let end = text.find("\n") ?? text.len()
+    let places = p.reader.keep(text[0..end])?
+    let _ = try store(text, places)
+}
+
+fn store(text: str, places: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let storage = veintap.page.WINDOW.get("sessionStorage")?
+    if text.ends_with("\n") {
+        let _ = storage.call("removeItem", [veintap.page.text(COMMENTS_KEY)])?
+        return
+    }
+    let json = veintap.page.WINDOW.get("JSON")?
+    let saved = json.call("parse", [veintap.page.text(places)])?
+    saved.set("text", veintap.page.text(text))?
+    let _ = storage.call("setItem", [veintap.page.text(COMMENTS_KEY), json.call("stringify", [saved])?])?
+}
+
+/// The comments of this tab from before the page was loaded. Their elements are looked for once they are needed.
+fn Picker.restore_comments(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let saved = veintap.page.WINDOW.get("JSON")?.call("parse", [veintap.page.WINDOW.get("sessionStorage")?.call("getItem", [veintap.page.text(COMMENTS_KEY)])?])?
+    if !saved.is_there() { return }
+    p.reader.restore(saved)?
+    p.send("kept", saved.get("text")?.text()?)?
+}
+
+fn Picker.close(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    unhook(p.api)?
+    let _ = p.listening.call("abort", [])?
+    if p.sizes.is_there() { let _ = p.sizes.call("disconnect", [])? }
+    if p.frame != 0.0 { let _ = p.cancel.call("call", [veintap.page.WINDOW, veintap.page.number(p.frame)])? }
+    p.hold(false)?
+    p.freeze(false)?
+    let _ = p.guard.call("close", [])?
+    p.is_press_held = false
+    let closing = p.app
+    p.app = veintap.page.NONE
+    p.shared.set("app", veintap.page.NONE)?
+    if closing.is_there() { let _ = try closing.call("close", []) }
+    let left = std.mem.take(mut p.questions)
+    for (_, question) in left { p.settle(question, "")? }
+    let _ = p.host.call("remove", [])?
+}

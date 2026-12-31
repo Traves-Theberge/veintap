@@ -45,8 +45,6 @@ fn Names.new() -> Names needs { veintap.page.Page } fails { veintap.page.Thrown 
 
 struct Reader {
     names: Names
-    /// What this shares with the picker's script. It reads `x` and `y`, the origin.
-    given: veintap.page.Value
     host: veintap.page.Value
     /// What the picker is kept to, or none.
     scope: veintap.page.Value
@@ -75,13 +73,10 @@ struct Reader {
     kept: Vec<(u64, Anchor)> = []
 }
 
-fn Reader.new(given: veintap.page.Value) -> Reader needs { veintap.page.Page } fails { veintap.page.Thrown } {
-    given.set("x", veintap.page.number(0.0))?
-    given.set("y", veintap.page.number(0.0))?
+fn Reader.new(host: veintap.page.Value, scope: veintap.page.Value, shield: veintap.page.Value, frame_sheet: veintap.page.Value, place_sheet: veintap.page.Value) -> Reader needs { veintap.page.Page } fails { veintap.page.Thrown } {
     Reader {
-        names: Names.new()?, given: given.keep(), host: given.get("host")?.keep(), scope: given.get("scope")?.keep(), document: veintap.page.WINDOW.get("document")?.keep()
-        style_of: veintap.page.WINDOW.get("getComputedStyle")?.keep(), place_sheet: given.get("placeSheet")?.keep(), frame_sheet: given.get("frameSheet")?.keep()
-        shield: given.get("shield")?.keep(), wholes: veintap.page.text(WHOLES).keep(), ignored: veintap.page.text("data-veintap-ignore").keep()
+        names: Names.new()?, host, scope: scope.keep(), document: veintap.page.WINDOW.get("document")?.keep(), style_of: veintap.page.WINDOW.get("getComputedStyle")?.keep(), place_sheet, frame_sheet
+        shield, wholes: veintap.page.text(WHOLES).keep(), ignored: veintap.page.text("data-veintap-ignore").keep()
         visibility: veintap.page.object([("visibilityProperty", veintap.page.flag(true))])?.keep(), ids: veintap.page.WINDOW.get("WeakMap")?.make([])?.keep(), elements: veintap.page.WINDOW.get("Map")?.make([])?.keep()
     }
 }
@@ -219,8 +214,6 @@ fn Reader.place(mut r: Reader) needs { veintap.page.Page } fails { veintap.page.
     r.x = x
     r.y = y
     r.zoom = zoom
-    r.given.set("x", veintap.page.number(x))?
-    r.given.set("y", veintap.page.number(y))?
     let _ = r.place_sheet.call("replaceSync", [veintap.page.text(":host{transform:translate(${x}px,${y}px)!important;zoom:${1.0 / zoom}!important}")])?
 }
 

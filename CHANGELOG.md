@@ -19,7 +19,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Changed
 
-- The web picker reads the page's elements with a program in Blood, `hands.wasm`, instead of JavaScript. `veintap` puts it and `page.js` in your folder with the other files. If you serve the files yourself, copy these two as well.
+- The web picker is all in Blood: a second program, `hands.wasm`, uses the page instead of JavaScript. What is left of `veintap.js` only starts it. `veintap` puts `hands.wasm` and `page.js` in your folder with the other files. If you serve the files yourself, copy these two as well.
 - When picking was started to comment, it goes on after each comment, so that the next one can follow. Escape ends it.
 - On web pages, a drag around a group, such as a row of buttons or the squares of a board, copies each of them and not the container around them. A card with a title and a text stays one element. A small drag inside an element takes that element instead of nothing.
 - What a drag will take is outlined before you let go.

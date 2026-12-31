@@ -1,0 +1,134 @@
+/// How a picker begins.
+namespace veintap.hands
+
+fn div(parent: veintap.page.Value, class: str) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let el = parent.call("appendChild", [veintap.page.WINDOW.get("document")?.call("createElement", [veintap.page.text("div")])?])?
+    if !class.is_empty() { el.set("className", veintap.page.text(class))? }
+    el.keep()
+}
+
+fn sheet(css: str) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out = made("CSSStyleSheet")?
+    let _ = out.call("replaceSync", [veintap.page.text(css)])?
+    out
+}
+
+fn callbacks_of(events: [str], callback: veintap.page.Value) -> Vec<(str, veintap.page.Value)> {
+    let out: Vec<(str, veintap.page.Value)> = []
+    for event in events { out.push((event.clone(), callback)) }
+    out
+}
+
+/// The page's own picker takes what a person does, and the whole window. A demo takes only what a script does, stays inside
+/// `scope`, and gives the text to `onCopy` instead of the clipboard.
+fn Picker.new(shared: veintap.page.Value, options: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) -> Option<Picker> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let document = veintap.page.WINDOW.get("document")?
+    let is_demo = options.get("isDemo")?.flag()
+    let name = if is_demo { "veintap-demo" } else { "veintap-picker" }
+    // A second start gets the first one's picker.
+    if document.call("querySelector", [veintap.page.text(name)])?.is_there() {
+        let first = veintap.page.WINDOW.get("__VEINTAP__")?
+        answer(shared, if is_demo || !first.is_there() { veintap.page.NULL } else { first })?
+        return .None
+    }
+    let host = document.call("createElement", [veintap.page.text(name)])?.keep()
+    let shadow = host.call("attachShadow", [veintap.page.object([("mode", veintap.page.text("open"))])?])?.keep()
+    // While the page is held, this lies under our panels and takes the pointer, so that nothing is hovered.
+    let shield = div(shadow, "shield")?
+    let root = div(shadow, "")?
+    let probe = div(shadow, "probe")?
+    let deep_probe = div(div(probe, "")?, "")?
+    let page_sheet = sheet("")?
+    let frame_sheet = sheet(FRAME_STYLE)?
+    let place_sheet = sheet("")?
+    let undo = made("Array")?
+    let inbox = made("Array")?
+    let listening = made("AbortController")?
+    let entered = made("WeakSet")?
+    let _ = entered.call("add", [document])?
+    for (field, value) in [("host", host), ("pageSheet", page_sheet), ("frameSheet", frame_sheet), ("undo", undo), ("listening", listening)] { shared.set(field, value)? }
+    let keys = callbacks_of(["keydown"], calls.add(.KeyDown))
+    keys.push(("keyup", calls.add(.KeyUp)))
+    let guard = shared.get("guard")?.keep()
+    for (field, value) in [("host", host), ("shield", shield), ("signal", listening.get("signal")?), ("isDemo", veintap.page.flag(is_demo))] { guard.set(field, value)? }
+    let ours = Ours {
+        frame: calls.add(.Frame), next: calls.add(.Next), press_end: calls.add(.PressEnd), fill: calls.add(.Fill), tried: calls.add(.Tried), late: calls.add(.Late)
+        content: calls.add(.Content), opened: calls.add(.Opened), unopened: calls.add(.Unopened), heard: calls.add(.Heard), keys
+        on_window: callbacks_of(["blur"], calls.add(.WindowBlur)), on_document: callbacks_of(["copy"], calls.add(.PageCopy))
+    }
+    ours.on_document.push(("load", calls.add(.FrameLoad)))
+    listen(shield, "wheel", calls.add(.Wheel), veintap.page.object([("passive", veintap.page.flag(false))])?)?
+    // The page puts a request in the list even while this program is at work, and then wakes it.
+    let _ = root.call("addEventListener", [veintap.page.text("bw-port"), inbox.bind("push", [])?])?
+    let _ = root.call("addEventListener", [veintap.page.text("bw-port"), calls.add(.Arrived)])?
+    let api = api(host, mut calls)?.keep()
+    shared.set("api", api)?
+    if is_demo {
+        // Out of reach for the visitor's pointer, keyboard and screen reader; scripts still reach it.
+        let _ = host.call("setAttribute", [veintap.page.text("inert"), veintap.page.text("")])?
+        let _ = host.call("setAttribute", [veintap.page.text("data-veintap-ignore"), veintap.page.text("")])?
+    } else { let _ = host.call("setAttribute", [veintap.page.text("popover"), veintap.page.text("manual")])? }
+    let _ = document.get("documentElement")?.call("append", [host])?
+    .Some(Picker {
+        shared: shared.keep(), options: options.keep(), is_demo, reader: Reader.new(host, options.get("scope")?, shield, frame_sheet, place_sheet)?, host, shadow, shield, root, probe, deep_probe
+        probes: veintap.page.WINDOW.get("ResizeObserver")?.make([calls.add(.Probed)])?.keep(), page_sheet, frame_sheet, place_sheet, guard, undo, listening
+        signal: listening.get("signal")?.keep(), inbox, request: veintap.page.WINDOW.get("requestAnimationFrame")?.keep(), cancel: veintap.page.WINDOW.get("cancelAnimationFrame")?.keep(), entered, ours, api
+    })
+}
+
+/// What `start` of `js/veintap.js` waits for.
+fn answer(shared: veintap.page.Value, value: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } { let _ = shared.call("done", [value])? }
+
+fn address(given: veintap.page.Value, otherwise: str, base: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let is_given = given.flag()
+    veintap.page.WINDOW.get("URL")?.make([if is_given { given } else { veintap.page.text(otherwise) }, if is_given { veintap.page.WINDOW.get("document")?.get("baseURI")? } else { base }])?.get("href")?
+}
+
+/// Loading a second copy of blood-dom would mount the page's islands twice, so use the page's own.
+fn Picker.load(p: Picker, mut calls: veintap.page.Callbacks<Msg>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let base = p.shared.get("base")?
+    let runtime = p.options.get("runtime")?
+    let own = veintap.page.WINDOW.get("document")?.call("querySelector", [veintap.page.text("script[type=\"module\"][src*=\"blood-dom\"]")])?
+    let at = if !runtime.flag() && own.is_there() && own.get("src")?.flag() { own.get("src")? } else { address(runtime, "blood-dom.min.js", base)? }
+    let _ = veintap.page.load(at.text()?)?.call("then", [calls.add(.Loaded)])?.call("then", [calls.add(.Mounted), calls.add(.Failed)])?
+}
+
+fn Picker.mount(p: Picker, module: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let options = veintap.page.object([("state", veintap.page.text(p.option_lines()?))])?
+    module.call("mountWasm", [address(p.options.get("wasm")?, "veintap.wasm", p.shared.get("base")?)?, p.root, options])?
+}
+
+fn Picker.on_mounted(mut p: Picker, app: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    p.app = app.keep()
+    p.shared.set("app", app)?
+    p.raise()?
+    p.listen_to_page(mut calls)?
+    if !p.is_demo {
+        let _ = try p.restore_comments()
+        veintap.page.WINDOW.set("__VEINTAP__", p.api)?
+        tell("init", p.api)?
+    }
+    answer(p.shared, p.api)?
+}
+
+fn Picker.fail(p: Picker, why: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = p.host.call("remove", [])?
+    let _ = veintap.page.WINDOW.get("console")?.call("error", [veintap.page.text("veintap: the picker did not start"), veintap.page.text(why)])?
+    answer(p.shared, veintap.page.NULL)?
+}
+
+@derive(Copy)
+enum Outer { Nobody, Here(veintap.page.Value), Coming(veintap.page.Value) }
+
+/// In a frame of a page that has the picker, that one also picks here.
+fn outer_picker(base: veintap.page.Value) -> Outer needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let window = veintap.page.WINDOW
+    while !window.is(window.get("parent")?) {
+        window = window.get("parent")?
+        let found = window.get("__VEINTAP__")?
+        if found.is_there() { return .Here(found) }
+        if window.get("__VEINTAP_DISABLED__")?.flag() { continue }
+        for script in window.get("document")?.get("scripts")?.items() { if script.get("src")?.is(base) { return .Coming(window) } }
+    }
+    .Nobody
+}

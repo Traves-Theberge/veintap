@@ -1,0 +1,46 @@
+/// The picker's second program. It is never at work when the page does something, so it does what can't wait: it answers when
+/// the page asks for a frame, keeps events from the page while that is held still, and cleans up when the picker has crashed.
+namespace veintap.hands
+
+struct Guard {
+    loops: Loops
+    /// Shared with the picker, which sets `host`, `shield`, `signal` and `isDemo`.
+    shared: veintap.page.Value
+    look: veintap.page.Value
+    is_still: bool = false
+}
+
+fn Guard.new(shared: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) -> Guard needs { veintap.page.Page } fails { veintap.page.Thrown } { Guard { loops: Loops.new()?, shared: shared.keep(), look: calls.add(.Look) } }
+
+/// Listens to what the pointer and the focus do in this window.
+fn Guard.listen(g: Guard, window: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let options = how(g.shared.get("signal")?, false)?
+    for event in LOOKS { listen(window, event, g.look, options)? }
+}
+
+/// What they do while picking is not meant for the page.
+fn Guard.on_look(g: Guard, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !g.is_still || event.get("isTrusted")?.flag() == g.shared.get("isDemo")?.flag() || event.get("target")?.is(event.get("currentTarget")?) { return }
+    if is_of(event, g.shared.get("host")?, g.shared.get("shield")?)? { return }
+    let _ = event.call("stopImmediatePropagation", [])?
+}
+
+/// A broken picker must never leave the page unusable.
+fn Guard.rescue(mut g: Guard, shared: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let listening = shared.get("listening")?
+    if listening.is_there() { let _ = listening.call("abort", [])? }
+    undress(shared)?
+    let undo = shared.get("undo")?
+    while undo.is_there() {
+        let step = undo.call("pop", [])?
+        if !step.is_there() { break }
+        // This program is at work, so it lets its own loops go on itself.
+        if step.get("0")?.text()? == "loops" { g.loops.release()? } else { undo_step(step) catch { veintap.page.Thrown { message } => warn("a part of the page may stay still: $message")? } }
+    }
+    g.loops.close()?
+    unhook(shared.get("api")?)?
+    let host = shared.get("host")?
+    if host.is_there() { let _ = host.call("remove", [])? }
+    let app = shared.get("app")?
+    if app.is_there() { let _ = app.call("close", [])? }
+}

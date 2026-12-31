@@ -1,0 +1,164 @@
+/// The clipboard, and what a script asks for.
+namespace veintap.hands
+
+/// Who waits for an answer of the picker's program.
+@derive(Copy)
+enum Question { Text(veintap.page.Value), Source(veintap.page.Value), Copy(veintap.page.Value, veintap.page.Value) }
+
+/// Who waits for a text of the page's `getContent`, or for the clipboard.
+@derive(Copy)
+enum For { Picking(u64), Script(veintap.page.Value) }
+
+struct Job { text: str, who: For }
+
+struct Write { text: str, who: For, is_filled: bool }
+
+/// The promise's `resolve` is kept until `settle`.
+fn promise() -> (veintap.page.Value, veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let made = veintap.page.WINDOW.get("Promise")?.call("withResolvers", [])?
+    (made.get("promise")?, made.get("resolve")?.keep())
+}
+
+fn resolve(waiting: veintap.page.Value, value: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = waiting.call("call", [veintap.page.NONE, value])?
+    waiting.forget()
+}
+
+/// A script's question. The answer comes at once, or after the call into Blood that is under way.
+fn Picker.ask(mut p: Picker, name: str, list: [veintap.page.Value], question: Question) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    p.last_question += 1
+    let id = p.last_question
+    p.questions.push((id, question))
+    let what = "$id\n"
+    for i in 0..list.len() {
+        if i > 0 { what.push(RECORD) }
+        what.push(p.reader.describe(p.reader.id_of(list[i])?)?)
+    }
+    p.send(name, what)?
+    if !p.app.is_there() { p.answer(id, "")? }
+}
+
+fn Picker.answer(mut p: Picker, id: u64, text: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let left: Vec<(u64, Question)> = []
+    let found: Option<Question> = .None
+    for (one, question) in p.questions { if one == id { found = .Some(question) } else { left.push((one, question)) } }
+    p.questions = left
+    if found is .Some(question) { p.settle(question, text)? }
+}
+
+fn Picker.settle(mut p: Picker, question: Question, text: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match question {
+        .Text(waiting) => resolve(waiting, veintap.page.text(text))?
+        .Source(waiting) => {
+            let source = source_of(text.split(PART))?
+            resolve(waiting, if source.is_there() { source } else { veintap.page.NULL })?
+        }
+        .Copy(waiting, list) => {
+            if text.is_empty() || !p.content(list, text, .Script(waiting))? { p.write(text, .Script(waiting))? }
+            list.forget()
+        }
+    }
+}
+
+/// Asks the page's `getContent` for another text, if there is one.
+fn Picker.content(mut p: Picker, list: veintap.page.Value, text: str, who: For) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !p.options.get("getContent")?.flag() { return false }
+    p.last_job += 1
+    p.jobs.push((p.last_job, Job { text: text.clone(), who }))
+    // The page's function runs once this program is done.
+    let promise = veintap.page.WINDOW.get("Promise")?
+    let asked = promise.call("resolve", [])?.call("then", [p.options.bind("getContent", [list, veintap.page.text(text)])?])?
+    let _ = promise.call("allSettled", [veintap.page.list([asked, veintap.page.number(p.last_job.to_f64())])?])?.call("then", [p.ours.content])?
+    true
+}
+
+fn Picker.on_content(mut p: Picker, results: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let id = results.get("1")?.number_of("value").to_u64()
+    let left: Vec<(u64, Job)> = []
+    let found: Option<Job> = .None
+    for (one, job) in p.jobs { if one == id { found = .Some(job.clone()) } else { left.push((one, job.clone())) } }
+    p.jobs = left
+    let job = found ?? return
+    // Picking ended meanwhile, so nothing may be written any more.
+    if job.who is .Picking(mine) { if mine != p.texts { return } }
+    let result = results.get("0")?
+    if result.get("status")?.text()? == "rejected" {
+        warn("getContent failed: ${result.get("reason")?.text()?}")?
+        return p.written(job.who, false)?
+    }
+    let value = result.get("value")?
+    let text = if value.is_there() { value.text()? } else { job.text }
+    if job.who is .Picking(_) { p.last_text = text.clone() }
+    p.write(text, job.who)?
+}
+
+fn Picker.copy_text(mut p: Picker, text: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    p.texts += 1
+    p.last_text = text.clone()
+    let who: For = .Picking(p.texts)
+    if p.options.get("getContent")?.flag() {
+        let list = veintap.page.list(p.elements_of(p.field(4))?)?
+        let _ = p.content(list, text, who)?
+    } else { p.write(text, who)? }
+}
+
+fn Picker.written(mut p: Picker, who: For, is_written: bool) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match who {
+        .Picking(_) => p.send("copied", bit(is_written))?
+        .Script(waiting) => resolve(waiting, veintap.page.flag(is_written))?
+    }
+}
+
+fn Picker.write(mut p: Picker, text: str, who: For) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if text.is_empty() || !p.app.is_there() { return p.written(who, false)? }
+    p.writes.push(Write { text: text.clone(), who, is_filled: false })
+    if p.writes.len() == 1 { p.begin_write()? }
+}
+
+/// `copy` events reach us first (window, capture), so the page can neither read nor change the text. This path also works on
+/// plain http; the async API needs a secure context. The browser runs it once this program is done, or we would not hear the event.
+fn Picker.begin_write(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let text = veintap.page.text(p.writes[0].text)
+    let run = if p.is_demo {
+        if !p.options.get("onCopy")?.is_there() { return p.end_write(true)? }
+        p.options.bind("onCopy", [text])?
+    } else {
+        let _ = veintap.page.WINDOW.call("addEventListener", [veintap.page.text("copy"), p.ours.fill, veintap.page.flag(true)])?
+        veintap.page.WINDOW.get("document")?.bind("execCommand", [veintap.page.text("copy")])?
+    }
+    let promise = veintap.page.WINDOW.get("Promise")?
+    let tried = promise.call("resolve", [])?.call("then", [run])?
+    let _ = promise.call("allSettled", [veintap.page.list([tried])?])?.call("then", [p.ours.tried])?
+}
+
+fn Picker.on_fill(mut p: Picker, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.writes.len() == 0 { return }
+    eat(event)?
+    let _ = event.get("clipboardData")?.call("setData", [veintap.page.text("text/plain"), veintap.page.text(p.writes[0].text)])?
+    p.writes[0].is_filled = true
+}
+
+fn Picker.on_tried(mut p: Picker, results: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.writes.len() == 0 { return }
+    let result = results.get("0")?
+    let is_done = result.get("status")?.text()? == "fulfilled"
+    if p.is_demo { return p.end_write(is_done && !result.get("value")?.is(veintap.page.flag(false)))? }
+    let _ = veintap.page.WINDOW.call("removeEventListener", [veintap.page.text("copy"), p.ours.fill, veintap.page.flag(true)])?
+    if is_done && result.get("value")?.flag() && p.writes[0].is_filled { return p.end_write(true)? }
+    p.write_late(p.writes[0].text) catch { veintap.page.Thrown { .. } => return p.end_write(false)? }
+}
+
+fn Picker.write_late(p: Picker, text: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let writing = veintap.page.WINDOW.get("navigator")?.get("clipboard")?.call("writeText", [veintap.page.text(text)])?
+    let _ = veintap.page.WINDOW.get("Promise")?.call("allSettled", [veintap.page.list([writing])?])?.call("then", [p.ours.late])?
+}
+
+fn Picker.end_write(mut p: Picker, is_written: bool) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.writes.len() == 0 { return }
+    let who = p.writes[0].who
+    let left: Vec<Write> = []
+    for i in 1..p.writes.len() { left.push(p.writes[i].clone()) }
+    p.writes = left
+    if p.writes.len() > 0 { p.begin_write()? }
+    p.written(who, is_written)?
+}

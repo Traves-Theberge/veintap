@@ -113,9 +113,11 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 
 ## How it is built
 
-`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `api.blood` tells a page's script what happens, `island.blood` the wasm exports. blood-web runs only programs that never call the page, so what needs the page is done outside this one. [`veintap.hands`](../hands), a second program in Blood, does the reading. `js/veintap.js` does the rest, and is moving there too:
+`picker.blood` is a state machine: facts go in (`facts.blood`), effects come out. `bar.blood` is the toolbar's part of it, `format.blood` writes the clipboard text, `draw.blood` and `style.blood` draw the UI, `api.blood` tells a page's script what happens, `island.blood` the wasm exports. blood-web runs only programs that never call the page, so what needs the page is done outside this one. [`veintap.hands`](../hands), also in Blood, does that. `js/veintap.js` and `js/demo.js` only start it, through the loader of [`veintap.page`](../page).
 
-| `js/veintap.js` | Why |
+[`veintap.hands`](../hands) does this:
+
+| What | Why |
 |---|---|
 | Listens on `window` in the capture phase, and keeps presses and handled keys from the page | blood-web hears events only inside its own root, and too late to stop them |
 | Writes the clipboard and reports whether it worked | blood-web's clipboard command drops failures |
@@ -124,7 +126,7 @@ A strict CSP works: `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'` i
 | Stops animations and `requestAnimationFrame` loops, and pins the look of hovered elements | Only a page's script can |
 | Asks for the places of the picked elements in every frame while something is drawn, after the page's own callbacks and before paint | The outline, label and arrow stay on an element that moves |
 | Moves focus in and gives it back | blood-web can focus, but not restore |
-| Removes everything if the wasm traps | A broken picker must not block the page |
+| Removes everything if a program traps | A broken picker must not block the page |
 
 ## Build and test
 

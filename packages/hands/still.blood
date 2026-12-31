@@ -1,0 +1,157 @@
+/// Stops the page's animations and transitions where they are, and keeps how hovering and focus look. What was done is in a list
+/// of the page's own, `undo`, so that `Guard.rescue` can undo it too.
+namespace veintap.hands
+
+// What hovering and focus can change, and how it looked when picking began.
+const HOVER_LOOK: [str; 16] = ["background-color", "color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "box-shadow", "opacity", "filter", "outline-color", "outline-style", "outline-width", "transform", "scale", "visibility", "display"]
+const FOCUS_LOOK: [str; 13] = ["background-color", "color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "box-shadow", "opacity", "filter", "outline-color", "outline-style", "outline-width", "outline-offset"]
+const DRAWINGS: str = "svg:has(animate,animateMotion,animateTransform,set)"
+
+struct Look { el: veintap.page.Value, values: Vec<(str, veintap.page.Value)> }
+
+/// The document or shadow root, and those of the same origin inside it that `selector` leads to.
+fn trees(tree: veintap.page.Value, selector: veintap.page.Value, mut out: Vec<veintap.page.Value>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    out.push(tree)
+    for el in tree.call("querySelectorAll", [selector])?.items() {
+        let shadow = el.get("shadowRoot")?
+        if shadow.is_there() { trees(shadow, selector, mut out)? }
+        let document = document_in(el)?
+        if document.is_there() { trees(document, selector, mut out)? }
+    }
+}
+
+/// The page's document, and those of its frames.
+fn documents() -> Vec<veintap.page.Value> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let all: Vec<veintap.page.Value> = []
+    trees(veintap.page.WINDOW.get("document")?, veintap.page.text("iframe"), mut all)?
+    let out: Vec<veintap.page.Value> = []
+    for tree in all { if tree.number_of("nodeType") == 9.0 { out.push(tree) } }
+    out
+}
+
+fn looks(selector: str, through: str, names: [str], host: veintap.page.Value, mut out: Vec<Look>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let all: Vec<veintap.page.Value> = []
+    trees(veintap.page.WINDOW.get("document")?, veintap.page.text(through), mut all)?
+    for tree in all {
+        for el in tree.call("querySelectorAll", [veintap.page.text(selector)])?.items() {
+            if el.call("contains", [host])?.flag() || !el.get("style")?.is_there() { continue }
+            let now = veintap.page.WINDOW.call("getComputedStyle", [el])?
+            let values: Vec<(str, veintap.page.Value)> = []
+            for name in names { values.push((name.clone(), now.call("getPropertyValue", [veintap.page.text(name)])?)) }
+            out.push(Look { el, values })
+        }
+    }
+}
+
+fn done(undo: veintap.page.Value, step: [veintap.page.Value]) needs { veintap.page.Page } fails { veintap.page.Thrown } { let _ = undo.call("push", [veintap.page.list(step)?])? }
+
+/// Writes a look into the element's own style. What the page writes there meanwhile stays.
+fn pin(look: Look, undo: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let style = look.el.get("style")?
+    let had = look.el.call("hasAttribute", [veintap.page.text("style")])?
+    let text = style.get("cssText")?
+    let before: Vec<veintap.page.Value> = []
+    for (name, _) in look.values {
+        let name = veintap.page.text(name)
+        before.push(veintap.page.list([name, style.call("getPropertyValue", [name])?, style.call("getPropertyPriority", [name])?])?)
+    }
+    for (name, value) in look.values { let _ = style.call("setProperty", [veintap.page.text(name), value, veintap.page.text("important")])? }
+    let now: Vec<veintap.page.Value> = []
+    for (name, _) in look.values { now.push(style.call("getPropertyValue", [veintap.page.text(name)])?) }
+    done(undo, [veintap.page.text("pin"), look.el, had, text, style.get("cssText")?, veintap.page.list(before)?, veintap.page.list(now)?])?
+}
+
+fn unpin(step: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let el = step.get("1")?
+    let style = el.get("style")?
+    if style.get("cssText")?.is(step.get("4")?) { style.set("cssText", step.get("3")?)? } else {
+        let before = step.get("5")?.items()
+        let now = step.get("6")?.items()
+        for i in 0..before.len() {
+            let name = before[i].get("0")?
+            if style.call("getPropertyValue", [name])?.is(now[i]) && style.call("getPropertyPriority", [name])?.flag() {
+                let _ = style.call("setProperty", [name, before[i].get("1")?, before[i].get("2")?])?
+            }
+        }
+    }
+    // Reading it first: Chromium brings back an attribute that is removed while it is out of date.
+    if !step.get("2")?.flag() && el.call("getAttribute", [veintap.page.text("style")])?.is(veintap.page.text("")) { let _ = el.call("removeAttribute", [veintap.page.text("style")])? }
+}
+
+/// Returns what was hovered, for when it all goes on.
+fn hold_still(host: veintap.page.Value, guard: veintap.page.Value, undo: veintap.page.Value) -> Vec<veintap.page.Value> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    // All reading comes first, so that the page is laid out only once.
+    let documents = documents()?
+    let found: Vec<Look> = []
+    looks(":hover", ":hover", HOVER_LOOK, host, mut found)?
+    let hovered: Vec<veintap.page.Value> = []
+    for look in found { hovered.push(look.el) }
+    looks(":focus", ":focus-within", FOCUS_LOOK, host, mut found)?
+    let playing: Vec<(veintap.page.Value, veintap.page.Value)> = []
+    let drawings: Vec<veintap.page.Value> = []
+    for document in documents {
+        let clock = document.get("timeline")?
+        for animation in document.call("getAnimations", [])?.items() {
+            let speed = animation.get("playbackRate")?
+            // An animation that follows the scroll has no clock to stop.
+            if animation.get("playState")?.text()? != "running" || speed.number() == 0.0 || !animation.get("timeline")?.is(clock) { continue }
+            let effect = animation.get("effect")?
+            let target = if effect.is_there() { effect.get("target")? } else { veintap.page.NONE }
+            if target.is_there() && target.call("getRootNode", [])?.get("host")?.is(host) { continue }
+            playing.push((animation, speed))
+        }
+        for svg in document.call("querySelectorAll", [veintap.page.text(DRAWINGS)])?.items() { if !svg.call("animationsPaused", [])?.flag() { drawings.push(svg) } }
+    }
+    // `pause()` would cut an animation loose from the page's `animation-play-state` for good; a speed of 0 doesn't.
+    for (animation, speed) in playing {
+        done(undo, [veintap.page.text("speed"), animation, speed])?
+        animation.set("playbackRate", veintap.page.number(0.0))?
+    }
+    for svg in drawings {
+        done(undo, [veintap.page.text("svg"), svg])?
+        let _ = svg.call("pauseAnimations", [])?
+    }
+    for look in found { pin(look, undo)? }
+    done(undo, [veintap.page.text("loops"), guard])?
+    let _ = guard.call("hold", [])?
+    hovered
+}
+
+fn undo_step(step: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let what = step.get("1")?
+    match step.get("0")?.text()? {
+        "speed" => if what.number_of("playbackRate") == 0.0 { what.set("playbackRate", step.get("2")?)? }
+        "svg" => { let _ = what.call("unpauseAnimations", [])? }
+        "pin" => unpin(step)?
+        _ => { let _ = what.call("release", [])? }
+    }
+}
+
+/// Lets it all go on from there.
+fn let_go(undo: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    loop {
+        let step = undo.call("pop", [])?
+        if !step.is_there() { break }
+        undo_step(step) catch { veintap.page.Thrown { message } => warn("a part of the page may stay still: $message")? }
+    }
+}
+
+fn warn(words: str) needs { veintap.page.Page } fails { veintap.page.Thrown } { let _ = veintap.page.WINDOW.get("console")?.call("warn", [veintap.page.text("veintap: $words")])? }
+
+/// Takes the picker's style sheets off the page.
+fn undress(shared: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let document = veintap.page.WINDOW.get("document")?
+    let left: Vec<veintap.page.Value> = []
+    for sheet in veintap.page.WINDOW.get("Array")?.call("from", [document.get("adoptedStyleSheets")?])?.items() {
+        if !sheet.is(shared.get("pageSheet")?) && !sheet.is(shared.get("frameSheet")?) { left.push(sheet) }
+    }
+    document.set("adoptedStyleSheets", veintap.page.list(left)?)?
+}
+
+/// Takes the picker out of the page's windows.
+fn unhook(api: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    for document in documents()? {
+        let window = document.get("defaultView")?
+        if window.is_there() && api.is_there() && window.get("__VEINTAP__")?.is(api) { let _ = veintap.page.WINDOW.get("Reflect")?.call("deleteProperty", [window, veintap.page.text("__VEINTAP__")])? }
+    }
+}

@@ -1,60 +1,154 @@
-/// What `js/veintap.js` can ask for. Each is a function that it gets when the program starts.
+/// The web picker's side of the page. `js/veintap.js` starts this program twice: once for the picker, and once for its guard. `js/demo.js` starts it for a scripted demo.
 namespace veintap.hands
 
 @derive(Copy)
-enum Msg { Place, Hit, Beneath, Parent, Walk, Scan, Inspect, Describe, Boxes, Track, Element, Followed, Forget, Keep, Restore }
+enum Msg {
+    // The picker.
+    Arrived, Wheel, Press, PressEnd, Move, PointerCancel, KeyDown, KeyUp, WindowBlur, WindowFocus, Visibility, PageCopy, FrameLoad, Scroll, View
+    Frame, Next, Probed, Fill, Tried, Late, Content, Opened, Unopened, Heard, Loaded, Mounted, Failed, OuterReady, Api(Asked)
+    // A scripted demo.
+    Demo(Play)
+    // The guard.
+    Look, Listen, Still, Enter, Hold, Release, CloseLoops, Rescue, AskFrame(u64), DropFrame(u64), BeforeFrame(u64), AfterFrame(u64)
+}
 
-const MESSAGES: [(str, Msg); 15] = [
-    ("place", .Place), ("hit", .Hit), ("beneath", .Beneath), ("parentOf", .Parent), ("walk", .Walk), ("scan", .Scan), ("inspect", .Inspect)
-    ("describe", .Describe), ("boxes", .Boxes), ("track", .Track), ("elementOf", .Element), ("followed", .Followed), ("forget", .Forget)
-    ("keep", .Keep), ("restore", .Restore)
-]
+/// It has one picker, or a guard, or a demo, or none of them while the picker of the page around this one is on its way.
+struct Hands { calls: veintap.page.Callbacks<Msg>, pickers: Vec<Picker>, guards: Vec<Guard>, demos: Vec<Demo> }
 
-struct Hands { calls: veintap.page.Callbacks<Msg>, reader: Reader }
+const GUARD: [(str, Msg); 7] = [("listen", .Listen), ("still", .Still), ("enter", .Enter), ("hold", .Hold), ("release", .Release), ("close", .CloseLoops), ("rescue", .Rescue)]
 
 fn start() -> Hands needs { veintap.page.Page } fails { veintap.page.Thrown } {
     let calls: veintap.page.Callbacks<Msg> = veintap.page.callbacks()
-    let given = veintap.page.given()
-    for (name, msg) in MESSAGES { given.set(name, calls.add(msg))? }
-    Hands { calls, reader: Reader.new(given)? }
+    let shared = veintap.page.given()
+    if shared.get("container")?.is_there() {
+        let demo = Demo.new(shared, mut calls)?
+        return Hands { calls, pickers: [], guards: [], demos: [demo] }
+    }
+    // Only the picker's has who waits for it.
+    if !shared.get("done")?.is_there() {
+        for (name, msg) in GUARD { shared.set(name, calls.add(msg))? }
+        let guard = Guard.new(shared, mut calls)?
+        return Hands { calls, pickers: [], guards: [guard], demos: [] }
+    }
+    if !shared.get("options")?.is_there() {
+        // A page of another origin around this one throws.
+        match outer_picker(shared.get("base")?) catch { veintap.page.Thrown { .. } => .Nobody } {
+            .Here(outer) => {
+                veintap.page.WINDOW.set("__VEINTAP__", outer)?
+                answer(shared, outer)?
+                return Hands { calls, pickers: [], guards: [], demos: [] }
+            }
+            .Coming(window) => {
+                let _ = window.call("addEventListener", [veintap.page.text("veintap:init"), calls.add(.OuterReady), veintap.page.object([("once", veintap.page.flag(true))])?])?
+                return Hands { calls, pickers: [], guards: [], demos: [] }
+            }
+            .Nobody => {}
+        }
+    }
+    let options = shared.get("options")?
+    if !options.is_there() { options = own_options(shared.get("base")?)? }
+    let copy = veintap.page.WINDOW.get("Object")?.call("assign", [veintap.page.object([])?, options])?
+    let pickers: Vec<Picker> = []
+    if Picker.new(shared, copy, mut calls)? is .Some(picker) {
+        picker.load(mut calls) catch { veintap.page.Thrown { message } => picker.fail(message)? }
+        pickers.push(picker)
+    }
+    Hands { calls, pickers, guards: [], demos: [] }
+}
+
+/// What is written on the script's element.
+fn own_options(base: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    for script in veintap.page.WINDOW.get("document")?.get("scripts")?.items() { if script.get("src")?.is(base) { return script.get("dataset")? } }
+    veintap.page.NONE
 }
 
 fn on(mut h: Hands, msg: Msg, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if h.pickers.len() > 0 { return on_picker(mut h.pickers[0], mut h.calls, msg, args)? }
+    if h.guards.len() > 0 { return on_guard(mut h.guards[0], mut h.calls, msg, args)? }
+    if h.demos.len() > 0 { if msg is .Demo(play) { return h.demos[0].on(play, args, mut h.calls)? } }
+    if msg is .OuterReady {
+        let outer = args.get("0")?.get("detail")?
+        veintap.page.WINDOW.set("__VEINTAP__", outer)?
+        answer(veintap.page.given(), outer)?
+    }
+    veintap.page.NONE
+}
+
+fn on_guard(mut g: Guard, mut calls: veintap.page.Callbacks<Msg>, msg: Msg, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
     let first = args.get("0")?
     match msg {
-        .Place => h.reader.place()?
-        .Hit => return veintap.page.text(h.reader.candidates(h.reader.beneath(args.number_of("0"), args.number_of("1"))?)?)
-        .Beneath => {
-            let list = veintap.page.WINDOW.get("Array")?.make([])?
-            for el in h.reader.beneath(args.number_of("0"), args.number_of("1"))? { let _ = list.call("push", [el])? }
-            return list
+        .Look => g.on_look(first)?
+        .Listen => g.listen(first)?
+        .Still => g.is_still = first.flag()
+        .Enter => g.loops.enter(first, mut calls)?
+        .Hold => g.loops.hold()?
+        .Release => g.loops.release()?
+        .CloseLoops => g.loops.close()?
+        .Rescue => g.rescue(first)?
+        .AskFrame(i) => return g.loops.windows[i].ask(first, g.loops.string)?
+        .DropFrame(i) => g.loops.windows[i].drop(first)?
+        .BeforeFrame(i) => g.loops.windows[i].before(args)?
+        .AfterFrame(i) => g.loops.windows[i].after(args)?
+        _ => {}
+    }
+    veintap.page.NONE
+}
+
+fn on_picker(mut p: Picker, mut calls: veintap.page.Callbacks<Msg>, msg: Msg, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let first = args.get("0")?
+    match msg {
+        .Arrived => p.drain()?
+        .Wheel => p.on_wheel(first)?
+        .Press => p.on_press(first)?
+        .PressEnd => p.is_press_held = false
+        .Move => p.on_move(first)?
+        .PointerCancel => if p.is_heard(first)? {
+            p.drop_bar(first)?
+            if p.is_holding { p.send("cancel", "")? }
         }
-        .Parent => return h.reader.parent(first)?
-        .Walk => return veintap.page.text(h.reader.candidates(h.reader.beside(first.text()?, args.get("1")?.text()?)?)?)
-        .Scan => return veintap.page.text(h.reader.scan(args.number_of("0"), args.number_of("1"), args.number_of("2"), args.number_of("3"))?)
-        .Inspect => return veintap.page.text(h.reader.describe_all(first.text()?)?)
-        .Describe => {
-            let out = ""
-            for i in 0..first.number_of("length").to_u64() {
-                if i > 0 { out.push(RECORD) }
-                out.push(h.reader.describe(h.reader.id_of(first.get("$i")?)?)?)
+        .KeyDown => p.on_key_down(first)?
+        .KeyUp => p.on_key_up(first)?
+        .WindowBlur => if first.get("target")?.is(first.get("currentTarget")?) { p.send("blur", "")? }
+        .WindowFocus => if first.get("target")?.is(veintap.page.WINDOW) { p.send("focus", "")? }
+        .Visibility => if veintap.page.WINDOW.get("document")?.get("hidden")?.flag() { p.send("hidden", "")? }
+        .PageCopy => p.send("pagecopy", "")?
+        .FrameLoad => if first.get("target")?.get("localName")?.is(veintap.page.text("iframe")) { p.enter_frames()? }
+        .Scroll => {
+            p.reader.place()?
+            if p.is_holding {
+                p.has_scrolled = true
+                p.schedule()?
             }
-            return veintap.page.text(out)
         }
-        .Boxes => return veintap.page.text(h.reader.boxes(first.text()?)?)
-        .Track => h.reader.track(first.text()?)?
-        .Element => return h.reader.element(first.text()?)?
-        .Followed => return h.reader.followed(first.text()?)?
-        .Forget => h.reader.forget()?
-        .Keep => return veintap.page.text(h.reader.keep(first.text()?)?)
-        .Restore => h.reader.restore(first)?
+        .View => p.on_view()?
+        .Frame => p.on_frame()?
+        .Next => p.on_next()?
+        .Probed => p.on_probed(first)?
+        .Fill => p.on_fill(first)?
+        .Tried => p.on_tried(first)?
+        .Late => p.end_write(first.get("0")?.get("status")?.text()? == "fulfilled")?
+        .Content => p.on_content(first)?
+        .Opened => if !args.get("1")?.get("ok")?.flag() { p.not_opened(first.text()?, args.get("1")?.get("status")?.text()?)? }
+        .Unopened => p.not_opened(first.text()?, args.get("1")?.text()?)?
+        .Heard => soon(first, "call", [veintap.page.NONE, args.get("1")?.get("detail")?])?
+        .Loaded => return p.mount(first)?
+        .Mounted => p.on_mounted(first, mut calls)?
+        .Failed => p.fail(first.text()?)?
+        .Api(asked) => return p.on_asked(asked, args)?
+        _ => {}
     }
     veintap.page.NONE
 }
 
 @export("page_start")
 pub fn page_start() -> u64 needs { veintap.page.Page } {
-    let hands = start() catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); return 0 } }
+    let hands = start() catch {
+        veintap.page.Thrown { message } => {
+            let _ = veintap.page.report(veintap.page.Thrown { message })
+            let _ = try answer(veintap.page.given(), veintap.page.NULL)
+            return 0
+        }
+    }
     std.hot.box_new(hands)
 }
 
