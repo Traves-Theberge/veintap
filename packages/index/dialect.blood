@@ -1,0 +1,25 @@
+/// View layers that Veintap doesn't know: whoever embeds it describes theirs, and `scan_with` reads it.
+namespace veintap.index
+
+/// A method of the view that draws one element.
+@derive(Eq)
+pub struct Drawing {
+    pub name: str
+    /// The position of the key among the arguments, from 0: 1 in `v.text("h1", "title", ..)`.
+    pub key: u64 = 0
+    /// Takes a block that draws inside the element.
+    pub nests: bool = false
+}
+
+/// How an app writes what it draws.
+pub struct Dialect {
+    /// The view's type as the app spells it, such as `vein.View`.
+    pub view: str
+    pub drawings: Vec<Drawing>
+}
+
+/// `scan` for an app that draws with `dialect`. Every element is `Named`, and one whose key is
+/// calculated has an empty `key`. Other views in the same file are read as usual.
+pub fn scan_with(dialect: Dialect, file: str, text: str, mut index: Index) {
+    collect(walk_as(text, .Some(Dialect { view: dialect.view.clone(), drawings: dialect.drawings.clone() })), file, text, mut index)
+}

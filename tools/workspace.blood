@@ -1,0 +1,4 @@
+Workspace {
+    // No toolchain: this has to build before a version is chosen for the rest.
+    members: ["."]
+}

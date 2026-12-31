@@ -8,6 +8,8 @@ pub struct Seen {
     pub target: u32 = 0
     pub is_copying: bool = false
     pub has_open_failure: bool = false
+    pub is_copying_all: bool = false
+    pub last_comment: u32 = 0
     pub bar: str = ""
 }
 
@@ -21,6 +23,8 @@ pub fn Picker.seen(p: Picker) -> Seen {
         target: if p.target is .Some(t) { t.id } else { 0 },
         is_copying: p.is_copying,
         has_open_failure: p.notice is .Some(n) && !n.url.is_empty(),
+        is_copying_all: p.comments.all == .Copying,
+        last_comment: p.comments.last(),
         bar: p.bar.saved(),
     }
 }
@@ -37,6 +41,15 @@ priv fn records(name: str, list: Vec<Element>) -> str {
     let parts: Vec<str> = [name.clone()]
     for e in list { parts.push(record(e)) }
     std.text.join(parts, "\u{1e}")
+}
+
+priv fn Comments.last(c: Comments) -> u32 { if c.list.is_empty() { 0 } else { c.list[c.list.len() - 1].id } }
+
+/// After the elements of a copy: each comment in it, with its text and its own elements.
+priv fn commented(list: Vec<Comment>) -> str {
+    let out: str = ""
+    for one in list { out.push("\u{1f}${records(one.text, one.picked)}") }
+    out
 }
 
 /// What happened since `before`, in order: the name of an event, then its elements.
@@ -57,8 +70,15 @@ pub fn Picker.news(p: Picker, before: Seen) -> Vec<str> {
     }
     if p.is_copying && !before.is_copying { out.push(records("element-selected", p.group())) }
     if p.notice is .Some(n) {
-        if before.is_copying && !p.is_copying { out.push(records(if n.ok { "copied" } else { "copy-failed" }, n.picked)) }
+        if before.is_copying && !p.is_copying {
+            let is_new = n.ok && p.comments.last() != before.last_comment
+            let list: Vec<Comment> = if is_new { [p.comments.list[p.comments.list.len() - 1].clone()] } else { [] }
+            out.push("${records(if n.ok { "copied" } else { "copy-failed" }, n.picked)}${commented(list)}")
+        }
         if !n.url.is_empty() && !before.has_open_failure { out.push(records("open-failed", n.picked)) }
+    }
+    if before.is_copying_all && p.comments.all != .Copying {
+        out.push("${records(if p.comments.all == .Copied { "copied" } else { "copy-failed" }, p.comments.elements())}${commented(p.comments.list)}")
     }
     if was_active && !p.is_active() { out.push("deactivated") }
     if p.bar.saved() != before.bar { out.push("toolbar-changed") }
@@ -68,12 +88,12 @@ pub fn Picker.news(p: Picker, before: Seen) -> Vec<str> {
 /// Mode, copying, enabled, the target, what a copy would take, the drag's rectangle and the toolbar.
 pub fn Picker.state_line(p: Picker) -> str {
     let list: Vec<u32> = []
-    for e in p.group() { list.push(e.id) }
+    for e in if p.comments.all == .Copying { p.comments.elements() } else { p.group() } { list.push(e.id) }
     let target = if p.target is .Some(t) { t.id } else { 0 }
     let r = p.drag
     std.text.join([
         match p.mode { .Idle => "idle", .Picking => "picking", .Dragging => "dragging", .Commenting => "commenting", .Menu => "menu" },
-        if p.is_copying { "1" } else { "0" },
+        if p.is_copying || p.comments.all == .Copying { "1" } else { "0" },
         if p.is_enabled() { "1" } else { "0" },
         "$target",
         ids(list),
