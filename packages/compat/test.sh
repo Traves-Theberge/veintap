@@ -116,9 +116,11 @@ if [ "$core" = yes ]; then
     list="${list/, \"packages\/overlay\"/}"; list="${list/, \"packages\/compat\/host\"/}"
 fi
 printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.28"\n}\n' "$list" > "$work/workspace.blood"
-if [ -f "$from/package.lock" ]; then cp -p "$from/package.lock" "$work/package.lock"; fi
 
 cd "$work"
+# A lock file is for one version of Blood, and this folder is used for all of them.
+if [ "$(cat blood-version 2>/dev/null)" != "${BLOOD_VERSION:-0.0.28}" ]; then rm -f package.lock; echo "${BLOOD_VERSION:-0.0.28}" > blood-version; fi
+if [ -f "$from/package.lock" ]; then cp -p "$from/package.lock" package.lock; fi
 if [ ! -f package.lock ] || [ "$from/package.blood" -nt package.lock ] || [ "$from/copy.sh" -nt package.lock ]; then blood pkg lock; fi
 if [ "$declares" = yes ]; then declare_deps; fi
 # A test can read the library's own source under library/, as if the app had copied it.

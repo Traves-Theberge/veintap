@@ -2,7 +2,7 @@
 
 Points at the views of a [blood-native](https://github.com/erkamyaman/blood-native) app by touch and copies where they come from, also for [rubro](https://github.com/caionunespn/rubro) components. Development only.
 
-**It works in an app that blood-native's own tool builds, but not on a phone yet that we know of.** It needs [our update to blood-native](https://github.com/erkamyaman/blood-native/pull/268), which its author hasn't merged yet. We tried it on the phone that blood-native's tests imitate, and not on a real one.
+**It works in an app that blood-native's own tool builds, but not on a phone yet that we know of.** It needs [our update to blood-native](https://github.com/erkamyaman/blood-native/pull/268), which its author has merged. We tried it on the phone that blood-native's tests imitate, and not on a real one.
 
 ## What works
 
@@ -15,7 +15,7 @@ The phone reports which view was touched, and the outline is a child of that vie
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.26 in `~/toolchains`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
 ./scripts/blood.sh exec bash packages/native-blood-native/test.sh --show-output

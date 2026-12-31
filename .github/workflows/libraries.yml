@@ -155,6 +155,10 @@ jobs:
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
         page: [web, guide, ui, blood_clot, oxy_webview, veinjs]
+        exclude:
+          # VeinJs itself doesn't build there: `http` asks for `tls.Tls`.
+          - { blood: 0.0.27, page: veinjs }
+          - { blood: 0.0.28, page: veinjs }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:

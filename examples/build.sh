@@ -63,6 +63,8 @@ sed -e 's/^namespace preview/namespace example/' -e '/^struct State {/,/^}/d' -e
     -e 's/^    ui.web.write_header(h, mut header)$/    if !s.has_started {\n        s.has_started = true\n        h = veintap.overlay.step(mut s.grab, mut s.surface, mut s.model, now_ns, ui.engine.EV_KEY, 0, START_KEY, 0, draw, on)\n    }\n&/' \
     "$blood_repo/tools/ui-preview/frame.blood" > "$work/packages/example/frame.blood"
 cd "$work"
+# A lock file is for one version of Blood, and this folder is used for all of them.
+if [ "$(cat blood-version 2>/dev/null)" != "${BLOOD_VERSION:-0.0.28}" ]; then rm -f package.lock; echo "${BLOOD_VERSION:-0.0.28}" > blood-version; fi
 lock="$root/examples/$name/package.lock"
 if [ -f "$lock" ]; then cp "$lock" package.lock; fi
 if [ ! -f "$lock" ] || [ "$root/examples/$name/package.blood" -nt "$lock" ]; then blood pkg lock; cp package.lock "$lock"; fi
@@ -100,9 +102,9 @@ grep -q '^      ink\.rect(x, y, w, h)$' "$out/render.js" || { echo "build.sh: re
 sed -i 's/^      ink\.rect(x, y, w, h)$/      const spill = Math.min(0.3 * w + 2, 24)\n      ink.rect(x - spill, y, w + 2 * spill, h)/' "$out/render.js"
 # extras.js draws the triangles and icons that the host skips.
 cp "$root/examples/extras.js" "$out/"
-grep -q '^    lastInterleaved = !!draw(' "$out/host.js" && grep -q '^  const handle = guard(' "$out/window.js" || { echo "build.sh: host.js or window.js has changed" >&2; exit 1; }
+grep -q '^    lastInterleaved = !!draw(' "$out/host.js" && grep -qE '^  const handle = (guard|callExport)\(' "$out/window.js" || { echo "build.sh: host.js or window.js has changed" >&2; exit 1; }
 sed -i -e "0,/^import /s//import { paintExtras } from '.\/extras.js'\nimport /" -e 's/^    lastInterleaved = !!draw(.*/&\n    paintExtras(frame, scale, ink, overlayInk)/' "$out/host.js"
-sed -i 's/^  const handle = guard(.*/&\n  globalThis.veintapHost = { exports: e, handle }/' "$out/window.js"
+sed -i -E 's/^  const handle = (guard|callExport)\(.*/&\n  globalThis.veintapHost = { exports: e, handle }/' "$out/window.js"
 cp "$blood_repo/pkg/ui/linux/shaders.wgsl.inc" "$out/ui.wgsl"
 sed -e '/data-example/d' -e 's/data-height="134"/data-height="640"/' -e "s/<title>.*/<title>Veintap in $name<\/title><link rel=\"icon\" href=\"data:,\">/" \
     -e 's/488px/640px/' -e 's/<section>/<section hidden>/; s/<aside>/<aside hidden>/; s/<footer>/<footer hidden>/; s/<style>/<style>[hidden]{display:none!important}body{background:#0d0304!important}#surface{background:#1c0608!important}/' \

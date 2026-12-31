@@ -9,7 +9,7 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 - **In progress**: being built and tested. Expect gaps.
 - **Planned**: not started.
 
-**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. We test them on both 0.0.25 and 0.0.26, every week. Where a library doesn't build with one yet, its row links to the update or to what is missing.
+**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. We test them on 0.0.25, 0.0.26, 0.0.27 and 0.0.28, every week. Where a library doesn't build with one yet, its row links to the update or to what is missing.
 
 We test the libraries that draw with `ui` one component at a time, in Chrome and in windows without a screen. On a real screen we try one app, made with `ui.kit`, on Linux (X11 and Wayland), macOS and Windows. [The results](../packages/compat/README.md) say what fails.
 
@@ -19,7 +19,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web) | **Works** | |
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | **Works** | HTML templates |
-| [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. On Blood 0.0.26, its package `auth` needs [an update](https://github.com/tsiresymila1/vein/pull/5) that its author hasn't merged yet |
+| [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. From Blood 0.0.26, its package `auth` needs a commit with [our update](https://github.com/tsiresymila1/vein/pull/5), which came after 0.14.1 |
 | [Oxy](https://github.com/mysbryce/oxy), web pages | Tested | HTML files. Not tried in Oxy's own window yet |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | In progress | Its `html"…"` pages have no source yet |
 | [Lyn](https://github.com/lynjsx/lyn-blood) | In progress | [An update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 is with its author. Has its own markup files. [What is missing](https://github.com/Traves-Theberge/veintap/issues/17) |
@@ -29,7 +29,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | Library | Status | Notes |
 | --- | --- | --- |
 | [`ui`, `ui.kit`, `ui.web`](https://github.com/anomalyco/blood) | **Works** | |
-| [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | Use the commit of [our update](https://github.com/rishabhx29/serumui/pull/5), which its author hasn't merged yet. Without it, its newest commits can't be a dependency |
+| [SerumUI](https://github.com/rishabhx29/serumui) | **Works** | Its author merged [our update](https://github.com/rishabhx29/serumui/pull/5): use a commit that has it, because the ones just before it can't be a dependency |
 | [PoraUI](https://github.com/Porabuild/PoraUI) | **Works** | Was BloodHeroUI. On Blood 0.0.26 with [an update](https://github.com/Porabuild/PoraUI/pull/24) that its author hasn't merged yet |
 | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | **Works** |  |
 | [bloodmagic](https://github.com/voidfab/bloodmagic) | **Works** | Its glass parts |
@@ -41,7 +41,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [nako-ui](https://github.com/QuillDev/nako-ui) | Tested | Has its own copy of `ui`. Every component is named in our tests. [An update](https://github.com/QuillDev/nako-ui/pull/50) for Blood 0.0.25 is with its author |
 | [Vein](https://github.com/jersco/vein), by jersco | In progress | Has its own copy of `ui`, which doesn't build on Blood 0.0.26 yet: `ui.authority` and `ui` need each other |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. [An update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 and 0.0.26 is with its author |
-| [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery. On Blood 0.0.26 with [an update](https://github.com/zomlit/plasma-ui/pull/43) that its author hasn't merged yet |
+| [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery. Its author merged [our update](https://github.com/zomlit/plasma-ui/pull/43) for Blood 0.0.26 |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16), and [an update](https://github.com/NoxLoveYa/blood-ui-kit/pull/1) for Blood 0.0.25 |
 
 ## Terminal

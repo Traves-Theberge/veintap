@@ -6,7 +6,7 @@ Hemlock's desktop part draws through Blood's `ui`, so the ordinary [overlay](../
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.26 in `~/toolchains`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
 ./scripts/blood.sh exec bash packages/native-hemlock/test.sh --show-output
