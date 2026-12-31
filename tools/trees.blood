@@ -1,23 +1,27 @@
 namespace tools
 
-/// Makes `to` what `from` is, as `rsync -a --delete --exclude NAME..` does: a name in `skip` is neither copied nor removed.
-pub fn sync(from: str, to: str, skip: [str], removes: bool) -> u64 needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+/// What `sync` removes from the copy: nothing, what the original doesn't have, or also what is left out.
+@derive(Copy, Eq)
+pub enum Removes { Nothing, Gone, All }
+
+/// Makes `to` what `from` is, and returns how much was copied. `skip` has what is left out: `name` anywhere, `/name` at the top
+/// only, and `*end` or `/*end` for each name that ends so.
+pub fn sync(from: str, to: str, skip: [str], removes: Removes = .Gone) -> u64 needs { std.sys.Fs } fails { Failed, std.sys.IoError } { sync_folder(from, to, skip, removes, true)? }
+
+fn sync_folder(from: str, to: str, skip: [str], removes: Removes, is_top: bool) -> u64 needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
     std.sys.Fs.make_dir_all(to)?
     let copied: u64 = 0
-    let listing = std.sys.Fs.list_lossless(from)?
-    if listing.invalid.len() > 0 { fail Failed { message: "$from has a name that isn't UTF-8" } }
     let names: Set<str> = Set.new()
-    for i in 0..listing.entries.len() {
-        let name = listing.entries[i].name.clone()
-        if has(skip, name) { continue }
-        let source = std.path.join(from, name)
-        let target = std.path.join(to, name)
-        let _ = names.insert(name.clone())
+    for entry in std.sys.Fs.list(from)? {
+        if is_left_out(skip, entry.name, is_top) { continue }
+        let source = std.path.join(from, entry.name)
+        let target = std.path.join(to, entry.name)
+        let _ = names.insert(entry.name.clone())
         let now = std.sys.Fs.stat(source)?
         let was: Option<std.sys.Stat> = if std.sys.Fs.exists(target)? { .Some(std.sys.Fs.stat(target)?) } else { .None }
         if was is .Some(old) { if old.kind != now.kind { std.sys.Fs.remove_tree(target)? } }
         match now.kind {
-            .Dir => copied += sync(source, target, skip, removes)?,
+            .Dir => copied += sync_folder(source, target, skip, removes, false)?,
             .File => {
                 let is_same = if was is .Some(old) { old.kind is .File && old.len == now.len && old.modified.ns == now.modified.ns && old.mode == now.mode } else { false }
                 if is_same { continue }
@@ -34,15 +38,23 @@ pub fn sync(from: str, to: str, skip: [str], removes: bool) -> u64 needs { std.s
             .Other => fail Failed { message: "$source is not a file, a folder or a link" },
         }
     }
-    if removes {
-        let there = std.sys.Fs.list(to)?
-        for i in 0..there.len() {
-            let name = there[i].name.clone()
-            if !names.contains(name) && !has(skip, name) { std.sys.Fs.remove_tree(std.path.join(to, name))? }
+    if removes != .Nothing {
+        for entry in std.sys.Fs.list(to)? {
+            if names.contains(entry.name) || removes == .Gone && is_left_out(skip, entry.name, is_top) { continue }
+            std.sys.Fs.remove_tree(std.path.join(to, entry.name))?
         }
     }
     std.sys.Fs.set_times_nofollow(to, .Omit, .At { value: std.sys.Fs.stat(from)?.modified })?
     copied
+}
+
+fn is_left_out(rules: [str], name: str, is_top: bool) -> bool {
+    for rule in rules {
+        let word = if rule.starts_with("/") { rule[1..rule.len()].clone() } else { rule.clone() }
+        if rule.starts_with("/") && !is_top { continue }
+        if word.starts_with("*") { if name.ends_with(word[1..word.len()]) { return true } } else if word == name { return true }
+    }
+    false
 }
 
 /// Every file below `root`, without the folders that `skip` names.

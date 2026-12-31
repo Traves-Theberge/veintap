@@ -1,0 +1,235 @@
+/// Tests the adapter of a library with a renderer of its own, in a workspace apart: `./scripts/blood.sh native NAME [blood test options]`.
+namespace tools
+
+struct Bench {
+    /// This repository, or its copy.
+    root: str
+    /// The workspace, which is kept from one run to the next.
+    work: str
+    /// Where downloads are.
+    cache: str
+    version: str
+    members: Vec<str> = []
+}
+
+fn native(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let cache = work_folder("native")?
+    let folder = if name == "vein" { "vein-atresnjo" } else { name.clone() }
+    let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
+    let b = Bench { root: std.sys.Fs.canonicalize(root)?, work: std.path.join(cache, folder), cache, version }
+    match name {
+        "hemlock" => b.hemlock(options)?
+        "bloodcell" => b.bloodcell(options)?
+        "ichor" => b.ichor(options)?
+        "blood-native" => b.blood_native(options)?
+        "vein" => b.vein(options)?
+        _ => fail Failed { message: "no adapter named $name: hemlock, bloodcell, ichor, blood-native or vein" }
+    }
+}
+
+fn Bench.at(b: Bench, path: str) -> str { std.path.join(b.work, path) }
+
+fn Bench.library(b: Bench, url: str, revision: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } { fetch(b.cache, url, revision)? }
+
+/// Copies these packages of the repository. A package that has no `package.blood` of its own is a folder of some.
+fn Bench.packages(mut b: Bench, names: [str]) needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    for name in names {
+        let _ = sync(std.path.join(b.root, "packages/$name"), b.at("packages/$name"), ["package.lock", "/*_tests.blood"], .All)?
+        if std.sys.Fs.exists(b.at("packages/$name/package.blood"))? { b.members.push("packages/$name") }
+    }
+}
+
+fn Bench.start(b: Bench) needs { std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let list = ""
+    for i in 0..b.members.len() { list.push(if i == 0 { "\"${b.members[i]}\"" } else { ", \"${b.members[i]}\"" }) }
+    write(b.at("workspace.blood"), "Workspace {\n    members: [$list]\n    toolchain: \"${b.version}\"\n}\n")?
+    remove_if_there(b.at("package.lock"))?
+    b.blood(["pkg", "lock"])?
+}
+
+fn Bench.blood(b: Bench, args: [str]) needs { std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let command: Vec<str> = ["blood"]
+    for arg in args { command.push(arg.clone()) }
+    step(command, b.work)?
+}
+
+/// Checks and lints `parts` of the repository, then runs the tests of the last one.
+fn Bench.test(b: Bench, parts: [str], options: [str]) needs { std.sys.Process } fails { Stopped, std.sys.IoError } {
+    for what in ["check", "lint"] {
+        let command = [what]
+        for part in parts { command.push(part.clone()) }
+        b.blood(command)?
+    }
+    let command = ["test", parts[parts.len() - 1]]
+    for option in options { command.push(option.clone()) }
+    b.blood(command)?
+}
+
+/// A throwaway copy of hemlock's core and desktop parts, without the functions that it exports to C. The library has no licence,
+/// so nothing of it is kept in this repository.
+fn Bench.hemlock(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library("https://github.com/lpturmel/hemlock", "7eccfa0981971dbc68cb2d729cef28a895800355")?
+    b.packages(["veintap", "index", "overlay", "native-hemlock"])?
+    let _ = sync(std.path.join(b.root, "packages/compat/harness"), b.at("packages/harness"), ["package.lock"])?
+    for part in ["core", "desktop"] { let _ = sync(std.path.join(from, part), b.at("library/$part"), ["*_tests.blood"], .All)? }
+    edit_all(b.at("library/core"), ".blood", [("(?m)^@export\\(.*\\n", "")])?
+    edit(b.at("library/core/package.blood"), [("(?m)^.*ffi: Ffi \\{.*\\n", "")])?
+    edit(b.at("library/desktop/package.blood"), [("source: \\.Path \\{ path: \"\\.\\./core\" \\}, allow_ffi: true", "source: .Path { path: \"../core\" }")])?
+    // 0.0.26 lends `v` on as `mut` only when the type of its messages says that it can be stored.
+    edit_all(b.at("library/desktop"), ".blood", [("(?m)^(.*?)<Msg>\\(", "$${1}<Msg: std.Storable>(")])?
+    for more in ["packages/harness", "packages/native-hemlock/app", "library/core", "library/desktop"] { b.members.push(more.clone()) }
+    b.start()?
+    b.test(["packages/native-hemlock/app"], options)?
+}
+
+/// A throwaway copy of bloodcell without its C code, for tests without a window. It leaves out what needs that code: the GTK,
+/// QuickJS and shader hosts and the loops that open a window. An app can't build a `cell.Ui` screen itself, so a file is added.
+fn Bench.bloodcell(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library("https://github.com/sureshkrishnan-ai/bloodcell", "2111c3c23b99e335c454b16ce628b0034d906758")?
+    b.packages(["veintap", "index", "term", "overlay", "native-core", "native-bloodcell"])?
+    let _ = sync(from, b.at("library"), ["/.git", "*_tests.blood"], .All)?
+    for entry in std.sys.Fs.list(b.at("library"))? { if entry.name != "src" && entry.name != "LICENSE" && entry.name != "package.blood" { std.sys.Fs.remove_tree(b.at("library/${entry.name}"))? } }
+    for gone in ["js", "hosts/gtk", "demos", "hosts/gpu/app.blood", "effects/fx_host.blood", "app/run.blood"] { remove_if_there(b.at("library/src/$gone"))? }
+    let _ = std.sys.Fs.copy_file(std.path.join(b.root, "packages/native-bloodcell/patch/compose.blood.txt"), b.at("library/src/app/compose.blood"))?
+    edit(b.at("library/package.blood"), [("(?m)^    entry:.*\\n", ""), ("(?m)^    ffi: Ffi \\{[\\s\\S]*?^    \\}\\n", "")])?
+    for more in ["packages/native-bloodcell/adapter", "packages/native-bloodcell/app", "library"] { b.members.push(more.clone()) }
+    b.start()?
+    b.test(["packages/native-core", "packages/native-bloodcell/adapter", "packages/native-bloodcell/app"], options)?
+}
+
+/// The packages of ichor that are pure Blood. The rest has or needs C, Objective-C or system libraries, and a test without a window doesn't use it.
+const ICHOR: [str; 15] = ["site", "access", "buffer", "core", "edit", "event", "input", "layout", "motion", "perf", "scene", "state", "text", "tree", "ichor"]
+
+/// ichor was written for Blood 0.0.21. What 0.0.25 refuses is changed in a throwaway copy.
+fn Bench.ichor(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library("https://github.com/pc-style/ichor", "9efb932d4f88be216b8a9cb5e2cda08fb62915f7")?
+    b.packages(["veintap", "index", "term", "native-core"])?
+    let app = "packages/native-ichor/app"
+    let _ = sync(std.path.join(b.root, "packages/native-ichor"), b.at("packages/native-ichor"), ["package.lock"])?
+    let pkg = b.at("library/pkg")
+    let _ = sync(std.path.join(from, "pkg"), pkg, ["*_tests.blood"], .All)?
+    for entry in std.sys.Fs.list(pkg)? { if !has(ICHOR, entry.name) { std.sys.Fs.remove_tree(std.path.join(pkg, entry.name))? } }
+    edit_all(pkg, "/package.blood", [("(?m)^[ \\t]*test_deps:.*\\n", ""), ("test_caps: \\[[^\\]]*\\]", "test_caps: []")])?
+    // 0.0.25 enforces `priv` on fields between packages.
+    for part in ["input", "edit", "tree", "state", "motion"] {
+        edit_all(std.path.join(pkg, part), ".blood", [("(?m)^([ \\t]+)priv (held|first|place|ring|traps|behind|order|bindings|before|older|went|shown|key|stack|exits|buffer|waiting|entries|deadline|cells)([ \\t]*:)", "$${1}$${2}$${3}")])?
+    }
+    // It checks at run time that `@caller` works, which it doesn't here. 0.0.26 lends a value on as `mut` only when its type says that it can be stored.
+    edit(std.path.join(pkg, "ichor/ui.blood"), [
+        ("(?m)^    require_sites\\(\\)$$", "")
+        ("(?m)^(pub fn Ui\\.local<T: ichor\\.state\\.Local \\+ std\\.Default)>", "$${1} + std.Storable>")
+    ])?
+    // In a folder of its own, because the workspace that holds the copy doesn't build before this.
+    let sites = Bench { root: b.root.clone(), work: b.at("library.sites"), cache: b.cache.clone(), version: b.version.clone(), members: ["."] }
+    let _ = sync(std.path.join(b.root, "packages/native-ichor/patch/sites"), sites.work, ["package.lock"])?
+    sites.start()?
+    sites.blood(["check"])?
+    sites.blood(["lint"])?
+    sites.blood(["run", ".", "--", pkg])?
+    std.sys.Fs.make_dir_all(b.at("original"))?
+    for file in ["app", "gallery"] { let _ = std.sys.Fs.copy_file(b.at("$app/$file.blood"), b.at("original/$file.blood"))? }
+    for more in ["packages/native-ichor/adapter", "packages/native-ichor/marker", app, "library/pkg/*"] { b.members.push(more.clone()) }
+    b.start()?
+    // The app that is built is the marked copy; tests look lines up in the original.
+    for file in ["app", "gallery"] { b.blood(["run", "packages/native-ichor/marker", "--", "ichor.Site", "src/$file.blood", "original/$file.blood", "$app/$file.blood"])? }
+    b.blood(["lint", "packages/native-ichor/marker"])?
+    b.blood(["check", "packages/native-core", "packages/native-ichor/adapter", app])?
+    b.blood(["lint", "packages/native-core", "packages/native-ichor/adapter"])?
+    let command = ["test", app]
+    for option in options { command.push(option.clone()) }
+    b.blood(command)?
+}
+
+fn Bench.blood_native(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library("https://github.com/erkamyaman/blood-native", "9784cc122d20b1ff3014c157cefc66200574cf7c")?
+    let rubro = b.library("https://github.com/caionunespn/rubro", "025ac71d0475d0efb7bb06195b77936bbf0dec5f")?
+    b.packages(["index", "term", "native-core", "native-blood-native"])?
+    let _ = sync(std.path.join(from, "blood/native"), b.at("library"), ["*_tests.blood", "package.lock"])?
+    // Rubro is copied into an app's own sources; here it is the package `app`, as in its gallery.
+    let _ = sync(std.path.join(rubro, "gallery/src/ui"), b.at("rubro"), ["*_tests.blood"])?
+    write(b.at("rubro/package.blood"), "Package {\n    name: \"app\"\n    version: \"0.1.0\"\n    deps: [Dep { name: \"native\", source: .Path { path: \"../library\" } }]\n}\n")?
+    for more in ["packages/native-blood-native/adapter", "packages/native-blood-native/app", "library", "rubro"] { b.members.push(more.clone()) }
+    b.start()?
+    b.test(["packages/native-core", "packages/native-blood-native/adapter", "packages/native-blood-native/app"], options)?
+}
+
+const VEIN: [str; 11] = ["vein", "base", "native", "system", "desktop", "mobile", "plot", "i18n", "group", "objc", "apple"]
+/// What a test needs to open the gallery, as `vein.Probe` says to write it.
+const VEIN_PROBE: str = """
+namespace gallery
+
+impl vein.App<Msg> for State {
+    fn init(mut s: State, mut c: vein.Cmds<Msg>) { init(mut s, mut c) }
+    fn view(s: State, mut v: vein.View<Msg>) { view(s, mut v) }
+    fn on(mut s: State, move msg: Msg, mut c: vein.Cmds<Msg>) { on(mut s, move msg, mut c) }
+}
+"""
+
+/// The packages of atresnjo's Vein that are pure Blood, in a throwaway copy.
+fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library("https://github.com/atresnjo/vein", "3fee6eb22f62ae3824d7347c3058fb757c69441c")?
+    b.packages(["index", "term", "native-core", "native-vein"])?
+    let library = b.at("library")
+    let _ = sync(from, library, ["package.lock", ".git", "/host", "/tools", "/trunk", "/bin", "/workspace.blood"], .All)?
+    for entry in std.sys.Fs.list(b.at("library/apps"))? { if entry.name != "gallery" { std.sys.Fs.remove_tree(b.at("library/apps/${entry.name}"))? } }
+    // Its packages name their files from the root of the workspace, which is another here.
+    for part in std.sys.Fs.list(library)? {
+        let path = b.at("library/${part.name}/package.blood")
+        if part.kind is .Dir && std.sys.Fs.exists(path)? {
+            let out = ""
+            for line in std.sys.Fs.read_text(path)?.lines() {
+                out.push(if line.contains("include: [") || line.contains("exclude: [") { replaced(line, "\"([a-z0-9_]+/)", "\"library/$${1}")? } else { line.clone() })
+                out.push("\n")
+            }
+            write(path, out)?
+        }
+    }
+    older_vein(library)?
+    write(b.at("library/apps/gallery/probe_app.blood"), VEIN_PROBE)?
+    // A test without a host has no files, so it brings the text of its sources.
+    let app = "packages/native-vein/app"
+    let gallery: Vec<str> = []
+    for entry in std.sys.Fs.list(b.at("library/apps/gallery"))? { if entry.name.ends_with(".blood") { gallery.push(entry.name.clone()) } }
+    gallery.sort()
+    write(b.at("$app/sources.blood"), embedded("veintap.native_vein.app.sources", b.at(app), ["app.blood"])?)?
+    write(b.at("$app/gallery_sources.blood"), embedded("veintap.native_vein.gallery.sources", b.at("library/apps/gallery"), gallery)?)?
+    for more in ["packages/native-vein/adapter", app] { b.members.push(more.clone()) }
+    for part in VEIN { b.members.push("library/$part") }
+    b.members.push("library/apps/gallery")
+    b.start()?
+    // The gallery takes about 30 seconds, which is where Blood stops a test.
+    let more = ["--timeout=veintap.native_vein.gallery.tests.every component of Vein in the gallery leads to its call=120"]
+    for option in options { more.push(option.clone()) }
+    b.test(["packages/native-core", "packages/native-vein/adapter", app], more)?
+}
+
+/// 0.0.25 has a stricter check on borrows, which 0.0.26 no longer needs.
+fn older_vein(library: str) needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    if variable("BLOOD_VERSION", "") != "0.0.25" { return }
+    for (file, name) in [("accordion", "accordion"), ("grid", "grid"), ("table", "table_rows")] {
+        edit(std.path.join(library, "base/$file.blood"), [("(?m)^pub fn $name<Msg>", "pub fn $name<Msg: std.Storable>")])?
+    }
+    edit(std.path.join(library, "base/md_view.blood"), [("(?m)^((?:pub )?fn [a-z_]+)<Msg>", "$${1}<Msg: std.Storable>")])?
+}
+
+/// Copies the picker into the sources of a blood-native app, as rubro's components are: its tool lets an app have no package of its
+/// own beside it. `names` are the files to pick in, from the app's folder. Run it again after you change those files. The app's
+/// package must be called `app`, as in a new project.
+fn add_blood_native(app: str, names: [str]) needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let packages = std.path.join(std.sys.Env.var_non_empty("VEINTAP_ROOT") ?? fail Failed { message: "start this with scripts/tools.sh" }, "packages")
+    if !std.sys.Fs.exists(std.path.join(app, "src/package.blood"))? { fail Failed { message: "no src/package.blood in $app" } }
+    let to = std.path.join(app, "src/veintap")
+    remove_if_there(to)?
+    std.sys.Fs.make_dir_all(to)?
+    // Of the terminal picker only the text of a copy is needed.
+    for (folder, short) in [("index", "index"), ("term", "term"), ("native-core", "native-core"), ("native-blood-native/adapter", "adapter")] {
+        for entry in std.sys.Fs.list(std.path.join(packages, folder))? {
+            if !(entry.kind is .File) || !entry.name.ends_with(".blood") || entry.name.ends_with("_tests.blood") || entry.name == "package.blood" { continue }
+            if folder == "term" && entry.name != "format.blood" { continue }
+            let text = std.sys.Fs.read_text(std.path.join(std.path.join(packages, folder), entry.name))?
+            write(std.path.join(to, "${short}_${entry.name}"), replaced(text, "veintap\\.([a-z])", "app.veintap.$${1}")?)?
+        }
+    }
+    let picked = if names.is_empty() { ["src/main.blood"] } else { rest(names, 0) }
+    write(std.path.join(to, "sources.blood"), embedded("app.veintap.sources", app, picked)?)?
+}

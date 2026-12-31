@@ -1,7 +1,8 @@
-/// What the scripts of this repository do. Only Blood's own `std`, so that it builds in a moment on every version.
+/// What the scripts of this repository do. It uses nothing but Blood's own packages, so that it builds in a moment on every version.
 Package {
     name: "tools"
     version: "0.4.0"
     entry: "tools.main"
+    deps: [Dep { name: "regex", source: .Blood }]
     caps: [.Clock, .Env, .Fs, .Process, .Stdio]
 }

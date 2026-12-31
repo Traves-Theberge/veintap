@@ -1,0 +1,62 @@
+/// What the tests of libraries share: getting a library, changing a copy of it, and a workspace around it.
+namespace tools
+
+/// Where the copies and downloads of these tests are kept.
+fn work_folder(kind: str) -> str needs { std.sys.Env } fails { Failed } {
+    let home = std.sys.Env.var_non_empty("HOME") ?? fail Failed { message: "HOME is not set" }
+    variable("VEINTAP_NATIVE_WORK", std.path.join(home, ".cache/veintap-$kind"))
+}
+
+/// Downloads that commit once and returns its folder. Runs nothing from it.
+pub fn fetch(work: str, url: str, revision: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let folder = std.path.join(work, "sources/$revision")
+    if std.sys.Fs.exists(folder)? { return folder }
+    let part = "$folder.part"
+    if std.sys.Fs.exists(part)? { std.sys.Fs.remove_tree(part)? }
+    std.sys.Fs.make_dir_all(part)?
+    step(["git", "init", "-q"], part)?
+    step(["git", "fetch", "-q", "--depth", "1", url, revision], part)?
+    step(["git", "-c", "core.hooksPath=/dev/null", "checkout", "-q", "FETCH_HEAD"], part)?
+    std.sys.Fs.rename(part, folder)?
+    folder
+}
+
+/// `text` with every match of `pattern` replaced. In `by`, `$1` is the first group. A pattern with `(?m)` has `^` and `$` for each line.
+pub fn replaced(text: str, pattern: str, by: str) -> str fails { Failed, std.Malformed } {
+    let matcher = regex.Matcher.compile(pattern, regex.CompileOptions { budget: .Runtime }) catch { regex.Refused { .. } => fail Failed { message: "not a pattern: $pattern" } }
+    let out = std.bytes.Bytes.new()
+    let at: u64 = 0
+    for found in matcher.captures_all(text) {
+        let whole = found.get(0) ?? continue
+        out.push_str(text[at..whole.lo])
+        regex.expand_template_into(by, text, found, mut out)
+        at = whole.hi
+    }
+    out.push_str(text[at..text.len()])
+    std.text.Builder.from_bytes(move out)?.finish()
+}
+
+/// Makes these changes, patterns with what replaces them, in one file.
+fn edit(path: str, changes: [(str, str)]) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let before = std.sys.Fs.read_text(path)?
+    let text = before.clone()
+    for (pattern, by) in changes { text = replaced(text, pattern, by)? }
+    if text != before { std.sys.Fs.write(path, std.bytes.of_str(text))? }
+}
+
+/// And in each file below a folder whose name ends in `end`.
+fn edit_all(folder: str, end: str, changes: [(str, str)]) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    for path in files(folder, [])? { if path.ends_with(end) { edit(path, changes)? } }
+}
+
+fn remove_if_there(path: str) needs { std.sys.Fs } fails { std.sys.IoError } { if std.sys.Fs.exists(path)? { std.sys.Fs.remove_tree(path)? } }
+
+/// A Blood file that holds the text of each file, so that a development build can read its own source without a file system.
+pub fn embedded(namespace_name: str, folder: str, names: [str]) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let out = "namespace $namespace_name\n\n/// Each file of the app, and what it says.\npub const FILES: [(str, str); ${names.len()}] = [\n"
+    for name in names { out.push("    (\"$name\", r########\"${std.sys.Fs.read_text(std.path.join(folder, name))?}\"########)\n") }
+    out.push("]\n")
+    out
+}
+
+fn write(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write(path, std.bytes.of_str(text))? }

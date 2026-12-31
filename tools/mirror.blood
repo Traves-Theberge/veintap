@@ -45,11 +45,14 @@ fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> 
         std.time.sleep(std.time.seconds(WAIT_SECONDS))
     }
     let _ = copy_pinned(project, mirror, KEPT_OUT, own, version)?
-    let is_other = args.len() > 0 && args[0] == "exec"
-    let command: Vec<str> = if is_other { rest(args, 1) } else { ["blood"] }
-    if !is_other { for arg in args { command.push(arg.clone()) } }
-    if command.is_empty() { fail Failed { message: "exec needs a command" } }
-    let code = run_in(command, mirror)?
+    let code: u8 = 0
+    if args.is_empty() { fail Failed { message: "no command for Blood" } }
+    let is_own = try own(args, mirror) catch { Stopped { code: other } => { code = other; true } }
+    if !is_own {
+        let command: Vec<str> = ["blood"]
+        for arg in args { command.push(arg.clone()) }
+        code = run_in(command, mirror)?
+    }
     // The locks and the output of another version stay in its mirror.
     if version != own { return code }
     for path in files(mirror, [".blood"])? {
@@ -60,7 +63,7 @@ fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> 
     }
     for name in ["dist", "target"] {
         let made = std.path.join(mirror, name)
-        if std.sys.Fs.exists(made)? { let _ = sync(made, std.path.join(project, name), [], false)? }
+        if std.sys.Fs.exists(made)? { let _ = sync(made, std.path.join(project, name), [], .Nothing)? }
     }
     code
 }
