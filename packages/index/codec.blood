@@ -22,13 +22,16 @@ pub struct Malformed {
 }
 
 priv const NAME: str = "veintap-index "
-/// 2 added `Site.component`.
-pub const FORMAT: u32 = 2
+/// 2 added `Site.component`, and 3 `KeyKind.Painted`. An index without the latter is still written as 2.
+pub const FORMAT: u32 = 3
+priv const PLAIN_FORMAT: u32 = 2
 /// Starts a field with `Site.around_hole`, and stands for the hole.
 priv const HOLE: str = "\u{1}"
 
 pub fn encode(index: Index) -> str {
-    let out: str = "$NAME$FORMAT ${index.sites.len()}\n"
+    let format = PLAIN_FORMAT
+    for site in index.sites { if site.kind is .Painted { format = FORMAT; break } }
+    let out: str = "$NAME$format ${index.sites.len()}\n"
     let last: u64 = NONE
     for i in 0..index.sites.len() {
         let site = index.sites[i]
@@ -83,7 +86,7 @@ pub fn decode(text: str) -> Index fails { Malformed } {
             if !row.starts_with(NAME) { fail Malformed { line, reason: "not a veintap index" } }
             let head = row[NAME.len()..row.len()].clone()
             let words = head.split(" ")
-            if words[0] != "$FORMAT" { fail Malformed { line, reason: "format ${words[0]} of the index, but this version reads format $FORMAT: write the index again" } }
+            if words[0] != "$FORMAT" && words[0] != "$PLAIN_FORMAT" { fail Malformed { line, reason: "format ${words[0]} of the index, but this version reads format $FORMAT: write the index again" } }
             let .Some(count) = number(if words.len() == 2 { words[1] } else { "" }) else { fail Malformed { line, reason: "bad site count" } }
             expected = count.to_u64()
             continue
@@ -106,7 +109,7 @@ pub fn decode(text: str) -> Index fails { Malformed } {
         let .Some(kind) = letter_kind(if is_component { row.byte(0) - 32 } else { row.byte(0) }) else { fail Malformed { line, reason: "unknown kind of line" } }
         if !has_file || !has_owner { fail Malformed { line, reason: "a site before its file and owner" } }
         let fields = rest.split("\t")
-        if fields.len() < 3 || fields.len() > (if fields.len() > 4 && fields[4].starts_with(HOLE) { 5 } else { 4 }) + TEXTS_MAX { fail Malformed { line, reason: "a site needs a place, a parent, a call and at most a key and $TEXTS_MAX texts" } }
+        if fields.len() < 3 || fields.len() > (if fields.len() > 4 && fields[4].starts_with(HOLE) { 5 } else { 4 }) + texts_max(kind) { fail Malformed { line, reason: "a site needs a place, a parent, a call and at most a key and ${texts_max(kind)} texts" } }
         let place = fields[0].split(":")
         if place.len() != 2 { fail Malformed { line, reason: "bad place" } }
         let row_at = number(place[0]) ?? 0
@@ -136,12 +139,12 @@ pub fn decode(text: str) -> Index fails { Malformed } {
 }
 
 priv fn kind_letter(kind: KeyKind) -> str {
-    match kind { .Named => "N", .Indexed => "I", .NamedIndexed => "M", .Auto => "A", .Scope => "S" }
+    match kind { .Named => "N", .Indexed => "I", .NamedIndexed => "M", .Auto => "A", .Scope => "S", .Painted => "P" }
 }
 
 priv fn letter_kind(letter: u8) -> Option<KeyKind> {
     match letter {
-        'N' => .Some(.Named), 'I' => .Some(.Indexed), 'M' => .Some(.NamedIndexed), 'A' => .Some(.Auto), 'S' => .Some(.Scope)
+        'N' => .Some(.Named), 'I' => .Some(.Indexed), 'M' => .Some(.NamedIndexed), 'A' => .Some(.Auto), 'S' => .Some(.Scope), 'P' => .Some(.Painted)
         _ => .None,
     }
 }

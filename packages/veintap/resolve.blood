@@ -35,6 +35,8 @@ pub struct Resolver {
     priv owners: Vec<str> = []
     priv owner_of: Vec<u64> = []
     priv callees: Vec<Vec<u64>> = []
+    /// The calls that draw what was written on a paper before.
+    priv shows: Vec<u32> = []
 }
 
 /// Where an element comes from.
@@ -137,6 +139,7 @@ fn prepare(move index: veintap.index.Index) -> Resolver {
             .Scope => add_to_group(mut r.scopes, hash, site)
             .Indexed => r.indexed.push(site)
             .Auto => r.autos.push(site)
+            .Painted => ()
         }
     }
     for _ in owners { r.callees.push([]) }
@@ -148,6 +151,7 @@ fn prepare(move index: veintap.index.Index) -> Resolver {
     }
     r.owners = move owners
     r.is_dead = r.dead_sites()
+    r.shows = shows_in(r.index)
     r
 }
 

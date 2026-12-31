@@ -363,3 +363,27 @@ test "a key with one hole keeps what is around the hole, also through the codec"
     let again = decode(encode(index)) catch { Malformed { reason, .. } => { std.test.assert_eq(reason, 1u64, 2u64); Index {} } }
     assert again.sites == index.sites
 }
+
+test "what is written on a paper is painted, and only what shows it is a component" {
+    let index = Index {}
+    scan("a.blood", r#"namespace app
+struct App { sheet: nako.ui.Paper<Msg> }
+fn draw(s: App, mut v: ui.View<Msg>) { s.sheet.show(mut v, "main", on) }
+fn App.compose(mut s: App) {
+    s.sheet.open(s.window)
+    s.sheet.write(next(24.0), "Split a bill", Type { size: 16.0 })
+    let w = s.sheet.width("Split a bill", look)
+    s.sheet.number_field(at, NumberField { key: "bill", label: "Bill", unit: "$$" })
+    s.paper.segments(at, Segments { label: "People", words: ["2", "3", "4", "5", "6"] }, counts)
+    card(mut s.sheet, at, "Tip")
+    s.other.write("no paper")
+}"#, mut index)
+    let out = [("${site.line} ${site.call} ${kind_letter(site.kind)} ${std.text.join(site.texts, "|")}") for site in index.sites]
+    std.test.assert_eq("sites", std.text.join(out, "\n"), """
+        3 s.sheet.show N 
+        6 s.sheet.write P Split a bill
+        8 s.sheet.number_field P bill|Bill|$$
+        9 s.paper.segments P People|2|3|4|5|6
+        10 card P Tip
+        """)
+}

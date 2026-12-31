@@ -197,6 +197,8 @@ pub fn pick<Msg>(w: ui.Scene<Msg>, x: f32, y: f32, skip: ui.Id, hidden: [ui.Id] 
         for j in 0..i {
             let under = stack[i - 1 - j]
             if !is_painted(w, under) { continue }
+            // What the box lies in painted a word here, and that is what can be seen.
+            if word_at(w, under, x, y) is .Some(word) { return .Some(word) }
             is_covering = !is_within(d, node, under)
             break
         }

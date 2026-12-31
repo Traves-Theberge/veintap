@@ -1,0 +1,39 @@
+/// Splits a bill on nako's `Paper`, as the apps of Nako Native do: `compose` writes, and `draw` shows it.
+namespace veintap.compat.nako.paper
+
+@derive(Copy, Eq)
+pub enum Msg { Typed, People { count: u64 }, Save, Dark }
+
+pub struct App { pub paper: nako.ui.Paper<Msg> = nako.ui.Paper<Msg> {}, pub people: u64 = 2, pub saves: u64 = 0 }
+
+impl ui.App<Msg> for App {
+    fn draw(s: App, mut v: ui.View<Msg>) { s.paper.show(mut v, { (_key: str, _text: str) -> Msg => Msg.Typed }) }
+    fn on(mut s: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+        match msg { .People { count } => { s.people = count }, .Save => { s.saves += 1 }, _ => () }
+        s.compose()
+    }
+}
+
+pub fn App.new() -> App {
+    let s = App {}
+    s.compose()
+    s
+}
+
+fn App.compose(mut s: App) {
+    let window = nako.ui.spot(0.0, 0.0, 620.0, 640.0)
+    s.paper = nako.ui.Paper<Msg> {}
+    s.paper.open(window)
+    s.paper.block(window, nako.ui.PAPER, 0.0)
+    let page = nako.ui.Column { at: nako.ui.spot(24.0, 24.0, 240.0, 600.0), gap: 12.0 }
+    s.paper.write(page.next(24.0), "Split a bill", nako.ui.Type { size: 16.0, face: nako.ui.SEMIBOLD })
+    s.paper.number_field(page.next(36.0), nako.ui.NumberField { key: "bill", label: "Bill", text: "84.00", full: "84", unit: "$$" })
+    let counts: [Msg; 3] = [Msg.People { count: 2 }, Msg.People { count: 3 }, Msg.People { count: 4 }]
+    s.paper.segments(page.next(36.0), nako.ui.Segments { label: "People", words: ["2", "3", "4"], picked: s.people - 2 }, counts)
+    s.paper.write(page.next(28.0), "For ${s.people} friends", nako.ui.Type { size: 20.0 })
+    s.paper.toggle(page.next(28.0), nako.ui.Switch { label: "Dark", is_on: false }, .Dark)
+    s.paper.button(page.next(36.0), nako.ui.Button { label: "Save the bill" }, .Save)
+    note(mut s.paper, page.next(24.0), "Rounded up")
+}
+
+fn note(mut p: nako.ui.Paper<Msg>, at: nako.ui.Spot, text: str) { p.write(at, text, nako.ui.Type {}) }

@@ -174,7 +174,7 @@ fn word_at<Msg>(w: ui.Scene<Msg>, host: u64, x: f32, y: f32) -> Option<u64> {
 
 /// A word is a text inside what its host is: the painting itself isn't a call that the index has.
 fn Resolver.word_element<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64) -> Element {
-    let e = r.element(w, host_of(node))
+    let e = r.node_element(w, host_of(node))
     e.tag = "text"
     e.label = word_text(w.slab.v.decl, node)
     let t = trace(r, w.slab.v.decl, host_of(node))

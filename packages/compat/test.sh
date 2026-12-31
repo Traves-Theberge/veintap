@@ -51,7 +51,7 @@ declare_deps() {
         asked="$(blood check --all-errors 2>&1 | grep -o 'which package `[^`]*`.s .*add `Dep { name: "[^"]*"' | sed 's/which package `\([^`]*\)`.*name: "\([^"]*\)"/\1 \2/' | sort -u)" || true
         [ -n "$asked" ] || return 0
         while read -r package name; do
-            file="$(grep -rl --include=package.blood "^ *name: \"$package\"" vendor | head -1)"
+            file="$(grep -rl --include=package.blood "^ *name: \"$package\"" vendor | head -1)" || true
             [ -n "$file" ] || continue
             grep -q 'deps: \[' "$file" || sed -i '0,/name: "[^"]*"/s//&\n    deps: [\n    ]/' "$file"
             sed -i "0,/deps: \[/s//deps: [\n        Dep { name: \"$name\" },/" "$file"
