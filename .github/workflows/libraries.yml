@@ -188,30 +188,10 @@ jobs:
         with:
           version: ${{ matrix.blood }}
       - uses: ./.github/actions/libraries
-      - name: Fetch what is built from a checkout
-        run: |
-          fetch() { git init -q "$RUNNER_TEMP/$1"; git -C "$RUNNER_TEMP/$1" fetch -q --depth 1 "https://github.com/$2" "$3"; git -C "$RUNNER_TEMP/$1" checkout -q FETCH_HEAD; }
-          case "${{ matrix.page }}" in
-            guide | blood_clot) fetch clot ChandlerBaskins/blood-clot afe99ef9a5b99b6fd0a185f69c77cab217bbb5c0; echo "CLOT=$RUNNER_TEMP/clot" >> "$GITHUB_ENV" ;;
-            oxy_webview) fetch oxy mysbryce/oxy 99cca4ea03a394a5c1cd25d42b9535db0156aeac; echo "OXY=$RUNNER_TEMP/oxy" >> "$GITHUB_ENV" ;;
-          esac
-      - name: Build
-        run: |
-          case "${{ matrix.page }}" in
-            web) ;;
-            guide) ./scripts/blood.sh guide ;;
-            ui) ./scripts/blood.sh ui page ;;
-            *) ./scripts/install.sh; ./scripts/blood.sh pkg lock; ./scripts/blood.sh exec bash packages/compat/${{ matrix.page }}/build.sh ;;
-          esac
-          # What a newer Blood builds stays in its mirror.
-          built="$HOME/.cache/veintap-mirror-$BLOOD_VERSION/target"
-          if [ -d "$built" ]; then rsync -a "$built/" target/; fi
-          mkdir -p target; if [ -d "$HOME/.local/share/veintap" ]; then cp "$HOME/.local/share/veintap/"{veintap.wasm,hands.wasm,blood-dom.min.js} target/; fi
-      - name: Pick in Chrome
+      - name: Build, and pick in Chrome
         run: |
           case "${{ matrix.page }}" in
             web) ./scripts/blood.sh web ;;
-            guide) node --test tests/guide/browser.mjs ;;
-            ui) ./scripts/blood.sh ui chrome; ./scripts/blood.sh overlay ;;
-            *) node --test packages/compat/${{ matrix.page }}/browser.mjs ;;
+            ui) ./scripts/blood.sh ui page; ./scripts/blood.sh ui chrome; ./scripts/blood.sh overlay ;;
+            *) ./scripts/blood.sh sites ${{ matrix.page }} ;;
           esac

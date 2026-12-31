@@ -31,10 +31,8 @@ Only the attribute is added, and no line moves. Files that aren't UTF-8 are copi
 ## Test
 
     ./scripts/blood.sh test packages/html
-    ./scripts/blood.sh exec bash packages/compat/blood_clot/build.sh
-    ./scripts/blood.sh exec bash packages/compat/oxy_webview/build.sh
-    ./scripts/blood.sh exec bash packages/compat/veinjs/build.sh
-    PLAYWRIGHT=/path/to/playwright-core node --test packages/compat/blood_clot/browser.mjs packages/compat/oxy_webview/browser.mjs
-    PLAYWRIGHT=/path/to/playwright-core node --test packages/compat/veinjs/browser.mjs
+    CHROME=/path/to/chrome ./scripts/blood.sh sites blood_clot
+    CHROME=/path/to/chrome ./scripts/blood.sh sites oxy_webview
+    CHROME=/path/to/chrome BLOOD_VERSION=0.0.25 ./scripts/blood.sh sites veinjs
 
-The one with `oxy_webview` needs `veintap.wasm`, `hands.wasm` and `blood-dom.min.js` in `target/`, or in the folder `TARGET`.
+The last three fetch the library, build sites with it, and pick in them in Chrome. VeinJs doesn't build with a Blood after 0.0.26.

@@ -54,6 +54,20 @@ fn groups(pattern: str, text: str) -> Option<Vec<str>> fails { veintap.chrome.Fa
     .Some(out)
 }
 
+/// Leaves out what matches.
+fn without(text: str, pattern: str) -> str fails { veintap.chrome.Failed } {
+    let matcher = regex.Matcher.compile(pattern, regex.CompileOptions { budget: .Runtime }) ?? fail bad("not a pattern: $pattern")
+    let out = ""
+    let from: u64 = 0
+    for found in matcher.captures_all(text) {
+        let whole = found.get(0) ?? continue
+        out.push(text[from..whole.lo])
+        from = whole.hi
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
 /// Starts a check on a page of this site. If the page doesn't open, the check fails.
 fn Sites.begins(sites: Sites, mut h: Hand, name: str, site: str, path: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
     h.origin = "http://$site.localhost${sites.port}"

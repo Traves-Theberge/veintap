@@ -1,0 +1,168 @@
+/// A small app of VeinJs on its own `vein dev` server, which a pipe reaches in its sandbox.
+namespace checks
+
+const APP_FILES: [str; 6] = ["layout", "page", "not_found", "tasks/layout", "tasks/page", "tasks/counter"]
+const IN_PAGE: str = "in app.page"
+const IN_COUNTER_OF: str = "in app.tasks.counter.counter"
+/// VeinJs's own attributes, for events and for values that `vein dev` can change before a build.
+const OWN_ATTRIBUTES: str = " data-(?:e|v)-[\\w-]+=\"[^\"]*\""
+const TASKS_PAGE: str = "tasks/page"
+/// The first page and each new build take a while.
+const BUILD_ATTEMPTS: u64 = 15
+
+/// The app's sources. In `links`, VeinJs's own links are written as the elements that they become, as wide as they are.
+struct App { sources: Vec<Source>, links: Vec<Source> }
+
+fn app_sources(sites: Sites) -> App needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = App { sources: [], links: [] }
+    for name in APP_FILES {
+        let file = "web/app/$name.bloodx"
+        let text = std.sys.Fs.read_text(std.path.join(sites.folder, "app/$file")) catch { _ => fail bad("can't read $file") }
+        app.links.push(Source { file: file.clone(), text: text.replace("<vein.Link", "<a        ") })
+        app.sources.push(Source { file, text })
+    }
+    app
+}
+
+/// The place where `web/app/NAME.bloodx` has this.
+fn App.place(app: App, name: str, written: str) -> str fails { veintap.chrome.Failed } {
+    for source in app.sources { if source.file == "web/app/$name.bloodx" { return source.place(written)? } }
+    fail bad("the app has no $name")
+}
+
+/// A copy of this element says `wanted` and leads to where `name` has `written`.
+fn App.picks(app: App, mut h: Hand, selector: str, name: str, written: str, wanted: str, aim: Aim) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let copy = h.picks(selector, aim)?
+    same("the copy of $selector", without(first_line(copy), OWN_ATTRIBUTES)?, "[$wanted (at ${app.place(name, written)?})]")?
+    are_places_right(app.links, copy)?
+    h.clean()?
+    copy
+}
+
+fn veinjs(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    h.origin = "http://localhost${sites.port}"
+    h.scripts = [SEEK]
+    // The server builds the first page while it is asked for.
+    for _ in 0..BUILD_ATTEMPTS { if (try h.fresh("")) is .Ok(_) { break } }
+    if h.begins("the server's policy is strict, and the picker starts under it") { h.ends(try strict_policy(mut h)) }
+    if h.begins("a page: loops, conditions, a component's content and an SVG") { h.ends(try in_page(sites, mut h)) }
+    if h.begins("the layout, with VeinJs's own links") { h.ends(try in_layout(sites, mut h)) }
+    if h.begins("every mark on the first page is right") { h.ends(try first_page(sites, mut h)) }
+    if h.begins("after a navigation without a reload") { h.ends(try after_navigation(sites, mut h)) }
+    if h.begins_at("a form with an action, before and after it ran", "tasks") { h.ends(try with_action(sites, mut h)) }
+    if h.begins_at("a client component, before and after it drew itself again", "tasks") { h.ends(try client_component(sites, mut h)) }
+    if h.begins("back to the first page, and a page that isn't there") { h.ends(try back_and_lost(sites, mut h)) }
+    if h.begins("a link preview's picture is still drawn") { h.ends(try { h.is("fetch('/opengraph-image.png').then(async (got) => got.status + ' ' + String.fromCharCode(...new Uint8Array(await got.arrayBuffer()).slice(1, 4)))", "200 PNG")? }) }
+    // The last, because it changes the source.
+    if h.begins("an edit: `veintap dev` again, and the open page follows with the new lines") { h.ends(try after_edit(sites, mut h)) }
+}
+
+fn strict_policy(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let policy = h.js("fetch('/').then((got) => got.headers.get('content-security-policy'))")?
+    if !policy.contains("script-src 'self' 'wasm-unsafe-eval' 'sha256-") || policy[0..policy.find("style-src") ?? policy.len()].contains("unsafe-inline") { fail bad("the policy is $policy") }
+    h.clean()?
+}
+
+fn in_page(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = app_sources(sites)?
+    let _ = app.picks(mut h, "h1", "page", "<h1>", "<h1>Harbor</h1> $IN_PAGE", Aim { x: -40 })?
+    let _ = app.picks(mut h, "h1 b", "page", "<b>", "<b>today</b> $IN_PAGE", Aim {})?
+    let _ = app.picks(mut h, ".busy", "page", "<li class", "<li class=\"busy\">Porto:</li> $IN_PAGE", Aim { x: 100 })?
+    let _ = app.picks(mut h, ".calm span", "page", "<span>", "<span>7</span> $IN_PAGE", Aim { at: 1 })?
+    let _ = app.picks(mut h, ".many", "page", "<p class=\"many\"", "<p class=\"many\">Many ships: 23</p> $IN_PAGE", Aim {})?
+    let _ = app.picks(mut h, ".open", "page", "<p class=\"open\"", "<p class=\"open\">Open</p> $IN_PAGE", Aim {})?
+    let _ = app.picks(mut h, ".wind", "page", "<p\n                class", "<p class=\"wind\" title=\"a &gt; b, { c }\">Wind from the west</p> $IN_PAGE", Aim {})?
+    let _ = app.picks(mut h, ".card h2", "page", "<h2>", "<h2>Weather</h2> in app.card", Aim {})?
+    let _ = app.picks(mut h, ".cloth", "page", "<rect class=\"cloth\"", "<rect class=\"cloth\" /> $IN_PAGE", Aim {})?
+}
+
+fn in_layout(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = app_sources(sites)?
+    let _ = app.picks(mut h, "footer em", "layout", "<em>", "<em>VeinJs</em> in app.layout", Aim {})?
+    let _ = app.picks(mut h, ".to-tasks", "layout", "<vein.Link href=\"/tasks\"", "<a class=\"to-tasks\" href=\"/tasks\">Tasks</a> in app.layout", Aim {})?
+}
+
+fn first_page(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let (marked, unmarked) = are_marks_right(mut h, app_sources(sites)?.links)?
+    same("how many are marked, 6 in the layout and 16 in the page", "$marked", "22")?
+    same("what has no mark", seen_ones(unmarked), "")?
+}
+
+/// Goes to the tasks by the page's link. `window.isSame` is gone if the page is loaded again.
+fn Hand.goes_to_tasks(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.isSame = true")?
+    h.uses(".to-tasks")?
+    h.wait("document.querySelector('.tasks h1')")?
+    h.is("window.isSame", "true")?
+}
+
+fn after_navigation(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = app_sources(sites)?
+    h.goes_to_tasks()?
+    let _ = app.picks(mut h, ".tasks h1", TASKS_PAGE, "<h1>", "<h1>Tasks</h1> in app.tasks.page", Aim {})?
+    let _ = app.picks(mut h, "ol del", TASKS_PAGE, "<del>", "<del>Write</del> in app.tasks.task_row", Aim {})?
+    let copy = app.picks(mut h, "ol strong", TASKS_PAGE, "<strong>", "<strong>Test</strong> in app.tasks.task_row", Aim {})?
+    same("what is around it", context(copy), "in app.tasks.task_row <li>\nin app.tasks.page <ol>\nin app.tasks.layout <section>")?
+}
+
+fn with_action(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = app_sources(sites)?
+    let _ = app.picks(mut h, ".add input", TASKS_PAGE, "<input", "<input name=\"text\" placeholder=\"What next?\" required /> in app.tasks.page", Aim {})?
+    h.uses(".add input")?
+    h.page.type_text("Ship")?
+    h.uses(".add button")?
+    h.wait("[...document.querySelectorAll('ol strong')].some((el) => el.textContent === 'Ship')")?
+    let _ = app.picks(mut h, "ol strong", TASKS_PAGE, "<strong>", "<strong>Ship</strong> in app.tasks.task_row", Aim { at: 1 })?
+    let _ = app.picks(mut h, ".add button", TASKS_PAGE, "<button>", "<button>Add</button> in app.tasks.page", Aim {})?
+}
+
+fn client_component(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = app_sources(sites)?
+    let _ = app.picks(mut h, ".low", "tasks/counter", "<p class=\"low\"", "<p class=\"low\">Go on</p> $IN_COUNTER_OF", Aim {})?
+    for _ in 0..2 { h.uses(".more")? }
+    h.wait("document.querySelector('.high')")?
+    let _ = app.picks(mut h, ".high", "tasks/counter", "<p class=\"high\"", "<p class=\"high\">That is a lot</p> $IN_COUNTER_OF", Aim {})?
+    let _ = app.picks(mut h, ".more", "tasks/counter", "<button class=\"more\"", "<button class=\"more\">Clicked 3 times</button> $IN_COUNTER_OF", Aim {})?
+    let _ = app.picks(mut h, ".dot", "tasks/counter", "<li class=\"dot\"", "<li class=\"dot\">2</li> in app.tasks.counter.dot", Aim { at: 2 })?
+    let _ = are_marks_right(mut h, app.links)?
+}
+
+fn back_and_lost(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = app_sources(sites)?
+    h.goes_to_tasks()?
+    h.run("history.back()")?
+    h.wait("document.querySelector('.ports')")?
+    let _ = app.picks(mut h, ".calm span", "page", "<span>", "<span>4</span> in app.page", Aim {})?
+    h.visit("nope")?
+    // Chrome says that the page wasn't found.
+    h.run("")?
+    h.page.problems.clear()
+    let _ = app.picks(mut h, ".lost", "not_found", "<p class=\"lost\"", "<p class=\"lost\">No such page</p> in app.not_found", Aim {})?
+}
+
+fn after_edit(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Process } fails { veintap.chrome.Failed } {
+    h.goes_to_tasks()?
+    let was = app_sources(sites)?.place(TASKS_PAGE, "<h1>")?
+    let path = std.path.join(sites.folder, "app/web/app/tasks/page.bloodx")
+    try {
+        let text = std.sys.Fs.read_text(path)?
+        std.sys.Fs.write(path, std.bytes.of_str("// One line more.\n// And another.\n$text"))?
+        let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true }
+        let _ = std.sys.spawn_io(std.sys.argv_command([std.path.join(sites.folder, "local/bin/veintap"), "dev", std.path.join(sites.folder, "app")]), options)?.wait()?
+    } catch {
+        std.sys.IoError { path, kind } => fail bad("the edit failed: $path: ${kind.message()}")
+        std.Malformed { .. } => fail bad("$path isn't text")
+    }
+    let app = app_sources(sites)?
+    let now = app.place(TASKS_PAGE, "<h1>")?
+    if now == was { fail bad("the edit moved nothing") }
+    for i in 0..=BUILD_ATTEMPTS {
+        if i == BUILD_ATTEMPTS { fail bad("the page doesn't follow the edit") }
+        if (try h.wait("document.querySelector('.tasks h1[data-veintap^=\"$now|\"]')")) is .Ok(_) { break }
+    }
+    // A request that met the old server as it stopped.
+    for problem in h.page.problems { if !problem.contains("Failed to load resource") && !problem.contains("ERR_") { fail bad(problem) } }
+    h.page.problems.clear()
+    let _ = app.picks(mut h, ".tasks h1", TASKS_PAGE, "<h1>", "<h1>Tasks</h1> in app.tasks.page", Aim {})?
+    h.is("window.isSame", "true")?
+}

@@ -1,4 +1,4 @@
-/// The copies that `./scripts/blood.sh guide` made as docs/guide.md says. Their production builds must hold nothing of Veintap.
+/// The copies that `./scripts/blood.sh sites guide` made as docs/guide.md says. Their production builds must hold nothing of Veintap.
 namespace checks
 
 const TEXT: str = "v.p { v => v.id(\"text\")"
@@ -15,8 +15,7 @@ fn guide(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, s
     sites.names(mut h, "plain: an .html page", "plain", "", "#save", "index.html", "<button id=\"save\"")
     sites.names(mut h, "plain: one in a folder", "plain", "about/", "#text", "about/index.html", "<p id=\"text\"")
     sites.names(mut h, "served: a page that is written without web_build", "served", "", "#title", "main.blood", "v.h1 {")
-    // Only with a checkout of the library.
-    if std.sys.Fs.exists(std.path.join(sites.folder, "clot")) ?? false { sites.names(mut h, "clot: a blood-clot page", "clot", "", "h1", "counter/counter.html", "<h1") }
+    sites.names(mut h, "clot: a blood-clot page", "clot", "", "h1", "counter/counter.html", "<h1")
     h.done += 1
     h.name = "no production build holds anything of Veintap"
     h.ends(try production(sites))

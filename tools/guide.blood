@@ -18,8 +18,7 @@ fn dev(veintap: str, folder: str, name: str, options: [str]) needs { std.sys.Fs,
 }
 
 /// Copies five sites as docs/guide.md says, builds both the copy and the original of each into target/guide, picks elements of the
-/// copies in Chrome and searches the originals. CLOT is a checkout of https://github.com/ChandlerBaskins/blood-clot; without it, that
-/// site is left out.
+/// copies in Chrome and searches the originals.
 fn guide(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let work = work_folder("guide")?
     let sites = std.path.join(work, "sites")
@@ -29,12 +28,10 @@ fn guide(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net,
     let names: Vec<str> = ["shop", "manual", "plain", "served"]
     for name in names { let _ = sync(std.path.join(root, "tests/guide/$name"), std.path.join(sites, name), [])? }
     let _ = std.sys.Fs.copy_file(std.path.join(work, "local/share/veintap/blood-dom.min.js"), std.path.join(sites, "shop/blood-dom.min.js"))?
-    if std.sys.Env.var_non_empty("CLOT") is .Some(clot) {
-        let to = std.path.join(sites, "clot")
-        for folder in ["counter", "web", "js", "tools"] { let _ = sync(std.path.join(clot, folder), std.path.join(to, folder), [])? }
-        for file in ["index.html", "main.blood", "package.blood"] { let _ = std.sys.Fs.copy_file(std.path.join(clot, file), std.path.join(to, file))? }
-        names.push("clot")
-    }
+    let (clot, to) = (clot_checkout()?, std.path.join(sites, "clot"))
+    for folder in ["counter", "web", "js", "tools"] { let _ = sync(std.path.join(clot, folder), std.path.join(to, folder), [])? }
+    for file in CLOT_FILES { let _ = std.sys.Fs.copy_file(std.path.join(clot, file), std.path.join(to, file))? }
+    names.push("clot")
     for name in names {
         dev(veintap, sites, name, [])?
         for copy in ["$name-dev", name.clone()] { build_site(work, std.path.join(sites, copy), name)? }

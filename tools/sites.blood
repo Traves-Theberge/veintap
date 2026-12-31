@@ -13,7 +13,8 @@ fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, s
         "guide" => guide(root)?
         "blood_clot" => clot_sites(root)?
         "oxy_webview" => oxy_sites(root)?
-        _ => fail Failed { message: "$name is not guide, blood_clot or oxy_webview" }
+        "veinjs" => veinjs_site(root)?
+        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview or veinjs" }
     }
 }
 
@@ -23,10 +24,8 @@ fn try_sites(root: str, work: str, folder: str, group: str) needs { std.sys.Cloc
     in_chrome(root, work, own, "tests/sites/checks", Trial { server: .Some("tests/sites/server"), shared: ["packages/web/test/checks/hand.blood"], given: [own.clone()], groups: [[group.clone()]] })?
 }
 
-/// A checkout that the caller has, by the name of a variable.
-fn checkout(name: str, address: str) -> str needs { std.sys.Env } fails { Failed } {
-    std.sys.Env.var_non_empty(name) ?? fail Failed { message: "$name must be the folder of a checkout of https://github.com/$address" }
-}
+/// blood-clot as it was tested.
+fn clot_checkout() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } { fetch(work_folder("compat")?, "https://github.com/ChandlerBaskins/blood-clot", "afe99ef9a5b99b6fd0a185f69c77cab217bbb5c0")? }
 
 /// `veintap instrument`, which must not change what it copies.
 fn instrumented(veintap: str, source: str, copy: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
@@ -35,9 +34,9 @@ fn instrumented(veintap: str, source: str, copy: str) needs { std.sys.Fs, std.sy
     if sums(source)? != before { fail Failed { message: "veintap instrument changed $source" } }
 }
 
-/// Two apps of blood-clot: our board, and the library's own counter. CLOT is a checkout at afe99ef.
+/// Two apps of blood-clot: our board, and the library's own counter.
 fn clot_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
-    let clot = checkout("CLOT", "ChandlerBaskins/blood-clot")?
+    let clot = clot_checkout()?
     let work = work_folder("clot")?
     let veintap = own_veintap(root, work)?
     let out = std.path.join(work, "sites")
@@ -69,9 +68,9 @@ fn build_clot(work: str, folder: str, app: str) needs { std.sys.Env, std.sys.Fs,
 }
 
 /// Our page and those of Oxy's own examples. Oxy shows a page as it is, so there is nothing to compile. Its window needs C code with GTK
-/// and WebKit, which isn't built here. OXY is a checkout at 99cca4e.
+/// and WebKit, which isn't built here.
 fn oxy_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
-    let examples = std.path.join(checkout("OXY", "mysbryce/oxy")?, "examples")
+    let examples = std.path.join(fetch(work_folder("compat")?, "https://github.com/mysbryce/oxy", "99cca4ea03a394a5c1cd25d42b9535db0156aeac")?, "examples")
     let work = work_folder("oxy")?
     let veintap = own_veintap(root, work)?
     let out = std.path.join(work, "sites")
@@ -92,3 +91,60 @@ fn oxy_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.
     }
     try_sites(root, work, out, "oxy_webview")?
 }
+
+/// A small VeinJs app of ours: as it is with `vein build`, and as a copy that `veintap dev` made, on its own `vein dev` server. VeinJs's
+/// programs run in the sandbox. Its package `react`, which is C, and its npm packages are not used.
+fn veinjs_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("veinjs")?
+    let veintap = own_veintap(root, work)?
+    let from = std.path.join(root, "packages/compat/veinjs/app")
+    let package = std.sys.Fs.read_text(std.path.join(from, "web/package.blood"))?
+    let revision = if matcher("vein\\.git\", rev: \"([0-9a-f]+)\"")?.captures(package) is .Some(found) && found.get(1) is .Some(at) { package[at.lo..at.hi].clone() } else { fail Failed { message: "the app names no revision of VeinJs" } }
+    let source = fetch(work_folder("compat")?, "https://github.com/tsiresymila1/vein.git", revision)?
+    let (vein, app, copy, production, pipe) = (std.path.join(work, "vein"), std.path.join(work, "app"), std.path.join(work, "app-dev"), std.path.join(work, "production"), std.path.join(work, "pipe"))
+    for folder in [vein.clone(), app.clone(), copy.clone(), production.clone(), pipe.clone()] { remove_if_there(folder)? }
+
+    for part in ["vein", "cli"] { std.sys.Fs.make_dir_all(std.path.join(vein, part))?; let _ = sync(std.path.join(source, part), std.path.join(vein, part), [])? }
+    let settings = std.sys.Fs.read_text(std.path.join(from, "workspace.blood"))?
+    write(std.path.join(vein, "workspace.blood"), replaced(settings, "members: .*", "members: [\"vein\", \"cli\"]")?)?
+    downloaded(work, vein)?
+    in_box(work, vein, ["blood", "build", "vein.cli.main", "-o", "../tools/vein", "--dev"])?
+
+    let _ = sync(from, app, [])?
+    downloaded(work, app)?
+    dev(veintap, work, "app", [])?
+    // A normal build holds nothing of Veintap.
+    let _ = sync(app, production, [])?
+    in_box(work, std.path.join(production, "web"), ["vein", "build"])?
+    for path in files(production, [".blood"])? {
+        if path.contains("/blood/") { continue }
+        if std.text.from_utf8_lossy(std.sys.Fs.read(path)?).contains("eintap") { fail Failed { message: "the normal build names Veintap in $path" } }
+    }
+    // Fills the store of `vein dev`, so that its first page doesn't take long.
+    for word in ["gen", "check"] { in_box(work, std.path.join(copy, "web"), ["vein", word.clone()])? }
+
+    let _ = sync(std.path.join(root, "tests/sites/pipe"), pipe, ["package.lock"])?
+    step(["blood", "pkg", "lock"], pipe)?
+    step(["blood", "build", ".", "-o", "../tools/pipe"], pipe)?
+    let socket = std.path.join(work, "server.socket")
+    remove_if_there(socket)?
+    let server = started(boxed(work, std.path.join(work, "cache/blood"), ["env", "-C", std.path.join(copy, "web"), "PATH=$work/tools:${box_path()?}", "PORT=3000", "pipe", "3000", socket.clone(), "vein", "dev"])?, work)?
+    defer { (move server).abort() }
+    in_chrome(root, work, socket, "tests/sites/checks", Trial { server: .Some("tests/sites/pipe"), shared: ["packages/web/test/checks/hand.blood"], given: [work.clone()], groups: [["veinjs"]] })?
+}
+
+/// Fetches what the lock files of a workspace name into the sandbox's own cache, because the sandbox has no network.
+fn downloaded(work: str, folder: str) needs { std.sys.Process } fails { Stopped, std.sys.IoError } {
+    for word in ["lock", "fetch"] { step(["env", "XDG_CACHE_HOME=$work/cache", "blood", "pkg", word.clone()], folder)? }
+}
+
+/// Runs a command of VeinJs in the sandbox, in a folder of `work`.
+fn in_box(work: str, folder: str, command: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.join(work, "tools"))?
+    let words: Vec<str> = ["env", "-C", folder.clone(), "PATH=$work/tools:${box_path()?}"]
+    for word in command { words.push(word.clone()) }
+    step(boxed(work, std.path.join(work, "cache/blood"), words)?, work)?
+}
+
+/// Where programs are in the sandbox.
+fn box_path() -> str needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError } { "${parent(followed(which("blood")?))}:/usr/bin" }
