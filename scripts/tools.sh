@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs a command of `tools/`, which is what the scripts here do, written in Blood. Builds it first if its source has changed.
+#   ./scripts/tools.sh COMMAND ARGS    with the Blood that is on the PATH
+set -euo pipefail
+source="$(cd "$(dirname "${BASH_SOURCE[0]}")/../tools" && pwd)"
+sum="$(cat "$source"/*.blood | cksum)"
+home="$HOME/.cache/veintap-tools/${BLOOD_VERSION:?}-${sum%% *}"
+if [ ! -x "$home/tools" ]; then
+  # Built elsewhere, because Blood rejects WSL's Windows mounts.
+  mkdir -p "$home"
+  work="$(mktemp -d "$home/build.XXXXXX")"
+  trap 'rm -rf "$work"' EXIT
+  cp "$source"/*.blood "$work/"
+  (
+    if command -v flock >/dev/null; then exec 9>"$HOME/.cache/blood-build.lock"; flock 9; fi
+    cd "$work"
+    blood build . -o built 9>&- >&2
+  )
+  if [ -f "$work/built.exe" ]; then mv -f "$work/built.exe" "$home/tools"; else mv -f "$work/built" "$home/tools"; fi
+  rm -rf "$work"
+  trap - EXIT
+fi
+exec "$home/tools" "$@"

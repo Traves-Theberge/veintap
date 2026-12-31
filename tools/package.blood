@@ -1,0 +1,7 @@
+/// What the scripts of this repository do. Only Blood's own `std`, so that it builds in a moment on every version.
+Package {
+    name: "tools"
+    version: "0.4.0"
+    entry: "tools.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+}

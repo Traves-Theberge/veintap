@@ -1,0 +1,58 @@
+namespace tools.tests
+
+test "versions" {
+    assert tools.is_before("0.0.9", "0.0.27")?
+    assert !tools.is_before("0.0.27", "0.0.27")?
+}
+
+test "a tree is copied without what is skipped, and what is gone goes" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/a/b/target")?
+        std.sys.Fs.make_dir_all("/m/target")?
+        std.sys.write_text("/a/b/x", "1")?
+        std.sys.write_text("/a/b/target/y", "2")?
+        std.sys.write_text("/m/old", "3")?
+        std.sys.write_text("/m/target/kept", "4")?
+        let _ = tools.sync("/a", "/m", ["target"], true)?
+        assert std.sys.Fs.exists("/m/b/x")? && !std.sys.Fs.exists("/m/b/target")? && !std.sys.Fs.exists("/m/old")? && std.sys.Fs.exists("/m/target/kept")?
+    }
+}
+
+test "these tools stay as they are" {
+    let pins = tools.Pins.new("0.0.28", "0.0.25")?
+    assert pins.may_change("workspace.blood") && !pins.may_change("tools/pins.blood") && !pins.may_change("README.md")
+}
+
+test "an older PoraUI, in every place" {
+    let line = "Git { url: \"https://github.com/Porabuild/PoraUI\", rev: \"4fb2\", path"
+    std.test.assert_eq("line", tools.older_pora("$line\n$line"), "Git { url: \"https://github.com/Traves-Theberge/PoraUI\", rev: \"df1297535fd05c4af4bb57a6b9ee688d0b00427e\", path\nGit { url: \"https://github.com/Traves-Theberge/PoraUI\", rev: \"df1297535fd05c4af4bb57a6b9ee688d0b00427e\", path")
+}
+
+test "a copy is pinned, and only what changed is copied again" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/a/.git")?
+        std.sys.write_text("/a/workspace.blood", "    toolchain: \"0.0.28\"\n    Grant { source: .Blood, via: [] }\n")?
+        std.sys.write_text("/a/notes.md", "toolchain: \"0.0.28\"")?
+        std.sys.Fs.make_dir_all("/m/dist")?
+        std.sys.write_text("/m/old", "")?
+        let written = tools.copy_pinned("/a", "/m", [".git", "dist"], "0.0.28", "0.0.25")?
+        assert written == 2
+        std.test.assert_eq("pinned", std.sys.Fs.read_text("/m/workspace.blood")?, "    toolchain: \"0.0.25\"\n    Grant { via: [] }\n")
+        std.test.assert_eq("no Blood", std.sys.Fs.read_text("/m/notes.md")?, "toolchain: \"0.0.28\"")
+        assert !std.sys.Fs.exists("/m/old")? && !std.sys.Fs.exists("/m/.git")? && std.sys.Fs.exists("/m/dist")?
+        let again = tools.copy_pinned("/a", "/m", [".git", "dist"], "0.0.28", "0.0.25")?
+        assert again == 0
+        let other = tools.copy_pinned("/a", "/m", [".git", "dist"], "0.0.28", "0.0.28")?
+        assert other == 2
+        std.test.assert_eq("its own version", std.sys.Fs.read_text("/m/workspace.blood")?, std.sys.Fs.read_text("/a/workspace.blood")?)
+    }
+}
+
+test "a lock that is a link leads to the lock of another project" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/c")?
+        std.sys.Fs.symlink("theirs.lock", "/c/ours.lock")?
+        std.test.assert_eq("link", tools.followed("/c/ours.lock"), "/c/theirs.lock")
+        std.test.assert_eq("no link", tools.followed("/c/none.lock"), "/c/none.lock")
+    }
+}
