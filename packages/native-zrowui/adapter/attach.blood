@@ -64,7 +64,11 @@ fn add<Msg>(mut shot: veintap.native.Shot, s: zrowui_ui.AppSession<Msg>, frame: 
     if s.reconciler.handle_to_slot.lookup(handle.to_u64()) is .Some(slot) && box_of(s, frame, index) is .Some(rect) {
         let node = slot.to_u64()
         if s.reconciler.nodes[node].test_id == OUTLINE_ID || s.reconciler.nodes[node].test_id == LABEL_ID { return }
-        inner = .Some(add_node(mut shot, s, node, handle, rect, parent, clip))
+        // A view on top is a child of the window for the engine, but belongs where it was written, as the parts of a sheet do.
+        let around = parent
+        let written = s.reconciler.nodes[node].parent
+        if s.reconciler.nodes[node].raised && written != NONE && shot.find(id_of(s.reconciler.nodes[written.to_u64()].handle)) is .Some(place) { around = .Some(place) }
+        inner = .Some(add_node(mut shot, s, node, handle, rect, around, clip))
         let paint = s.engine.ctx.tree.nodes[at].paint_slot
         let does_clip = s.engine.ctx.tree.layout.boxes[at].is_scroll || paint != NONE && s.engine.ctx.tree.paints[paint.to_u64()].style.clip
         if does_clip { inner_clip = shared(clip, rect) }
