@@ -14,7 +14,7 @@ fn compat(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs,
     let own = std.path.join(work, "packages/compat/$name")
 
     copy_veintap(root, work, ["package.lock"])?
-    for package in ["harness", name] { let _ = sync(std.path.join(root, "packages/compat/$package"), std.path.join(work, "packages/compat/$package"), ["package.lock"], .Gone)? }
+    for package in ["harness", name.clone()] { let _ = sync(std.path.join(root, "packages/compat/$package"), std.path.join(work, "packages/compat/$package"), ["package.lock"], .Gone)? }
     // As text, because shapes/ reads apps whose libraries aren't in this workspace.
     std.sys.Fs.make_dir_all(std.path.join(work, "apps"))?
     for entry in std.sys.Fs.list(std.path.join(root, "packages/compat"))? {
