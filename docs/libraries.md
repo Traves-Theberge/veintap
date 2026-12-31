@@ -9,7 +9,7 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 - **In progress**: being built and tested. Expect gaps.
 - **Planned**: not started.
 
-**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. We test them on 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29, every week. On 0.0.29, give a library that draws with `ui` `allow_ffi: true` in your app's `deps`, or `blood pkg` answers `FfiEscalation`. Older versions accept it too. Where a library doesn't build with one yet, its row links to the update or to what is missing.
+**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. We test them on 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29, every week. On 0.0.29, give a library that draws with `ui` `allow_ffi: true` in your app's `deps`, or `blood pkg` answers `FfiEscalation`. Older versions accept it too. It also has another `View.editor`, so four components don't build there yet, and an app without them does: `textarea` of bloodcn and of Plasma, and `markdown_editor` and `text_editor` of SerumUI. Where a library doesn't build with one yet, its row links to the update or to what is missing.
 
 We test the libraries that draw with `ui` one component at a time, in Chrome and in windows without a screen. On a real screen we try one app, made with `ui.kit`, on Linux (X11 and Wayland), macOS and Windows. [The results](../packages/compat/README.md) say what fails.
 

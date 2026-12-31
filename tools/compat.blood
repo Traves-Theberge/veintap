@@ -27,6 +27,12 @@ fn compat(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs,
         add_dep(own, "Dep { name: \"motion\", source: .Blood }")?
     }
 
+    for gone in refused_calls(name, version)? {
+        edit(std.path.join(own, "pages.blood"), [("(?m)^( *[0-9]+ => ).*\\b${gone.replace(".", "\\.")}\\(.*$$", "$${1}{}")])?
+        edit(std.path.join(own, "pages_tests.blood"), [("(?m)^( *)(for page in 0\\.\\.([a-z_.]+CALLS)\\.len\\(\\) \\{)$$", "$${1}$${2}\n$${1}    if $${3}[page] == \"$gone\" { continue }")])?
+        std.sys.Stdio.write_out("$name: without $gone, which Blood $version refuses\n")?
+    }
+
     let members: Vec<str> = ["packages/veintap", "packages/index", "packages/overlay", HARNESS, "packages/compat/$name"]
     let how = copied(name, is_newer, version)? ?? Copied { url: "", revision: "", members: [] }
     if !how.url.is_empty() {
@@ -85,6 +91,18 @@ fn compat(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs,
     } else { code = run_in(command, work)? }
     copy_dated(lock, kept_lock)?
     if code != 0 { fail Stopped { code } }
+}
+
+/// The components of a library, as published, that this Blood refuses. An app without them builds. Since 0.0.29, `View.editor` wants a
+/// message for what was typed, and these take none.
+fn refused_calls(name: str, version: str) -> Vec<str> fails { Failed } {
+    if is_before(version, "0.0.29")? { return [] }
+    match name {
+        "bloodcn" => ["shadcn.textarea"]
+        "plasma" => ["plasma.textarea"]
+        "serum" => ["serumui.components.markdown_editor", "serumui.components.text_editor"]
+        _ => []
+    }
 }
 
 /// Copies the picker for `ui` into a workspace. VEINTAP_PACKAGES names another copy of it, such as an export of a commit.
