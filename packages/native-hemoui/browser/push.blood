@@ -1,0 +1,15 @@
+namespace veintap.hemoui.browser
+
+/// In place of `WebSession.push_event_bytes`: gives the session what Veintap doesn't keep. Returns how many events came in.
+pub fn push(mut v: veintap.hemoui.Veintap, mut session: hemoui_web.WebSession, bytes: [u8]) -> u64 fails { hemoui_web.WireError } {
+    let events: Vec<hemoui_core.HostEvent> = []
+    let header = hemoui_web.decode_event_batch(bytes, mut events)?
+    let count = events.len()
+    let rest: Vec<hemoui_core.HostEvent> = []
+    events.reverse()
+    while (try events.pop()).ok() is .Some(event) { if v.hear(event) { session.needs_redraw = true } else { rest.push(move event) } }
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    hemoui_web.encode_event_batch(rest, header.flags, mut out)
+    let _ = session.push_event_bytes(out.view_of())?
+    count
+}

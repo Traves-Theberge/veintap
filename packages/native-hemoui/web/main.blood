@@ -1,0 +1,73 @@
+/// What HemoUI's own `hemoui-host.js` calls.
+namespace veintap.hemoui.web
+
+extern service Letters {
+    @target(os = "wasm")
+    fn measure(text: [u8], size: f32, weight: u32, mono: u32, mut width: f32, mut height: f32) -> i32 = "hemoui_measure_text_styled"
+}
+
+fn measured(text: [u8], size: f32, weight: u16, mono: bool) -> hemoui_core.Size needs { Letters } {
+    let width: f32 = 0.0
+    let height: f32 = 0.0
+    if std.os.target() is .Wasm { let _ = Letters.measure(text, size, weight.to_u32(), if mono { 1 } else { 0 }, mut width, mut height) }
+    hemoui_core.Size { w: width, h: height }
+}
+
+layer PageText: hemoui_core.TextEngine needs { Letters } {
+    fn measure(text: str, font_size: f32) -> hemoui_core.Size { measured(text, font_size, 500, false) }
+    fn measure_slice(text: [u8], font_size: f32) -> hemoui_core.Size { measured(text, font_size, 500, false) }
+    fn measure_styled(text: [u8], font_size: f32, font_weight: u16, mono: bool) -> hemoui_core.Size { measured(text, font_size, font_weight, mono) }
+}
+
+struct Page {
+    session: hemoui_web.WebSession
+    look: veintap.hemoui.sample.Look
+    state: veintap.hemoui.sample.State
+    veintap: veintap.hemoui.Veintap
+}
+
+fn step(mut session: hemoui_web.WebSession, look: veintap.hemoui.sample.Look, mut state: veintap.hemoui.sample.State, mut v: veintap.hemoui.Veintap) -> u32 needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } {
+    session.step() { mut s =>
+        let _ = s.runtime.begin_frame(s.window, s.viewport)
+        veintap.hemoui.sample.draw(mut s.runtime, look, mut state)?
+        s.runtime.end_frame()?
+        v.over(mut s.runtime)
+        // What a click changes shows in the same frame.
+        true
+    }?
+}
+
+@export("ui_init")
+pub fn ui_init(width: f32, height: f32, scale: f32) -> u64 {
+    let session = hemoui_web.WebSession.new(width, height, scale)
+    let look = veintap.hemoui.sample.start(mut session.runtime)
+    let files: Vec<veintap.hemoui.mark.File> = [veintap.hemoui.mark.File { name: name.clone(), text: text.clone() } for (name, text) in FILES]
+    hemoui_web.box_alloc<Page>(Page { session: move session, look: move look, state: veintap.hemoui.sample.State {}, veintap: .of(files) })
+}
+
+@export("ui_push_events")
+pub fn ui_push_events(handle: u64, events: [u8]) -> i32 {
+    let .Some(page) = hemoui_web.box_take<Page>(handle) else { return hemoui_web.ABI_INVALID_HANDLE }
+    let pushed = try veintap.hemoui.browser.push(mut page.veintap, mut page.session, events)
+    let _ = hemoui_web.box_put<Page>(handle, move page)
+    match pushed { .Ok(count) => count.to_i32(), .Err(why) => hemoui_web.wire_error_code(why) }
+}
+
+@export("ui_step")
+pub fn ui_step(handle: u64) -> u32 {
+    let .Some(page) = hemoui_web.box_take<Page>(handle) else { return 0 }
+    let stepped = provide { Letters } { provide { PageText } { try step(mut page.session, page.look, mut page.state, mut page.veintap) } }
+    let _ = hemoui_web.box_put<Page>(handle, move page)
+    stepped.ok() ?? 0
+}
+
+@export("ui_read_output")
+pub fn ui_read_output(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(page) = hemoui_web.box_take<Page>(handle) else { return 0 }
+    let count = page.session.read_output(mut out)
+    let _ = hemoui_web.box_put<Page>(handle, move page)
+    count
+}
+
+@export("ui_drop")
+pub fn ui_drop(handle: u64) -> u32 { if hemoui_web.box_drop<Page>(handle) { 1 } else { 0 } }

@@ -1,0 +1,244 @@
+/// Shows Veintap what a HemoUI runtime has on the screen, passes it the host's events and draws its outline.
+namespace veintap.hemoui
+
+const OUTLINE_PX: f32 = 1.0
+const LABEL_TEXT_PX: f32 = 12.0
+const LABEL_PADDING_PX: f32 = 6.0
+const LABEL_RADIUS_PX: f32 = 4.0
+const NONE: u32 = hemoui_core.NODE_NONE_INDEX
+
+fn red(alpha: u8) -> hemoui_core.Color { hemoui_core.Color.rgba(0xd3, 0x13, 0x2c, alpha) }
+
+/// The last frame of a window.
+pub struct Frame {
+    pub window: hemoui_core.WindowId
+    pub shot: veintap.native.Shot
+    /// The overlay on top that keeps the pointer from what is behind it, by its place in the shot.
+    pub modal: Option<u64> = .None
+}
+
+/// Veintap in all windows of one runtime.
+pub struct Veintap {
+    pub picker: veintap.native.Picker
+    pub frames: Vec<Frame> = []
+}
+
+/// Numbers the app's files as `marker` did for the build, so give them in the same order.
+pub fn Veintap.of(files: [veintap.hemoui.mark.File]) -> Veintap {
+    let source = veintap.native.Source {}
+    let _ = veintap.hemoui.mark.mark(mut source, files)
+    Veintap { picker: .new(move source) }
+}
+
+fn id_of(index: u32, generation: u32) -> u64 { index.to_u64() | generation.to_u64() << 32 }
+
+fn rect_of(r: hemoui_core.Rect) -> veintap.native.Rect { veintap.native.Rect { x: r.x, y: r.y, w: r.w, h: r.h } }
+
+fn shared(a: veintap.native.Rect, b: veintap.native.Rect) -> veintap.native.Rect {
+    let x = std.num.max(a.x, b.x)
+    let y = std.num.max(a.y, b.y)
+    veintap.native.Rect { x, y, w: std.num.max(std.num.min(a.right(), b.right()) - x, 0.0), h: std.num.max(std.num.min(a.bottom(), b.bottom()) - y, 0.0) }
+}
+
+/// A modal overlay grows a little when it opens. Its parts are drawn around its middle at this size.
+@derive(Copy)
+struct Zoom { x: f32, y: f32, by: f32 }
+
+fn Zoom.of(z: Zoom, r: veintap.native.Rect) -> veintap.native.Rect {
+    veintap.native.Rect { x: z.x + (r.x - z.x) * z.by, y: z.y + (r.y - z.y) * z.by, w: r.w * z.by, h: r.h * z.by }
+}
+
+fn zoom_of(rt: hemoui_core.UiRuntime, overlay: u32) -> Zoom {
+    let meta = rt.arena.get_meta(overlay.to_u64())
+    let box = rt.arena.get_box(overlay.to_u64())
+    let out = Zoom { x: box.x + box.w * 0.5, y: box.y + box.h * 0.5, by: 1.0 }
+    if !meta.blocks_input { return out }
+    for slot in rt.motion.scalars {
+        if slot.alive && slot.id.index == overlay && slot.id.generation == meta.generation && slot.channel == 0 { out.by = OPENING + GROWTH * slot.val.x }
+    }
+    out
+}
+/// As in HemoUI's `end_frame`.
+const OPENING: f32 = 0.94
+const GROWTH: f32 = 0.06
+
+@derive(Copy)
+struct Raised { index: u32, parent: Option<u64>, z: i32 }
+
+/// What is the same for a node and what is in it.
+struct Around {
+    parent: Option<u64>
+    clip: veintap.native.Rect
+    zoom: Zoom
+    /// The calls of the app's functions that it was drawn in.
+    runs: Vec<u32>
+}
+
+fn kind_name(kind: u8) -> str {
+    match kind {
+        1 => "row", 2 => "column", 3 => "stack", 5 => "label", 6 => "button", 7 => "text_input", 8 => "scroll_view", 9 => "overlay", 10 => "icon", 11 => "image", _ => "surface"
+    }
+}
+
+/// Whether a node shows something itself.
+fn is_painted(rt: hemoui_core.UiRuntime, meta: hemoui_core.NodeMeta, label: str) -> bool {
+    if meta.kind == hemoui_core.KIND_ICON || meta.kind == hemoui_core.KIND_TEXT_INPUT || !label.is_empty() { return true }
+    if meta.kind == hemoui_core.KIND_IMAGE { return meta.image_index != hemoui_core.IMAGE_NONE_INDEX }
+    let style = rt.styles.resolve(hemoui_core.StyleId { index: meta.style_index }, .none())
+    style.bg.a > 0 || style.has_gradient || style.has_top_highlight || style.has_backdrop_blur || style.has_shadow && style.shadow_color.a > 0 || style.border_width > 0.0 && style.border_color.a > 0
+}
+
+/// The calls of the app's functions that a node was drawn in, outermost first. What an app draws in a block that it gives
+/// to one of its functions was written outside of that function, so that call is left out.
+fn runs_of(rt: hemoui_core.UiRuntime, source: veintap.native.Source, note: veintap.hemoui.mark.Note) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let owner = source.index.sites[note.site.to_u64()].owner.clone()
+    let run = note.run
+    while veintap.hemoui.mark.note_of_run(rt, run) is .Some(call) {
+        let site = source.index.sites[call.site.to_u64()]
+        if veintap.hemoui.mark.is_call_of(site.call, owner) { out.push(run); owner = site.owner.clone() }
+        run = call.run
+    }
+    out.reverse()
+    out
+}
+
+fn add(mut frame: Frame, rt: hemoui_core.UiRuntime, source: veintap.native.Source, index: u32, around: Around, mut raised: Vec<Raised>) {
+    let meta = rt.arena.get_meta(index.to_u64())
+    let id = hemoui_core.NodeId { index, generation: meta.generation }
+    let rect = around.zoom.of(rect_of(rt.arena.rect_of(id)))
+    let note = veintap.hemoui.mark.note_of(rt, id)
+    let runs = around.runs.clone()
+    let parent = around.parent
+    let sites: Vec<u32> = []
+    let tag = kind_name(meta.kind)
+    if note is .Some(own) {
+        runs = runs_of(rt, source, own)
+        sites.push(own.site)
+        // A function has no node. What it draws is in an item of its own, for its call.
+        for i in 0..runs.len() {
+            if around.runs.contains(runs[i]) { continue }
+            let .Some(call) = veintap.hemoui.mark.note_of_run(rt, runs[i]) else { continue }
+            let place = frame.shot.items.len()
+            frame.shot.items.push(veintap.native.Item {
+                id: id_of(index, meta.generation) ^ ((i + 1) << LAYER_SHIFT), parent, rect, clip: .Some(around.clip), tag: tag.clone(), sites: [call.site]
+            })
+            parent = .Some(place)
+        }
+        let name = veintap.hemoui.mark.last_word(source.index.sites[own.site.to_u64()].call)
+        if name != "push_container" { tag = name }
+    }
+    let at = index.to_u64()
+    let label = if meta.kind == hemoui_core.KIND_TEXT_INPUT && !rt.arena.text_values[at].is_empty() { rt.arena.text_values[at].clone() } else { rt.arena.labels[at].clone() }
+    let place = frame.shot.items.len()
+    let paints = is_painted(rt, meta, label)
+    if meta.kind == hemoui_core.KIND_OVERLAY && meta.blocks_input { frame.modal = .Some(place) }
+    frame.shot.items.push(veintap.native.Item {
+        id: id_of(index, meta.generation), parent, rect, clip: .Some(around.clip), is_painted: paints, is_part: sites.is_empty()
+        is_control: meta.focusable, tag, label, sites
+    })
+    let clip = if rt.arena.get_spec(at).clip { shared(around.clip, rect) } else { around.clip }
+    add_children(mut frame, rt, source, meta.first_child, Around { parent: .Some(place), clip, zoom: around.zoom, runs }, mut raised)
+}
+/// Above the bits of a node's generation that are in use.
+const LAYER_SHIFT: u64 = 56
+
+fn add_children(mut frame: Frame, rt: hemoui_core.UiRuntime, source: veintap.native.Source, first: u32, around: Around, mut raised: Vec<Raised>) {
+    let next = first
+    while next != NONE {
+        let meta = rt.arena.get_meta(next.to_u64())
+        if meta.kind == hemoui_core.KIND_OVERLAY { raised.push(Raised { index: next, parent: around.parent, z: rt.arena.get_spec(next.to_u64()).z_index }) }
+        else { add(mut frame, rt, source, next, around, mut raised) }
+        next = meta.next_sibling
+    }
+}
+
+/// What the last frame of the runtime put where. Call it after `end_frame`.
+pub fn frame_of(rt: hemoui_core.UiRuntime, source: veintap.native.Source) -> Frame {
+    let out = Frame { window: rt.render_list.window, shot: veintap.native.Shot { window: .zero() } }
+    let raised: Vec<Raised> = []
+    for window in rt.windows {
+        if window.id != out.window { continue }
+        out.shot.window = veintap.native.Rect { x: 0.0, y: 0.0, w: window.viewport.w, h: window.viewport.h }
+        let around = Around { parent: .None, clip: out.shot.window, zoom: Zoom { x: 0.0, y: 0.0, by: 1.0 }, runs: [] }
+        add_children(mut out, rt, source, rt.arena.get_meta(window.root.index.to_u64()).first_child, around, mut raised)
+    }
+    raised.sort_by { a, b => a.z.cmp(b.z) }
+    // HemoUI doesn't draw an overlay that is in another overlay.
+    let inner: Vec<Raised> = []
+    for one in raised {
+        let around = Around { parent: one.parent, clip: out.shot.window, zoom: zoom_of(rt, one.index), runs: [] }
+        add(mut out, rt, source, one.index, around, mut inner)
+    }
+    out
+}
+
+/// What is at a point. Behind a modal overlay everything belongs to its shade, which is drawn by the overlay.
+pub fn Frame.under(f: Frame, x: f32, y: f32) -> Option<u64> {
+    let hit = f.shot.pick(x, y)
+    if f.modal is .Some(modal) && f.shot.window.contains(x, y) && (hit is .None || hit is .Some(at) && at < modal) { return .Some(f.shot.items[modal].id) }
+    .Some(f.shot.items[hit?].id)
+}
+
+fn is_shortcut(key: hemoui_core.KeyCode, mods: hemoui_core.Modifiers) -> bool {
+    if key is .Character { ch } { (ch == 'c' || ch == 'C') && mods.ctrl != mods.meta && !mods.alt && !mods.shift } else { false }
+}
+
+/// Takes in an event before `UiRuntime.dispatch_event` does. Returns whether it is kept from the app.
+pub fn Veintap.hear(mut v: Veintap, ev: hemoui_core.HostEvent) -> bool {
+    match ev {
+        .KeyDown { window, key, mods, repeat } => {
+            if is_shortcut(key, mods) { return repeat || v.tell(window, .Toggle, .None) }
+            if !v.picker.is_active { return false }
+            let what: veintap.native.Input = match key {
+                .Up => .Go { way: .Out }
+                .Down => .Go { way: .In }
+                .Right => .Go { way: .Next }
+                .Left => .Go { way: .Previous }
+                .Enter => .Take
+                .Escape => .Escape
+                _ => { return true }
+            }
+            v.tell(window, what, .None)
+        }
+        .PointerMove { window, pos, .. } => v.tell(window, .Move { x: pos.x, y: pos.y }, .Some(pos))
+        .PointerDown { window, pos, .. } => v.tell(window, .Down { x: pos.x, y: pos.y }, .Some(pos))
+        .PointerUp { window, .. } => v.tell(window, .Up, .None)
+        .ImePreedit { .. } | .ImeCommit { .. } | .ImeCancel { .. } => v.picker.is_active
+        // Scrolling still works, to reach what is further down.
+        _ => false
+    }
+}
+
+fn Veintap.tell(mut v: Veintap, window: hemoui_core.WindowId, what: veintap.native.Input, at: Option<hemoui_core.Point>) -> bool {
+    for i in 0..v.frames.len() {
+        if v.frames[i].window != window { continue }
+        let under: Option<u64> = if at is .Some(point) { v.frames[i].under(point.x, point.y) } else { .None }
+        return v.picker.hear(v.frames[i].shot, what, under)
+    }
+    false
+}
+
+/// Call this right after `end_frame`. It draws the outline over that very frame, and gives the host what a click has copied.
+pub fn Veintap.over(mut v: Veintap, mut rt: hemoui_core.UiRuntime) needs { hemoui_core.TextEngine } {
+    let frame = frame_of(rt, v.picker.source)
+    if v.picker.mark(frame.shot) is .Some(mark) { draw(mut rt, mark, frame.shot.window) }
+    if v.picker.take_copy() is .Some(text) { rt.pending_cmds.push(.SetClipboard { text }) }
+    for i in 0..v.frames.len() { if v.frames[i].window == frame.window { v.frames[i] = move frame; return } }
+    v.frames.push(move frame)
+}
+
+fn draw(mut rt: hemoui_core.UiRuntime, mark: veintap.native.Mark, window: veintap.native.Rect) needs { hemoui_core.TextEngine } {
+    let edge = hemoui_core.Rect { x: mark.rect.x, y: mark.rect.y, w: mark.rect.w, h: mark.rect.h }
+    rt.render_list.ops.push(.FillRect { rect: edge, color: red(0x14), radius: 0.0 })
+    rt.render_list.ops.push(.StrokeRect { rect: edge, color: red(0xff), width: OUTLINE_PX, radius: 0.0 })
+    let words = hemoui_core.TextEngine.measure(mark.label, LABEL_TEXT_PX)
+    let width = words.w + 2.0 * LABEL_PADDING_PX
+    let x = std.num.max(std.num.min(mark.label_x, window.right() - width), window.x)
+    rt.render_list.ops.push(.FillRect { rect: hemoui_core.Rect { x, y: mark.label_y, w: width, h: veintap.native.LABEL_HEIGHT_PX }, color: red(0xff), radius: LABEL_RADIUS_PX })
+    let text_index = rt.render_list.push_str(mark.label)
+    rt.render_list.ops.push(.DrawText {
+        rect: hemoui_core.Rect { x: x + LABEL_PADDING_PX, y: mark.label_y, w: words.w, h: veintap.native.LABEL_HEIGHT_PX }, text_index
+        color: .white(), align: hemoui_core.ALIGN_START, font_size: LABEL_TEXT_PX, font_weight: 500, mono: false
+    })
+}

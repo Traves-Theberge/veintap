@@ -7,6 +7,11 @@ on:
     inputs:
       blood:
         description: The versions of Blood, such as ["0.0.29"]. Without it, all of them.
+      only:
+        description: One group of tests, or all of them when this is empty
+        type: choice
+        default: ''
+        options: ['', library, adapter, terminal, phone, sample, page]
   schedule:
     - cron: "17 5 * * 1"
 
@@ -23,6 +28,7 @@ defaults:
 
 jobs:
   library:
+    if: inputs.only == '' || inputs.only == 'library'
     name: ${{ matrix.library }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -58,6 +64,7 @@ jobs:
       - run: ./scripts/blood.sh compat ${{ matrix.library }}
 
   adapter:
+    if: inputs.only == '' || inputs.only == 'adapter'
     name: native-${{ matrix.adapter }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -65,12 +72,14 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
-        adapter: [vein, ichor, blood-native, bloodcell, hemlock, zrowui]
+        adapter: [vein, ichor, blood-native, bloodcell, hemlock, zrowui, hemoui]
         exclude:
           # ZrowUI itself needs 0.0.28.
           - { blood: 0.0.25, adapter: zrowui }
           - { blood: 0.0.26, adapter: zrowui }
           - { blood: 0.0.27, adapter: zrowui }
+          # HemoUI doesn't build there.
+          - { blood: 0.0.25, adapter: hemoui }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:
@@ -84,6 +93,7 @@ jobs:
       - run: ./scripts/blood.sh native ${{ matrix.adapter }}
 
   terminal:
+    if: inputs.only == '' || inputs.only == 'terminal'
     name: ${{ matrix.picker }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -108,6 +118,7 @@ jobs:
 
   # Builds a real app with blood-native's own tool, which takes 0.0.25, and taps it on the phone of its tests.
   phone:
+    if: inputs.only == '' || inputs.only == 'phone'
     name: blood-native app, Blood 0.0.25
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -132,6 +143,7 @@ jobs:
       - run: ./scripts/tools.sh on-phone target/blood-native
 
   sample:
+    if: inputs.only == '' || inputs.only == 'sample'
     name: sample ${{ matrix.sample }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -161,6 +173,7 @@ jobs:
         run: NO_GPU=1 VEINTAP_EXAMPLES_OUT="$PWD/dist/examples" ./scripts/blood.sh try-sample ${{ matrix.sample }}
 
   page:
+    if: inputs.only == '' || inputs.only == 'page'
     name: ${{ matrix.page }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45

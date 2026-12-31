@@ -1,0 +1,58 @@
+/// HemoUI is all in Blood, so nothing here needs a sandbox. It is written for Blood 0.0.28.
+namespace tools
+
+const HEMOUI: str = "packages/native-hemoui"
+const HEMOUI_SAMPLE: [str; 2] = ["app", "parts"]
+/// The app that HemoUI itself comes with.
+const HEMOUI_DEMO: str = "examples/web_demo/src/app.blood"
+
+/// Makes a workspace with HemoUI, as published, and marked copies of the sample and of HemoUI's own demo.
+fn Bench.prepare_hemoui(mut b: Bench) -> str needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library("https://github.com/bloodworksdev/hemoui", "7e94cf10b7362c34b1324e16697f9376b5dace80")?
+    b.packages(["index", "term", "native-core"])?
+    let _ = sync(std.path.join(b.root, HEMOUI), b.at(HEMOUI), ["package.lock"])?
+    for part in ["packages/hemoui_core", "packages/hemoui_web", "examples/web_demo"] {
+        let _ = sync(std.path.join(from, part), b.at("library/$part"), ["*_tests.blood", "package.lock"], .All)?
+        b.members.push("library/$part")
+    }
+    // The marked copy of the demo calls `mark`. A test has no page, so it is without what the page calls.
+    edit(b.at("library/examples/web_demo/package.blood"), [
+        ("(?m)^    deps: \\[$$", "    deps: [\n        Dep { name: \"veintap.hemoui.mark\", caps: [] }")
+        ("(?m)^    ffi: Ffi \\{[\\s\\S]*?^    \\}\\n", "")
+    ])?
+    remove_if_there(b.at("library/examples/web_demo/src/wasm_exports.blood"))?
+    for entry in std.sys.Fs.list(b.at(HEMOUI))? { if std.sys.Fs.exists(b.at("$HEMOUI/${entry.name}/package.blood"))? { b.members.push("$HEMOUI/${entry.name}") } }
+    // Locations are looked up in the files as they were written, so the page and the tests have those.
+    let names: Vec<str> = ["$HEMOUI/app/$name.blood" for name in HEMOUI_SAMPLE]
+    for part in ["web", "test"] { write(b.at("$HEMOUI/$part/source.blood"), embedded("veintap.hemoui.$part", b.root, names)?)? }
+    write(b.at("$HEMOUI/test/demo_source.blood"), embedded("veintap.hemoui.test.demo", from, [HEMOUI_DEMO.clone()])?)?
+    b.start()?
+    let command: Vec<str> = ["run", "$HEMOUI/marker", "--"]
+    for name in names { for part in [name.clone(), std.path.join(b.root, name), "$name.new"] { command.push(part.clone()) } }
+    b.blood(command)?
+    b.blood(["run", "$HEMOUI/marker", "--", HEMOUI_DEMO, std.path.join(from, HEMOUI_DEMO), "library/$HEMOUI_DEMO.new"])?
+    for name in names { std.sys.Fs.rename(b.at("$name.new"), b.at(name))? }
+    std.sys.Fs.rename(b.at("library/$HEMOUI_DEMO.new"), b.at("library/$HEMOUI_DEMO"))?
+    from
+}
+
+fn Bench.hemoui(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let _ = b.prepare_hemoui()?
+    let parts: Vec<str> = ["$HEMOUI/$part" for part in ["marker", "adapter", "browser", "app", "web", "mark"]]
+    b.test(parts, [])?
+    b.test(["packages/native-core", "$HEMOUI/test"], options)?
+}
+
+/// Builds the sample as a page, with HemoUI's own files for the browser beside it.
+fn Bench.hemoui_sample(mut b: Bench) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.prepare_hemoui()?
+    let command: Vec<str> = ["build", "$HEMOUI/web", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "-o", "page.wasm"]
+    for flag in variable("VEINTAP_BUILD_FLAGS", "--opt z").split(" ") { command.push(flag.clone()) }
+    b.blood(command)?
+    let out = std.path.join(variable("VEINTAP_EXAMPLES_OUT", std.path.join(b.root, "dist/examples")), "hemoui")
+    std.sys.Fs.make_dir_all(out)?
+    let _ = std.sys.Fs.copy_file(b.at("page.wasm"), std.path.join(out, "page.wasm"))?
+    let _ = std.sys.Fs.copy_file(b.at("$HEMOUI/web/index.html"), std.path.join(out, "index.html"))?
+    let _ = std.sys.Fs.copy_file(std.path.join(from, "LICENSE"), std.path.join(out, "LICENSE"))?
+    let _ = sync(std.path.join(from, "packages/hemoui_web/web"), std.path.join(out, "host"), ["tests"])?
+}

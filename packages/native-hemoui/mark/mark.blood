@@ -1,0 +1,190 @@
+/// Makes the development copy of a HemoUI app, in which each call that draws notes its number.
+namespace veintap.hemoui.mark
+
+pub struct File { pub name: str, pub text: str }
+
+const RUNTIME: str = "UiRuntime"
+/// Methods of `UiRuntime` that draw one node.
+const LEAVES: [str; 10] = ["label", "button", "text_input", "surface", "spacer", "icon", "icon_labeled", "image", "image_labeled", "push_container"]
+/// Those that take a block.
+const CONTAINERS: [str; 4] = ["row", "column", "scroll_view", "overlay"]
+const NOTE: str = "veintap.hemoui.mark"
+const NONE: u64 = veintap.index.NONE
+
+/// A function of the app that draws: it takes the runtime as `mut`.
+struct Drawer { name: str, takes_block: bool }
+
+/// What is known of the app before its calls are read.
+struct Known {
+    drawers: Vec<Drawer> = []
+    /// Fields that hold a runtime. `WebSession` has one.
+    fields: Vec<str> = ["runtime"]
+}
+
+@derive(Copy)
+struct Frame { close: u64, site: u32 }
+
+pub fn last_word(path: str) -> str {
+    let words = path.split(".")
+    words[words.len() - 1].clone()
+}
+
+/// The name before the `:` at `at`, when its type is the runtime.
+fn typed(t: veintap.native.Tokens, at: u64) -> Option<str> {
+    if t.mark(at) != ':' || at == 0 || t.word(at - 1).is_empty() { return .None }
+    let from = at + 1
+    while veintap.native.has(["mut", "move"], t.word(from)) { from += 1 }
+    if t.word(t.path_end(from)) == RUNTIME { .Some(t.word(at - 1).to_owned()) } else { .None }
+}
+
+fn survey(files: [File]) -> Known {
+    let out = Known {}
+    for file in files {
+        let t = veintap.native.Tokens.of(file.text)
+        let space = ""
+        for i in 0..t.len() {
+            if t.word(i) == "namespace" && space.is_empty() { space = t.spelled(i + 1, t.path_end(i + 1)) }
+            if t.word(i) == "struct" {
+                let open = t.after_generics(i + 2)
+                if t.opens(open, '{') { for k in open + 1..t.pairs[open] { if typed(t, k) is .Some(name) { out.fields.push(name) } } }
+            }
+            if t.word(i) != "fn" || t.word(i + 1).is_empty() { continue }
+            let last = t.path_end(i + 1)
+            let open = t.after_generics(last + 1)
+            if !t.opens(open, '(') { continue }
+            let draws = false
+            let takes_block = false
+            for k in open + 1..t.pairs[open] {
+                if typed(t, k) is .Some(_) && k >= 2 && t.word(k - 2) == "mut" { draws = true }
+                if t.mark(k) == veintap.index.ARROW { takes_block = true }
+            }
+            if draws { out.drawers.push(Drawer { name: "$space.${t.spelled(i + 1, last)}", takes_block }) }
+        }
+    }
+    out
+}
+
+/// The app's function that `call`, written in `space`, calls. A method has the name of its type there and that of a value here.
+fn drawer(known: Known, space: str, call: str) -> Option<bool> {
+    for one in known.drawers { if one.name == call || one.name == "$space.$call" { return .Some(one.takes_block) } }
+    if !call.contains(".") { return .None }
+    for one in known.drawers { if last_word(one.name) == last_word(call) { return .Some(one.takes_block) } }
+    .None
+}
+
+/// The runtime among the arguments in the brackets at `open`, as it is written: `mut s.runtime`.
+fn runtime_in(t: veintap.native.Tokens, open: u64, names: [str]) -> Option<str> {
+    for i in open + 1..t.pairs[open] {
+        if t.word(i) != "mut" || t.word(i + 1).is_empty() || !t.is_own(open, i) { continue }
+        let last = t.path_end(i + 1)
+        if veintap.native.has(names, t.word(last)) && (t.mark(last + 1) == ',' || last + 1 == t.pairs[open]) { return .Some("mut ${t.spelled(i + 1, last)}") }
+    }
+    .None
+}
+
+/// The block that a call takes: after its brackets, or as its last argument.
+fn block_of(t: veintap.native.Tokens, open: u64) -> Option<u64> {
+    let after = t.pairs[open] + 1
+    if t.opens(after, '{') && parameter(t, after) is .Some(_) { return .Some(after) }
+    for i in open + 1..t.pairs[open] { if t.opens(i, '{') && t.mark(i - 1) == ',' && t.is_own(open, i) && parameter(t, i) is .Some(_) { return .Some(i) } }
+    .None
+}
+
+/// The first parameter of the block at `open`, and the place of its arrow.
+fn parameter(t: veintap.native.Tokens, open: u64) -> Option<(str, u64)> {
+    let name = ""
+    for i in open + 1..t.pairs[open] {
+        if t.mark(i) == veintap.index.FAT_ARROW { return if name.is_empty() || name == "_" { .None } else { .Some((name, i)) } }
+        let word = t.word(i)
+        if word.is_empty() && !veintap.native.has([",", "(", ")", ":", "."], t.text[t.all[i].lo..t.all[i].hi]) { return .None }
+        if name.is_empty() && !word.is_empty() && word != "mut" && word != "move" { name = word.to_owned() }
+    }
+    .None
+}
+
+/// Reads the app's files into `source` and returns them with a number on each call that draws. No line moves.
+pub fn mark(mut source: veintap.native.Source, files: [File]) -> Vec<str> {
+    let known = survey(files)
+    let out: Vec<str> = []
+    for file in files { out.push(mark_file(mut source, file, known)) }
+    out
+}
+
+fn mark_file(mut source: veintap.native.Source, file: File, known: Known) -> str {
+    let t = veintap.native.Tokens.of(file.text)
+    let edits: Vec<veintap.native.Edit> = []
+    let frames: Vec<Frame> = []
+    let names = known.fields.clone()
+    let space = ""
+    let owner = ""
+    let i: u64 = 0
+    while i < t.len() {
+        while !frames.is_empty() && frames[frames.len() - 1].close <= i { frames.truncate(frames.len() - 1) }
+        let word = t.word(i).to_owned()
+        if word == "namespace" && space.is_empty() {
+            let last = t.path_end(i + 1)
+            space = t.spelled(i + 1, last)
+            i = last + 1
+            continue
+        }
+        if word == "fn" && !t.word(i + 1).is_empty() {
+            let last = t.path_end(i + 1)
+            owner = "$space.${t.spelled(i + 1, last)}"
+            names = known.fields.clone()
+            let open = t.after_generics(last + 1)
+            i = last + 1
+            if t.opens(open, '(') {
+                for k in open + 1..t.pairs[open] { if typed(t, k) is .Some(name) { names.push(name) } }
+                i = t.pairs[open] + 1
+            }
+            continue
+        }
+        if word.is_empty() || (i > 0 && t.mark(i - 1) == '.') { i += 1; continue }
+        let last = t.path_end(i)
+        let open = t.after_generics(last + 1)
+        if !t.opens(open, '(') { i = last + 1; continue }
+        let call = t.spelled(i, last)
+        let name = t.word(last).to_owned()
+        if last >= i + 2 && t.word(last - 2) == RUNTIME && (name == "new" || name == "with_capacity") && i >= 2 && t.mark(i - 1) == '=' { names.push(t.word(i - 2).to_owned()) }
+        let is_function = last >= i + 2 && t.word(last - 2) == RUNTIME
+        let is_method = !is_function && last >= i + 2 && veintap.native.has(names, t.word(last - 2))
+        let is_drawn = (is_function || is_method) && (veintap.native.has(LEAVES, name) || veintap.native.has(CONTAINERS, name))
+        let called: Option<bool> = if is_function || is_method { .None } else { drawer(known, space, call) }
+        if !is_drawn && called.is_none() { i = last + 1; continue }
+        let runtime: Option<str> = if is_method { .Some("mut ${t.spelled(i, last - 2)}") } else { runtime_in(t, open, names) }
+        let .Some(rt) = runtime else { i = last + 1; continue }
+
+        let block: Option<u64> = if is_drawn && veintap.native.has(CONTAINERS, name) || called == .Some(true) { block_of(t, open) } else { .None }
+        let close = if block is .Some(at) { std.num.max(t.pairs[at], t.pairs[open]) } else { t.pairs[open] }
+        let number = source.index.sites.len().to_u32()
+        let does_ask = t.mark(close + 1) == '?' && t.mark(close + 2) != '?'
+        let end = if does_ask { close + 1 } else { close }
+        // What `catch` or `try` is for has to fail inside the brackets that go around it. Those are outside of the `?` then.
+        let ask = if !does_ask && (t.word(close + 1) == "catch" || i > 0 && t.word(i - 1) == "try") { "?" } else { "" }
+        if is_drawn && block is .Some(at) {
+            if parameter(t, at) is .Some((inner, arrow)) {
+                names.push(inner.clone())
+                edits.push(veintap.native.Edit { at: t.all[arrow].hi, text: " $NOTE.here(${number}u32, mut $inner);" })
+            }
+        } else if is_drawn {
+            // A container that gets a function in place of a block can fail, and only gives its node after that.
+            edits.push(veintap.native.Edit { at: t.all[i].lo, text: "$NOTE.at(${number}u32, " })
+            edits.push(veintap.native.Edit { at: t.all[end].hi, text: "$ask, $rt)" })
+        } else {
+            if block is .Some(at) && parameter(t, at) is .Some((inner, _)) { names.push(inner) }
+            edits.push(veintap.native.Edit { at: t.all[i].lo, text: "$NOTE.leave($NOTE.enter(${number}u32, $rt), " })
+            edits.push(veintap.native.Edit { at: t.all[end].hi, text: "$ask, $rt)" })
+        }
+        let (line, col) = veintap.native.line_col(t.text, t.all[i].lo)
+        source.index.sites.push(veintap.index.Site {
+            file: file.name.clone(), line, col, call, key: "", kind: .Named, component: !is_drawn
+            texts: t.texts_in(open), owner: owner.clone(), parent: if frames.is_empty() { .None } else { .Some(frames[frames.len() - 1].site) }
+        })
+        frames.push(Frame { close, site: number })
+        i = open + 1
+    }
+    veintap.native.edited(file.text, mut edits)
+}
+
+/// Whether `call` can have run the function `owner`.
+pub fn is_call_of(call: str, owner: str) -> bool { last_word(call) == last_word(owner) }

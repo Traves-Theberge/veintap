@@ -84,7 +84,7 @@ fn Reader.after_generics(r: Reader, at: u64) -> u64 {
     at
 }
 
-fn has(words: [str], word: view str) -> bool {
+pub fn has(words: [str], word: view str) -> bool {
     for each in words { if each == word { return true } }
     false
 }
@@ -116,7 +116,7 @@ fn Reader.params(r: Reader, open: u64) -> Option<Vec<str>> {
 
 fn Reader.is_text(r: Reader, at: u64) -> bool { at < r.tokens.len() && r.tokens[at].kind is .Text }
 
-fn line_col(text: str, at: u64) -> (u32, u32) {
+pub fn line_col(text: str, at: u64) -> (u32, u32) {
     let line: u32 = 1
     let col: u32 = 1
     for i in 0..at {

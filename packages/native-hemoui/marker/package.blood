@@ -1,0 +1,11 @@
+/// Writes the development copy of a HemoUI app, in which every node knows the call that drew it.
+Package {
+    name: "veintap.hemoui.marker"
+    version: "0.4.0"
+    entry: "veintap.hemoui.marker.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "veintap.hemoui.mark", caps: [] }
+        Dep { name: "veintap.native", caps: [] }
+    ]
+}
