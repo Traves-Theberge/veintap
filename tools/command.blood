@@ -1,0 +1,102 @@
+/// Uses an installed Veintap as docs/guide.md says, on Linux, macOS and Windows.
+namespace tools
+
+const ATTEMPTS: u64 = 50
+const PAUSE_MS: i64 = 200
+
+fn must_have(path: str, words: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(path)?
+    if !text.contains(words) { fail Failed { message: "$path has no $words:\n$text" } }
+}
+
+/// Copies two sites, builds the copy of one, and asks `veintap serve` for its page.
+fn try_command(root: str, veintap: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let port = variable("PORT", "8123")
+    in_temporary({ work =>
+        let help = output([veintap.clone(), "help"], work)?
+        if help.code != 0 || !help.text.contains("veintap dev <dir>") { fail Failed { message: "veintap help says:\n${help.text}" } }
+        for site in ["manual", "plain"] { let _ = sync(std.path.join(root, "tests/guide/$site"), std.path.join(work, site), [])? }
+        let manual = std.path.join(work, "manual")
+        let version = output(["blood", "--version"], work)?.text.split(" ")
+        if version.len() < 2 { fail Failed { message: "blood --version names no version" } }
+        edit(std.path.join(manual, "package.blood"), [("toolchain: \"[^\"]*\"", "toolchain: \"${version[1].trim()}\"")])?
+        let before = sums(manual)?
+
+        step([veintap.clone(), "index", "manual", "-o", "index.txt"], work)?
+        must_have(std.path.join(work, "index.txt"), "pages.blood")?
+        step([veintap.clone(), "dev", "plain"], work)?
+        must_have(std.path.join(work, "plain-dev/about/index.html"), "src=\"veintap/veintap.js\"")?
+        if std.sys.Fs.read(std.path.join(work, "plain-dev/about/veintap/veintap.wasm"))?.is_empty() { fail Failed { message: "the plain copy has no picker" } }
+        step([veintap.clone(), "dev", "manual"], work)?
+        if sums(manual)? != before { fail Failed { message: "veintap dev changed the source" } }
+        let copy = std.path.join(work, "manual-dev")
+        step(["blood", "pkg", "lock"], copy)?
+        step(["blood", "run"], copy)?
+        must_have(std.path.join(copy, "dist/manual/index.html"), "data-veintap=\"pages.blood:")?
+
+        let server = started([veintap.clone(), "serve", "manual-dev/dist/manual", "--base", "manual", "--port", port.clone()], work)?
+        let answer: Option<()> = try served(work, port)
+        server.abort()
+        if answer.is_none() { fail Failed { message: "veintap serve doesn't show the page as it should" } }
+    })?
+    std.sys.Stdio.write_out("veintap help, index, dev and serve work\n")?
+}
+
+fn served(work: str, port: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError, std.Malformed } {
+    let page = std.path.join(work, "served.html")
+    for _ in 0..ATTEMPTS {
+        if output(["curl", "-fs", "-o", page.clone(), "http://localhost:$port/manual/"], work)?.code == 0 { break }
+        std.time.sleep(std.time.millis(PAUSE_MS))
+    }
+    for words in ["/manual/veintap/veintap.js\"", "data-veintap=\"pages.blood:"] { must_have(page, words)? }
+    let picker = std.path.join(work, "served.wasm")
+    let got = output(["curl", "-fs", "-o", picker.clone(), "http://localhost:$port/manual/veintap/veintap.wasm"], work)?
+    if got.code != 0 || sum_of(picker)? != sum_of(std.path.join(work, "plain-dev/veintap/veintap.wasm"))? { fail Failed { message: "the server gives another picker" } }
+}
+
+/// Starts a command that goes on beside this one.
+fn started(argv: [str], cwd: str) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
+    let command = std.sys.argv_command(rest(argv, 0))
+    command.cwd = .Some(cwd.clone())
+    std.sys.spawn_io(command, std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: true, reset_sigpipe: true })?
+}
+
+/// Each file below a folder with its SHA-256.
+fn sums(folder: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = ""
+    for path in files(folder, [])? { out.push("${sum_of(path)?}  $path\n") }
+    out
+}
+
+/// Unpacks the archive that `pack` wrote in `folder`, checks its SHA-256, and uses the command in it.
+fn try_packed(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let count: u64 = 0
+    for entry in std.sys.Fs.list(folder)? {
+        if !entry.name.ends_with(".sha256") { continue }
+        count += 1
+        let name = entry.name[0..entry.name.len() - ".sha256".len()].clone()
+        let archive = std.path.join(std.sys.Fs.resolve(folder)?, name)
+        if std.sys.Fs.read_text(std.path.join(folder, entry.name))? != "${sum_of(archive)?}  $name\n" { fail Failed { message: "$name has another SHA-256" } }
+        in_temporary({ unpacked =>
+            step([tar(), "-xf", archive.clone(), "-C", unpacked.clone()], unpacked)?
+            for inner in std.sys.Fs.list(unpacked)? { try_command(root, std.path.join(unpacked, "${inner.name}/${if std.os.windows() { "veintap.exe" } else { "veintap" }}"))? }
+        })?
+    }
+    if count == 0 { fail Failed { message: "no archive in $folder" } }
+}
+
+/// Makes and builds the copies of two apps that people use on a screen: prefs, made with ui, and board, for a terminal.
+fn screen_apps(root: str, veintap: str, to: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let prefs = std.path.join(to, "prefs")
+    let _ = sync(std.path.join(root, "tests/ui/prefs"), prefs, ["picks.blood.in"])?
+    step(["blood", "pkg", "lock"], prefs)?
+    step([veintap.clone(), "dev", "prefs"], to)?
+    step(["blood", "build", "prefs.main", "-o", "../prefs.exe"], std.path.join(to, "prefs-dev"))?
+    let board = std.path.join(to, "board")
+    for package in ["index", "term", "html", "tui", "cli"] { let _ = sync(std.path.join(root, "packages/$package"), std.path.join(board, "packages/$package"), ["test"])? }
+    let _ = sync(std.path.join(root, "packages/tui/test/app"), std.path.join(board, "source"), ["board_tests.blood"])?
+    write(std.path.join(board, "workspace.blood"), replaced(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?, "(?m)members: .*", "members: [\"packages/*\", \"app\"]")?)?
+    step([veintap.clone(), "dev", "source", "-o", "app"], board)?
+    step(["blood", "pkg", "lock"], board)?
+    step(["blood", "build", "app", "-o", "../board.exe"], board)?
+}

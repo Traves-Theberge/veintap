@@ -41,7 +41,7 @@ jobs:
       - name: Install the command and use it
         run: |
           ./scripts/install.sh
-          VEINTAP="$HOME/.local/bin/veintap" ./tests/guide/command.sh
+          ./scripts/tools.sh try-command "$HOME/.local/bin/veintap"
       - name: Build the copies of apps made with ui, and pick in them
         run: ./scripts/blood.sh exec bash tests/ui/build.sh
 
@@ -94,9 +94,9 @@ jobs:
           .\scripts\install.ps1
           "VEINTAP=$env:LOCALAPPDATA\Programs\Veintap\veintap.exe", "INSTALLED=$env:LOCALAPPDATA\Programs\Veintap" | Out-File -Encoding utf8 -Append $env:GITHUB_ENV
       - name: Use the command
-        run: ./tests/guide/command.sh
+        run: ./scripts/tools.sh try-command "$VEINTAP"
       - name: Pack the command as a release does, and use what was packed
-        run: ./scripts/pack.sh "$INSTALLED" veintap-test dist && ./tests/guide/packed.sh dist
+        run: ./scripts/tools.sh pack "$INSTALLED" veintap-test dist && ./scripts/tools.sh try-packed dist
       # Real key presses and clicks, in tmux.
       - name: Use the terminal pickers
         if: runner.os == 'macOS'
@@ -105,7 +105,7 @@ jobs:
           for picker in tui eddatui batatui; do ./scripts/tools.sh terminal "$picker"; ./scripts/tools.sh terminal "$picker" terminal; done
       # In windows on the runner's own screen, with a real mouse and clipboard.
       - name: Build apps to use on the screen
-        run: ./tests/screen/build.sh "$RUNNER_TEMP/screen"
+        run: ./scripts/tools.sh screen-apps "$VEINTAP" "$RUNNER_TEMP/screen"
       - name: Pick in a window
         if: runner.os == 'macOS'
         run: ./tests/screen/mac.sh "$RUNNER_TEMP/screen"
@@ -166,7 +166,7 @@ jobs:
           rm package.lock
       - run: ./scripts/install.sh
       - name: Build an app to use on the screen
-        run: VEINTAP="$HOME/.local/bin/veintap" ./tests/screen/build.sh "$RUNNER_TEMP/screen"
+        run: ./scripts/tools.sh screen-apps "$HOME/.local/bin/veintap" "$RUNNER_TEMP/screen"
       - name: Pick in a window
         run: xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24" ./tests/screen/linux.sh "$RUNNER_TEMP/screen"
       - name: Pick in a window under Wayland

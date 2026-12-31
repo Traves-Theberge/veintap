@@ -41,7 +41,7 @@ jobs:
         shell: powershell
         run: .\scripts\install.ps1 -Prefix "$env:RUNNER_TEMP\veintap\share\veintap"
       - name: Pack it, and use what was packed
-        run: ./scripts/pack.sh "$RUNNER_TEMP/veintap/share/veintap" "$NAME" dist && ./tests/guide/packed.sh dist
+        run: ./scripts/tools.sh pack "$RUNNER_TEMP/veintap/share/veintap" "$NAME" dist && ./scripts/tools.sh try-packed dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.name }}

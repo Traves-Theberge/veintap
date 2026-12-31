@@ -16,6 +16,11 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools terminal NAME [WHAT]     tests a picker for apps in a terminal
        tools try-terminal NAME        builds a terminal sample and runs it: harbor, tui, eddatui or batatui
        tools check-box                tries to get out of the sandbox that others' C code runs in
+       tools install PREFIX           builds Veintap and installs it; scripts/install.sh and install.ps1 start this
+       tools pack FOLDER NAME OUT     packs an installed Veintap for download
+       tools try-command VEINTAP      uses an installed Veintap as the guide says
+       tools try-packed FOLDER        unpacks what `pack` wrote there, and uses that
+       tools screen-apps VEINTAP TO   builds the two apps that are used on a real screen
        tools pin FOLDER VERSION       pins a copy of the project to a version of Blood
        tools fetch URL REVISION       downloads a commit once and prints its folder
        tools embed NAMESPACE FILE..   prints a Blood file that holds the text of each file
@@ -43,7 +48,7 @@ fn run(args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sy
 }
 
 /// Runs what isn't Blood's: `false` when it is.
-fn ours(args: [str], root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     match args[0] {
         "exec" => { if args.len() < 2 { fail Failed { message: "exec needs a command" } }; step(rest(args, 1), root)? }
         "native" => { if args.len() < 2 { fail Failed { message: USAGE } }; native(root, args[1], rest(args, 2))? }
@@ -56,6 +61,11 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys
         "overlay-page" => { if args.len() != 2 { fail Failed { message: USAGE } }; overlay_page(root, args[1])? }
         "terminal" => { if args.len() < 2 || args.len() > 3 { fail Failed { message: USAGE } }; terminal(root, args[1], if args.len() == 3 { args[2].clone() } else { "test" })? }
         "try-terminal" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_terminal(root, args[1])? }
+        "install" => { if args.len() != 2 { fail Failed { message: USAGE } }; install(root, args[1])? }
+        "pack" => { if args.len() != 4 { fail Failed { message: USAGE } }; pack(args[1], args[2], args[3])? }
+        "try-command" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_command(root, args[1])? }
+        "try-packed" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_packed(root, args[1])? }
+        "screen-apps" => { if args.len() != 3 { fail Failed { message: USAGE } }; screen_apps(root, args[1], args[2])? }
         "check-box" => check_box()?
         "add-vein-ui" => { if args.len() != 2 { fail Failed { message: USAGE } }; add_vein_ui(root, args[1])? }
         _ => { return false }

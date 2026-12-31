@@ -40,7 +40,7 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
     let _ = sync(std.path.join(root, "${b.folder}/test/terminal"), std.path.join(work, "terminal"), ["package.lock"])?
 
     let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
-    let grants = if matcher("(?m)^    grants: \\[[\\s\\S]*?^    \\]")?.captures(settings) is .Some(found) && found.get(0) is .Some(at) { settings[at.lo..at.hi].clone() } else { "" }
+    let grants = grants_of(settings)?
     let members = "\"packages/*\""
     for other_package in b.others { members.push(", \"$other_package\"") }
     write(std.path.join(work, "workspace.blood"), "Workspace {\n    members: [$members, \"app\", \"tmux\", \"terminal\"]\n    toolchain: \"${pinned(settings)?}\"\n$grants\n}\n")?

@@ -1,0 +1,149 @@
+/// Builds Veintap and installs it, and packs what was installed for download. `scripts/install.sh` and `scripts/install.ps1` start this,
+/// because they run before there is anything of Veintap on the computer.
+namespace tools
+
+const DOM_SUM: str = "ee7a888f44edfa51099a4505876afb41029f27dbbcd28f45e6d875e64fe4b393"
+
+/// An empty folder that is only there while `work` runs.
+fn in_temporary<T>(work: str -> T needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed }) -> T needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let base = if std.os.windows() { variable("TEMP", "C:\\Windows\\Temp") } else { variable("TMPDIR", "/tmp") }
+    let folder = std.path.join(base, "veintap-${std.time.wall_ns()}")
+    std.sys.Fs.make_dir_all(folder)?
+    defer { let _: Option<()> = try remove_if_there(folder) }
+    work(folder)?
+}
+
+/// The packages that the program and the picker need: the others have large dependencies.
+fn used_packages(root: str, first_ones: [str]) -> Vec<str> needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let named = matcher("Dep \\{ name: \"veintap\\.([a-z-]*)\"")?
+    let out = rest(first_ones, 0)
+    let at: u64 = 0
+    while at < out.len() {
+        let text = std.sys.Fs.read_text(std.path.join(root, "packages/${out[at]}/package.blood"))?
+        for found in named.captures_all(text) {
+            let name = found.get(1) ?? continue
+            if !has(out, text[name.lo..name.hi]) { out.push(text[name.lo..name.hi].clone()) }
+        }
+        at += 1
+    }
+    out
+}
+
+/// The permissions that the workspace of this repository gives.
+fn grants_of(settings: str) -> str fails { Failed } {
+    if matcher("(?m)^    grants: \\[[\\s\\S]*?^    \\]")?.captures(settings) is .Some(found) && found.get(0) is .Some(at) { settings[at.lo..at.hi].clone() } else { "" }
+}
+
+/// Makes `to` a workspace with copies of these packages.
+fn package_workspace(root: str, to: str, names: [str]) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
+    let list = ""
+    for i in 0..names.len() {
+        let _ = sync(std.path.join(root, "packages/${names[i]}"), std.path.join(to, "packages/${names[i]}"), ["package.lock"])?
+        list.push(if i == 0 { "\"packages/${names[i]}\"" } else { ", \"packages/${names[i]}\"" })
+    }
+    write(std.path.join(to, "workspace.blood"), "Workspace {\n    members: [$list]\n    toolchain: \"${pinned(settings)?}\"\n${grants_of(settings)?}\n}\n")?
+}
+
+fn sum_of(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = ""
+    for byte in std.crypto.sha256(std.sys.Fs.read(path)?) {
+        for half in [byte / 16, byte % 16] { let at = half.to_u64(); out.push("0123456789abcdef"[at..at + 1]) }
+    }
+    out
+}
+
+/// Downloads a file unless the one that is there has this SHA-256.
+fn download(url: str, sum: str, to: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    if std.sys.Fs.exists(to)? && sum_of(to)? == sum { return }
+    step(["curl", "-fsSL", "--retry", "4", "-o", to.clone(), url.clone()], ".")?
+    if sum_of(to)? != sum { fail Failed { message: "$url is not the file that Veintap expects" } }
+}
+
+/// The revision of blood-web that the picker is built with.
+fn web_revision(root: str) -> str needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(std.path.join(root, "packages/web/package.blood"))?
+    if matcher("rev: \"([0-9a-f]*)\"")?.captures(text) is .Some(found) && found.get(1) is .Some(at) { text[at.lo..at.hi].clone() } else { fail Failed { message: "packages/web/package.blood names no revision" } }
+}
+
+const WASM: [str; 6] = ["--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"]
+
+/// `prefix` is where bin/ and share/ are. On Windows it is the folder of the program itself.
+fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let is_windows = std.os.windows()
+    let share = if is_windows { prefix.clone() } else { std.path.join(prefix, "share/veintap") }
+    let program = if is_windows { "veintap.exe" } else { "veintap" }
+    in_temporary({ work =>
+        let built = std.path.join(work, "built")
+        std.sys.Fs.make_dir_all(built)?
+        package_workspace(root, work, used_packages(root, ["cli", "web"])?)?
+        // Veintap is built with the Blood that builds your apps.
+        let own = pinned(std.sys.Fs.read_text(std.path.join(work, "workspace.blood"))?)?
+        let version = variable("BLOOD_VERSION", own)
+        let lock = std.path.join(root, "package.lock")
+        if version != own { let _ = pin(work, version)? } else if std.sys.Fs.exists(lock)? { let _ = std.sys.Fs.copy_file(lock, std.path.join(work, "package.lock"))? }
+
+        let dom = std.path.join(built, "blood-dom.min.js")
+        let kept = std.path.join(root, "target/blood-dom.min.js")
+        if std.sys.Fs.exists(kept)? { let _ = std.sys.Fs.copy_file(kept, dom)? }
+        download("https://raw.githubusercontent.com/anomalyco/blood-web/${web_revision(root)?}/js/blood-dom.min.js", DOM_SUM, dom)?
+        for (from, name) in [("packages/web/js/veintap.js", "veintap.js"), ("LICENSE", "LICENSE")] { let _ = std.sys.Fs.copy_file(std.path.join(root, from), std.path.join(built, name))? }
+        // The source of the picker for apps made with ui: Blood builds it into the development copy.
+        for name in ["index", "veintap", "overlay"] {
+            let from = std.path.join(root, "packages/$name")
+            let to = std.path.join(built, "packages/$name")
+            std.sys.Fs.make_dir_all(to)?
+            for entry in std.sys.Fs.list(from)? {
+                if entry.kind is .File && entry.name.ends_with(".blood") && !entry.name.ends_with("_tests.blood") { let _ = std.sys.Fs.copy_file(std.path.join(from, entry.name), std.path.join(to, entry.name))? }
+            }
+        }
+        std.sys.Fs.make_dir_all(std.path.join(built, "packages/overlay/js"))?
+        let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/overlay/js/overlay.js"), std.path.join(built, "packages/overlay/js/overlay.js"))?
+
+        step(["blood", "pkg", "lock"], work)?
+        step(["blood", "build", "veintap.cli.main", "-o", "built/$program"], work)?
+        let picker: Vec<str> = ["blood", "build", "veintap.web.root", "-o", "built/veintap.wasm"]
+        for word in WASM { picker.push(word.clone()) }
+        step(picker, work)?
+
+        std.sys.Fs.make_dir_all(share)?
+        // A running program can't be written over, but it can be replaced.
+        for old in [program.clone(), "packages"] { remove_if_there(std.path.join(share, old))? }
+        for name in [program.clone(), "veintap.js", "veintap.wasm", "blood-dom.min.js", "LICENSE"] { let _ = std.sys.Fs.copy_file(std.path.join(built, name), std.path.join(share, name))? }
+        let _ = sync(std.path.join(built, "packages"), std.path.join(share, "packages"), [])?
+    })?
+    let bin = if is_windows { share.clone() } else { std.path.join(prefix, "bin") }
+    if !is_windows {
+        std.sys.Fs.make_dir_all(bin)?
+        let link = std.path.join(bin, "veintap")
+        if (std.sys.Fs.read_link(link) ?? "") != "" || std.sys.Fs.exists(link)? { std.sys.Fs.remove(link)? }
+        std.sys.Fs.symlink(std.path.join(share, "veintap"), link)?
+    }
+    std.sys.Stdio.write_out("Installed veintap in $bin.\n")?
+    let is_on_path = false
+    for folder in variable("PATH", "").split(if is_windows { ";" } else { ":" }) { if folder == bin || folder == "$bin/" || folder == "$bin\\" { is_on_path = true } }
+    if !is_on_path { std.sys.Stdio.write_out(if is_windows { "Add that folder to your PATH. For this window only: $$env:Path = \"$bin;$$env:Path\"\n" } else { "Add it to your PATH: export PATH=\"$bin:$$PATH\"\n" })? }
+}
+
+/// Windows has a tar of its own, which writes zip files too. Git Bash has another, which doesn't.
+fn tar() -> str needs { std.sys.Env } { if std.os.windows() { "${variable("SystemRoot", "C:\\Windows")}\\System32\\tar.exe" } else { "tar" } }
+
+/// Packs an installed Veintap for download, with its SHA-256 beside it. It needs no other file to run. `name` is the archive's name
+/// without its ending: .zip on Windows, .tar.gz elsewhere.
+fn pack(from: str, name: str, out: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    in_temporary({ work =>
+        let folder = std.path.join(work, name)
+        let _ = sync(from, folder, [])?
+        // The program holds parts of Blood's library, and blood-dom.min.js is blood-web's: both have this license.
+        let blood = parent(which("blood")?)
+        if !std.sys.Fs.exists(std.path.join(blood, "LICENSE"))? { blood = parent(blood) }
+        for (file, to) in [("LICENSE", "LICENSE-blood"), ("THIRD-PARTY-NOTICES.md", "THIRD-PARTY-NOTICES-blood.md")] { let _ = std.sys.Fs.copy_file(std.path.join(blood, file), std.path.join(folder, to))? }
+        let file = if std.os.windows() { "$name.zip" } else { "$name.tar.gz" }
+        if std.os.windows() { step([tar(), "-a", "-cf", file.clone(), name.clone()], work)? } else { step(["env", "COPYFILE_DISABLE=1", tar(), "-czf", file.clone(), name.clone()], work)? }
+        std.sys.Fs.make_dir_all(out)?
+        let _ = std.sys.Fs.copy_file(std.path.join(work, file), std.path.join(out, file))?
+        let line = "${sum_of(std.path.join(out, file))?}  $file\n"
+        write(std.path.join(out, "$file.sha256"), line)?
+        std.sys.Stdio.write_out(line)?
+    })?
+}
