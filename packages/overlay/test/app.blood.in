@@ -1,4 +1,4 @@
-/// The page of browser.mjs: a button, a field, a text that counts and a canvas that turns.
+/// The page of the tests: a button, a field, a text that counts and a canvas that turns.
 namespace example
 
 enum Msg { Tick, Add, Email(ui.FieldChange) }
