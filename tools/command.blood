@@ -41,7 +41,7 @@ fn try_command(root: str, veintap: str) needs { std.sys.Clock, std.sys.Env, std.
     std.sys.Stdio.write_out("veintap help, index, dev and serve work\n")?
 }
 
-fn served(work: str, port: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError, std.Malformed } {
+fn served(work: str, port: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failed, std.sys.IoError, std.Malformed } {
     let page = std.path.join(work, "served.html")
     for _ in 0..ATTEMPTS {
         if output(["curl", "-fs", "-o", page.clone(), "http://localhost:$port/manual/"], work)?.code == 0 { break }

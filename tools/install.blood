@@ -133,7 +133,7 @@ fn tar() -> str needs { std.sys.Env } { if std.os.windows() { "${variable("Syste
 
 /// Packs an installed Veintap for download, with its SHA-256 beside it. It needs no other file to run. `name` is the archive's name
 /// without its ending: .zip on Windows, .tar.gz elsewhere.
-fn pack(from: str, name: str, out: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn pack(from: str, name: str, out: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
     let work = temporary()?
     defer { let _ = try remove_if_there(work) }
     let folder = std.path.join(work, name)
