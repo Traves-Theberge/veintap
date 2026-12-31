@@ -1,7 +1,7 @@
 namespace veintap.page_test
 
 @derive(Copy, Eq)
-enum Msg { Click, Focus, Later, Compare, Crash }
+enum Msg { Click, Focus, Later, Compare, Crash, Free }
 
 struct App { callbacks: veintap.page.Callbacks<Msg>, count: u64, button: veintap.page.Value }
 
@@ -33,6 +33,10 @@ fn start() -> App needs { veintap.page.Page } fails { veintap.page.Thrown } {
     say("named", list.get_named(veintap.page.text("length").keep())?.text()?)?
     say("call-named", list.call_named(veintap.page.text("indexOf"), [list.get("1")?])?.text()?)?
     say("null", if veintap.page.NULL.keep().is_there() || veintap.page.NONE.keep().is_there() { "there" } else { "nothing" })?
+    say("list", veintap.page.list([veintap.page.number(1.0), veintap.page.text("b")])?.call("join", [veintap.page.text("-")])?.text()?)?
+    // The page runs this once the program is done, so the callback that it causes isn't late.
+    let _ = veintap.page.WINDOW.call("queueMicrotask", [button.bind("dispatchEvent", [veintap.page.WINDOW.get("Event")?.make([veintap.page.text("free")])?])?])?
+    button.on("free", calls.add(.Free))?
     // For the page: while the program is at work, a callback gives no answer.
     veintap.page.WINDOW.set("compare", calls.add(.Compare))?
     let _ = veintap.page.WINDOW.call("setTimeout", [calls.add(.Later), veintap.page.number(0.0), veintap.page.text("after")])?
@@ -60,6 +64,7 @@ fn on(mut app: App, msg: Msg, args: veintap.page.Value) -> veintap.page.Value ne
         .Focus => say("focus", "after ${app.count}")?
         .Later => say("later", args.get("0")?.text()?)?
         .Compare => return veintap.page.number(args.get("0")?.number() - args.get("1")?.number())
+        .Free => say("free", "heard")?
         .Crash => {
             let empty: Vec<u64> = []
             say("crash", "${empty[app.count]}")?

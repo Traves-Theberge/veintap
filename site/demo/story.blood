@@ -1,7 +1,6 @@
-/// The staged demo of the home page: a scripted hand picks a headline with the real picker, asks for a change
-/// in its comment box, pastes what
-/// was copied into a terminal, and an acted agent makes it bleed. packages/web/js/demo.js gives the hand
-/// its own picker, so nothing here reaches the visitor's pointer, keys or clipboard.
+/// The staged demo of the home page: a scripted hand picks a headline with the real picker, asks for a change in its comment box,
+/// pastes what was copied into a terminal, and an acted agent makes it bleed. packages/hands/demo.blood gives the hand its own
+/// picker, so nothing here reaches the visitor's pointer, keys or clipboard.
 namespace veintap.demo
 
 /// The steps of the story, in order. Everything the agent says is acted; the picking and copying is not.

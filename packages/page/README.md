@@ -19,6 +19,7 @@ button.set("textContent", veintap.page.text("Ready"))?
 - **An error of the page** becomes `Thrown` with its message. It doesn't stop the program.
 - **A callback lasts as long as the program**, so make each one once.
 - **While the program is at work**, a callback that its own call causes, as `focus()` does, waits until the program is done, and can't give the page an answer.
+- **A page's function that calls you back at once** should run without the program. `bind` makes a function that you can give to `queueMicrotask` or a promise: its callbacks then find the program free.
 - **A program that crashes** ends. `start` takes a function that hears of it.
 
 For work on thousands of elements, `items` gives a whole list in one call, `numbers` several fields, and `get_named` and `call_named` take a name that the page already has.

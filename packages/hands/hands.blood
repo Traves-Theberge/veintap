@@ -1,4 +1,4 @@
-/// The web picker's side of the page. `js/veintap.js` starts this program twice: once for the picker, and once for its guard.
+/// The web picker's side of the page. `js/veintap.js` starts this program twice: once for the picker, and once for its guard. `js/demo.js` starts it for a scripted demo.
 namespace veintap.hands
 
 @derive(Copy)
@@ -6,23 +6,29 @@ enum Msg {
     // The picker.
     Arrived, Wheel, Press, PressEnd, Move, PointerCancel, KeyDown, KeyUp, WindowBlur, WindowFocus, Visibility, PageCopy, FrameLoad, Scroll, View
     Frame, Next, Probed, Fill, Tried, Late, Content, Opened, Unopened, Heard, Loaded, Mounted, Failed, OuterReady, Api(Asked)
+    // A scripted demo.
+    Demo(Play)
     // The guard.
     Look, Listen, Still, Enter, Hold, Release, CloseLoops, Rescue, AskFrame(u64), DropFrame(u64), BeforeFrame(u64), AfterFrame(u64)
 }
 
-/// It has one picker, or a guard, or neither while the picker of the page around this one is on its way.
-struct Hands { calls: veintap.page.Callbacks<Msg>, pickers: Vec<Picker>, guards: Vec<Guard> }
+/// It has one picker, or a guard, or a demo, or none of them while the picker of the page around this one is on its way.
+struct Hands { calls: veintap.page.Callbacks<Msg>, pickers: Vec<Picker>, guards: Vec<Guard>, demos: Vec<Demo> }
 
 const GUARD: [(str, Msg); 7] = [("listen", .Listen), ("still", .Still), ("enter", .Enter), ("hold", .Hold), ("release", .Release), ("close", .CloseLoops), ("rescue", .Rescue)]
 
 fn start() -> Hands needs { veintap.page.Page } fails { veintap.page.Thrown } {
     let calls: veintap.page.Callbacks<Msg> = veintap.page.callbacks()
     let shared = veintap.page.given()
+    if shared.get("container")?.is_there() {
+        let demo = Demo.new(shared, mut calls)?
+        return Hands { calls, pickers: [], guards: [], demos: [demo] }
+    }
     // Only the picker's has who waits for it.
     if !shared.get("done")?.is_there() {
         for (name, msg) in GUARD { shared.set(name, calls.add(msg))? }
         let guard = Guard.new(shared, mut calls)?
-        return Hands { calls, pickers: [], guards: [guard] }
+        return Hands { calls, pickers: [], guards: [guard], demos: [] }
     }
     if !shared.get("options")?.is_there() {
         // A page of another origin around this one throws.
@@ -30,11 +36,11 @@ fn start() -> Hands needs { veintap.page.Page } fails { veintap.page.Thrown } {
             .Here(outer) => {
                 veintap.page.WINDOW.set("__VEINTAP__", outer)?
                 answer(shared, outer)?
-                return Hands { calls, pickers: [], guards: [] }
+                return Hands { calls, pickers: [], guards: [], demos: [] }
             }
             .Coming(window) => {
                 let _ = window.call("addEventListener", [veintap.page.text("veintap:init"), calls.add(.OuterReady), veintap.page.object([("once", veintap.page.flag(true))])?])?
-                return Hands { calls, pickers: [], guards: [] }
+                return Hands { calls, pickers: [], guards: [], demos: [] }
             }
             .Nobody => {}
         }
@@ -47,7 +53,7 @@ fn start() -> Hands needs { veintap.page.Page } fails { veintap.page.Thrown } {
         picker.load(mut calls) catch { veintap.page.Thrown { message } => picker.fail(message)? }
         pickers.push(picker)
     }
-    Hands { calls, pickers, guards: [] }
+    Hands { calls, pickers, guards: [], demos: [] }
 }
 
 /// What is written on the script's element.
@@ -59,6 +65,7 @@ fn own_options(base: veintap.page.Value) -> veintap.page.Value needs { veintap.p
 fn on(mut h: Hands, msg: Msg, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
     if h.pickers.len() > 0 { return on_picker(mut h.pickers[0], mut h.calls, msg, args)? }
     if h.guards.len() > 0 { return on_guard(mut h.guards[0], mut h.calls, msg, args)? }
+    if h.demos.len() > 0 { if msg is .Demo(play) { return h.demos[0].on(play, args, mut h.calls)? } }
     if msg is .OuterReady {
         let outer = args.get("0")?.get("detail")?
         veintap.page.WINDOW.set("__VEINTAP__", outer)?

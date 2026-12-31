@@ -1,0 +1,309 @@
+/// A scripted demo of the picker: the real one, driven by events that this program makes up. It follows React Grab's demo driver,
+/// so a storyboard written for one reads the same for the other. A visitor's own input never reaches it, and nothing is stored or
+/// put on the clipboard.
+namespace veintap.hands
+
+const TIP_X_PX: f64 = 5.0
+const TIP_Y_PX: f64 = 4.0
+const FADE_MS: u64 = 300
+const PULSE_MS: f64 = 220.0
+const PULSE_MIN_SCALE: f64 = 0.8
+const LETTER_MS: f64 = 55.0
+const HAND: str = "<svg width=\"19\" height=\"26\" viewBox=\"0 0 19 26\" fill=\"none\"><path fill=\"#fff\" fill-rule=\"evenodd\" d=\"M5.501 4.2601L13.884 12.6611C14.937 13.7171 14.19 15.5191 12.699 15.5191L11.475 15.519L12.6908 18.4067C12.9038 18.9127 12.9068 19.4727 12.6998 19.9817C12.4918 20.4917 12.0978 20.8897 11.5898 21.1027C11.3338 21.2097 11.0658 21.2637 10.7918 21.2637C9.9608 21.2637 9.2158 20.7687 8.8938 20.0027L7.616 16.965L6.784 17.7031C5.703 18.6591 4 17.8921 4 16.4481V4.8811C4 4.0971 4.947 3.7051 5.501 4.2601Z\"/><path fill=\"#000\" fill-rule=\"evenodd\" d=\"M4.99951 5.5292C4.99951 5.3982 5.15851 5.3322 5.25051 5.4252L13.1585 13.3502C13.5895 13.7822 13.2835 14.5192 12.6735 14.5192L9.96951 14.5177L11.7691 18.7936C11.9961 19.3336 11.7421 19.9546 11.2031 20.1806C10.6621 20.4076 10.0421 20.1546 9.81611 19.6156L7.99851 15.2917L6.13851 16.9392C5.72251 17.3072 5.08063 17.0507 5.00655 16.5274L4.99951 16.4262V5.5292Z\"/></svg>"
+
+@derive(Copy)
+enum Play { Begun, Show, Set, Move, Pulse, Click, Drag, PressKey, Type, SetInput, Sync, Center, Input, Wait, Cancel, Dispose, Step, TimeUp, GoOn }
+
+const PLAYS: [(str, Play); 15] = [
+    ("showCursor", .Show), ("setCursorPosition", .Set), ("moveCursor", .Move), ("pulseCursor", .Pulse), ("click", .Click), ("drag", .Drag), ("pressKey", .PressKey), ("typeText", .Type)
+    ("setInputValue", .SetInput), ("syncPointer", .Sync), ("centerOf", .Center), ("getInput", .Input), ("wait", .Wait), ("cancel", .Cancel), ("dispose", .Dispose)
+]
+
+/// What a step of the hand draws in each frame.
+@derive(Copy)
+enum Motion { Still, Glide(f64, f64, f64, f64), Pulse }
+
+/// What follows a step, unless the demo was cancelled meanwhile.
+enum Then { Nothing, Sync, Drop, Press, Letters(str, veintap.page.Value, f64) }
+
+struct Scene { motion: Motion, from: f64, ms: f64, run: u64, then: Then, waiting: veintap.page.Value }
+
+struct Demo {
+    shared: veintap.page.Value
+    container: veintap.page.Value
+    is_promoted: bool = false
+    picker: veintap.page.Value = veintap.page.NONE
+    hand: veintap.page.Value = veintap.page.NONE
+    x: f64 = 0.0
+    y: f64 = 0.0
+    scale: f64 = 1.0
+    buttons: f64 = 0.0
+    frame: f64 = 0.0
+    timer: f64 = 0.0
+    /// The one under way, and those that ended and are still to be followed.
+    step: Vec<Scene> = []
+    ended: Vec<Scene> = []
+    /// A cancelled step ends too; the number tells what waited for it not to go on.
+    run: u64 = 0
+    is_disposed: bool = false
+    on_step: veintap.page.Value
+    on_time: veintap.page.Value
+    go_on: veintap.page.Value
+}
+
+fn Demo.new(shared: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) -> Demo needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = shared.call("start", [shared.get("options")?])?.call("then", [calls.add(.Demo(.Begun))])?
+    Demo { shared: shared.keep(), container: shared.get("container")?.keep(), on_step: calls.add(.Demo(.Step)), on_time: calls.add(.Demo(.TimeUp)), go_on: calls.add(.Demo(.GoOn)) }
+}
+
+fn Demo.begin(mut d: Demo, picker: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !picker.is_there() {
+        let _ = d.shared.call("refused", [veintap.page.text("veintap: the demo's picker did not start")])?
+        return
+    }
+    d.picker = picker.keep()
+    if veintap.page.WINDOW.call("getComputedStyle", [d.container])?.get("position")?.text()? == "static" {
+        d.is_promoted = true
+        d.container.get("style")?.set("position", veintap.page.text("relative"))?
+    }
+    let hand = veintap.page.WINDOW.get("document")?.call("createElement", [veintap.page.text("div")])?
+    let _ = hand.call("setAttribute", [veintap.page.text("aria-hidden"), veintap.page.text("true")])?
+    let _ = hand.call("setAttribute", [veintap.page.text("data-veintap-ignore"), veintap.page.text("")])?
+    let style = hand.get("style")?
+    for (name, value) in [
+        ("position", "absolute"), ("top", "0"), ("left", "0"), ("pointerEvents", "none"), ("zIndex", "2147483647"), ("opacity", "0")
+        ("transition", "opacity ${FADE_MS}ms ease"), ("willChange", "transform"), ("filter", "drop-shadow(0 0 2px rgb(0 0 0 / .25))")
+    ] { style.set(name, veintap.page.text(value))? }
+    hand.set("innerHTML", veintap.page.text(HAND))?
+    let _ = d.container.call("append", [hand])?
+    d.hand = hand.keep()
+    let out = veintap.page.object([])?
+    for (name, play) in PLAYS { out.set(name, calls.add(.Demo(play)))? }
+    let api = veintap.page.object([("dispose", out.get("dispose")?)])?
+    for name in ["activate", "comment", "deactivate", "reset", "isActive"] { api.set(name, picker.get(name)?)? }
+    out.set("api", api)?
+    let _ = d.shared.call("done", [out])?
+}
+
+fn Demo.show(d: Demo) needs { veintap.page.Page } fails { veintap.page.Thrown } { d.hand.get("style")?.set("transform", veintap.page.text("translate3d(${d.x - TIP_X_PX}px,${d.y - TIP_Y_PX}px,0) scale(${d.scale})"))? }
+
+fn Demo.set_place(mut d: Demo, x: f64, y: f64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    d.x = x
+    d.y = y
+    d.show()?
+}
+
+/// The hand's point in the window.
+fn Demo.point(d: Demo) -> (f64, f64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let box = d.container.call("getBoundingClientRect", [])?
+    (box.number_of("left") + d.x, box.number_of("top") + d.y)
+}
+
+fn Demo.under(d: Demo) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let (x, y) = d.point()?
+    let document = veintap.page.WINDOW.get("document")?
+    let found = document.call("elementFromPoint", [veintap.page.number(x), veintap.page.number(y)])?
+    if found.is_there() { found } else { document.get("body")? }
+}
+
+fn Demo.dispatch(d: Demo, kind: str, target: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let (x, y) = d.point()?
+    let event = veintap.page.WINDOW.get("PointerEvent")?.make([veintap.page.text(kind), veintap.page.object([
+        ("clientX", veintap.page.number(x)), ("clientY", veintap.page.number(y)), ("buttons", veintap.page.number(d.buttons)), ("pointerId", veintap.page.number(1.0)), ("pointerType", veintap.page.text("mouse"))
+        ("isPrimary", veintap.page.flag(true)), ("bubbles", veintap.page.flag(true)), ("cancelable", veintap.page.flag(true)), ("composed", veintap.page.flag(true))
+    ])?])?
+    let _ = target.call("dispatchEvent", [event])?
+}
+
+fn Demo.sync(d: Demo) needs { veintap.page.Page } fails { veintap.page.Thrown } { d.dispatch("pointermove", d.under()?)? }
+
+fn Demo.press(mut d: Demo, is_down: bool) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    d.buttons = if is_down { 1.0 } else { 0.0 }
+    d.dispatch(if is_down { "pointerdown" } else { "pointerup" }, d.under()?)?
+}
+
+/// Ends the step under way. What follows it runs once this call is over.
+fn Demo.settle(mut d: Demo) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = veintap.page.WINDOW.call("cancelAnimationFrame", [veintap.page.number(d.frame)])?
+    let _ = veintap.page.WINDOW.call("clearTimeout", [veintap.page.number(d.timer)])?
+    let ended = std.mem.take(mut d.step)
+    if ended.len() == 0 { return }
+    for step in ended { d.ended.push(step.clone()) }
+    let _ = veintap.page.WINDOW.call("queueMicrotask", [d.go_on])?
+}
+
+fn Demo.follow(mut d: Demo) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    for step in std.mem.take(mut d.ended) {
+        if step.run == d.run {
+            match step.then {
+                .Nothing => {}
+                .Sync => d.sync()?
+                .Drop => {
+                    d.sync()?
+                    d.press(false)?
+                }
+                .Press => {
+                    d.press(true)?
+                    d.press(false)?
+                }
+                .Letters(left, target, ms) => {
+                    if d.type_letter(left, target, ms, step.waiting)? { continue }
+                }
+            }
+        }
+        resolve(step.waiting, veintap.page.NONE)?
+    }
+}
+
+fn Demo.wait(mut d: Demo, ms: f64, then: Then, waiting: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    d.settle()?
+    d.step.push(Scene { motion: .Still, from: 0.0, ms, run: d.run, then: then.clone(), waiting })
+    d.timer = veintap.page.WINDOW.call("setTimeout", [d.on_time, veintap.page.number(ms)])?.number()
+}
+
+fn Demo.animate(mut d: Demo, ms: f64, motion: Motion, then: Then, waiting: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    d.settle()?
+    d.step.push(Scene { motion, from: veintap.page.WINDOW.get("performance")?.call("now", [])?.number(), ms, run: d.run, then: then.clone(), waiting })
+    d.frame = veintap.page.WINDOW.call("requestAnimationFrame", [d.on_step])?.number()
+}
+
+fn ease(t: f64) -> f64 {
+    let rest = 2.0 - 2.0 * t
+    if t < 0.5 { 4.0 * t * t * t } else { 1.0 - rest * rest * rest / 2.0 }
+}
+
+fn Demo.on_frame(mut d: Demo, now: f64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if d.step.len() == 0 { return }
+    let (motion, from, ms) = (d.step[0].motion, d.step[0].from, d.step[0].ms)
+    let t = if ms <= 0.0 { 1.0 } else { std.f64.min(1.0, std.f64.max(0.0, (now - from) / ms)) }
+    match motion {
+        .Still => {}
+        .Glide(x, y, to_x, to_y) => {
+            d.set_place(x + (to_x - x) * ease(t), y + (to_y - y) * ease(t))?
+            // The picker only reads the place, so a glide needs no hit test for each frame.
+            d.dispatch("pointermove", d.container)?
+        }
+        .Pulse => {
+            d.scale = 1.0 - (1.0 - PULSE_MIN_SCALE) * std.f64.sin(t * std.f64.PI)
+            d.show()?
+        }
+    }
+    if t < 1.0 { d.frame = veintap.page.WINDOW.call("requestAnimationFrame", [d.on_step])?.number() } else { d.settle()? }
+}
+
+fn Demo.cancel(mut d: Demo) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    d.run += 1
+    d.settle()?
+    d.buttons = 0.0
+    d.scale = 1.0
+    d.show()?
+}
+
+fn Demo.dispose(mut d: Demo) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if d.is_disposed { return }
+    d.is_disposed = true
+    d.cancel()?
+    let _ = d.hand.call("remove", [])?
+    if d.is_promoted { d.container.get("style")?.set("position", veintap.page.text(""))? }
+    let _ = d.picker.call("close", [])?
+    let _ = d.shared.call("free", [])?
+}
+
+fn set_input(input: veintap.page.Value, value: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    // A framework may have put its own setter on the element.
+    let object = veintap.page.WINDOW.get("Object")?
+    let own = object.call("getOwnPropertyDescriptor", [object.call("getPrototypeOf", [input])?, veintap.page.text("value")])?
+    let _ = own.get("set")?.call("call", [input, veintap.page.text(value)])?
+    let event = veintap.page.WINDOW.get("InputEvent")?.make([veintap.page.text("input"), veintap.page.object([("bubbles", veintap.page.flag(true)), ("composed", veintap.page.flag(true)), ("data", veintap.page.text(value))])?])?
+    let _ = input.call("dispatchEvent", [event])?
+}
+
+/// Whether there was one. The rest follow it.
+fn Demo.type_letter(mut d: Demo, text: str, target: veintap.page.Value, ms: f64, waiting: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let first = ""
+    let rest = ""
+    for letter in text.chars() { if first.is_empty() { first.push_char(letter) } else { rest.push_char(letter) } }
+    if first.is_empty() {
+        target.forget()
+        return false
+    }
+    set_input(target, "${target.get("value")?.text()?}$first")?
+    d.wait(ms, .Letters(rest, target, ms), waiting)?
+    true
+}
+
+fn Demo.press_key(d: Demo, args: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let given = args.get("1")?
+    let target = if given.is_there() { given } else { d.under()? }
+    let held = args.get("2")?
+    for kind in ["keydown", "keyup"] {
+        let options = veintap.page.object([("key", args.get("0")?), ("bubbles", veintap.page.flag(true)), ("cancelable", veintap.page.flag(true)), ("composed", veintap.page.flag(true))])?
+        for name in ["altKey", "shiftKey"] { options.set(name, veintap.page.flag(held.is_there() && held.get(name)?.flag()))? }
+        let _ = target.call("dispatchEvent", [veintap.page.WINDOW.get("KeyboardEvent")?.make([veintap.page.text(kind), options])?])?
+    }
+}
+
+fn or(value: veintap.page.Value, otherwise: f64) -> f64 needs { veintap.page.Page } { if value.is_there() { value.number() } else { otherwise } }
+
+fn Demo.glide(mut d: Demo, args: veintap.page.Value, then: Then) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let (promise, waiting) = promise()?
+    d.animate(args.number_of("2"), .Glide(d.x, d.y, args.number_of("0"), args.number_of("1")), then, waiting)?
+    promise
+}
+
+fn Demo.on(mut d: Demo, play: Play, args: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let first = args.get("0")?
+    match play {
+        .Begun => d.begin(first, mut calls)?
+        .Show => d.hand.get("style")?.set("opacity", veintap.page.text("1"))?
+        .Set => d.set_place(first.number(), args.number_of("1"))?
+        .Move => {
+            d.buttons = or(args.get("3")?, 0.0)
+            return d.glide(args, .Sync)?
+        }
+        .Drag => {
+            d.press(true)?
+            return d.glide(args, .Drop)?
+        }
+        .Pulse => {
+            let (promise, waiting) = promise()?
+            d.animate(or(first, PULSE_MS), .Pulse, .Nothing, waiting)?
+            return promise
+        }
+        .Click => {
+            d.set_place(first.number(), args.number_of("1"))?
+            d.sync()?
+            let (promise, waiting) = promise()?
+            d.animate(PULSE_MS, .Pulse, .Press, waiting)?
+            return promise
+        }
+        .Wait => {
+            let (promise, waiting) = promise()?
+            d.wait(first.number(), .Nothing, waiting)?
+            return promise
+        }
+        .Type => {
+            let (promise, waiting) = promise()?
+            if !d.type_letter(first.text()?, args.get("1")?.keep(), or(args.get("2")?, LETTER_MS), waiting)? { resolve(waiting, veintap.page.NONE)? }
+            return promise
+        }
+        .PressKey => d.press_key(args)?
+        .SetInput => set_input(first, args.get("1")?.text()?)?
+        .Sync => d.sync()?
+        .Center => {
+            let outer = d.container.call("getBoundingClientRect", [])?
+            let box = first.call("getBoundingClientRect", [])?
+            return veintap.page.object([
+                ("x", veintap.page.number(box.number_of("left") - outer.number_of("left") + box.number_of("width") / 2.0))
+                ("y", veintap.page.number(box.number_of("top") - outer.number_of("top") + box.number_of("height") / 2.0))
+            ])?
+        }
+        .Input => return d.picker.get("host")?.get("shadowRoot")?.call("querySelector", [veintap.page.text("#comment")])?
+        .Cancel => d.cancel()?
+        .Dispose => d.dispose()?
+        .Step => d.on_frame(first.number())?
+        .TimeUp => d.settle()?
+        .GoOn => d.follow()?
+    }
+    veintap.page.NONE
+}

@@ -1,7 +1,7 @@
 namespace checks
 
 /// Each line that the program writes when it starts, and what it must say.
-const WRITTEN: [(str, str); 16] = [
+const WRITTEN: [(str, str); 18] = [
     ("missing-program", "refused")
     ("text", "blüte 🩸")
     ("number", "7.5")
@@ -16,6 +16,8 @@ const WRITTEN: [(str, str); 16] = [
     ("named", "2")
     ("call-named", "1")
     ("null", "nothing")
+    ("list", "1-b")
+    ("free", "heard")
     ("started", "yes")
     ("later", "after")
 ]
