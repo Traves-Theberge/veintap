@@ -175,12 +175,11 @@ fn as_text(text: str) -> str {
 }
 
 /// Puts the page together. It stops when a file of Blood isn't as it knows it.
-fn Sample.page(s: Sample, own: Option<OwnUi>) needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+fn Sample.page(s: Sample, own: Option<OwnUi>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     std.sys.Fs.make_dir_all(s.out)?
     let _ = std.sys.Fs.copy_file(s.at("surface.wasm"), s.to("surface.wasm"))?
     for name in HOST { let _ = std.sys.Fs.copy_file(std.path.join(s.blood, "pkg/ui/web/js/$name.js"), s.to("$name.js"))? }
-    let packages = variable("VEINTAP_PACKAGES", std.path.join(s.root, "packages"))
-    let _ = std.sys.Fs.copy_file(std.path.join(packages, "overlay/js/overlay.js"), s.to("overlay.js"))?
+    s.overlay_program()?
     let _ = std.sys.Fs.copy_file(std.path.join(s.blood, "pkg/ui/linux/shaders.wgsl.inc"), s.to("ui.wgsl"))?
     // It draws the triangles and icons that the host skips.
     let _ = std.sys.Fs.copy_file(std.path.join(s.root, "examples/extras.js"), s.to("extras.js"))?
@@ -212,6 +211,15 @@ fn Sample.page(s: Sample, own: Option<OwnUi>) needs { std.sys.Env, std.sys.Fs } 
     let list = std.path.join(s.root, "dist/examples")
     std.sys.Fs.make_dir_all(list)?
     for name in ["index.html", "samples.json"] { let _ = std.sys.Fs.copy_file(std.path.join(s.root, "examples/$name"), std.path.join(list, name))? }
+}
+
+/// The page's side of the picker. It has a workspace of its own, because a library's sample can bring its own `ui`.
+fn Sample.overlay_program(s: Sample) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = "${s.work}-page"
+    package_workspace(s.root, work, ["page", "surface"])?
+    step(["blood", "pkg", "lock"], work)?
+    step(island("veintap.surface.root", std.path.join(std.sys.Fs.resolve(s.out)?, "overlay.wasm")), work)?
+    place_overlay_scripts(std.path.join(s.root, "packages"), s.out)?
 }
 
 fn Sample.to(s: Sample, name: str) -> str { std.path.join(s.out, name) }

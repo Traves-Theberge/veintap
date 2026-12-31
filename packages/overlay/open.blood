@@ -5,7 +5,7 @@ namespace veintap.overlay
 @derive(Eq)
 pub struct Opening { pub url: str, pub source: veintap.Source }
 
-/// Takes the source that was asked for. The host opens it; `js/overlay.js` does so by itself.
+/// Takes the source that was asked for. The host opens it; `veintap.surface` does so by itself.
 pub fn Grab.take_opening(mut g: Grab) -> Option<Opening> { std.mem.replace(mut g.opening, .None) }
 
 /// The editor didn't open. A label at the element says so and offers to try again.

@@ -60,7 +60,7 @@ const CALL_PIXEL_RATIO: u32 = 10
 const CALL_TAKE_OPENING: u32 = 11
 const CALL_OPEN_FAILED: u32 = 12
 
-/// Answers `js/overlay.js`, so that an app needs a single export for it. Text goes in through
+/// Answers `veintap.surface`, which is the page's side, so that an app needs a single export for it. Text goes in through
 /// `data` and out through `out`, whose length is the result; when `out` is too short, the result
 /// is the length that it needs and nothing is taken.
 pub fn Grab.host_call(mut g: Grab, call: u32, mods: u32, code: i32, data: [u8], mut out: [u8]) -> u32 {

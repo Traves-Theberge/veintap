@@ -1,0 +1,312 @@
+/// Blood's `host.js` drops what the overlay needs: shortcuts, arrows, key releases, modifiers and the right button. This forwards
+/// those, and does what only a page can: write the clipboard, read a paste, keep the toolbar's place.
+namespace veintap.surface
+
+const EV_MOVE: u32 = 3
+const EV_DOWN: u32 = 4
+const EV_UP: u32 = 5
+const EV_KEY: u32 = 7
+const EV_MODS: u32 = 14
+const EV_KEY_UP: u32 = 18
+/// What `host_call` of `veintap.overlay` knows.
+const WANTS_KEY: u32 = 1
+const WANTS_POINTER: u32 = 2
+const IS_ACTIVE: u32 = 3
+const TAKE_COPY: u32 = 4
+const COPY_DONE: u32 = 5
+const COPY_FAILED: u32 = 6
+const INSERT_TEXT: u32 = 7
+const TAKE_BAR: u32 = 8
+const RESTORE_BAR: u32 = 9
+const PIXEL_RATIO: u32 = 10
+const TAKE_OPENING: u32 = 11
+const OPEN_FAILED: u32 = 12
+const RIGHT: u32 = 65536
+const REPEAT: u32 = 16
+const CODES: [(str, u32); 11] = [
+    ("Enter", 13), ("Escape", 27), ("Tab", 9), ("Backspace", 127), ("ArrowUp", 63232), ("ArrowDown", 63233), ("ArrowLeft", 63234), ("ArrowRight", 63235)
+    ("Delete", 63272), ("Home", 63273), ("End", 63275)
+]
+const MODIFIERS: [str; 4] = ["Shift", "Control", "Alt", "Meta"]
+/// host.js draws no finer than this.
+const MAX_RATIO: f64 = 3.0
+const STORE: str = "veintap-overlay"
+const PICKING: str = "veintap-picking"
+const STYLE: str = ".veintap-picking,.veintap-picking *{cursor:crosshair!important}.veintap-picking input,.veintap-picking textarea{pointer-events:none!important}"
+const FIELDS: str = "input,textarea,select,[contenteditable]"
+
+struct Surface {
+    /// The element that shows the app.
+    element: veintap.page.Value
+    /// Those of the app's program, with `overlay_call`.
+    exports: veintap.page.Value
+    handle: veintap.page.Value
+    /// Steps the app with an event and draws it. Without one, host.js does so.
+    step: veintap.page.Value
+    encoder: veintap.page.Value
+    decoder: veintap.page.Value
+    /// Ends every listener at once.
+    listening: veintap.page.Value
+    sheet: veintap.page.Value
+    copied: veintap.page.Value
+    uncopied: veintap.page.Value
+    opened: veintap.page.Value
+    /// Keys that went to the overlay, whose release goes there too.
+    sent: Vec<str> = []
+    mods: u32 = 0
+    is_right_down: bool = false
+    is_picking: bool = false
+    /// Events for host.js to step with: kind, modifiers and where.
+    queue: Vec<[f64; 4]> = []
+}
+
+fn at_least_0(n: f64) -> u64 { if n < 0.0 { (n + 4294967296.0).to_u64() } else { n.to_u64() } }
+
+fn count(n: u64) -> veintap.page.Value needs { veintap.page.Page } { veintap.page.number(n.to_f64()) }
+
+/// Whole numbers of the overlay's.
+fn code(n: u32) -> veintap.page.Value needs { veintap.page.Page } { veintap.page.number(n.to_f64()) }
+
+/// Asks the overlay. Text goes in, or comes out if there is `room` for it.
+fn Surface.call_with(s: Surface, id: u32, mods: u32, value: u32, data: veintap.page.Value, room: u64) -> (u64, str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let length = if data.is_there() { data.number_of("length").to_u64() } else { 0 }
+    let size = std.num.max<u64>(length, room)
+    if size == 0 { return (s.ask(id, mods, value, 0, 0, 0)?, "") }
+    let at = at_least_0(s.exports.call("blood_alloc", [count(size), veintap.page.number(16.0)])?.number())
+    if at == 0 { fail veintap.page.Thrown { message: "veintap: out of memory" } }
+    let done = try s.fill_and_ask(id, mods, value, data, at, length, room)
+    let _ = s.exports.call("blood_free", [count(at), count(size)])?
+    done?
+}
+
+fn Surface.bytes(s: Surface, at: u64, length: u64) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { veintap.page.WINDOW.get("Uint8Array")?.make([s.exports.get("memory")?.get("buffer")?, count(at), count(length)])? }
+
+fn Surface.fill_and_ask(s: Surface, id: u32, mods: u32, value: u32, data: veintap.page.Value, at: u64, length: u64, room: u64) -> (u64, str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if length > 0 { let _ = s.bytes(at, length)?.call("set", [data])? }
+    let got = s.ask(id, mods, value, at, length, room)?
+    if room == 0 { return (got, "") }
+    (got, s.decoder.call("decode", [s.bytes(at, std.num.min<u64>(got, room))?])?.text()?)
+}
+
+fn Surface.ask(s: Surface, id: u32, mods: u32, value: u32, at: u64, length: u64, room: u64) -> u64 needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    at_least_0(s.exports.call("overlay_call", [s.handle, code(id), code(mods), code(value), count(at), count(length), count(at), count(room)])?.number())
+}
+
+fn Surface.call(s: Surface, id: u32, mods: u32, value: u32) -> u64 needs { veintap.page.Page } fails { veintap.page.Thrown } { s.ask(id, mods, value, 0, 0, 0)? }
+
+fn Surface.tell(s: Surface, id: u32, text: veintap.page.Value) -> u64 needs { veintap.page.Page } fails { veintap.page.Thrown } { s.call_with(id, 0, 0, s.encoder.call("encode", [text])?, 0)?.0 }
+
+fn Surface.take(s: Surface, id: u32) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let length = s.call(id, 0, 0)?
+    if length == 0 { return "" }
+    s.call_with(id, 0, 0, veintap.page.NONE, length)?.1
+}
+
+fn Surface.new(given: veintap.page.Value, i: u64, mut calls: veintap.page.Callbacks<Msg>) -> Surface needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let listening = veintap.page.WINDOW.get("AbortController")?.make([])?
+    let sheet = veintap.page.WINDOW.get("CSSStyleSheet")?.make([])?
+    let _ = sheet.call("replaceSync", [veintap.page.text(STYLE)])?
+    let _ = veintap.page.WINDOW.get("document")?.get("adoptedStyleSheets")?.call("push", [sheet])?
+    let s = Surface {
+        element: given.get("surface")?.keep(), exports: given.get("exports")?.keep(), handle: given.get("handle")?.keep(), step: given.get("step")?.keep()
+        encoder: veintap.page.WINDOW.get("TextEncoder")?.make([])?.keep(), decoder: veintap.page.WINDOW.get("TextDecoder")?.make([])?.keep(), listening: listening.keep(), sheet: sheet.keep()
+        copied: calls.add(.Answer(i, COPY_DONE)), uncopied: calls.add(.Answer(i, COPY_FAILED)), opened: calls.add(.Opened(i))
+    }
+    let options = veintap.page.object([("capture", veintap.page.flag(true)), ("signal", listening.get("signal")?)])?
+    for (event, heard) in [
+        ("resize", Heard.Resize), ("keydown", Heard.KeyDown), ("keyup", Heard.KeyUp), ("blur", Heard.Blur), ("pointermove", Heard.Move)
+        ("pointerdown", Heard.Down), ("pointerup", Heard.Up), ("contextmenu", Heard.Menu), ("paste", Heard.Paste)
+    ] { let _ = veintap.page.WINDOW.call("addEventListener", [veintap.page.text(event), calls.add(.Event(i, heard)), options])? }
+    s.tell_ratio()?
+    let _ = try s.restore_bar()
+    s
+}
+
+/// A page without storage forgets where the toolbar was.
+fn Surface.restore_bar(s: Surface) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let bar = veintap.page.WINDOW.get("localStorage")?.call("getItem", [veintap.page.text(STORE)])?
+    if bar.flag() { let _ = s.tell(RESTORE_BAR, bar)? }
+}
+
+fn store(bar: str) needs { veintap.page.Page } fails { veintap.page.Thrown } { let _ = veintap.page.WINDOW.get("localStorage")?.call("setItem", [veintap.page.text(STORE), veintap.page.text(bar)])? }
+
+fn Surface.tell_ratio(s: Surface) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let ratio = veintap.page.WINDOW.number_of("devicePixelRatio")
+    let shown = if ratio > 0.0 { std.f64.min(ratio, MAX_RATIO) } else { 1.0 }
+    let _ = s.call(PIXEL_RATIO, 0, std.f64.floor(1000.0 * shown + 0.5).to_u32())?
+}
+
+/// Has the app drawn again, with an event if there is one. The page does it once this program is done, because it comes back here.
+fn Surface.go(mut s: Surface, last: veintap.page.Value, kind: u32, mods: u32, a: f64, b: f64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if s.step.is_there() { return s.step.soon("call", [veintap.page.NONE, code(kind), code(mods), veintap.page.number(a), veintap.page.number(b)])? }
+    if kind != 0 { s.queue.push([kind.to_f64(), mods.to_f64(), a, b]) }
+    // host.js keeps its surface to itself, and draws when the pointer moves: so its last move is repeated.
+    let box = s.element.call("getBoundingClientRect", [])?
+    let options = veintap.page.object([("isPrimary", veintap.page.flag(true)), ("clientX", veintap.page.number(box.number_of("left") - 1.0)), ("clientY", veintap.page.number(box.number_of("top") - 1.0)), ("pointerId", veintap.page.number(1.0))])?
+    if last.is_there() { for name in ["clientX", "clientY", "pointerId"] { options.set(name, last.get(name)?)? } }
+    s.element.soon("dispatchEvent", [veintap.page.WINDOW.get("PointerEvent")?.make([veintap.page.text("pointermove"), options])?])?
+}
+
+/// When the app has been stepped: what the overlay wants of the page.
+fn Surface.after(mut s: Surface) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let text = s.take(TAKE_COPY)?
+    if !text.is_empty() {
+        let promise = veintap.page.WINDOW.get("Promise")?
+        let clipboard = veintap.page.WINDOW.get("navigator")?.get("clipboard")?
+        let writing = if clipboard.is_there() { promise.call("resolve", [])?.call("then", [clipboard.bind("writeText", [veintap.page.text(text)])?])? } else { promise.call("reject", [])? }
+        let _ = writing.call("then", [s.copied, s.uncopied])?
+    }
+    let address = s.take(TAKE_OPENING)?
+    if !address.is_empty() {
+        let asked = veintap.page.open(address)?
+        let answer = s.opened.call("bind", [veintap.page.NONE, veintap.page.text(address)])?
+        if asked.is_there() { let _ = asked.call("then", [answer, answer])? }
+    }
+    let bar = s.take(TAKE_BAR)?
+    if !bar.is_empty() { let _ = try store(bar) }
+    let is_picking = s.call(IS_ACTIVE, 0, 0)? == 1
+    if is_picking != s.is_picking { let _ = s.element.get("classList")?.call("toggle", [veintap.page.text(PICKING), veintap.page.flag(is_picking)])? }
+    s.is_picking = is_picking
+}
+
+/// `args` are those of `step_surface`: the handle, the time, the event's four, and where the answer goes.
+fn Surface.step_all(mut s: Surface, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    for event in std.mem.take(mut s.queue) {
+        let own = args.call("slice", [])?
+        for i in 0..4 { own.set("${i + 2}", veintap.page.number(event[i]))? }
+        let _ = s.exports.get("step_surface")?.call("apply", [veintap.page.NONE, own])?
+    }
+    args.set("3", code(s.with_mods(args.number_of("2").to_u32(), args.number_of("3").to_u32())))?
+    let is_done = s.exports.get("step_surface")?.call("apply", [veintap.page.NONE, args])?
+    s.after()?
+    is_done
+}
+
+fn Surface.with_mods(s: Surface, kind: u32, own: u32) -> u32 { if kind == EV_MOVE || kind == EV_DOWN || kind == EV_UP { own | s.mods } else { own } }
+
+fn Surface.close(s: Surface) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = s.listening.call("abort", [])?
+    let document = veintap.page.WINDOW.get("document")?
+    let left: Vec<veintap.page.Value> = []
+    for sheet in veintap.page.WINDOW.get("Array")?.call("from", [document.get("adoptedStyleSheets")?])?.items() { if !sheet.is(s.sheet) { left.push(sheet) } }
+    document.set("adoptedStyleSheets", veintap.page.list(left)?)?
+    let _ = s.element.get("classList")?.call("remove", [veintap.page.text(PICKING)])?
+}
+
+/// Cmd and Ctrl are one key to Blood's browser surface.
+fn mods_of(event: veintap.page.Value) -> u32 needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let mods: u32 = if event.get("metaKey")?.flag() || event.get("ctrlKey")?.flag() { 1 } else { 0 }
+    if event.get("shiftKey")?.flag() { mods += 2 }
+    if event.get("altKey")?.flag() { mods += 4 }
+    mods
+}
+
+/// 0 for a key that is no letter and has no code.
+fn code_of(event: veintap.page.Value) -> u32 needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let key = event.get("key")?
+    let name = key.text()?
+    for (one, code) in CODES { if one == name { return code } }
+    let letters: u64 = 0
+    for _letter in name.chars() { letters += 1 }
+    if letters == 1 { key.call("codePointAt", [veintap.page.number(0.0)])?.number().to_u32() } else { 0 }
+}
+
+fn is_modifier(event: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let name = event.get("key")?.text()?
+    for one in MODIFIERS { if one == name { return true } }
+    false
+}
+
+/// The page doesn't hear of it.
+fn keep_from_page(event: veintap.page.Value, is_allowed: bool) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !is_allowed { let _ = event.call("preventDefault", [])? }
+    let _ = event.call("stopImmediatePropagation", [])?
+}
+
+fn Surface.has(s: Surface, event: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { s.element.call("contains", [event.get("target")?])?.flag() }
+
+/// In sixteenths of a pixel, from the surface's corner.
+fn Surface.point(s: Surface, event: veintap.page.Value) -> (f64, f64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let box = s.element.call("getBoundingClientRect", [])?
+    (scaled(event.number_of("clientX") - box.number_of("left"), box.number_of("width"), s.element.number_of("clientWidth")), scaled(event.number_of("clientY") - box.number_of("top"), box.number_of("height"), s.element.number_of("clientHeight")))
+}
+
+fn scaled(at: f64, shown: f64, own: f64) -> f64 { std.f64.floor(16.0 * at * own / (if shown > 0.0 { shown } else { 1.0 }) + 0.5) }
+
+fn Surface.on(mut s: Surface, heard: Heard, event: veintap.page.Value, last: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match heard {
+        .Resize => s.tell_ratio()?
+        .Blur => {
+            s.mods = 0
+            s.sent = []
+        }
+        .Move => if event.get("isTrusted")?.flag() { s.mods = mods_of(event)? }
+        .KeyDown => s.on_key_down(event, last)?
+        .KeyUp => {
+            s.mods = mods_of(event)?
+            if is_modifier(event)? {
+                if s.call(WANTS_KEY, s.mods, 0)? != 0 { s.go(last, EV_MODS, s.mods, 0.0, 0.0)? }
+                return
+            }
+            let name = event.get("code")?.text()?
+            let left: Vec<str> = []
+            for one in s.sent { if one != name { left.push(one.clone()) } }
+            let was_sent = left.len() < s.sent.len()
+            s.sent = left
+            if was_sent { s.go(last, EV_KEY_UP, s.mods, code_of(event)?.to_f64(), 0.0)? }
+        }
+        .Down => {
+            s.mods = mods_of(event)?
+            s.is_right_down = event.number_of("button") == 2.0 && s.has(event)? && s.call(WANTS_POINTER, 0, 0)? == 1
+            if !s.is_right_down { return }
+            keep_from_page(event, false)?
+            let (x, y) = s.point(event)?
+            s.go(last, EV_DOWN, s.mods | RIGHT, x, y)?
+        }
+        .Up => {
+            s.mods = mods_of(event)?
+            if event.number_of("button") != 2.0 || !s.is_right_down { return }
+            keep_from_page(event, false)?
+            let (x, y) = s.point(event)?
+            s.go(last, EV_UP, s.mods | RIGHT, x, y)?
+        }
+        .Menu => {
+            if !s.is_right_down || !s.has(event)? { return }
+            keep_from_page(event, false)?
+            s.is_right_down = false
+        }
+        .Paste => {
+            let data = event.get("clipboardData")?
+            let text = if data.is_there() { data.call("getData", [veintap.page.text("text/plain")])? } else { veintap.page.text("") }
+            if s.tell(INSERT_TEXT, text)? == 0 { return }
+            keep_from_page(event, false)?
+            s.go(last, 0, 0, 0.0, 0.0)?
+        }
+    }
+}
+
+fn Surface.on_key_down(mut s: Surface, event: veintap.page.Value, last: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if event.get("isComposing")?.flag() { return }
+    s.mods = mods_of(event)?
+    if is_modifier(event)? {
+        if s.call(WANTS_KEY, s.mods, 0)? != 0 { s.go(last, EV_MODS, s.mods, 0.0, 0.0)? }
+        return
+    }
+    let code = code_of(event)?
+    let wants = if code == 0 { 0 } else { s.call(WANTS_KEY, s.mods, code)? }
+    if wants == 0 { return }
+    if wants == 1 {
+        // Selected text and the page's other fields keep their own copy.
+        let target = event.get("target")?
+        let is_elsewhere = !s.has(event)? && target.get("closest")?.is_there() && target.call("closest", [veintap.page.text(FIELDS)])?.is_there()
+        if is_elsewhere || !veintap.page.WINDOW.call("getSelection", [])?.get("isCollapsed")?.flag() { return }
+    } else {
+        // The browser sends a paste only if the key was let through.
+        keep_from_page(event, s.mods == 1 && (code == 118 || code == 86))?
+    }
+    let name = event.get("code")?.text()?
+    let is_known = false
+    for one in s.sent { if one == name { is_known = true } }
+    if !is_known { s.sent.push(name) }
+    s.go(last, EV_KEY, s.mods | (if event.get("repeat")?.flag() { REPEAT } else { 0 }), code.to_f64(), 0.0)?
+}

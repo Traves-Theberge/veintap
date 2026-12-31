@@ -441,9 +441,12 @@ fn package_cache(flavor: std.path.PathFlavor) -> str needs { std.sys.Env } {
     ""
 }
 
+/// What a page of a `ui` app needs beside Blood's host.js: the first starts the picker, with the other two.
+const OVERLAY_FILES: [str; 3] = ["overlay.js", "page.js", "overlay.wasm"]
+
 /// Loads overlay.js before host.js on every page that has it, and returns those pages.
 priv fn add_host_script(from: str, target: str, files: Vec<str>) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
-    let script = std.path.join(from, "overlay/js/overlay.js")
+    let scripts = std.path.join(from, "overlay/js")
     let pages: Vec<str> = []
     for file in files {
         if !veintap.html.is_html(file) { continue }
@@ -452,17 +455,17 @@ priv fn add_host_script(from: str, target: str, files: Vec<str>) -> Vec<str> nee
         std.sys.Fs.write_atomic(std.path.join(target, file), "${text[0..at]}<script type=\"module\" src=\"${prefix}overlay.js\"></script>${text[at..text.len()]}")?
         let folder = std.path.join(target, std.path.join(std.path.parent(file) ?? "", prefix))
         std.sys.Fs.make_dir_all(folder)?
-        let _ = std.sys.Fs.copy_file(script, std.path.join(folder, "overlay.js"))?
+        for name in OVERLAY_FILES { let _ = std.sys.Fs.copy_file(std.path.join(scripts, name), std.path.join(folder, name))? }
         pages.push(file.clone())
     }
     if pages.len() > 0 {
-        std.sys.Stdio.eprintln("Added overlay.js to ${std.text.join(pages, ", ")}. If your build copies host.js somewhere else, copy overlay.js with it.")
+        std.sys.Stdio.eprintln("Added overlay.js to ${std.text.join(pages, ", ")}. If your build copies host.js somewhere else, copy overlay.js, page.js and overlay.wasm with it.")
         return pages
     }
     let folder = std.path.join(target, "veintap")
     std.sys.Fs.make_dir_all(folder)?
-    let _ = std.sys.Fs.copy_file(script, std.path.join(folder, "overlay.js"))?
-    std.sys.Stdio.eprintln("veintap: no page here loads Blood's host.js. Put $folder/overlay.js beside it, and add this to your page, before the line that loads host.js:\n  <script type=\"module\" src=\"overlay.js\"></script>")
+    for name in OVERLAY_FILES { let _ = std.sys.Fs.copy_file(std.path.join(scripts, name), std.path.join(folder, name))? }
+    std.sys.Stdio.eprintln("veintap: no page here loads Blood's host.js. Put the files of $folder beside it, and add this to your page, before the line that loads host.js:\n  <script type=\"module\" src=\"overlay.js\"></script>")
     pages
 }
 

@@ -72,7 +72,7 @@ fn attribute(el: veintap.page.Value, name: str) -> veintap.page.Value needs { ve
 }
 
 /// Listeners may call the picker, so they run once Blood is done.
-fn tell(name: str, detail: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } { soon(veintap.page.WINDOW, "dispatchEvent", [veintap.page.WINDOW.get("CustomEvent")?.make([veintap.page.text("veintap:$name"), veintap.page.object([("detail", detail)])?])?])? }
+fn tell(name: str, detail: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } { veintap.page.WINDOW.soon("dispatchEvent", [veintap.page.WINDOW.get("CustomEvent")?.make([veintap.page.text("veintap:$name"), veintap.page.object([("detail", detail)])?])?])? }
 
 fn Picker.news(mut p: Picker, item: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
     if p.is_demo { return }

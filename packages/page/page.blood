@@ -25,6 +25,7 @@ pub extern service Page {
     fn measure(at: u32) -> i32 = "page_measure"
     fn read(mut out: [u8]) = "page_read"
     fn thrown() -> u32 = "page_thrown"
+    fn pass_on() = "page_pass_on"
     fn callback(id: u32) -> u32 = "page_callback"
     fn keep(at: u32) -> u32 = "page_keep"
     fn forget(at: u32) = "page_drop"
@@ -105,6 +106,9 @@ pub fn Value.bind(v: Value, name: str, args: [Value]) -> Value needs { Page } fa
     v.get(name)?.call("bind", all)?
 }
 
+/// Calls the function with this name once the program is done, so that callbacks it causes don't have to wait.
+pub fn Value.soon(v: Value, name: str, args: [Value]) needs { Page } fails { Thrown } { let _ = WINDOW.call("queueMicrotask", [v.bind(name, args)?])? }
+
 const ITEMS: u64 = 2_097_152
 
 /// Everything in a list of the page, in one call. Up to two million items, and none of them `undefined` or `null`.
@@ -156,6 +160,24 @@ pub fn Callbacks.add<M>(mut c: Callbacks<M>, move message: M) -> Value needs { P
     Value { at: Page.callback((c.messages.len() - 1).to_u32()) }
 }
 pub fn Callbacks.message<M: std.Clone>(c: Callbacks<M>, id: u32) -> M { c.messages[id.to_u64()].clone() }
+
+/// Throws the page's last error again, at whoever called the callback that the program is in. The callback has no answer then.
+pub fn pass_on() needs { Page } { Page.pass_on() }
+
+/// Opens an address. One on this server, that starts with `/`, is only asked for: that gives a promise of the response. Any other is
+/// followed as a link, and gives nothing.
+pub fn open(url: str) -> Value needs { Page } fails { Thrown } {
+    if url.starts_with("/") { return WINDOW.call("fetch", [text(url)])? }
+    let link = WINDOW.get("document")?.call("createElement", [text("a")])?
+    link.set("href", text(url))?
+    let small = url.lower()
+    if small.starts_with("http:") || small.starts_with("https:") {
+        link.set("target", text("_blank"))?
+        link.set("rel", text("noopener noreferrer"))?
+    }
+    let _ = link.call("click", [])?
+    NONE
+}
 
 /// Calls it back when that happens there.
 pub fn Value.on(v: Value, event: str, callback: Value) needs { Page } fails { Thrown } { let _ = v.call("addEventListener", [text(event), callback])? }

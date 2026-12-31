@@ -130,7 +130,7 @@ fn on_picker(mut p: Picker, mut calls: veintap.page.Callbacks<Msg>, msg: Msg, ar
         .Content => p.on_content(first)?
         .Opened => if !args.get("1")?.get("ok")?.flag() { p.not_opened(first.text()?, args.get("1")?.get("status")?.text()?)? }
         .Unopened => p.not_opened(first.text()?, args.get("1")?.text()?)?
-        .Heard => soon(first, "call", [veintap.page.NONE, args.get("1")?.get("detail")?])?
+        .Heard => first.soon("call", [veintap.page.NONE, args.get("1")?.get("detail")?])?
         .Loaded => return p.mount(first)?
         .Mounted => p.on_mounted(first, mut calls)?
         .Failed => p.fail(first.text()?)?
@@ -155,7 +155,8 @@ pub fn page_start() -> u64 needs { veintap.page.Page } {
 @export("page_called")
 pub fn page_called(state: u64, id: u32, args: u32) -> u32 needs { veintap.page.Page } {
     let .Some(hands) = std.hot.try_box_take<Hands>(state) else { return 0 }
-    let answer = on(mut hands, hands.calls.message(id), veintap.page.arguments(args)) catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); veintap.page.NONE } }
+    let msg = hands.calls.message(id)
+    let answer = on(mut hands, msg, veintap.page.arguments(args)) catch { veintap.page.Thrown { message } => { if msg is .AskFrame(_) { veintap.page.pass_on() } else { let _ = veintap.page.report(veintap.page.Thrown { message }) }; veintap.page.NONE } }
     let _ = std.hot.try_box_put<Hands>(state, move hands)
     answer.answer()
 }

@@ -1,0 +1,10 @@
+/// The picker's side of the page for `ui` apps in a browser. Every decision is in `veintap.overlay`, which is part of the app.
+Package {
+    name: "veintap.surface"
+    version: "0.4.0"
+    entry: "veintap.surface.root"
+    caps: []
+    test_caps: []
+    deps: [Dep { name: "veintap.page", allow_ffi: true, caps: [] }]
+    ffi: Ffi { symbols: ["page_start", "page_called", "page_root"] }
+}
