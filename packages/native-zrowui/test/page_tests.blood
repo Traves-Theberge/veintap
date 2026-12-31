@@ -13,33 +13,34 @@ struct Shown {
 fn window(height: u32) -> zrowui_ui.AppConfig { zrowui_ui.AppConfig.default_with("Veintap in ZrowUI", veintap.zrowui.sample.WIDTH.to_u32(), height) }
 
 /// Delivers what the app has to hear and mounts until nothing moves, as the page in the browser does for each frame.
-fn show(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown) needs { std.test.Asserts, zrowui_ffi_shims.ThreadShimC, zrowui_text_engine.HbC } fails { zrowui_layout.LayoutError } {
+fn show(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
     for _ in 0..ROUNDS {
         while t.sess.next_delivery() is .Some(delivery) {
             let zrowui_ui.Delivery { msg, event } = move delivery
             veintap.zrowui.sample.update(mut s.app, move msg, move event)
         }
         t.sess.mount(s.veintap.over(veintap.zrowui.sample.page(mut s.app)))
-        t.sess.layout_only_hb()?
+        t.now_ns += 16000000
+        t.frame()?
         if !veintap.zrowui.sample.settle(mut s.app, mut t.sess) && !s.veintap.settle(mut t.sess) { return }
     }
     std.test.assert_eq("the page", "moves", "stands still")
 }
 
 /// As the page in the browser passes an event on.
-fn send(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, ev: zrowui_engine.HostInput) needs { std.test.Asserts, zrowui_ffi_shims.ThreadShimC, zrowui_text_engine.HbC } fails { zrowui_layout.LayoutError } {
+fn send(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, ev: zrowui_engine.HostInput) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
     if !s.veintap.hear(mut t.sess, ev) { t.sess.feed(ev) }
     show(mut t, mut s)?
 }
 
-fn click(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, x: f32, y: f32) needs { std.test.Asserts, zrowui_ffi_shims.ThreadShimC, zrowui_text_engine.HbC } fails { zrowui_layout.LayoutError } {
+fn click(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, x: f32, y: f32) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
     for what in [zrowui_engine.HostInputKind.PointerMove, .PointerDown, .PointerUp] {
         t.now_ns += 1000000
         send(mut t, mut s, zrowui_engine.HostInput.pointer(what, x, y, 0, 0, t.now_ns))?
     }
 }
 
-fn key(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, name: str, mods: u32 = 0) needs { std.test.Asserts, zrowui_ffi_shims.ThreadShimC, zrowui_text_engine.HbC } fails { zrowui_layout.LayoutError } {
+fn key(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, name: str, mods: u32 = 0) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
     t.now_ns += 1000000
     send(mut t, mut s, zrowui_engine.HostInput.key_press(.KeyDown, name, 0, mods, t.now_ns))?
 }
@@ -54,7 +55,7 @@ fn place_of(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, label: str) ->
     found
 }
 
-fn click_on(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, label: str) needs { std.test.Asserts, zrowui_ffi_shims.ThreadShimC, zrowui_text_engine.HbC } fails { zrowui_layout.LayoutError } {
+fn click_on(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, label: str) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
     let rect = place_of(mut t, label)
     click(mut t, mut s, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)?
 }
@@ -76,7 +77,9 @@ fn calls(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, s: Shown, mut int
 
 fn check(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, s: Shown, name: str) needs { std.test.Asserts } {
     let survey = veintap.zrowui.survey(mut t.sess, s.veintap.picker.source)
-    std.test.assert_eq("$name: missed", survey.missed, [])
+    let missed = ""
+    for each in survey.missed { missed.push("\n  $each") }
+    std.test.assert_eq("$name: missed$missed", survey.missed.len(), 0)
     std.test.assert_eq("$name: without a place", survey.picked - survey.known, 0)
     std.test.assert_eq("$name shows something", survey.seen > 0, true)
 }
@@ -91,9 +94,7 @@ const COMPONENTS: [str; 50] = [
 const LISTS: [str; 3] = ["virtual_list_ctx", "virtual_list_kept", "virtual_list_rich"]
 
 test "every component can be picked, on the page and over it" {
-    provide {
-        zrowui_text_engine.HbC, zrowui_gpu_metal.MetalC, zrowui_gpu_d3d12.D3D12C, zrowui_gpu_vulkan.VkDlBridgeC, zrowui_ffi_shims.EventRingC, zrowui_ffi_shims.ThreadShimC, std.sys.Host
-    } {
+    provide { zrowui_ui.Headless, std.sys.Host } {
         let seen: Set<str> = Set.new()
         for (opener, name) in [("", "the page"), ("Open dialog", "the dialog"), ("Open question", "the question"), ("Open menu", "the menu"), ("Open sheet", "the sheet"), ("Open drawer", "the drawer")] {
             let t = zrowui_ui.UiDriver.new<veintap.zrowui.sample.Msg>(zrowui_ui.AppSession.new<veintap.zrowui.sample.Msg>(window(TALL_PX))?)
@@ -112,9 +113,7 @@ test "every component can be picked, on the page and over it" {
 }
 
 test "a click copies the line that made a part, and the app doesn't hear it" {
-    provide {
-        zrowui_text_engine.HbC, zrowui_gpu_metal.MetalC, zrowui_gpu_d3d12.D3D12C, zrowui_gpu_vulkan.VkDlBridgeC, zrowui_ffi_shims.EventRingC, zrowui_ffi_shims.ThreadShimC, std.sys.Host
-    } {
+    provide { zrowui_ui.Headless, std.sys.Host } {
         let t = zrowui_ui.UiDriver.new<veintap.zrowui.sample.Msg>(zrowui_ui.AppSession.new<veintap.zrowui.sample.Msg>(window(TALL_PX))?)
         defer t.close()
         let s = Shown {}
@@ -135,9 +134,7 @@ test "a click copies the line that made a part, and the app doesn't hear it" {
 }
 
 test "the outline has the place of its part, also after scrolling" {
-    provide {
-        zrowui_text_engine.HbC, zrowui_gpu_metal.MetalC, zrowui_gpu_d3d12.D3D12C, zrowui_gpu_vulkan.VkDlBridgeC, zrowui_ffi_shims.EventRingC, zrowui_ffi_shims.ThreadShimC, std.sys.Host
-    } {
+    provide { zrowui_ui.Headless, std.sys.Host } {
         let t = zrowui_ui.UiDriver.new<veintap.zrowui.sample.Msg>(zrowui_ui.AppSession.new<veintap.zrowui.sample.Msg>(window(LOW_PX))?)
         defer t.close()
         let s = Shown {}
