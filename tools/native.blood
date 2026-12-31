@@ -133,7 +133,7 @@ fn Bench.ichor(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process
     // The app that is built is the marked copy; tests look lines up in the original.
     for file in ["app", "gallery"] { b.blood(["run", "packages/native-ichor/marker", "--", "ichor.Site", "src/$file.blood", "original/$file.blood", "$app/$file.blood"])? }
     b.blood(["lint", "packages/native-ichor/marker"])?
-    b.blood(["check", "packages/native-core", "packages/native-ichor/adapter", app])?
+    b.blood(["check", "packages/native-core", "packages/native-ichor/adapter", app.clone()])?
     b.blood(["lint", "packages/native-core", "packages/native-ichor/adapter"])?
     let command: Vec<str> = ["test", app.clone()]
     for option in options { command.push(option.clone()) }
