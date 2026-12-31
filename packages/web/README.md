@@ -16,7 +16,7 @@ The first line shows the element with its own text and up to 8 attributes: first
 | Hold Ctrl/Cmd+C, or press the toolbar's button | Start picking. A short press is still an ordinary copy; in a text field, or with text selected, the hold is longer |
 | Click | Copy the element, or comment on it if that is the toolbar's default action |
 | Shift+click | Select several; releasing Shift copies them |
-| Drag | Copy what the rectangle covers (Shift: add it to the selection) |
+| Drag | Copy what the rectangle covers, outlined while you drag (Shift: add it to the selection). Around a group, that is each element in it; inside a single element, that element |
 | Arrow keys | Parent, child, previous, next |
 | Ctrl/Cmd+C again | Copy the current element |
 | Enter | Write a comment that goes before the context; Shift+Enter for a new line. A click outside asks before it is lost |

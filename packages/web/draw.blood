@@ -265,7 +265,14 @@ priv fn draw_outlines(p: Picker, mut v: web.View<Msg>) {
         v.key("outlines")
         v.class("outlines")
         v.aria_hidden()
-        if p.mode == .Dragging { draw_drag(mut v, p.drag); return }
+        if p.mode == .Dragging {
+            draw_drag(mut v, p.drag)
+            for c in p.inside {
+                let exact = Rect { x: c.rect.x * 100, y: c.rect.y * 100, w: c.rect.w * 100, h: c.rect.h * 100 }
+                v.svg_g { v => v.key("inside-${c.id}"); v.class("inside"); draw_box(mut v, "line", exact, 0, 0); draw_rings(mut v, exact, 0) }
+            }
+            return
+        }
         if p.notice is .Some(n) && n.can_retry && !p.is_active() {
             for e in n.picked { v.svg_g { v => v.key("set-${e.id}"); v.class("set"); draw_outline(mut v, e) } }
             return

@@ -16,6 +16,10 @@ pub struct Candidate {
     pub depth: u32 = 0
     /// `u` the picker's own UI, `i` under `data-veintap-ignore`, `h` not visible, `r` html or body.
     pub flags: str = ""
+    /// It has text of its own or is a control, so a drag never takes it apart.
+    pub is_whole: bool = false
+    /// Its tag and first class: what makes elements beside each other a group.
+    pub kind: str = ""
 }
 
 pub fn Candidate.is_pickable(c: Candidate) -> bool {
@@ -228,7 +232,7 @@ pub fn Fact.decode(message: str) -> Fact {
             if !data.is_empty() {
                 for record in cut(data, RECORD) {
                     let p = cut(record, FIELD)
-                    out.push(Candidate { id: u32_at(p, 0), rect: rect_at(p, 1), depth: u32_at(p, 5), flags: text_at(p, 6) })
+                    out.push(Candidate { id: u32_at(p, 0), rect: rect_at(p, 1), depth: u32_at(p, 5), flags: text_at(p, 6), is_whole: text_at(p, 7) == "1", kind: text_at(p, 8) })
                 }
             }
             Fact.Candidates(move out)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ADD, PAGE_LINE, clean, click, copied, events, frame, hover, page, start, ui } from "../harness.mjs";
+import { ADD, PAGE_LINE, clean, click, clipboard, copied, events, frame, hover, page, start, ui } from "../harness.mjs";
 
 test("hover shows a highlight and a label with the function and the element", async () => {
   await start();
@@ -56,6 +56,48 @@ test("dragging selects by rectangle", async () => {
   );
   assert.deepEqual(await events(), []);
   assert.equal(await page.evaluate(() => String(getSelection())), "");
+});
+
+const dragOver = async (from, to) => {
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(...to, { steps: 4 });
+  await frame();
+};
+const around = async (selector, room = 3) => {
+  const box = await page.locator(selector).boundingBox();
+  await dragOver([box.x - room, box.y - room], [box.x + box.width + room, box.y + box.height + room]);
+};
+const lines = async () => (await clipboard()).match(/^\[<[^>]*>/gm);
+
+test("a drag around a group takes what is in it, and shows that before", async () => {
+  await page.evaluate(() => {
+    const cells = Array.from({ length: 9 }, (_, i) => `<button id="cell-${i}" style="height:40px"><i><b>${i}</b></i></button>`).join("");
+    document.querySelector("#title").insertAdjacentHTML("beforebegin", `<div id="board" style="display:grid;grid-template-columns:repeat(3,60px);gap:4px;margin:12px;width:max-content">${cells}</div>`);
+  });
+  await start();
+  await around("#board");
+  assert.equal(await ui(".inside").count(), 9);
+  const [cell, outline] = await Promise.all([page.locator("#cell-4").boundingBox(), ui(".inside >> nth=4").locator(".line").boundingBox()]);
+  assert.ok(Math.abs(cell.x - outline.x) <= 1 && Math.abs(cell.width - outline.width) <= 2, JSON.stringify([cell, outline]));
+  await page.mouse.up();
+  await page.waitForFunction(() => window.__VEINTAP__.isActive() === false);
+  assert.deepEqual((await lines()).map((line) => line.match(/id="([^"]*)"/)[1]), Array.from({ length: 9 }, (_, i) => `cell-${i}`));
+  await start();
+  await around("#buttons", 1);
+  await page.mouse.up();
+  await page.waitForFunction(() => window.__VEINTAP__.isActive() === false);
+  assert.deepEqual((await lines()).map((line) => line.match(/id="([^"]*)"/)[1]), ["add", "reset", "off"]);
+});
+
+test("a small drag inside an element takes that element", async () => {
+  await start();
+  const box = await page.locator("#prose").boundingBox();
+  await dragOver([box.x + 5, box.y + 3], [box.x + 25, box.y + 10]);
+  assert.equal(await ui(".inside").count(), 1);
+  await page.mouse.up();
+  await page.waitForFunction(() => window.__VEINTAP__.isActive() === false);
+  assert.match(await clipboard(), /^\[<p id="prose">/);
 });
 
 test("skips ignored elements and falls back to the element behind", async () => {

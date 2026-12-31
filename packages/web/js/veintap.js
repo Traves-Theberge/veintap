@@ -13,6 +13,8 @@ const CANDIDATES_MAX = 2000;
 // Checkboxes and buttons have no text to copy, so the shortcut still works on them.
 const FIELDS =
   "input:not([type=button],[type=checkbox],[type=color],[type=file],[type=image],[type=radio],[type=range],[type=reset],[type=submit]),textarea,select,[role=textbox],[role=searchbox],[role=combobox]";
+// What someone sees as one thing, whatever it is made of. So is anything with text of its own.
+const WHOLES = "a[href],button,tr,summary,label,select,svg,picture,video,canvas,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch]";
 const PRESSES =
   "pointerdown pointerup mousedown mouseup click dblclick auxclick contextmenu touchstart touchend dragstart".split(" ");
 const PAGE_STYLE = "*{cursor:crosshair!important;touch-action:none!important}";
@@ -313,7 +315,8 @@ export const start = async ({ scope = null, isDemo = false, onCopy, ...options }
     if (scope && !up) flags ||= "i";
     if (el === el.ownerDocument.documentElement || el === el.ownerDocument.body) flags += "r";
     if (!el.checkVisibility({ visibilityProperty: true })) flags += "h";
-    return [idOf(el), ...rectOf(el), depth, flags].join(FIELD);
+    const isWhole = el.matches(WHOLES) || [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
+    return [idOf(el), ...rectOf(el), depth, flags, isWhole ? 1 : 0, clean(`${el.localName}.${el.classList[0] ?? ""}`)].join(FIELD);
   };
   const sendCandidates = (list) => send("candidates", list.slice(0, CANDIDATES_MAX).map(candidate).join(RECORD));
 

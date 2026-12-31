@@ -4,6 +4,8 @@ namespace veintap.web
 pub const DRAG_START_PX: i64 = 4
 /// A drag selects an element when this share of its area is inside the rectangle.
 pub const DRAG_COVERAGE_PERCENT: i64 = 75
+/// An element that covers this much of the window is the page, not a thing on it.
+pub const PAGE_PERCENT: i64 = 90
 pub const NOTICE_MS: u32 = 1500
 /// The label fades for half of this and is gone at its end.
 pub const FADE_MS: u32 = 250
@@ -61,7 +63,7 @@ pub enum Msg {
 
 /// Why the picker last asked the page about elements.
 @derive(Copy, Eq, Show)
-priv enum Want { Nothing, Hover, Click, Toggle, Context, Start, Walk, Box { add: bool }, Write, WritePath }
+priv enum Want { Nothing, Hover, Click, Toggle, Context, Start, Walk, Preview, Box { add: bool }, Write, WritePath }
 
 @derive(Eq, Show)
 pub struct Notice {
@@ -87,6 +89,8 @@ pub struct Picker {
     pub target: Option<Element> = .None
     pub selected: Vec<Element> = []
     pub drag: Rect = Rect {}
+    /// What letting go now would take.
+    pub inside: Vec<Candidate> = []
     pub comment: str = ""
     /// Where in their element the label and the menu point, in ten-thousandths of its size, so that
     /// they stay there when the element moves or grows.
@@ -622,8 +626,11 @@ priv fn Picker.move_to(mut p: Picker, at: Point, mut out: Vec<Effect>) {
     if p.mode == .Dragging || p.mode == .Picking {
         if p.press is .Some(from) {
             if p.mode == .Dragging || abs(from.x - at.x) >= DRAG_START_PX || abs(from.y - at.y) >= DRAG_START_PX {
+                if p.mode != .Dragging { p.inside.clear() }
                 p.mode = .Dragging
                 p.drag = span(from, at)
+                p.want = .Preview
+                out.push(.Scan(p.drag))
             }
             return
         }
@@ -660,20 +667,66 @@ priv fn is_covered(r: Rect, by: Rect) -> bool {
     overlap(r.x, r.w, by.x, by.w) * overlap(r.y, r.h, by.y, by.h) * 100 >= r.w * r.h * DRAG_COVERAGE_PERCENT
 }
 
-/// The outermost covered elements. Candidates come in document order, so everything inside a chosen
-/// element follows it directly and is deeper.
-pub fn covered(found: Vec<Candidate>, by: Rect) -> Vec<u32> {
-    let out: Vec<u32> = []
+/// The outermost covered elements from `start` on that are deeper than `above`, up to the first that isn't.
+/// Candidates come in document order, so everything inside an element follows it directly and is deeper.
+priv fn outermost(found: Vec<Candidate>, start: u64, above: Option<u32>, by: Rect) -> Vec<u64> {
+    let out: Vec<u64> = []
     let inside: Option<u32> = .None
-    for c in found {
-        if inside is .Some(depth) && c.depth > depth { continue }
+    for i in start..found.len() {
+        let depth = found[i].depth
+        if above is .Some(limit) && depth <= limit { break }
+        if inside is .Some(taken) && depth > taken { continue }
         inside = .None
-        if c.is_pickable() && is_covered(c.rect, by) {
-            out.push(c.id)
-            inside = .Some(c.depth)
+        if found[i].is_pickable() && is_covered(found[i].rect, by) {
+            out.push(i)
+            inside = .Some(depth)
         }
     }
     out
+}
+
+/// Of which the largest share is inside the rectangle; of equals the innermost.
+priv fn most_covered(found: Vec<Candidate>, by: Rect) -> Option<u64> {
+    let best: Option<u64> = .None
+    let part: i64 = 0
+    let whole: i64 = 1
+    for i in 0..found.len() {
+        if !found[i].is_pickable() { continue }
+        let r = found[i].rect
+        let inside = overlap(r.x, r.w, by.x, by.w) * overlap(r.y, r.h, by.y, by.h)
+        if inside > 0 && inside * whole >= part * r.w * r.h { best = .Some(i); part = inside; whole = r.w * r.h }
+    }
+    best
+}
+
+/// What to take for a covered container: the elements of the group that it holds, such as the buttons of a
+/// row, or itself when it holds something else, such as a card with a title and a text.
+priv fn group_in(found: Vec<Candidate>, start: u64, by: Rect, view: Rect) -> Vec<u64> {
+    let at = start
+    while !found[at].is_whole {
+        let inner = outermost(found, at + 1, .Some(found[at].depth), by)
+        if inner.is_empty() { break }
+        if inner.len() == 1 { at = inner[0]; continue }
+        let kind = found[inner[0]].kind.clone()
+        // Nobody means the whole page when there is something in it.
+        if inner.all({ i => found[i].kind == kind }) || fills(found[at].rect, view) { return inner }
+        break
+    }
+    // Wrappers that hold no group are left as they are.
+    [if found[at].is_whole { at } else { start }]
+}
+
+priv fn fills(r: Rect, view: Rect) -> bool {
+    overlap(r.x, r.w, view.x, view.w) * 100 >= view.w * PAGE_PERCENT && overlap(r.y, r.h, view.y, view.h) * 100 >= view.h * PAGE_PERCENT
+}
+
+/// What a drag takes: the outermost covered elements, and for a container the group in it. If nothing is
+/// covered, it takes the element that comes closest to it.
+pub fn taken(found: Vec<Candidate>, by: Rect, view: Rect) -> Vec<Candidate> {
+    let list: Vec<u64> = []
+    for i in outermost(found, 0, .None, by) { for one in group_in(found, i, by, view) { list.push(one) } }
+    if list.is_empty() { if most_covered(found, by) is .Some(i) { list.push(i) } }
+    [found[i].clone() for i in list]
 }
 
 priv fn first_pickable(found: Vec<Candidate>) -> Option<u32> {
@@ -682,8 +735,9 @@ priv fn first_pickable(found: Vec<Candidate>) -> Option<u32> {
 }
 
 priv fn Picker.choose(mut p: Picker, found: Vec<Candidate>, mut out: Vec<Effect>) {
+    if p.want == .Preview { p.inside = if p.mode == .Dragging { taken(found, p.drag, p.view) } else { [] }; return }
     if p.want is .Box { .. } {
-        let list = covered(found, p.drag)
+        let list: Vec<u32> = [c.id for c in taken(found, p.drag, p.view)]
         if list.is_empty() { p.show_notice("Nothing inside", false, mut out); return }
         out.push(.Inspect(move list))
         return

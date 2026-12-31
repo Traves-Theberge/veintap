@@ -339,12 +339,54 @@ test "an element that left the page is copied as it was picked" {
 
 priv fn at(id: u32, depth: u32, y: i64) -> Candidate { Candidate { id, depth, rect: Rect { x: 0, y, w: 50, h: 40 } } }
 
+priv fn taken_ids(found: Vec<Candidate>, by: Rect) -> Vec<u32> { [c.id for c in taken(found, by, Rect { x: 0, y: 0, w: 800, h: 600 })] }
+
 test "a drag takes the outermost covered elements" {
     let by = Rect { x: 0, y: 0, w: 100, h: 100 }
     let list: Vec<Candidate> = [at(1, 3, 0), at(2, 4, 0), at(3, 5, 0), at(4, 3, 50), at(5, 3, 71), at(6, 4, 50)]
-    assert covered(list, by) == [1, 4, 6]
+    assert taken_ids(list, by) == [1, 4, 6]
     let hidden: Vec<Candidate> = [Candidate { flags: "i", ..at(1, 1, 0) }, Candidate { flags: "i", ..at(2, 2, 0) }]
-    assert covered(hidden, by).is_empty()
+    assert taken_ids(hidden, by).is_empty()
+}
+
+priv fn kind(name: str, c: Candidate) -> Candidate { Candidate { kind: name.clone(), ..c.clone() } }
+
+test "a drag around a group takes each of it, but never takes a button or a card apart" {
+    let by = Rect { x: 0, y: 0, w: 100, h: 100 }
+    let button = Candidate { is_whole: true, ..kind("button.", at(3, 3, 0)) }
+    // A wrapper, a board, and in it two buttons with an icon each.
+    let board: Vec<Candidate> = [at(1, 1, 0), at(2, 2, 0), button.clone(), at(4, 4, 0), Candidate { id: 5, ..button.clone() }, at(6, 4, 50)]
+    assert taken_ids(board, by) == [3, 5]
+    let icons: Vec<Candidate> = [button, kind("i.", at(4, 4, 0)), kind("i.", at(5, 4, 0))]
+    assert taken_ids(icons, by) == [3]
+    let card: Vec<Candidate> = [at(1, 1, 0), at(2, 2, 0), kind("h2.", at(3, 3, 0)), kind("p.", at(4, 3, 0))]
+    assert taken_ids(card, by) == [1]
+    // Cards stay whole, also when what is in them is alike.
+    let cards: Vec<Candidate> = [at(1, 1, 0), at(2, 2, 0), kind("p.", at(3, 3, 0)), kind("p.", at(4, 3, 0)), at(5, 2, 50)]
+    assert taken_ids(cards, by) == [2, 5]
+}
+
+test "a drag over the whole page takes what is on it" {
+    let all = Rect { x: 0, y: 0, w: 800, h: 600 }
+    let found: Vec<Candidate> = [Candidate { id: 1, depth: 1, rect: all }, kind("h1.", at(2, 2, 0)), kind("p.", at(3, 2, 50))]
+    assert taken_ids(found, all) == [2, 3]
+}
+
+test "a small drag takes the element that it covers most" {
+    let page = Candidate { id: 1, depth: 1, rect: Rect { x: 0, y: 0, w: 1000, h: 1000 } }
+    let found: Vec<Candidate> = [page, at(2, 2, 0), at(3, 2, 40)]
+    assert taken_ids(found, Rect { x: 5, y: 20, w: 20, h: 25 }) == [2]
+    assert taken_ids(found, Rect { x: 5, y: 35, w: 20, h: 20 }) == [3]
+    assert taken_ids([Candidate { flags: "r", ..at(1, 1, 0) }], Rect { x: 0, y: 0, w: 5, h: 5 }).is_empty()
+}
+
+test "during a drag, what it would take is known" {
+    let p = active()
+    let _ = give(mut p, .Down { at: Point {}, button: 0, ui: false })
+    let out = give(mut p, .Move { at: Point { x: 300, y: 300 } })
+    assert out.contains(Effect.Scan(Rect { x: 0, y: 0, w: 300, h: 300 }))
+    let _ = give(mut p, .Candidates([cand(1), cand(2)]))
+    assert p.inside.len() == 2 && p.mode == .Dragging
 }
 
 test "a small slip is a click and a longer one a drag; Escape drops the drag" {

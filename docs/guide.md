@@ -234,7 +234,7 @@ While you pick, a web page stands still: animations stop, and a menu that shows 
 
 [![Three numbers are picked while Shift is held; the label says 3 elements, then Copied 3 elements.](../film/clips/pick-several.webp)](https://traves-theberge.github.io/veintap/guide/#pick-several)
 
-**Drag.** Draw a rectangle to copy what it covers.
+**Drag.** Draw a rectangle to copy what it covers. You see what that is before you let go. Around a group, such as a row of buttons, you get each of them. Inside a single element, you get that element.
 
 **Use the arrow keys** when the element you want is under or inside another one.
 
