@@ -66,12 +66,14 @@ fn line_of(words: str) -> str {
     "no line has $words"
 }
 
-/// Every call that something on the screen comes from.
+/// Every call that something on the screen comes from. A sheet itself has no size, so a part without a call of its own counts for what it is in.
 fn calls(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, s: Shown, mut into: Set<str>) {
     let shot = veintap.zrowui.shot(mut t.sess)
     for i in 0..shot.items.len() {
         if shot.visible(i).is_none() { continue }
-        for site in shot.items[i].sites { let _ = into.insert(s.veintap.picker.source.index.sites[site.to_u64()].call.clone()) }
+        let at = i
+        while shot.items[at].sites.is_empty() && shot.items[at].parent is .Some(outer) { at = outer }
+        for site in shot.items[at].sites { let _ = into.insert(s.veintap.picker.source.index.sites[site.to_u64()].call.clone()) }
     }
 }
 
@@ -84,11 +86,11 @@ fn check(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, s: Shown, name: s
     std.test.assert_eq("$name shows something", survey.seen > 0, true)
 }
 
-/// All that can give a view, but not `camera_view`, which needs a camera, and `kept`, which stands for a view that is there.
-const COMPONENTS: [str; 50] = [
+/// All that can give a view, but not `camera_view`, which needs a camera, `kept`, which stands for a view that is there, and `spacer`, which shows nothing.
+const COMPONENTS: [str; 49] = [
     "badge", "beside", "body_text", "bottom_sheet", "box_view", "button", "card", "card_title", "col", "danger_button", "divider", "elevated_card", "ghost_button", "head_button", "heading"
     "image_view", "modal", "modal_overlay", "muted_text", "page", "page_head", "page_stack", "pan_zoom", "primary_button", "raw_text_node", "rich_text", "row", "scroll_area", "scroll_area_x"
-    "scroll_area_xy", "scroll_list", "scroll_view", "secondary_button", "sheet", "spacer", "styled_badge", "styled_divider", "styled_input", "terminal_view", "text", "text_field", "text_input"
+    "scroll_area_xy", "scroll_list", "scroll_view", "secondary_button", "sheet", "styled_badge", "styled_divider", "styled_input", "terminal_view", "text", "text_field", "text_input"
     "vector_icon", "vector_icon_sized", "view_from_json_doc", "virtual_grid_of", "virtual_grid_view", "virtual_list", "virtual_list_of", "virtual_list_view"
 ]
 const LISTS: [str; 3] = ["virtual_list_ctx", "virtual_list_kept", "virtual_list_rich"]
