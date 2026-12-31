@@ -1,0 +1,82 @@
+/// Every public component of Dracula, one to a page. `pages_tests.blood` picks everything each of them draws.
+namespace veintap.compat.dracula.pages
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub const CALLS: [str; 58] = ["dracula.percent_slider", "dracula.segmented", "dracula.advanced_grid", "dracula.progress", "dracula.sparkline", "dracula.mirrored_bars", "dracula.progress_ring", "dracula.toggle", "dracula.floating_panel", "dracula.stepper", "dracula.rating", "dracula.search_field", "dracula.tag_group", "dracula.accordion", "dracula.tabs", "dracula.generated", "dracula.table", "dracula.data_grid", "dracula.icon", "dracula.bar_chart", "dracula.area_chart", "dracula.donut_chart", "dracula.breakdown_chart", "dracula.heatmap", "dracula.gauge", "dracula.label", "dracula.paragraph", "dracula.action", "dracula.nav_item", "dracula.field", "dracula.styled_field", "dracula.notice", "dracula.scroll_column", "dracula.split", "dracula.spinner", "dracula.loading_button", "dracula.menu", "dracula.button_group", "dracula.listbox", "dracula.time_picker", "dracula.avatar_group", "dracula.banner", "dracula.collapsible", "dracula.language_picker", "dracula.theme_switch", "dracula.swatch_picker", "dracula.kbd", "dracula.stat_card", "dracula.empty_state", "dracula.skeleton", "dracula.progress_tracker", "dracula.tooltip", "dracula.checkbox", "dracula.radio_group", "dracula.badge", "dracula.avatar", "dracula.breadcrumb", "dracula.pagination"]
+
+pub struct Pages { pub page: u64 }
+
+impl ui.App<Msg> for Pages {
+    fn draw(a: Pages, mut v: ui.View<Msg>) {
+        let p = dracula.palette(true)
+        let model = dracula.GridModel.new()
+        model.replace([dracula.GridColumn { label: "One" }, dracula.GridColumn { label: "Two" }], ["a", "b", "c", "d"])
+        let .Some(doc) = dracula.GenUi.parse(.OpenUI, "root = Stack([Title(\"Done\"), TextContent(\"Tasks\"), Progress(0.5), Button(\"Again\", @ToAssistant(\"More\"))])") else { return }
+        v.col("page", ui.Box { h: .Fill, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => dracula.percent_slider(mut v, "the_percent_slider", "Name", 1, false, dracula.PercentSpec { width: 200.0, track: p.ink, fill: p.ink }, { _x => .Go })
+                1 => dracula.segmented(mut v, "the_segmented", ["One", "Two"], [1, 2], 1, dracula.SegmentSpec { cell: 20.0, track: p.ink, text: p.ink }, { _x => .Go })
+                2 => dracula.advanced_grid(mut v, p, "the_advanced_grid", model, dracula.GridSpec { width: 200.0 }, { move _x => .Go })
+                3 => dracula.progress(mut v, "the_progress", "fill", ui.Size { w: 120.0, h: 60.0 }, p.ink, p.ink, 0.5)
+                4 => dracula.sparkline(mut v, "the_sparkline", ui.Size { w: 120.0, h: 60.0 }, [3, 5, 2], p.ink, 2)
+                5 => dracula.mirrored_bars(mut v, "the_mirrored_bars", ui.Size { w: 120.0, h: 60.0 }, [3, 5, 2], [3, 5, 2], dracula.BarColors { upper: p.ink, lower: p.ink, track: p.ink, axis: p.ink }, 2)
+                6 => dracula.progress_ring(mut v, "the_progress_ring", ui.Size { w: 120.0, h: 60.0 }, p.ink, p.ink, 0.5)
+                7 => dracula.toggle(mut v, "the_toggle", "Name", true, .Go, dracula.ToggleSpec { on: p.ink, off: p.ink })
+                8 => dracula.floating_panel(mut v, "layer", "the_floating_panel", ui.Box { h: .Hug }, dracula.PanelSpec {}, .Passive, { mut v => v.text("in_floating_panel", "Inside", ui.StyleId.none()) })
+                9 => dracula.stepper(mut v, p, "the_stepper", 1, 1, 1, .En, { _x => .Go })
+                10 => dracula.rating(mut v, p, "the_rating", 1, .En, { _x => .Go })
+                11 => dracula.search_field(mut v, p, "the_search_field", "Name", ui.TextField { value: "Ada" }, .En, .Go, { _x => .Go }, { move _x => .Go })
+                12 => dracula.tag_group(mut v, p, "the_tag_group", ["One", "Two"], [true, false], { _x => .Go })
+                13 => dracula.accordion(mut v, p, "the_accordion", ["One", "Two"], ["First", "Second"], .Some(0), { _x => .Go })
+                14 => dracula.tabs(mut v, p, "the_tabs", ["One", "Two"], 1, { _x => .Go })
+                15 => dracula.generated(mut v, p, "the_generated", doc, 200.0, { _x => .Go })
+                16 => dracula.table(mut v, p, "the_table", [dracula.GridColumn { label: "One" }, dracula.GridColumn { label: "Two" }], ["a", "b", "c", "d"])
+                17 => dracula.data_grid(mut v, p, "the_data_grid", [dracula.GridColumn { label: "One" }, dracula.GridColumn { label: "Two" }], ["a", "b", "c", "d"], dracula.GridState {}, { _x => .Go })
+                18 => dracula.icon(mut v, "the_icon", .Monitor, 20.0, p.ink)
+                19 => dracula.bar_chart(mut v, p, "the_bar_chart", ui.Size { w: 120.0, h: 60.0 }, [3, 5, 2])
+                20 => dracula.area_chart(mut v, p, "the_area_chart", ui.Size { w: 120.0, h: 60.0 }, [3, 5, 2])
+                21 => dracula.donut_chart(mut v, p, "the_donut_chart", ui.Size { w: 120.0, h: 60.0 }, [3, 5, 2])
+                22 => dracula.breakdown_chart(mut v, p, "the_breakdown_chart", ui.Size { w: 120.0, h: 60.0 }, [3, 5, 2])
+                23 => dracula.heatmap(mut v, p, "the_heatmap", ui.Size { w: 120.0, h: 60.0 }, [3, 5, 2], 3)
+                24 => dracula.gauge(mut v, p, "the_gauge", ui.Size { w: 120.0, h: 60.0 }, 0.5, 20.0)
+                25 => dracula.label(mut v, p, "the_label", "Name", .Title)
+                26 => dracula.paragraph(mut v, p, "the_paragraph", "Name", .Title)
+                27 => dracula.action(mut v, p, "the_action", "Name", .Primary, .Go)
+                28 => dracula.nav_item(mut v, p, "the_nav_item", "Name", true, .Go)
+                29 => dracula.field(mut v, p, "the_field", "Name", ui.TextField { value: "Ada" }, .Go, { move _x => .Go })
+                30 => dracula.styled_field(mut v, "the_styled_field", "Name", ui.TextField { value: "Ada" }, ui.FieldSpec {}, .Go, { move _x => .Go })
+                31 => dracula.notice(mut v, p, "the_notice", "Name", .Info)
+                32 => dracula.scroll_column(mut v, "the_scroll_column", 200.0, ui.Insets.all(4.0), 20.0, { mut v => v.text("in_scroll_column", "Inside", ui.StyleId.none()) })
+                33 => dracula.split(mut v, p, "the_split", 200.0, { mut v => v.text("in_split_1", "Inside", ui.StyleId.none()) }, { mut v => v.text("in_split_2", "Inside", ui.StyleId.none()) })
+                34 => dracula.spinner(mut v, p, "the_spinner", "Name")
+                35 => dracula.loading_button(mut v, p, "the_loading_button", "Name", "Name", .Ready, .Primary, .Go)
+                36 => dracula.menu(mut v, p, "the_menu", ["One", "Two"], dracula.MenuState { open: true }, dracula.MenuSpec {}, { _x => .Go })
+                37 => dracula.button_group(mut v, p, "the_button_group", ["One", "Two"], { _x => .Go })
+                38 => dracula.listbox(mut v, p, "the_listbox", ["One", "Two"], 1, { _x => .Go })
+                39 => dracula.time_picker(mut v, p, "the_time_picker", 1, .En, { _x => .Go })
+                40 => dracula.avatar_group(mut v, p, "the_avatar_group", ["One", "Two"], 3)
+                41 => dracula.banner(mut v, p, "the_banner", "Name", .Info, .En, .Go)
+                42 => dracula.collapsible(mut v, p, "the_collapsible", "Name", "Name", true, .Go)
+                43 => dracula.language_picker(mut v, p, "the_language_picker", .En, { _x => .Go })
+                44 => dracula.theme_switch(mut v, p, "the_theme_switch", .En, false, .Go)
+                45 => dracula.swatch_picker(mut v, p, "the_swatch_picker", [p.ink, p.ink], ["One", "Two"], 1, { _x => .Go })
+                46 => dracula.kbd(mut v, p, "the_kbd", ["One", "Two"])
+                47 => dracula.stat_card(mut v, p, "the_stat_card", dracula.StatSpec { title: "Name", value: "Name" })
+                48 => dracula.empty_state(mut v, p, "the_empty_state", "Name", "Name")
+                49 => dracula.skeleton(mut v, p, "the_skeleton", 1)
+                50 => dracula.progress_tracker(mut v, p, "the_progress_tracker", ["One", "Two"], 1)
+                51 => dracula.tooltip(mut v, p, "the_tooltip", "Name", .Visible, { _x => .Go }, { mut v => v.text("in_tooltip", "Inside", ui.StyleId.none()) })
+                52 => dracula.checkbox(mut v, p, "the_checkbox", "Name", true, .Go)
+                53 => dracula.radio_group(mut v, p, "the_radio_group", ["One", "Two"], 1, { _x => .Go })
+                54 => dracula.badge(mut v, p, "the_badge", "Name", .Info)
+                55 => dracula.avatar(mut v, p, "the_avatar", "Name", "Name", 20.0)
+                56 => dracula.breadcrumb(mut v, p, "the_breadcrumb", ["One", "Two"], 1, { _x => .Go })
+                57 => dracula.pagination(mut v, p, "the_pagination", 1, 5, .En, { _x => .Go })
+                _ => ()
+            }
+        }
+    }
+    fn on(mut _a: Pages, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

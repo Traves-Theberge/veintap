@@ -1,7 +1,7 @@
 /// Veintap for apps drawn with `tui`: use `veintap.tui.run` in place of `tui.run`.
 Package {
     name: "veintap.tui"
-    version: "0.2.5"
+    version: "0.3.0"
     ffi: Ffi {}
     deps: [
         Dep { name: "veintap.term", caps: [] }

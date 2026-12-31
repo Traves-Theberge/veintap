@@ -1,0 +1,40 @@
+/// The ways an app can call a component of Blood Material, one to a page. `forms_tests.blood` picks each.
+namespace veintap.compat.material.forms
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub struct Forms { pub page: u64 }
+
+fn draw_from_helper(mut v: ui.View<Msg>) needs { material.Theme } {
+    material.tonal_button(mut v, "helped", "Helped", .Go)
+}
+
+impl ui.App<Msg> for Forms {
+    fn draw(a: Forms, mut v: ui.View<Msg>) {
+        provide { material.Theme.BaselineDark } {
+            v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { mut v =>
+                match a.page {
+                    0 => for i in 0..3 {
+                        v.row_at("line", i, ui.Box { h: .Hug }) { mut v => material.tonal_button(mut v, "tag", "Tag $i", .Go) }
+                    }
+                    1 | 2 => if a.page == 1 {
+                        material.tonal_button(mut v, "yes", "Yes", .Go)
+                    } else {
+                        material.tonal_button(mut v, "no", "No", .Go)
+                    }
+                    3 | 4 => if a.page == 3 {
+                        material.tonal_button(mut v, "same", "On", .Go)
+                    } else {
+                        material.tonal_button(mut v, "same", "Off", .Go)
+                    }
+                    _ => {
+                        v.col("left", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                        v.col("right", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                    }
+                }
+            }
+        }
+    }
+    fn on(mut _a: Forms, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

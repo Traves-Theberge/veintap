@@ -191,6 +191,26 @@ fn number_of(d: ui.engine.Decl, node: u64) -> Option<u64> {
     let base = parent_id(d, node)
     if index_of(local_hash(base, d.id[node])) is .Some(n) { return .Some(n + 1) }
     for key in REPEATED { if index_of(local_hash(base.child(key), d.id[node])) is .Some(n) { return .Some(n + 1) } }
+    spelled_number(d, node)
+}
+
+const NUMBER_MARKS: [str; 3] = ["-", "_", ""]
+const SPELLED_ROWS_MAX: u64 = 1000
+
+/// The number in a key such as `row-3`, counted from 1. The first sibling tells whether the library counts from 0.
+fn spelled_number(d: ui.engine.Decl, node: u64) -> Option<u64> {
+    let base = parent_id(d, node)
+    let own = local_hash(base, d.id[node])
+    let siblings: Vec<u64> = []
+    for i in 0..d.len() { if d.parent[i] == d.parent[node] { siblings.push(local_hash(base, d.id[i])) } }
+    if siblings.len() < 2 { return .None }
+    for word in REPEATED {
+        for mark in NUMBER_MARKS {
+            let is_from_zero = siblings.contains(key_hash("$word${mark}0"))
+            if !is_from_zero && !siblings.contains(key_hash("$word${mark}1")) { continue }
+            for n in 0..SPELLED_ROWS_MAX { if key_hash("$word$mark$n") == own { return .Some(if is_from_zero { n + 1 } else { n }) } }
+        }
+    }
     .None
 }
 
