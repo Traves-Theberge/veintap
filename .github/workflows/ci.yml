@@ -62,7 +62,14 @@ jobs:
         with:
           version: 0.0.29
       - run: ./scripts/blood.sh site
-      - run: ./scripts/blood.sh site-tests
+      # One group at a time: a runner has no graphics card, so the processor draws the blood, and four pages at once starve each other.
+      - run: ./scripts/blood.sh site-tests home
+      - run: ./scripts/blood.sh site-tests demo
+        if: ${{ !cancelled() }}
+      - run: ./scripts/blood.sh site-tests guide
+        if: ${{ !cancelled() }}
+      - run: ./scripts/blood.sh site-tests fit
+        if: ${{ !cancelled() }}
 
   # The command on the other systems that Blood has releases for.
   systems:
