@@ -5,6 +5,13 @@ namespace veintap.page
 /// What the page gives a program. Use the functions of `Value`.
 pub extern service Page {
     fn get(of: u32, name: [u8]) -> i32 = "page_get"
+    fn number_of(of: u32, name: [u8]) -> f64 = "page_number_of"
+    fn get_named(of: u32, name: u32) -> i32 = "page_get_named"
+    fn call_named(of: u32, name: u32, args: [Value]) -> i32 = "page_call_named"
+    fn short(at: u32, mut out: [u8]) -> i32 = "page_short"
+    fn numbers(of: u32, names: u32, mut out: [f64]) -> i32 = "page_numbers"
+    fn items(of: u32) -> f64 = "page_items"
+    fn given() -> u32 = "page_given"
     fn set(of: u32, name: [u8], to: u32) -> i32 = "page_set"
     fn call(of: u32, name: [u8], args: [Value]) -> i32 = "page_call"
     fn make(kind: u32, args: [Value]) -> i32 = "page_new"
@@ -12,7 +19,6 @@ pub extern service Page {
     fn text(words: [u8]) -> u32 = "page_text"
     fn number(value: f64) -> u32 = "page_number"
     fn flag(value: u32) -> u32 = "page_flag"
-    fn nothing() -> u32 = "page_nothing"
     fn as_number(at: u32) -> f64 = "page_as_number"
     fn as_flag(at: u32) -> u32 = "page_as_flag"
     fn is_same(one: u32, other: u32) -> u32 = "page_is_same"
@@ -31,6 +37,8 @@ pub struct Value { priv at: u32 }
 
 /// JavaScript's `undefined`.
 pub const NONE: Value = Value { at: 0 }
+/// JavaScript's `null`.
+pub const NULL: Value = Value { at: 2 }
 /// `window`, or a worker's `self`.
 pub const WINDOW: Value = Value { at: 1 }
 
@@ -40,14 +48,21 @@ pub struct Thrown { pub message: str }
 pub fn text(words: str) -> Value needs { Page } { Value { at: Page.text(std.bytes.of_str(words)) } }
 pub fn number(value: f64) -> Value needs { Page } { Value { at: Page.number(value) } }
 pub fn flag(value: bool) -> Value needs { Page } { Value { at: Page.flag(if value { 1 } else { 0 }) } }
-/// JavaScript's `null`.
-pub fn nothing() -> Value needs { Page } { Value { at: Page.nothing() } }
+/// What the page gave `start` to share with the program.
+pub fn given() -> Value needs { Page } { Value { at: Page.given() } }
 
 /// A new `Object` with these.
 pub fn object(fields: [(str, Value)]) -> Value needs { Page } fails { Thrown } {
     let out = WINDOW.get("Object")?.make([])?
     for (name, value) in fields { out.set(name, value)? }
     out
+}
+
+/// A list of names for `Value.numbers`.
+pub fn names(list: [str]) -> Value needs { Page } fails { Thrown } {
+    let words: Vec<Value> = []
+    for name in list { words.push(text(name)) }
+    WINDOW.get("Array")?.call("of", words)?
 }
 
 /// The one element that a selector finds first.
@@ -71,11 +86,31 @@ fn checked(got: i32) -> Value needs { Page } fails { Thrown } {
 pub fn Value.get(v: Value, name: str) -> Value needs { Page } fails { Thrown } { checked(Page.get(v.at, std.bytes.of_str(name)))? }
 pub fn Value.set(v: Value, name: str, to: Value) needs { Page } fails { Thrown } { let _ = checked(Page.set(v.at, std.bytes.of_str(name), to.at))? }
 pub fn Value.call(v: Value, name: str, args: [Value]) -> Value needs { Page } fails { Thrown } { checked(Page.call(v.at, std.bytes.of_str(name), args))? }
+/// The same as `get(name)?.number()`, in one call. A field that throws gives -1.
+pub fn Value.number_of(v: Value, name: str) -> f64 needs { Page } { Page.number_of(v.at, std.bytes.of_str(name)) }
+/// Several fields that are numbers, in one call. `names` is a list that `names` made, with one for each place in `out`.
+pub fn Value.numbers(v: Value, names: Value, mut out: [f64]) needs { Page } fails { Thrown } { let _ = checked(Page.numbers(v.at, names.at, mut out))? }
+/// `get` and `call` with a name that is a text of the page, made with `text` and kept. Faster, for what is done thousands of times.
+pub fn Value.get_named(v: Value, name: Value) -> Value needs { Page } fails { Thrown } { checked(Page.get_named(v.at, name.at))? }
+pub fn Value.call_named(v: Value, name: Value, args: [Value]) -> Value needs { Page } fails { Thrown } { checked(Page.call_named(v.at, name.at, args))? }
+
+const ITEMS: u64 = 2_097_152
+
+/// Everything in a list of the page, in one call. Up to two million items, and none of them `undefined` or `null`.
+pub fn Value.items(v: Value) -> Vec<Value> needs { Page } {
+    let packed = Page.items(v.at).to_u64()
+    let out: Vec<Value> = []
+    for i in 0..(packed % ITEMS) { out.push(Value { at: (packed / ITEMS + i).to_u32() }) }
+    out
+}
 /// `new`, for a class.
 pub fn Value.make(v: Value, args: [Value]) -> Value needs { Page } fails { Thrown } { checked(Page.make(v.at, args))? }
 
 /// The value as text, as `String()` makes it.
 pub fn Value.text(v: Value) -> str needs { Page } fails { Thrown } {
+    let short: [u8; 128] = [0; 128]
+    let fits = Page.short(v.at, mut short)
+    if fits >= 0 { return std.text.from_utf8_lossy(short[0..fits.to_u64()]).clone() }
     let length = Page.measure(v.at)
     if length < 0 { fail Thrown { message: "a value that has no text" } }
     let out: Vec<u8> = Vec.filled(length.to_u64(), 0u8)
@@ -86,7 +121,7 @@ pub fn Value.number(v: Value) -> f64 needs { Page } { Page.as_number(v.at) }
 /// Whether JavaScript takes it for true.
 pub fn Value.flag(v: Value) -> bool needs { Page } { Page.as_flag(v.at) == 1 }
 /// Neither `undefined` nor `null`.
-pub fn Value.is_there(v: Value) -> bool needs { Page } { v.at != 0 && !v.is(nothing()) }
+pub fn Value.is_there(v: Value) -> bool { v.at != 0 && v.at != 2 }
 pub fn Value.is(v: Value, other: Value) -> bool needs { Page } { Page.is_same(v.at, other.at) == 1 }
 
 /// The same value, for later callbacks too, until `forget`.

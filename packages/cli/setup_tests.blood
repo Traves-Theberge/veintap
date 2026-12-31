@@ -22,7 +22,7 @@ layer Program(path: str): std.sys.Process {
 }
 
 fn install() needs { std.sys.Fs } fails { std.sys.IoError } {
-    for name in ["veintap", "veintap.js", "veintap.wasm", "blood-dom.min.js"] { put("/tools/$name", name)? }
+    for name in ["veintap", "veintap.js", "page.js", "veintap.wasm", "hands.wasm", "blood-dom.min.js"] { put("/tools/$name", name)? }
 }
 
 test "the program finds its own folder" {
@@ -47,7 +47,7 @@ test "a blood-web site: its build adds the picker to every page" {
         assert text.starts_with(SITE.replace("site.build()", "veintap_build_0(mut site)"))
         assert text.contains("\"/copy/veintap/$$name\"")
         assert text.contains("\\\" data-toolbar=\\\"off\\\"></script>\"")
-        assert std.sys.Fs.read_text("/copy/veintap/veintap.wasm")? == "veintap.wasm"
+        for name in ["veintap.wasm", "hands.wasm", "page.js"] { assert std.sys.Fs.read_text("/copy/veintap/$name")? == name }
         assert std.sys.Fs.read_text("/shop/main.blood")? == SITE
         assert !std.sys.Fs.exists("/shop/veintap")?
         assert said()?.contains("every page that main.blood builds")

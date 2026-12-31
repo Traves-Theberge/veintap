@@ -1,0 +1,471 @@
+/// Reads elements for the picker, which names them by number.
+namespace veintap.hands
+
+const FIELD: str = "\u{1f}"
+const RECORD: str = "\u{1e}"
+const FRAME: str = "\u{1d}"
+const PART: str = "\u{1c}"
+const ATTR: str = "\u{1b}"
+const XHTML: str = "http://www.w3.org/1999/xhtml"
+const TEXT_MAX: u64 = 400
+const CLEAN_MAX: u64 = 1600
+const NODES_MAX: u64 = 2000
+const ATTRS_MAX: u64 = 100
+const CHAIN_MAX: u64 = 32
+const CANDIDATES_MAX: u64 = 2000
+const SKIPPED_TEXT: str = "script,style,noscript,template,[hidden],[aria-hidden=true]"
+/// What someone sees as one thing, whatever it is made of. So is anything with text of its own.
+const WHOLES: str = "a[href],button,tr,summary,label,select,svg,picture,video,canvas,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch]"
+
+/// Left, top, right and bottom.
+@derive(Copy)
+struct Edges { left: f64, top: f64, right: f64, bottom: f64 }
+
+/// Where a frame's document begins in the document around it, and how much larger it is drawn.
+@derive(Copy)
+struct Inside { x: f64, y: f64, wide: f64, high: f64 }
+
+/// What is known of an element that others are in.
+@derive(Copy)
+struct Up { depth: u64, is_ignored: bool, is_in_scope: bool }
+
+/// The names that are used for each of thousands of elements.
+struct Names { box: veintap.page.Value, edges: veintap.page.Value, shadow: veintap.page.Value, get: veintap.page.Value, set: veintap.page.Value, has: veintap.page.Value, parent: veintap.page.Value, has_attribute: veintap.page.Value, tag: veintap.page.Value, visible: veintap.page.Value, matches: veintap.page.Value, first: veintap.page.Value, next: veintap.page.Value, kind: veintap.page.Value, classes: veintap.page.Value, zero: veintap.page.Value, document: veintap.page.Value, data: veintap.page.Value, trim: veintap.page.Value, empty: veintap.page.Value }
+
+fn name(word: str) -> veintap.page.Value needs { veintap.page.Page } { veintap.page.text(word).keep() }
+
+fn Names.new() -> Names needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    Names {
+        box: name("getBoundingClientRect"), edges: veintap.page.names(["left", "top", "right", "bottom"])?.keep(), shadow: name("shadowRoot"), get: name("get"), set: name("set"), has: name("has")
+        parent: name("parentElement"), has_attribute: name("hasAttribute"), tag: name("localName"), visible: name("checkVisibility"), matches: name("matches")
+        first: name("firstChild"), next: name("nextSibling"), kind: name("nodeType"), classes: name("classList"), zero: name("0"), document: name("ownerDocument")
+        data: name("data"), trim: name("trim"), empty: name("")
+    }
+}
+
+struct Reader {
+    names: Names
+    /// What this shares with the picker's script. It reads `x` and `y`, the origin.
+    given: veintap.page.Value
+    host: veintap.page.Value
+    /// What the picker is kept to, or none.
+    scope: veintap.page.Value
+    document: veintap.page.Value
+    /// Its functions, so that they need not be looked for each time.
+    style_of: veintap.page.Value
+    place_sheet: veintap.page.Value
+    frame_sheet: veintap.page.Value
+    shield: veintap.page.Value
+    /// Weak references let the page free what it removes.
+    ids: veintap.page.Value
+    /// Texts and settings that are given to the page again and again.
+    wholes: veintap.page.Value
+    ignored: veintap.page.Value
+    visibility: veintap.page.Value
+    /// How deep the parents of the candidates are, and whether they are ignored: while they are listed.
+    parents: Map<u64, Up> = Map.new()
+    elements: veintap.page.Value
+    last_id: u64 = 0
+    /// Blood counts from the top left of the window, or of the scope, and so does the host.
+    x: f64 = 0.0
+    y: f64 = 0.0
+    zoom: f64 = 1.0
+    anchors: Vec<(u64, Anchor)> = []
+    /// Where the elements of comments are, without the elements themselves: it outlives them, and the page.
+    kept: Vec<(u64, Anchor)> = []
+}
+
+fn Reader.new(given: veintap.page.Value) -> Reader needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    given.set("x", veintap.page.number(0.0))?
+    given.set("y", veintap.page.number(0.0))?
+    Reader {
+        names: Names.new()?, given: given.keep(), host: given.get("host")?.keep(), scope: given.get("scope")?.keep(), document: veintap.page.WINDOW.get("document")?.keep()
+        style_of: veintap.page.WINDOW.get("getComputedStyle")?.keep(), place_sheet: given.get("placeSheet")?.keep(), frame_sheet: given.get("frameSheet")?.keep()
+        shield: given.get("shield")?.keep(), wholes: veintap.page.text(WHOLES).keep(), ignored: veintap.page.text("data-veintap-ignore").keep()
+        visibility: veintap.page.object([("visibilityProperty", veintap.page.flag(true))])?.keep(), ids: veintap.page.WINDOW.get("WeakMap")?.make([])?.keep(), elements: veintap.page.WINDOW.get("Map")?.make([])?.keep()
+    }
+}
+
+/// `Math.round`.
+fn round(n: f64) -> i64 { std.f64.floor(n + 0.5).to_i64() }
+
+fn px(style: veintap.page.Value, name: str) -> f64 needs { veintap.page.Page } fails { veintap.page.Thrown } { veintap.page.WINDOW.call("parseFloat", [style.get(name)?])?.number() }
+
+fn weak(el: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { veintap.page.WINDOW.get("WeakRef")?.make([el])? }
+
+fn Reader.id_of(mut r: Reader, el: veintap.page.Value) -> u64 needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let known = r.ids.call_named(r.names.get, [el])?
+    let id = if known.is_there() { known.number().to_u64() } else {
+        r.last_id += 1
+        let _ = r.ids.call("set", [el, veintap.page.number(r.last_id.to_f64())])?
+        r.last_id
+    }
+    let name = veintap.page.number(id.to_f64())
+    if !known.is_there() || !r.elements.call_named(r.names.has, [name])?.flag() { let _ = r.elements.call("set", [name, weak(el)?])? }
+    id
+}
+
+/// 0 is the page itself, or the scope.
+fn Reader.element(r: Reader, id: str) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let number = std.num.parse_u64(id) ?? 0
+    if number == 0 { return r.top()? }
+    r.by_number(number)?
+}
+
+fn Reader.by_number(r: Reader, id: u64) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let found = r.elements.call("get", [veintap.page.number(id.to_f64())])?
+    if found.is_there() { found.call("deref", [])? } else { veintap.page.NONE }
+}
+
+fn Reader.top(r: Reader) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { if r.scope.is_there() { r.scope } else { r.document.get("body")? } }
+
+/// The frame that shows a document, unless it is the page's own.
+fn Reader.frame_of(r: Reader, document: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if document.is(r.document) { return veintap.page.NONE }
+    let window = document.get("defaultView")?
+    if window.is_there() { window.get("frameElement")? } else { veintap.page.NONE }
+}
+
+fn Reader.is_in_page(r: Reader, el: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !el.get("isConnected")?.flag() { return false }
+    let document = el.get("ownerDocument")?
+    if document.is(r.document) { return true }
+    let frame = r.frame_of(document)?
+    frame.is_there() && frame.get("isConnected")?.flag()
+}
+
+fn Reader.parent(r: Reader, el: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let up = el.get_named(r.names.parent)?
+    if up.is_there() { return up }
+    let tree = el.call("getRootNode", [])?
+    let host = tree.get("host")?
+    if host.is_there() { return host }
+    r.frame_of(tree)?
+}
+
+fn Reader.style(r: Reader, el: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { r.style_of.call("call", [veintap.page.NONE, el])? }
+
+fn Reader.inside(r: Reader, frame: veintap.page.Value) -> Inside needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let box = frame.call("getBoundingClientRect", [])?
+    let style = r.style(frame)?
+    let is_whole = style.get("boxSizing")?.text()? == "border-box"
+    let wide = px(style, "width")?
+    let high = px(style, "height")?
+    let (left, top) = (px(style, "borderLeftWidth")? + px(style, "paddingLeft")?, px(style, "borderTopWidth")? + px(style, "paddingTop")?)
+    if !is_whole {
+        wide += left + px(style, "paddingRight")? + px(style, "borderRightWidth")?
+        high += top + px(style, "paddingBottom")? + px(style, "borderBottomWidth")?
+    }
+    let by_x = scale(box.number_of("width"), wide)
+    let by_y = scale(box.number_of("height"), high)
+    Inside { x: box.number_of("left") + left * by_x, y: box.number_of("top") + top * by_y, wide: by_x, high: by_y }
+}
+
+/// 1 if there is nothing to compare.
+fn scale(shown: f64, own: f64) -> f64 { if own > 0.0 && shown > 0.0 { shown / own } else { 1.0 } }
+
+/// In its own window.
+fn Reader.edges_here(r: Reader, el: veintap.page.Value) -> Edges needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let n: [f64; 4] = [0.0; 4]
+    el.call_named(r.names.box, [])?.numbers(r.names.edges, mut n)?
+    Edges { left: n[0], top: n[1], right: n[2], bottom: n[3] }
+}
+
+/// In this window, for elements in frames too.
+fn Reader.edges(r: Reader, el: veintap.page.Value) -> Edges needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out = r.edges_here(el)?
+    let frame = r.frame_of(el.get_named(r.names.document)?)?
+    while frame.is_there() {
+        let at = r.inside(frame)?
+        out = Edges { left: at.x + out.left * at.wide, top: at.y + out.top * at.high, right: at.x + out.right * at.wide, bottom: at.y + out.bottom * at.high }
+        frame = r.frame_of(frame.get("ownerDocument")?)?
+    }
+    out
+}
+
+/// X, y, width and height in parts of a pixel, from the origin.
+fn Reader.sizes(r: Reader, el: veintap.page.Value, unit: f64) -> (i64, i64, i64, i64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let e = r.edges(el)?
+    let (left, top) = (round((e.left - r.x) * unit), round((e.top - r.y) * unit))
+    (left, top, round((e.right - r.x) * unit) - left, round((e.bottom - r.y) * unit) - top)
+}
+
+fn Reader.is_visible(r: Reader, el: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { el.call_named(r.names.visible, [r.visibility])?.flag() }
+
+/// The box to draw at, in hundredths of a pixel: x, y, width, height, whether it is in the page, and its corners.
+fn Reader.box_of(r: Reader, el: veintap.page.Value) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !el.is_there() || !r.is_in_page(el)? { return "0${FIELD}0${FIELD}0${FIELD}0${FIELD}0${FIELD}0" }
+    if !r.is_visible(el)? { return "0${FIELD}0${FIELD}0${FIELD}0${FIELD}1${FIELD}0" }
+    let (x, y, w, h) = r.sizes(el, 100.0)?
+    let radius = r.style(el)?.get("borderTopLeftRadius")?
+    let number = veintap.page.WINDOW.call("parseFloat", [radius])?.number()
+    let corner = if radius.text()?.contains("%") { number / 100.0 * std.num.min<i64>(w, h).to_f64() } else { number * 100.0 }
+    "$x$FIELD$y$FIELD$w$FIELD$h${FIELD}1$FIELD${round(corner)}"
+}
+
+/// Puts the picker over its scope.
+fn Reader.place(mut r: Reader) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let x = 0.0
+    let y = 0.0
+    if r.scope.is_there() {
+        let box = r.scope.call("getBoundingClientRect", [])?
+        x = box.number_of("left")
+        y = box.number_of("top")
+    }
+    // A zoom on the page's root would enlarge everything that is drawn a second time.
+    let found = r.document.get("documentElement")?.get("currentCSSZoom")?
+    let zoom = if found.is_there() { found.number() } else { 1.0 }
+    if x == r.x && y == r.y && zoom == r.zoom { return }
+    r.x = x
+    r.y = y
+    r.zoom = zoom
+    r.given.set("x", veintap.page.number(x))?
+    r.given.set("y", veintap.page.number(y))?
+    let _ = r.place_sheet.call("replaceSync", [veintap.page.text(":host{transform:translate(${x}px,${y}px)!important;zoom:${1.0 / zoom}!important}")])?
+}
+
+/// Without the characters that end a field.
+fn clean(words: str) -> str {
+    let out = ""
+    let count: u64 = 0
+    for c in words.chars() {
+        count += 1
+        if count > CLEAN_MAX { break }
+        if c >= '\u{1b}' && c <= '\u{1f}' { out.push(" ") } else { out.push_char(c) }
+    }
+    out
+}
+
+/// The beginning of a text of the page, which can be very long.
+fn begin(value: veintap.page.Value) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } { value.call("slice", [veintap.page.number(0.0), veintap.page.number(TEXT_MAX.to_f64())])?.text()? }
+
+/// What candidates need to know of what is around them.
+fn Reader.up(mut r: Reader, el: veintap.page.Value) -> Up needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !el.is_there() { return Up { depth: 0, is_ignored: false, is_in_scope: false } }
+    if el.is(r.scope) { return Up { depth: 0, is_ignored: false, is_in_scope: true } }
+    let id = r.id_of(el)?
+    let known: Option<Up> = try r.parents.get(id)
+    if known is .Some(found) { return found }
+    let above = r.up(r.parent(el)?)?
+    let found = Up { depth: above.depth + 1, is_ignored: above.is_ignored || el.call_named(r.names.has_attribute, [r.ignored])?.flag(), is_in_scope: above.is_in_scope }
+    let _ = r.parents.insert(id, found)
+    found
+}
+
+fn Reader.candidate(mut r: Reader, el: veintap.page.Value) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let up = r.up(el)?
+    let name = el.get_named(r.names.tag)?.text()?
+    let flags = if el.is(r.host) { "u" } else if up.is_ignored || (r.scope.is_there() && !up.is_in_scope) { "i" } else { "" }
+    if name == "html" || name == "body" {
+        let document = el.get("ownerDocument")?
+        if el.is(document.get("documentElement")?) || el.is(document.get("body")?) { flags.push("r") }
+    }
+    if !r.is_visible(el)? { flags.push("h") }
+    let is_whole = el.call_named(r.names.matches, [r.wholes])?.flag() || r.has_text(el)?
+    let (x, y, w, h) = r.sizes(el, 1.0)?
+    let class = el.get_named(r.names.classes)?.get_named(r.names.zero)?
+    let label = clean("$name.${if class.is_there() { class.text()? } else { "" }}")
+    "${r.id_of(el)?}$FIELD$x$FIELD$y$FIELD$w$FIELD$h$FIELD${up.depth}$FIELD$flags$FIELD${if is_whole { "1" } else { "0" }}$FIELD$label"
+}
+
+fn Reader.has_text(r: Reader, el: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let node = el.get_named(r.names.first)?
+    while node.is_there() {
+        if node.get_named(r.names.kind)?.number() == 3.0 && !node.get_named(r.names.data)?.call_named(r.names.trim, [])?.is(r.names.empty) { return true }
+        node = node.get_named(r.names.next)?
+    }
+    false
+}
+
+fn Reader.candidates(mut r: Reader, list: [veintap.page.Value]) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out = ""
+    r.parents = Map.new()
+    for i in 0..std.num.min<u64>(list.len(), CANDIDATES_MAX) {
+        if i > 0 { out.push(RECORD) }
+        out.push(r.candidate(list[i])?)
+    }
+    out
+}
+
+/// What is at a point of the page, the innermost element first, without what keeps the pointer from it.
+fn Reader.beneath(r: Reader, x: f64, y: f64) -> Vec<veintap.page.Value> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let found = veintap.page.WINDOW.get("Set")?.make([])?
+    let out: Vec<veintap.page.Value> = []
+    let pointer = r.shield.get("style")?
+    r.frame_sheet.set("disabled", veintap.page.flag(true))?
+    pointer.set("pointerEvents", veintap.page.text("none"))?
+    let done = try r.under(r.document, x, y, found, mut out)
+    pointer.set("pointerEvents", veintap.page.text(""))?
+    r.frame_sheet.set("disabled", veintap.page.flag(false))?
+    done?
+    out
+}
+
+fn Reader.under(r: Reader, tree: veintap.page.Value, x: f64, y: f64, found: veintap.page.Value, mut out: Vec<veintap.page.Value>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    // A shadow tree also reports what is outside it, so two of them could lead to each other for ever.
+    let _ = found.call("add", [tree])?
+    let list = tree.call("elementsFromPoint", [veintap.page.number(x), veintap.page.number(y)])?
+    for i in 0..list.number_of("length").to_u64() {
+        let el = list.get("$i")?
+        if found.call("has", [el])?.flag() { continue }
+        let inner = el.get("shadowRoot")?
+        if inner.is_there() && !el.is(r.host) && !found.call("has", [inner])?.flag() { r.under(inner, x, y, found, mut out)? }
+        let document = document_in(el)?
+        if document.is_there() {
+            let at = r.inside(el)?
+            r.under(document, (x - at.x) / at.wide, (y - at.y) / at.high, found, mut out)?
+        }
+        let _ = found.call("add", [el])?
+        out.push(el)
+    }
+}
+
+/// The document of a frame of the same origin.
+fn document_in(el: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { if el.get("localName")?.text()? == "iframe" { el.get("contentDocument")? } else { veintap.page.NONE } }
+
+fn Reader.beside(r: Reader, id: str, way: str) -> Vec<veintap.page.Value> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out: Vec<veintap.page.Value> = []
+    let el = r.element(id)?
+    if !el.is_there() { return out }
+    if way == "down" {
+        for tree in [el.get("shadowRoot")?, el] {
+            if !tree.is_there() { continue }
+            let children = tree.get("children")?
+            for i in 0..children.number_of("length").to_u64() { out.push(children.get("$i")?) }
+        }
+        return out
+    }
+    let at = r.next(el, way)?
+    while at.is_there() && out.len() < CANDIDATES_MAX {
+        out.push(at)
+        at = r.next(at, way)?
+    }
+    out
+}
+
+fn Reader.next(r: Reader, el: veintap.page.Value, way: str) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match way {
+        "up" => r.parent(el)?
+        "left" => el.get("previousElementSibling")?
+        _ => el.get("nextElementSibling")?
+    }
+}
+
+/// Everything that a rectangle touches.
+fn Reader.scan(mut r: Reader, x: f64, y: f64, w: f64, h: f64) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let list: Vec<veintap.page.Value> = []
+    r.touched(r.top()?, Inside { x: -r.x, y: -r.y, wide: 1.0, high: 1.0 }, Edges { left: x, top: y, right: x + w, bottom: y + h }, mut list)?
+    r.candidates(list)?
+}
+
+/// `at` is where the document of this tree begins, from the origin.
+fn Reader.touched(r: Reader, tree: veintap.page.Value, at: Inside, by: Edges, mut out: Vec<veintap.page.Value>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let every = veintap.page.text("*")
+    let has_frames = tree.call("querySelector", [veintap.page.text("iframe")])?.is_there()
+    for el in tree.call("querySelectorAll", [every])?.items() {
+        let e = r.edges_here(el)?
+        let left = round(at.x + e.left * at.wide).to_f64()
+        let top = round(at.y + e.top * at.high).to_f64()
+        let inner = el.get_named(r.names.shadow)?
+        let is_there = left < by.right && round(at.x + e.right * at.wide).to_f64() > by.left && top < by.bottom && round(at.y + e.bottom * at.high).to_f64() > by.top
+        if is_there && !el.is(r.host) { out.push(el) }
+        if inner.is_there() && !el.is(r.host) { r.touched(inner, at, by, mut out)? }
+        if !has_frames { continue }
+        let document = document_in(el)?
+        if document.is_there() {
+            let frame = r.inside(el)?
+            r.touched(document, Inside { x: at.x + frame.x * at.wide, y: at.y + frame.y * at.high, wide: at.wide * frame.wide, high: at.high * frame.high }, by, mut out)?
+        }
+    }
+}
+
+fn Reader.describe_all(mut r: Reader, list: str) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out = ""
+    let names = list.split(",")
+    for i in 0..names.len() {
+        if i > 0 { out.push(RECORD) }
+        out.push(r.describe(std.num.parse_u64(names[i]) ?? 0)?)
+    }
+    out
+}
+
+fn Reader.describe(r: Reader, id: u64) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let el = if id == 0 { r.top()? } else { r.by_number(id)? }
+    if !el.is_there() || !r.is_in_page(el)? { return "$id$FIELD${r.box_of(veintap.page.NONE)?}$FIELD" }
+    let chain = line_of(el)?
+    let count: u64 = 1
+    let up = r.parent(el)?
+    while up.is_there() && count < CHAIN_MAX {
+        if is_marked(up)? {
+            chain.push(FRAME)
+            chain.push(line_of(up)?)
+            count += 1
+        }
+        up = r.parent(up)?
+    }
+    "$id$FIELD${r.box_of(el)?}$FIELD$chain"
+}
+
+fn is_marked(el: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { el.call("hasAttribute", [veintap.page.text("data-veintap")])?.flag() }
+fn mark_of(el: veintap.page.Value) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let mark = el.call("getAttribute", [veintap.page.text("data-veintap")])?
+    if mark.is_there() { mark.text()? } else { "" }
+}
+
+fn line_of(el: veintap.page.Value) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let is_skipped = el.call("matches", [veintap.page.text(SKIPPED_TEXT)])?.flag()
+    let own = ""
+    let deep = ""
+    if !is_skipped {
+        let node = el.get("firstChild")?
+        let i: u64 = 0
+        while node.is_there() && i < NODES_MAX && own.len() < TEXT_MAX {
+            if node.number_of("nodeType") == 3.0 { own.push("${begin(node.get("data")?)?} ") }
+            node = node.get("nextSibling")?
+            i += 1
+        }
+        let seen: u64 = 0
+        deep_text(el, mut deep, mut seen)?
+    }
+    let kind = if el.get("namespaceURI")?.text()? == XHTML { "0" } else { "1" }
+    "${clean(el.get("localName")?.text()?)}$PART${clean(own)}$PART${clean(deep)}$PART${attributes(el)?}$PART${clean(mark_of(el)?)}$PART$kind"
+}
+
+fn deep_text(el: veintap.page.Value, mut out: str, mut seen: u64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let node = el.get("firstChild")?
+    while node.is_there() && seen < NODES_MAX && out.len() < TEXT_MAX {
+        let kind = node.number_of("nodeType")
+        if kind == 3.0 {
+            seen += 1
+            out.push("${begin(node.get("data")?)?} ")
+        } else if kind == 1.0 && !node.call("matches", [veintap.page.text(SKIPPED_TEXT)])?.flag() {
+            seen += 1
+            deep_text(node, mut out, mut seen)?
+        }
+        node = node.get("nextSibling")?
+    }
+}
+
+/// Long values are cut in the picker; this only keeps a page's data URLs from being copied around.
+fn attributes(el: veintap.page.Value) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let list = el.get("attributes")?
+    let out = ""
+    for i in 0..std.num.min<u64>(list.number_of("length").to_u64(), ATTRS_MAX) {
+        let one = list.get("$i")?
+        if i > 0 { out.push(ATTR) }
+        out.push("${clean(one.get("name")?.text()?)}=${clean(begin(one.get("value")?)?)}")
+    }
+    out
+}
+
+/// Ends with picking. What was copied stays known: the "Copied" label can still open its menu.
+fn Reader.forget(mut r: Reader) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let gone: Vec<f64> = []
+    let keys = veintap.page.WINDOW.get("Array")?.call("from", [r.elements.call("keys", [])?])?
+    for i in 0..keys.number_of("length").to_u64() {
+        let id = keys.number_of("$i")
+        let el = r.by_number(id.to_u64())?
+        if (!el.is_there() || !el.get("isConnected")?.flag()) && anchor_in(r.anchors, id.to_u64()).is_none() { gone.push(id) }
+    }
+    for id in gone { let _ = r.elements.call("delete", [veintap.page.number(id)])? }
+}

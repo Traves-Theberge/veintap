@@ -1,0 +1,71 @@
+/// What `js/veintap.js` can ask for. Each is a function that it gets when the program starts.
+namespace veintap.hands
+
+@derive(Copy)
+enum Msg { Place, Hit, Beneath, Parent, Walk, Scan, Inspect, Describe, Boxes, Track, Element, Followed, Forget, Keep, Restore }
+
+const MESSAGES: [(str, Msg); 15] = [
+    ("place", .Place), ("hit", .Hit), ("beneath", .Beneath), ("parentOf", .Parent), ("walk", .Walk), ("scan", .Scan), ("inspect", .Inspect)
+    ("describe", .Describe), ("boxes", .Boxes), ("track", .Track), ("elementOf", .Element), ("followed", .Followed), ("forget", .Forget)
+    ("keep", .Keep), ("restore", .Restore)
+]
+
+struct Hands { calls: veintap.page.Callbacks<Msg>, reader: Reader }
+
+fn start() -> Hands needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let calls: veintap.page.Callbacks<Msg> = veintap.page.callbacks()
+    let given = veintap.page.given()
+    for (name, msg) in MESSAGES { given.set(name, calls.add(msg))? }
+    Hands { calls, reader: Reader.new(given)? }
+}
+
+fn on(mut h: Hands, msg: Msg, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let first = args.get("0")?
+    match msg {
+        .Place => h.reader.place()?
+        .Hit => return veintap.page.text(h.reader.candidates(h.reader.beneath(args.number_of("0"), args.number_of("1"))?)?)
+        .Beneath => {
+            let list = veintap.page.WINDOW.get("Array")?.make([])?
+            for el in h.reader.beneath(args.number_of("0"), args.number_of("1"))? { let _ = list.call("push", [el])? }
+            return list
+        }
+        .Parent => return h.reader.parent(first)?
+        .Walk => return veintap.page.text(h.reader.candidates(h.reader.beside(first.text()?, args.get("1")?.text()?)?)?)
+        .Scan => return veintap.page.text(h.reader.scan(args.number_of("0"), args.number_of("1"), args.number_of("2"), args.number_of("3"))?)
+        .Inspect => return veintap.page.text(h.reader.describe_all(first.text()?)?)
+        .Describe => {
+            let out = ""
+            for i in 0..first.number_of("length").to_u64() {
+                if i > 0 { out.push(RECORD) }
+                out.push(h.reader.describe(h.reader.id_of(first.get("$i")?)?)?)
+            }
+            return veintap.page.text(out)
+        }
+        .Boxes => return veintap.page.text(h.reader.boxes(first.text()?)?)
+        .Track => h.reader.track(first.text()?)?
+        .Element => return h.reader.element(first.text()?)?
+        .Followed => return h.reader.followed(first.text()?)?
+        .Forget => h.reader.forget()?
+        .Keep => return veintap.page.text(h.reader.keep(first.text()?)?)
+        .Restore => h.reader.restore(first)?
+    }
+    veintap.page.NONE
+}
+
+@export("page_start")
+pub fn page_start() -> u64 needs { veintap.page.Page } {
+    let hands = start() catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); return 0 } }
+    std.hot.box_new(hands)
+}
+
+@export("page_called")
+pub fn page_called(state: u64, id: u32, args: u32) -> u32 needs { veintap.page.Page } {
+    let .Some(hands) = std.hot.try_box_take<Hands>(state) else { return 0 }
+    let answer = on(mut hands, hands.calls.message(id), veintap.page.arguments(args)) catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); veintap.page.NONE } }
+    let _ = std.hot.try_box_put<Hands>(state, move hands)
+    answer.answer()
+}
+
+/// The package's entry. Blood exports the functions above without a call from here.
+@export("page_root")
+pub fn root(_flag: u32) -> u32 { 1 }

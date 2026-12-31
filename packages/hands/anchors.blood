@@ -1,0 +1,170 @@
+/// An island may replace its nodes. The new one is found by its mark, or by its place below a mark.
+namespace veintap.hands
+
+struct Step { tag: str, index: i64 }
+
+struct Anchor {
+    /// The nearest element around it that has a mark, while that is known.
+    marked: Option<veintap.page.Value>
+    tag: str
+    mark: str
+    /// From there down to the element.
+    steps: Vec<Step>
+    /// Which one it is of those with the same mark, and how many there are.
+    place: i64
+    count: u64
+}
+
+fn anchor_in(list: Vec<(u64, Anchor)>, id: u64) -> Option<u64> {
+    for i in 0..list.len() { if list[i].0 == id { return .Some(i) } }
+    .None
+}
+
+fn Reader.marks_like(r: Reader, near: Option<veintap.page.Value>, tag: str, mark: str) -> Vec<veintap.page.Value> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let document = if near is .Some(el) { el.get("ownerDocument")? } else { r.document }
+    // The browser finds them faster than reading each one's mark.
+    let css = veintap.page.WINDOW.get("CSS")?
+    let selector = "${css.call("escape", [veintap.page.text(tag)])?.text()?}[data-veintap=\"${css.call("escape", [veintap.page.text(mark)])?.text()?}\"]"
+    document.call("querySelectorAll", [veintap.page.text(selector)])?.items()
+}
+
+fn Reader.anchor(r: Reader, el: veintap.page.Value) -> Option<Anchor> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let up: Vec<Step> = []
+    let marked = el
+    while marked.is_there() && !is_marked(marked)? {
+        up.push(Step { tag: marked.get("localName")?.text()?, index: index_of(marked)? })
+        marked = marked.get("parentElement")?
+    }
+    if !marked.is_there() { return .None }
+    let steps: Vec<Step> = []
+    for i in 0..up.len() { steps.push(up[up.len() - 1 - i].clone()) }
+    let tag = marked.get("localName")?.text()?
+    let mark = mark_of(marked)?
+    let twins = r.marks_like(.Some(marked), tag, mark)?
+    let place: i64 = -1
+    for i in 0..twins.len() { if twins[i].is(marked) { place = i.to_i64() } }
+    .Some(Anchor { marked: .Some(marked.keep()), tag, mark, steps, place, count: twins.len() })
+}
+
+fn index_of(el: veintap.page.Value) -> i64 needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let n: i64 = 0
+    let at = el.get("previousElementSibling")?
+    while at.is_there() {
+        n += 1
+        at = at.get("previousElementSibling")?
+    }
+    n
+}
+
+fn Anchor.let_go(a: Anchor) needs { veintap.page.Page } { if a.marked is .Some(el) { el.forget() } }
+
+fn Reader.replacement(r: Reader, a: Anchor) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let at = veintap.page.NONE
+    if a.marked is .Some(el) { if r.is_in_page(el)? { at = el } }
+    if !at.is_there() {
+        let twins = r.marks_like(a.marked, a.tag, a.mark)?
+        if twins.len() != a.count || a.place < 0 { return veintap.page.NONE }
+        at = twins[a.place.to_u64()]
+    }
+    for step in a.steps {
+        at = at.get("children")?.get("${step.index}")?
+        if !at.is_there() || at.get("localName")?.text()? != step.tag { return veintap.page.NONE }
+    }
+    at
+}
+
+/// The element with this number, or the one that took its place.
+fn Reader.followed(mut r: Reader, id: str) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let el = r.element(id)?
+    if el.is_there() && r.is_in_page(el)? { return el }
+    let number = std.num.parse_u64(id) ?? 0
+    let next = if anchor_in(r.anchors, number) is .Some(i) { r.replacement(r.anchors[i].1)? } else if anchor_in(r.kept, number) is .Some(i) { r.replacement(r.kept[i].1)? } else { veintap.page.NONE }
+    if !next.is_there() { return veintap.page.NONE }
+    let name = veintap.page.number(number.to_f64())
+    let _ = r.elements.call("set", [name, weak(next)?])?
+    let _ = r.ids.call("set", [next, name])?
+    r.set_anchor(number, r.anchor(next)?)
+    next
+}
+
+fn Reader.set_anchor(mut r: Reader, id: u64, move anchor: Option<Anchor>) needs { veintap.page.Page } {
+    let left: Vec<(u64, Anchor)> = []
+    for (one, old) in r.anchors { if one != id { left.push((one, old.clone())) } else { old.let_go() } }
+    if anchor is .Some(found) { left.push((id, found.clone())) }
+    r.anchors = left
+}
+
+fn Reader.track(mut r: Reader, list: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let names = list.split(",")
+    let left: Vec<(u64, Anchor)> = []
+    for (id, old) in r.anchors { if is_among(names, id) { left.push((id, old.clone())) } else { old.let_go() } }
+    r.anchors = left
+    if list.is_empty() { return }
+    for name in names {
+        let id = std.num.parse_u64(name) ?? 0
+        if anchor_in(r.anchors, id).is_some() { continue }
+        let el = r.followed(name)?
+        if el.is_there() { r.set_anchor(id, r.anchor(el)?) }
+    }
+}
+
+fn is_among(names: [str], id: u64) -> bool {
+    for name in names { if name == "$id" { return true } }
+    false
+}
+
+fn Reader.boxes(mut r: Reader, list: str) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    r.place()?
+    let out = ""
+    let names = list.split(",")
+    for i in 0..names.len() {
+        if i > 0 { out.push(RECORD) }
+        out.push("${names[i]}$FIELD${r.box_of(r.followed(names[i])?)?}")
+    }
+    out
+}
+
+/// Remembers where the elements of comments are, and gives that as JSON for when the page is loaded again.
+fn Reader.keep(mut r: Reader, list: str) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let next: Vec<(u64, Anchor)> = []
+    for name in list.split(",") {
+        if name.is_empty() { continue }
+        let id = std.num.parse_u64(name) ?? continue
+        let el = r.followed(name)?
+        let found: Option<Anchor> = if el.is_there() { r.anchor(el)? } else { .None }
+        if found is .Some(a) {
+            a.let_go()
+            next.push((id, a.clone()))
+        } else if anchor_in(r.kept, id) is .Some(i) { next.push((id, r.kept[i].1.clone())) }
+    }
+    for i in 0..next.len() { next[i].1.marked = .None }
+    r.kept = next
+    let out = "["
+    for i in 0..r.kept.len() {
+        let (id, a) = r.kept[i]
+        let steps = ""
+        for k in 0..a.steps.len() { steps.push("${if k > 0 { "," } else { "" }}[${std.json.encode(a.steps[k].tag)},${a.steps[k].index}]") }
+        out.push("${if i > 0 { "," } else { "" }}[\"$id\",{\"marked\":null,\"tag\":${std.json.encode(a.tag)},\"mark\":${std.json.encode(a.mark)},\"steps\":[$steps],\"place\":${a.place},\"count\":${a.count}}]")
+    }
+    "{\"places\":$out],\"lastId\":${r.last_id}}"
+}
+
+/// Takes that back, as the page read it.
+fn Reader.restore(mut r: Reader, saved: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let places = saved.get("places")?
+    let kept: Vec<(u64, Anchor)> = []
+    for i in 0..places.number_of("length").to_u64() {
+        let one = places.get("$i")?
+        let from = one.get("1")?
+        let list = from.get("steps")?
+        let steps: Vec<Step> = []
+        for k in 0..list.number_of("length").to_u64() {
+            let step = list.get("$k")?
+            steps.push(Step { tag: step.get("0")?.text()?, index: step.number_of("1").to_i64() })
+        }
+        kept.push((one.number_of("0").to_u64(), Anchor { marked: .None, tag: from.get("tag")?.text()?, mark: from.get("mark")?.text()?, steps, place: from.number_of("place").to_i64(), count: from.number_of("count").to_u64() }))
+    }
+    r.kept = kept
+    let last = saved.number_of("lastId").to_u64()
+    if last > r.last_id { r.last_id = last }
+}

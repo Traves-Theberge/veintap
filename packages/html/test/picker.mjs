@@ -1,6 +1,6 @@
 // Opens an instrumented page in headless Chromium with Veintap's picker, and compares what it names with the source.
 // PLAYWRIGHT is the folder of playwright-core. PICKER is packages/web/js/veintap.js, and TARGET the folder with
-// veintap.wasm and blood-dom.min.js; both default to this repository's. CHANNEL=chrome takes the installed Chrome.
+// veintap.wasm, hands.wasm and blood-dom.min.js; both default to this repository's. CHANNEL=chrome takes the installed Chrome.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -14,6 +14,8 @@ const target = process.env.TARGET || join(root, "target");
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".wasm": "application/wasm" };
 const PICKER = {
   "/veintap/veintap.js": process.env.PICKER || join(root, "packages/web/js/veintap.js"),
+  "/veintap/page.js": join(root, "packages/page/js/page.js"),
+  "/veintap/hands.wasm": join(target, "hands.wasm"),
   "/veintap/veintap.wasm": join(target, "veintap.wasm"),
   "/veintap/blood-dom.min.js": join(target, "blood-dom.min.js"),
 };

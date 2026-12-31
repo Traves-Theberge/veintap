@@ -16,10 +16,23 @@ fn start() -> App needs { veintap.page.Page } fails { veintap.page.Thrown } {
     say("number", "${veintap.page.WINDOW.get("Math")?.call("max", [veintap.page.number(2.0), veintap.page.number(7.5)])?.number()}")?
     say("missing", if veintap.page.find("#nowhere")?.is_none() && !veintap.page.WINDOW.get("nowhere")?.is_there() { "none" } else { "found" })?
     say("same", if button.is(veintap.page.WINDOW.get("document")?.call("querySelector", [veintap.page.text("button")])?) { "yes" } else { "no" })?
-    let made = veintap.page.object([("a", veintap.page.flag(true)), ("b", veintap.page.nothing()), ("c", veintap.page.NONE)])?
+    let made = veintap.page.object([("a", veintap.page.flag(true)), ("b", veintap.page.NULL), ("c", veintap.page.NONE)])?
     say("object", veintap.page.WINDOW.get("JSON")?.call("stringify", [made])?.text()?)?
     let thrown = try { veintap.page.WINDOW.get("JSON")?.call("parse", [veintap.page.text("{")])?.text()? } catch { veintap.page.Thrown { message } => message[0..11].clone() }
     say("thrown", thrown)?
+    say("given", veintap.page.given().get("word")?.text()?)?
+    let list = veintap.page.WINDOW.get("JSON")?.call("parse", [veintap.page.text("[{\"x\":1.5,\"y\":2},{\"x\":3,\"y\":4.25}]")])?
+    let fields = veintap.page.names(["x", "y"])?
+    let items = list.items()
+    for index in 0..items.len() {
+        let pair = [0.0f64, 0.0]
+        items[index].numbers(fields, mut pair)?
+        say("item-$index", "${pair[0] + pair[1]}")?
+    }
+    say("number-of", "${list.number_of("length")}")?
+    say("named", list.get_named(veintap.page.text("length").keep())?.text()?)?
+    say("call-named", list.call_named(veintap.page.text("indexOf"), [list.get("1")?])?.text()?)?
+    say("null", if veintap.page.NULL.keep().is_there() || veintap.page.NONE.keep().is_there() { "there" } else { "nothing" })?
     // For the page: while the program is at work, a callback gives no answer.
     veintap.page.WINDOW.set("compare", calls.add(.Compare))?
     let _ = veintap.page.WINDOW.call("setTimeout", [calls.add(.Later), veintap.page.number(0.0), veintap.page.text("after")])?

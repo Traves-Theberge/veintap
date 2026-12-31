@@ -206,7 +206,7 @@ jobs:
           # What a newer Blood builds stays in its mirror.
           built="$HOME/.cache/veintap-mirror-$BLOOD_VERSION/target"
           if [ -d "$built" ]; then rsync -a "$built/" target/; fi
-          mkdir -p target; if [ -d "$HOME/.local/share/veintap" ]; then cp "$HOME/.local/share/veintap/"{veintap.wasm,blood-dom.min.js} target/; fi
+          mkdir -p target; if [ -d "$HOME/.local/share/veintap" ]; then cp "$HOME/.local/share/veintap/"{veintap.wasm,hands.wasm,blood-dom.min.js} target/; fi
       - name: Pick in Chrome
         run: |
           case "${{ matrix.page }}" in

@@ -54,7 +54,7 @@ rm ~/.local/bin/veintap
 rm -r ~/.local/share/veintap
 ```
 
-The folder holds the program, `veintap.js`, `veintap.wasm`, `blood-dom.min.js`, `LICENSE`, and the source of the picker for apps made with `ui` in `packages`.
+The folder holds the program, `veintap.js`, `page.js`, `veintap.wasm`, `hands.wasm`, `blood-dom.min.js`, `LICENSE`, and the source of the picker for apps made with `ui` in `packages`.
 
 ## Set up a blood-web site
 
@@ -359,7 +359,7 @@ grep -ril veintap my-site/dist
 
 **Nothing happens when I hold Ctrl+C.** Look for the toolbar. If it is there but folded, press its arrow. If it is not there, you may have opened the original site: build and serve the copy. If the copy has no toolbar either, open the browser's console and look for a line that starts with `veintap:`.
 
-**The console says that the picker did not start.** A file could not be loaded. Check in the Network tab that `veintap.js`, `veintap.wasm` and a `blood-dom` file are found, and check your content security policy. Open the page through a server, not as a `file://` address.
+**The console says that the picker did not start.** A file could not be loaded. Check in the Network tab that `veintap.js`, `page.js`, `veintap.wasm`, `hands.wasm` and a `blood-dom` file are found, and check your content security policy. Open the page through a server, not as a `file://` address.
 
 **Blood 0.0.26 refuses an island with `service_wiring`.** It no longer lets the island's `root` call its other exports, such as `bw_open`, once a page uses the package. Blood has [fixed this](https://github.com/anomalyco/blood/pull/11148) in 0.0.27. On 0.0.26, take those calls out of `root`: the exports stay in the `.wasm` without them.
 

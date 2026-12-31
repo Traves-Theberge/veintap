@@ -3,7 +3,7 @@ namespace veintap.cli
 
 /// Built and put beside the program by the install scripts. The last one draws the picker on pages
 /// that don't load blood-web's own copy of it.
-const PICKER_FILES: [str; 3] = ["veintap.js", "veintap.wasm", "blood-dom.min.js"]
+const PICKER_FILES: [str; 5] = ["veintap.js", "page.js", "veintap.wasm", "hands.wasm", "blood-dom.min.js"]
 
 /// Set with `--option`. A page takes the first nine as attributes of the picker's script tag, and an app
 /// made with `ui` all but `runtime` and `wasm`.
