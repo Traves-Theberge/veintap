@@ -3,6 +3,7 @@
 # reader of its names, or have fewer roles. Veintap's copy here does without.
 for_own_ui() {
     rm -f packages/*/*_tests.blood
+    sed -i '/^ *test_deps:/d' packages/*/package.blood
     has() { grep -rqF --include='*.blood' "$1" "$work/vendor/$own_ui"; }
     has 'fn SemTree.name_bytes' || sed -i 's/\.name_bytes()/.bytes/' packages/veintap/*.blood
     local role

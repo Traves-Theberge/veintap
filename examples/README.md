@@ -1,6 +1,6 @@
 # UI library samples
 
-Thirteen small apps, one for each Blood UI library, with Veintap in them. Each has the same sections, so you can compare how Veintap picks in each library. The sections are buttons, badges, live data, motion, a media card, loading, a form, tabs, a table, overlays, a list, nesting, text, and what only that library has.
+Fifteen small apps, one for each Blood UI library, with Veintap in them. Each has the same sections, so you can compare how Veintap picks in each library. The sections are buttons, badges, live data, motion, a media card, loading, a form, tabs, a table, overlays, a list, nesting, text, and what only that library has.
 
 | Folder | Library | Built from |
 |---|---|---|
@@ -17,12 +17,14 @@ Thirteen small apps, one for each Blood UI library, with Veintap in them. Each h
 | `dracula` | [Dracula](https://github.com/sinhong2011/dracula) | as published |
 | `bloody` | [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) | the library, without its C code |
 | `cosmospan` | [Vein](https://github.com/cosmospan/vein), by cosmospan | the files that its tool copies into an app |
+| `nako` | [nako-ui](https://github.com/QuillDev/nako-ui) | with its own copy of `ui`, and a bill on a `Paper` as in Nako Native |
+| `vein_ui` | [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift | its engine, on the `ui` that it patches. Blood's own browser surface shows it |
 
 "With our update" is the commit of a pull request that we sent to the library, and that its author hasn't merged yet. [The list](../docs/libraries.md) links each one.
 
 Some libraries are built from a changed copy. The build fetches the library and changes that copy. `packages/compat/NAME/copy.sh` shows each change.
 
-ichor, Oxy, jersco's Vein and nako-ui aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
+ichor, Oxy and jersco's Vein aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
 
 ## Build one
 
@@ -44,7 +46,7 @@ Open <http://localhost:8800/> and choose a sample that you built. Hold Ctrl+C or
 
 ## Don't put a page online without a check
 
-A built page contains the library's source, so that a copy can name the line that draws a part. Read the library's licence before you put such a page online. cosmospan's Vein has none, so keep its page to yourself.
+A built page contains the library's source, so that a copy can name the line that draws a part. Read the library's licence before you put such a page online. cosmospan's Vein and nako-ui have none, so keep their pages to yourself.
 
 ## Test them
 

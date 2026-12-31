@@ -49,7 +49,7 @@ Measured on 30 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28, with t
 | [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) | `6e3c4cf` | changed copy, without its C code | 83 of 84 | 6 of 6 | From Blood 0.0.26: it needs `ui.InputMask`. `collapsible` can't be called from the `draw` of a `ui.App` (`view_escapes`), so only its sample has it |
 | [Vein](https://github.com/cosmospan/vein), by cosmospan | `8faace1` | the files that its tool copies into an app, as a package | 130 of 130 | 15 of 15 | From Blood 0.0.26: it needs `View.describe_label` |
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
-| [nako-ui](https://github.com/QuillDev/nako-ui) | `e61dc90` | with its own `ui`, in the sandbox; changed copy from 0.0.26 | 24 of 24 | 5 of 5 | `drag_window` and `window_edges` draw nothing |
+| [nako-ui](https://github.com/QuillDev/nako-ui) | `805b777`; before Blood 0.0.27, `e61dc90` | with its own `ui`, in the sandbox; changed copy from 0.0.26 | 24 of 24, and what is written on a `Paper` | 6 of 6 | `drag_window` and `window_edges` draw nothing. A text on a `Paper` that comes from another variable leads to `show` |
 | [Vein](https://github.com/jersco/vein), by jersco | `35647d4` | with its own `ui`, in the sandbox, without the overlay | 149 of 150 | 3 of 3 | 3: `move_buttons`. Only on Blood 0.0.25: from 0.0.26 its own `ui` doesn't build |
 | [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |

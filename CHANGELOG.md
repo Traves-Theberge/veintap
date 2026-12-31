@@ -6,6 +6,15 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- [nako-ui](https://github.com/QuillDev/nako-ui) works at its newest code, with a sample app. What an app writes on a `Paper`, as [Nako Native](https://github.com/QuillDev/nako-native) does, leads to the call that wrote it.
+- [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift, is supported, with a sample app. A node of its tree leads to the line that declares it.
+
+### Fixed
+
+- An empty box over a painted word no longer hides the word from the picker.
+
 ## [0.3.1] - 2026-12-30
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.3.1)

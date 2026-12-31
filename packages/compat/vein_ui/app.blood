@@ -1,0 +1,75 @@
+/// One node of every kind that Vein UI has, a list of its own, a helper that gives a node, and a portal.
+namespace veintap.compat.vein_ui
+
+pub struct App { pub shown: vein_ui_engine.Shown = vein_ui_engine.Shown {}, pub saves: u64 = 0 }
+
+pub fn App.new(rows: [vein_ui_engine.Node], is_open: bool) -> App {
+    let a = App {}
+    a.shown.set(tree(rows, is_open))
+    a
+}
+
+impl ui.App<vein_ui_engine.Message> for App {
+    fn draw(a: App, mut v: ui.View<vein_ui_engine.Message>) { a.shown.draw(mut v) }
+    fn on(mut a: App, msg: vein_ui_engine.Message, mut cmds: ui.Cmds<vein_ui_engine.Message>) {
+        cmds = a.shown.on(msg.clone(), std.mem.replace(mut cmds, ui.Cmds.new<vein_ui_engine.Message>()))
+        if a.shown.take_action() == .Some(1) { a.saves += 1 }
+    }
+}
+
+fn action(key: str, label: str, number: u64) -> vein_ui_engine.Node {
+    vein_ui_engine.Node { key: key.clone(), kind: .Button { label: label.clone(), action: number }, layout: ui.Box.fixed(120.0, 28.0), paint: vein_ui_engine.NodePaint { fill_role: .Some(.Surface) } }
+}
+
+fn filled(w: f32, h: f32) -> (ui.Box, vein_ui_engine.NodePaint) {
+    (ui.Box.fixed(w, h), vein_ui_engine.NodePaint { bg: .Some(ui.Color.srgb(120, 20, 30, 1.0)) })
+}
+
+pub fn tree(rows: [vein_ui_engine.Node], is_open: bool) -> Vec<vein_ui_engine.Node> {
+    let (dot, red) = filled(60.0, 24.0)
+    let page = vein_ui_engine.Node { key: "page", kind: .Column, container_name: .Some("page"), layout: ui.Box { w: .Fill, h: .Fill, gap: 8.0 }, children: [
+        vein_ui_engine.Node { key: "title", kind: .Text { label: "Donors" }, layout: ui.Box.fixed(200.0, 24.0) }
+        vein_ui_engine.Node { key: "bar", kind: .Row, layout: ui.Box { w: .Fill, h: .Hug, gap: 8.0 }, children: [
+            action("save", "Save", 1)
+            action("more", "More", 2)
+            vein_ui_engine.Node { key: "off", kind: .Button { label: "Off", action: 3, enabled: false }, layout: ui.Box.fixed(80.0, 28.0) }
+        ] }
+        vein_ui_engine.Node { key: "name", kind: .Field { label: "Name", value: "Ada" }, layout: ui.Box.fixed(200.0, 30.0) }
+        vein_ui_engine.Node { key: "pile", kind: .Stack, layout: ui.Box.fixed(200.0, 40.0), paint: red, children: [
+            vein_ui_engine.Node { key: "dot", kind: .Rect, layout: dot, paint: vein_ui_engine.NodePaint { bg: .Some(ui.Color.srgb(20, 90, 160, 1.0)) } }
+        ] }
+        vein_ui_engine.Node { key: "drawing", kind: .Canvas { drawing: vein_ui_engine.SpatialPaint {} }, layout: ui.Box.fixed(80.0, 24.0) }
+        vein_ui_engine.Node { key: "photo", kind: .Raster { slot: 1 }, layout: ui.Box.fixed(80.0, 24.0) }
+        vein_ui_engine.Node { key: "wide", kind: .Responsive { container: "page", min_width: 500.0 }, layout: ui.Box { w: .Fill, h: .Fixed(28.0) }, children: [
+            vein_ui_engine.Node { key: "narrow", kind: .Text { label: "Narrow" }, layout: ui.Box.fixed(120.0, 24.0) }
+        ], wide_children: [
+            vein_ui_engine.Node { key: "broad", kind: .Text { label: "Broad" }, layout: ui.Box.fixed(120.0, 24.0) }
+        ] }
+        vein_ui_engine.Node { key: "cards", kind: .Grid { plan: ui.GridPlan {
+            columns: [ui.GridColumn.fr(1.0), ui.GridColumn.fr(1.0)], cells: [ui.GridCell { row: 0, col: 0 }, ui.GridCell { row: 0, col: 1 }]
+        } }, layout: ui.Box { w: .Fill, h: .Hug, gap: 8.0 }, children: [
+            vein_ui_engine.Node { key: "left", kind: .Text { label: "Left card" }, layout: ui.Box { w: .Fill, h: .Fixed(24.0) } }
+            vein_ui_engine.Node { key: "right", kind: .Text { label: "Right card" }, layout: ui.Box { w: .Fill, h: .Fixed(24.0) } }
+        ] }
+        vein_ui_engine.Node { key: "scroller", kind: .Scroll, layout: ui.Box.fixed(200.0, 60.0), children: [
+            vein_ui_engine.Node { key: "body", kind: .Column, layout: ui.Box { h: .Hug }, children: numbered(5) }
+        ] }
+    ] }
+    let roots = [move page]
+    for row in rows { roots.push(row.clone()) }
+    if is_open {
+        roots.push(vein_ui_engine.Node { key: "menu", kind: .Portal { spec: vein_ui_engine.OverlaySpec { anchor: vein_ui_engine.node_id("page", "title"), dismiss_action: 9 } }, layout: ui.Box.fixed(160.0, 70.0), paint: vein_ui_engine.NodePaint { fill_role: .Some(.Surface) }, children: [
+            action("rename", "Rename", 4)
+            vein_ui_engine.Node { key: "remove", kind: .Button { label: "Remove", action: 5 }, layout: ui.Box.fixed(120.0, 28.0) }
+        ] })
+    }
+    roots
+}
+
+fn numbered(count: u64) -> Vec<vein_ui_engine.Node> {
+    [vein_ui_engine.Node { key: "line_$i", kind: .Text { label: "Line $i" }, layout: ui.Box.fixed(160.0, 24.0) } for i in 0..count]
+}
+
+pub fn donors() -> vein_ui_engine.KeyedList fails { vein_ui_engine.KeyError } {
+    vein_ui_engine.KeyedList.open([vein_ui_engine.ListRecord { key: 7, label: "Mary", detail: "O negative", estimate: 24.0 }, vein_ui_engine.ListRecord { key: 8, label: "Elizabeth", detail: "A positive", estimate: 24.0 }], 280.0, 80.0, 40.0)?
+}

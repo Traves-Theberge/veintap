@@ -16,10 +16,12 @@ fn without_suffix(name: str) -> str {
     name.clone()
 }
 
-/// Whether `site` calls one of `ui.View`'s own containers, whose children are written in its block.
+/// Whether `site` calls one of `ui.View`'s own containers, whose children are written in its block,
+/// or is a node of Vein UI, whose children are written in it.
 fn is_container(site: veintap.index.Site) -> bool {
     if site.component { return false }
     let method = method_of(site.call)
+    if method == "Node" || method == "Group" { return true }
     let base = without_suffix(if method.starts_with("open_") { method[5..method.len()].clone() } else { method })
     for name in ["row", "col", "stack", "scroll", "grid", "list", "vstack", "hstack", "zstack"] {
         if base == name { return true }

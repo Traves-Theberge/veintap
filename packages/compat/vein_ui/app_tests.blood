@@ -1,0 +1,110 @@
+namespace veintap.compat.vein_ui.tests
+
+const FILE: str = "packages/compat/vein_ui/app.blood"
+
+fn open(is_open: bool, width: f32) -> veintap.compat.Bench<veintap.compat.vein_ui.App, vein_ui_engine.Message>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, vein_ui_engine.KeyError }
+{
+    let list = veintap.compat.vein_ui.donors()?
+    let app = veintap.compat.vein_ui.App.new([list.node()], is_open)
+    list.close()
+    veintap.compat.open<veintap.compat.vein_ui.App, vein_ui_engine.Message>(move app, FILE, std.sys.Fs.read_text(FILE)?, width, 700.0)
+}
+
+test "every kind of node leads to where it is declared" {
+    provide { std.sys.Host } {
+        let b = open(false, 620.0)?
+        let node = "vein_ui_engine.Node { key: "
+        for (text, key) in [("Donors", "title"), ("Off", "off"), ("Left card", "left"), ("Right card", "right"), ("Broad", "broad")] {
+            b.expect(text, b.text(text), b.line_of("$node\"$key\"", 0))
+        }
+        for key in ["name", "drawing", "photo"] { b.expect(key, b.center(vein_ui_engine.node_id("page", key)), b.line_of("$node\"$key\"", 0)) }
+        b.expect("rectangle", b.center(vein_ui_engine.node_id("page", "pile").child("dot")), b.line_of("$node\"dot\"", 0))
+        let pile = b.rect(vein_ui_engine.node_id("page", "pile")) ?? ui.Rect.zero()
+        b.expect("stack", veintap.compat.Point { x: pile.x + 180.0, y: pile.y + 20.0 }, b.line_of("$node\"pile\"", 0))
+        for i in 0..2 { b.expect("line $i", b.text("Line $i"), b.line_of("$node\"line_", 0)) }
+        for (text, key) in [("Save", "save"), ("More", "more")] { b.expect(text, b.text(text), b.line_of("action(\"$key\"", 0)) }
+    }
+}
+
+test "a narrow window shows the other children" {
+    provide { std.sys.Host } {
+        let b = open(false, 400.0)?
+        b.expect("narrow", b.text("Narrow"), b.line_of("vein_ui_engine.Node { key: \"narrow\"", 0))
+    }
+}
+
+test "what is in a portal leads to its own declaration" {
+    provide { std.sys.Host } {
+        let b = open(true, 620.0)?
+        b.expect("helper", b.text("Rename"), b.line_of("action(\"rename\"", 0))
+        b.expect("node", b.text("Remove"), b.line_of("vein_ui_engine.Node { key: \"remove\"", 0))
+    }
+}
+
+test "a row of a keyed list says what is in it, and where the list was opened" {
+    provide { std.sys.Host } {
+        let b = open(false, 620.0)?
+        for text in ["Mary", "O negative", "Elizabeth"] {
+            let copied = b.context(b.text(text))
+            assert copied.contains(text)
+            std.test.assert_eq(copied, copied.contains(b.line_of("vein_ui_engine.KeyedList.open(", 0)), true)
+        }
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(false, 620.0)?
+        b.expect_grab("button", b.text("Save"), b.line_of("action(\"save\"", 0))
+        assert b.app.saves == 0
+        b.click(b.text("Save"))
+        assert b.app.saves == 1
+    }
+}
+
+fn confirm(mut t: vein_ui_engine.Tree, fence: u64) {
+    let .Some(stamp) = t.prepared_stamp() else { return }
+    let receipt = ui.authority.Submission { stamp, device_gen: 1, fence }
+    let _ = t.submit_present(receipt)
+    let _ = t.confirm_present(receipt, .Displayed)
+}
+
+fn event(kind: u32, mods: u32, a: i32, b: i32, t_ns: u64) -> ui.engine.HostEvent { ui.engine.HostEvent { kind, mods, a, b, t_ns } }
+
+const FRAME_NS: u64 = 16000000
+
+test "the picker works in a tree of the engine's own" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let index = veintap.index.Index {}
+        veintap.index.scan(FILE, source, mut index)
+        let judge = veintap.compat.Judge.new(FILE, source)
+        let t = vein_ui_engine.Tree.open(512, 620.0, 700.0)
+        defer vein_ui_engine.Tree.close(move t)
+        let shell = ui.FakeShell {}
+        t.commit_nodes(0, veintap.compat.vein_ui.tree([], false), mut shell, ui.OutlineText {})?
+        confirm(mut t, 1)
+        t.inspect(veintap.overlay.Grab.new(move index, veintap.overlay.Options {}))
+        let now: u64 = 1000000000
+        let fence: u64 = 1
+        let at = t.rect_of(vein_ui_engine.node_id("page", "bar").child("save")) ?? ui.Rect.zero()
+        let x = ((at.x + 60.0) * 16.0).to_i32()
+        let y = ((at.y + 14.0) * 16.0).to_i32()
+        let taken: Vec<bool> = []
+        for ev in [event(ui.engine.EV_KEY, 1, 99, 0, 0), event(ui.engine.EV_MOVE, 0, x, y, 0), event(ui.engine.EV_DOWN, 0, x, y, 0), event(ui.engine.EV_UP, 0, x, y, 0)] {
+            taken.push(t.hear(ui.engine.HostEvent { t_ns: now, ..ev }))
+            for _ in 0..20 {
+                now += FRAME_NS
+                t.input(.Tick { now_ns: now })
+                let _ = t.step_frame(mut shell, ui.OutlineText {})
+                fence += 1
+                confirm(mut t, fence)
+            }
+        }
+        let copied = t.take_copy() ?? "nothing copied"
+        std.test.assert_eq(copied, copied.contains(judge.line_of("action(\"save\"", 0)), true)
+        assert taken[2] && taken[3]
+        assert t.take_action() is .None
+    }
+}

@@ -36,9 +36,10 @@ for package in veintap index overlay; do
     rsync -a --delete --exclude package.lock --exclude '*_tests.blood' "${VEINTAP_PACKAGES:-$root/packages}/$package/" "$work/packages/$package/"
 done
 rsync -a --delete --exclude package.lock "$root/examples/$name/" "$work/packages/example/"
-# An app that doesn't have its own state uses the shared one.
+# An app that doesn't have its own state uses the shared one. One can also take a library's messages, and names them.
+message="$(sed -n 's/^\/\/\/ Its messages are `\(.*\)`\.$/\1/p' "$root/examples/$name/app.blood")"
 shared=""
-if ! grep -q '^enum Msg' "$root/examples/$name/app.blood"; then shared=1; cp "$root/examples/shared.blood" "$work/packages/example/"; fi
+if ! grep -q '^struct Model' "$root/examples/$name/app.blood"; then shared=1; cp "$root/examples/shared.blood" "$work/packages/example/"; fi
 
 # Blood 0.0.24 moved these names out of `ui`. Renames them in one package of the checkout.
 rename_motion() {
@@ -74,6 +75,7 @@ sed -e 's/^namespace preview/namespace example/' -e '/^struct State {/,/^}/d' -e
     -e 's/s.surface.step_with(mut s.model, now_ns, kind, mods, a, b, draw, on)/veintap.overlay.step(mut s.grab, mut s.surface, mut s.model, now_ns, kind, mods, a, b, draw, on)/' \
     -e 's/^    ui.web.write_header(h, mut header)$/    if !s.has_started {\n        s.has_started = true\n        h = veintap.overlay.step(mut s.grab, mut s.surface, mut s.model, now_ns, ui.engine.EV_KEY, 0, START_KEY, 0, draw, on)\n    }\n&/' \
     "$blood_repo/tools/ui-preview/frame.blood" > "$work/packages/example/frame.blood"
+if [ -n "$message" ]; then sed -i "s/<Msg>/<$message>/g" "$work/packages/example/frame.blood"; fi
 cd "$work"
 # A lock file is for one version of Blood, and this folder is used for all of them.
 if [ "$(cat blood-version 2>/dev/null)" != "${BLOOD_VERSION:-0.0.28}" ]; then rm -f package.lock; echo "${BLOOD_VERSION:-0.0.28}" > blood-version; fi
@@ -105,6 +107,7 @@ as_text() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/$$/g' "$1" | awk '{ pri
     done
     printf '}\n'
 } > "$work/packages/example/grab.blood"
+if [ -n "$message" ]; then sed -i "/^const /!s/<Msg>/<$message>/g; /^const /!s/move msg: Msg/move msg: $message/" "$work/packages/example/grab.blood"; fi
 
 blood build example --all-errors --dev --emit cdylib --target wasm32-unknown-unknown -o surface.wasm
 cp surface.wasm "$blood_repo"/pkg/ui/web/js/{abi,trap,host,window,render,editor}.js "${VEINTAP_PACKAGES:-$root/packages}/overlay/js/overlay.js" "$out/"
@@ -112,8 +115,11 @@ cp surface.wasm "$blood_repo"/pkg/ui/web/js/{abi,trap,host,window,render,editor}
 # wide letters lose their ends. Here such text may run over its box by a little.
 grep -q '^      ink\.rect(x, y, w, h)$' "$out/render.js" || { echo "build.sh: render.js has changed, text may be cut" >&2; exit 1; }
 sed -i 's/^      ink\.rect(x, y, w, h)$/      const spill = Math.min(0.3 * w + 2, 24)\n      ink.rect(x - spill, y, w + 2 * spill, h)/' "$out/render.js"
-# An older copy of `ui` gives the size of a text in sixteenths of a point, not in sixty-fourths.
-if [ -n "$own_ui" ] && ! has_in_ui 'RUN_SIZE_UNITS_PER_PT'; then sed -i 's#izeMilli / 64)#izeMilli / 16)#' "$out/render.js"; fi
+# Blood 0.0.26 went from sixteenths of a point to sixty-fourths for the size of a text. A library's own `ui` can be of the other sort than the host.
+if [ -n "$own_ui" ]; then
+    if has_in_ui 'RUN_SIZE_UNITS_PER_PT' || has_in_ui 'size_milli.to_f32() / 64.0'; then units=64; else units=16; fi
+    sed -i -E "s#izeMilli / (16|64)\)#izeMilli / $units)#" "$out/render.js"
+fi
 # extras.js draws the triangles and icons that the host skips.
 cp "$root/examples/extras.js" "$out/"
 grep -q '^    lastInterleaved = !!draw(' "$out/host.js" && grep -qE '^  const handle = (guard|callExport)\(' "$out/window.js" || { echo "build.sh: host.js or window.js has changed" >&2; exit 1; }

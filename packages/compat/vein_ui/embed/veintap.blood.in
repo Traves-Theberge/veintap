@@ -1,0 +1,69 @@
+/// The picker in Vein UI's engine. add.sh puts this file into a copy of the engine, for development only.
+///
+/// - An app that owns a `Tree` calls `tree.inspect(grab)` once, and `tree.hear(event)` before it hands an
+///   event to the tree. What a click copied is in `tree.take_copy()`.
+/// - `Shown` draws the same nodes in a `ui.View`, for an app that Blood's own browser surface shows.
+namespace vein_ui_engine
+
+fn no_grab() -> veintap.overlay.Grab {
+    veintap.overlay.Grab.new(veintap.index.Index {}, veintap.overlay.Options { enabled: false })
+}
+
+const REDRAWS_MAX: u64 = 3
+
+pub fn Tree.inspect(mut t: Tree, move grab: veintap.overlay.Grab) {
+    t.model.veintap = move grab
+    t.scene.invalidate()
+}
+
+/// Whether the picker took the event. The tree shouldn't get it then.
+pub fn Tree.hear(mut t: Tree, ev: ui.engine.HostEvent) -> bool { t.model.veintap.input(mut t.scene, ev) }
+
+pub fn Tree.take_copy(mut t: Tree) -> Option<str> { t.model.veintap.take_copy() }
+
+/// The picker itself, for its options and its answers to the clipboard.
+pub fn Tree.with_grab<R>(mut t: Tree, work: |mut veintap.overlay.Grab| -> R) -> R { work(mut t.model.veintap) }
+
+fn Tree.step_with_veintap<S: ui.engine.Backend, T: ui.engine.TextSystem>(mut t: Tree, mut shell: S, text: T) -> ui.engine.FrameKind {
+    t.model.veintap.before_step(mut t.scene, t.scene.now_ns)
+    let kind = t.scene.step_with(t.model, mut shell, text, draw_model)
+    // The overlay is declared before the app's layout is known.
+    for _ in 0..REDRAWS_MAX {
+        t.model.wakeup = t.model.veintap.after_step(t.scene)
+        if !(t.model.wakeup is .Now) || !t.model.veintap.is_enabled() { break }
+        t.model.veintap.before_step(mut t.scene, t.scene.now_ns)
+        kind = kind.join(t.scene.step_with(t.model, mut shell, text, draw_model))
+    }
+    kind
+}
+
+fn Tree.veintap_wakes(t: Tree) -> bool {
+    match t.model.wakeup { .Now => true, .Idle => false, .At { deadline_ns } => deadline_ns <= t.scene.now_ns }
+}
+
+/// The nodes of an app that is drawn in a `ui.View<vein_ui_engine.Message>`.
+pub struct Shown { model: Model = Model {} }
+
+pub fn Shown.set(mut s: Shown, move nodes: Vec<Node>) {
+    s.model.nodes = move nodes
+    s.model.rev += 1u64
+}
+
+pub fn Shown.draw(s: Shown, mut v: ui.View<Message>) { draw_model(s.model, mut v) }
+
+pub fn Shown.on(mut s: Shown, move msg: Message, move cmds: ui.Cmds<Message>) -> ui.Cmds<Message> { deliver(mut s.model, move msg, move cmds) }
+
+/// The number of the button that was pressed since the last call.
+pub fn Shown.take_action(mut s: Shown) -> Option<u64> { std.mem.replace<Option<u64>>(mut s.model.delivered, .None) }
+
+/// What is typed in the field at `id`, a path of keys: `["form", "name"]`.
+pub fn Shown.value_of(s: Shown, path: [str]) -> Option<str> { value_in(s.model.nodes, path) }
+
+fn value_in(nodes: [Node], path: [str]) -> Option<str> {
+    for n in nodes {
+        if path.is_empty() || n.key != path[0] { continue }
+        if path.len() > 1 { return value_in(n.children, path[1..path.len()]) }
+        return if n.kind is .Field { value, .. } { .Some(value.clone()) } else { .None }
+    }
+    .None
+}

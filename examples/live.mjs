@@ -29,7 +29,7 @@ const drive = async (name) => {
     console.log(isRight ? "ok  " : "FAIL", `${name}: ${what}`, isRight ? "" : `\n       ${seen || "nothing was copied"}`);
   };
   const own = readLines(`examples/${name}/app.blood`), files = [[`examples/${name}/app.blood`, own]];
-  if (!own.some((line) => line.startsWith("enum Msg"))) files.push(["examples/shared.blood", readLines("examples/shared.blood")]);
+  if (!own.some((line) => line.startsWith("struct Model"))) files.push(["examples/shared.blood", readLines("examples/shared.blood")]);
   // The app's own file goes first: it leaves out the shared sections that it draws itself.
   const linesWith = (snippet) => files.map(([file, lines]) => lines.flatMap((line, index) => (line.includes(snippet) ? [[file, index + 1]] : []))).find((found) => found.length) ?? [];
   const leadsTo = (copy, snippet) => {
@@ -93,7 +93,7 @@ const drive = async (name) => {
       return [x + Math.min(w / 2, 60), y + h / 2];
     };
     const field = await sample.pickAt(...(await fieldSpot()));
-    check("a field gives its kind and placeholder or name", /^\[<(field|[\w.]*(field|input))/.test(field) && /^\[<[\w.]+ "|placeholder|label|name|key=/.test(field), field, 3);
+    check("a field gives its kind and placeholder or name", /^\[<(field|[\w.]*(field|input|entry))/.test(field) && /^\[<[\w.]+ "|placeholder|label|name|key=/.test(field), field, 3);
   });
 
   const app = part("app", async (sample) => {

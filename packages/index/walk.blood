@@ -102,6 +102,10 @@ priv struct Walk {
     pub given: Vec<str> = []
     /// The names of what holds a paper: `s.paper`, or `p` in `mut p: Paper<Msg>`.
     pub papers: Vec<str> = []
+    /// The file declares a tree of `vein_ui_engine.Node { key: "save", .. }`.
+    pub has_tree: bool = false
+    /// The functions of such a file that give a node.
+    pub makers: Vec<str> = []
 }
 
 /// Every declaring call in `text`, in source order, so a parent always comes before its children.
@@ -116,6 +120,8 @@ priv fn walk(text: str) -> Walk {
         next_owner: NONE, next_depth: 0, next_params: []
     }
     w.papers = w.paper_names()
+    w.has_tree = text.contains(TREE_ENGINE)
+    if w.has_tree { w.makers = w.maker_names() }
     let i: u64 = 0
     while i < w.tokens.len() {
         w.close_frames(i)
@@ -145,6 +151,8 @@ priv fn Walk.open_frame(mut w: Walk, at: u64) {
     frame.names = w.names.len()
     frame.is_opened = false
     if w.tokens[at].mark != '{' {
+        // The nodes that a function is given are in the node that it gives.
+        if w.roles[at].is_set { frame.site = w.roles[at].site }
         w.frames.push(frame)
         return
     }
@@ -293,6 +301,7 @@ priv fn Walk.flavor_of(w: Walk, lo: u64, hi: u64) -> Flavor {
 
 priv fn Walk.call(mut w: Walk, i: u64, from: u64) -> u64 {
     let last = w.path_end(i)
+    if w.has_tree && from == i && w.tree_node(i, last) { return last + 1 }
     let at = w.after_generics(last + 1)
     let has_args = w.mark_at(at) == '(' && w.pairs[at] != NONE
     if !has_args && w.mark_at(at) != '{' { return last + 1 }
@@ -354,6 +363,78 @@ priv fn Walk.call(mut w: Walk, i: u64, from: u64) -> u64 {
     }
     w.give_role(blocks, Role { is_set: true, params: .Marked, flavor, site })
     last + 1
+}
+
+/// The path from `i` to `last` in a file that declares a tree: a node written in place, a function
+/// among the nodes that gives one, or a list that the engine draws. What is written in a node is in it.
+priv fn Walk.tree_node(mut w: Walk, i: u64, last: u64) -> bool {
+    let open = last + 1
+    if w.pairs.len() <= open || w.pairs[open] == NONE { return false }
+    let name = w.word_at(last).to_owned()
+    if w.mark_at(open) == '{' {
+        if !one_of(name, ["Node", "Group", "Row", "TextInput"]) || (i > 0 && w.mark_at(i - 1) == ARROW) { return false }
+        let key = NONE
+        let shown: Vec<Arg> = []
+        // The engine draws a portal as a layer with a panel in it.
+        let is_portal = false
+        let at = open + 1
+        while at < w.pairs[open] {
+            if w.mark_at(at + 1) == ':' {
+                if w.word_at(at) == "key" { key = at + 2 }
+                if w.word_at(at) == "kind" && w.word_at(at + 3) == "Portal" { is_portal = true }
+                // `kind: .Button { label: "Save", action: 1 }`
+                if w.word_at(at) == "kind" && w.mark_at(at + 4) == '{' && w.pairs[at + 4] != NONE { shown.push(Arg { from: at + 4, to: w.pairs[at + 4] }) }
+                if one_of(w.word_at(at), ["label", "value"]) { shown.push(Arg { from: at + 2, to: at + 3 }) }
+            }
+            at = w.after(at)
+        }
+        if key == NONE { return false }
+        let written = Arg { from: key, to: key + 1 }
+        let site = w.declare(i, last, w.literal(written) ?? "", .Named)
+        w.found[site].is_component = is_portal
+        w.found[site].around_hole = w.hole(written)
+        w.found[site].texts = w.strings(shown)
+        w.roles[open] = Role { is_set: true, params: .None, site }
+        return true
+    }
+    if w.mark_at(open) != '(' { return false }
+    let args = w.arguments(open)
+    let owner = w.word_at(if last >= i + 2 { last - 2 } else { w.tokens.len() })
+    let key: str = if name == "open" && owner == "KeyedList" { "keyed-list" }
+        else if name == "open" && owner == "SpatialViewport" { "spatial-root" }
+        else if args.len() > 0 && (w.makers.contains(name) || w.is_among_nodes(i)) && !(name == "child" || name == "key" || name.ends_with("_id")) { w.literal(args[0]) ?? "" }
+        else { "" }
+    // One that gives nodes without being given a key, such as `rows(s)`, still tells what is in it.
+    if key.is_empty() && !(w.makers.contains(name) && i > 0 && w.word_at(i - 1) != "fn") { return false }
+    let site = w.declare(i, last, key, .Named)
+    w.found[site].is_component = true
+    let texts = w.strings(args)
+    texts.retain({ text => text != key })
+    w.found[site].texts = move texts
+    w.roles[open] = Role { is_set: true, params: .None, site }
+    true
+}
+
+/// `card` for `fn card(..) -> vein_ui_engine.Node {`, and `rows` for one that gives a `Vec` of them.
+priv fn Walk.maker_names(w: Walk) -> Vec<str> {
+    let out: Vec<str> = []
+    for at in 0..w.tokens.len() {
+        if w.word_at(at) != "fn" || !w.is_word(at + 1) { continue }
+        let last = w.path_end(at + 1)
+        let open = w.after_generics(last + 1)
+        if w.mark_at(open) != '(' || w.pairs[open] == NONE || w.mark_at(w.pairs[open] + 1) != ARROW { continue }
+        let given = w.path_end(w.pairs[open] + 2)
+        if w.word_at(given) == "Vec" && w.mark_at(given + 1) == '<' { given = w.path_end(given + 2) }
+        if w.word_at(given) == "Node" { out.push(w.word_at(last).to_owned()) }
+    }
+    out
+}
+
+/// Whether what starts at `i` stands in a list, or is given to `push`.
+priv fn Walk.is_among_nodes(w: Walk, i: u64) -> bool {
+    if i < 2 || !(w.mark_at(i - 1) == '[' || w.mark_at(i - 1) == ',' || w.mark_at(i - 1) == '(' || one_of_marks(w.mark_at(i - 1))) || w.top().close == NONE { return false }
+    let open = w.pairs[w.top().close]
+    open != NONE && open > 0 && (w.mark_at(open) == '[' || (w.mark_at(open) == '(' && w.word_at(open - 1) == "push"))
 }
 
 /// A call on a view, with `skip` leading arguments that are the view itself.
@@ -517,6 +598,8 @@ priv fn Walk.strings(w: Walk, args: [Arg]) -> Vec<str> {
     out
 }
 priv const TEXTS_MAX: u64 = 4
+/// Vein UI, by pyro-swift: an app hands it a tree instead of drawing in a view.
+priv const TREE_ENGINE: str = "vein_ui_engine"
 /// A row of tabs is one call.
 priv const PAINTED_TEXTS_MAX: u64 = 16
 
