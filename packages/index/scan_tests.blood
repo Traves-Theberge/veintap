@@ -363,3 +363,13 @@ test "a key with one hole keeps what is around the hole, also through the codec"
     let again = decode(encode(index)) catch { Malformed { reason, .. } => { std.test.assert_eq(reason, 1u64, 2u64); Index {} } }
     assert again.sites == index.sites
 }
+
+test "a described view layer is read by its own keys, and only with its description" {
+    let text = "namespace app fn draw(mut v: vein.View<Msg>) {\nv.el(\"main\", \"page\", \"\") { mut v =>\nv.text(\"h1\", \"title\", \"\", \"Hi\")\nv.text(\"p\", \"row-$$i\", \"\", \"\")\nv.pick(\"area\", { move s => .Area(s) })\nv.note(\"x\")\n}\n}"
+    let dialect = Dialect { view: "vein.View", drawings: [Drawing { name: "el", key: 1, nests: true }, Drawing { name: "text", key: 1 }, Drawing { name: "pick" }] }
+    let index = Index {}
+    scan_with(dialect, "a.blood", text, mut index)
+    let keys: Vec<str> = ["${s.line} ${s.call} '${s.key}'" for s in index.sites]
+    std.test.assert_eq("sites", std.text.join(keys, "; "), "2 v.el 'page'; 3 v.text 'title'; 4 v.text ''; 5 v.pick 'area'")
+    assert index.sites[1].parent == .Some(0) && index.sites[2].around_hole == .Some(("row-", ""))
+}

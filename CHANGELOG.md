@@ -6,6 +6,11 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- [`veintap.embed`](packages/embed): for a program that shows an app and has a picker of its own. It says where an element is written from the keys around it, so the app needs no marks and no development copy. It is not in the `veintap` command yet.
+- `veintap.index.scan_with` reads apps that draw with a view layer that Veintap doesn't know, once you describe its methods.
+
 ## [0.2.5] - 2026-12-30
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.5)

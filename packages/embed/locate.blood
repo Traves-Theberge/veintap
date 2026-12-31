@@ -1,0 +1,173 @@
+/// Finds where an element is written from the keys around it, so the app that is shown needs no marks.
+namespace veintap.embed
+
+const CALLS_DEEP: u64 = 8
+const PATHS_MAX: u64 = 512
+/// How well a key fits what the source says about it.
+const SPELLED: u64 = 4
+const PARTLY: u64 = 2
+const ANYTHING: u64 = 1
+
+/// Where an element is written. The numbers are positions in `Index.sites`.
+pub struct Located {
+    /// The calls that drew it. Several when they fit equally well; none when nothing fits.
+    pub places: Vec<u32> = []
+    /// What is around the first place, nearest first: elements, and calls of functions that draw.
+    pub around: Vec<u32> = []
+    /// How many of the innermost keys aren't in the source, such as those in ready-made markup.
+    /// With more than 0, `places` is the nearest element around the one that was asked for.
+    pub missing: u64 = 0
+}
+
+pub fn Located.is_known(l: Located) -> bool { l.places.len() > 0 }
+
+/// A call that may have drawn the element with one of the keys.
+struct Path {
+    site: u32
+    score: u64
+    /// The calls of functions between the element around it and this one, outermost first.
+    calls: Vec<u32>
+    /// The calls whose own block may still be drawn inside this element.
+    open: Vec<u32>
+    /// Position of the element around it among the paths one key earlier.
+    up: Option<u64>
+}
+
+/// Finds the element with `keys`, outermost first, in an app whose drawing starts in the function `entry`,
+/// such as `app.draw`. If the source has no such start, it looks for the outermost key everywhere.
+pub fn locate(index: veintap.index.Index, entry: str, keys: [str]) -> Located {
+    if keys.len() == 0 { return Located {} }
+    let steps: Vec<Vec<Path>> = []
+    let first: Vec<Path> = []
+    for i in 0..index.sites.len() {
+        if index.sites[i].owner == entry && index.sites[i].parent is .None { step_into(index, i.to_u32(), keys[0], 0, .None, [], [], mut first) }
+    }
+    if first.len() == 0 {
+        for i in 0..index.sites.len() { if !index.sites[i].component { step_into(index, i.to_u32(), keys[0], 0, .None, [], [], mut first) } }
+        // A key that is calculated fits everything, and a wrong place is worse than none.
+        first.retain({ p => p.score > ANYTHING })
+    }
+    if first.len() == 0 { return Located { missing: keys.len() } }
+    steps.push(move first)
+    for k in 1..keys.len() {
+        let next: Vec<Path> = []
+        let last = steps.len() - 1
+        for p in 0..steps[last].len() {
+            let score = steps[last][p].score
+            let site = steps[last][p].site
+            let open = steps[last][p].open.clone()
+            for i in 0..index.sites.len() {
+                let .Some(parent) = index.sites[i].parent else { continue }
+                if parent == site { step_into(index, i.to_u32(), keys[k], score, .Some(p), [], open, mut next) }
+                // What the caller wrote in the block of a function that draws stands somewhere inside it.
+                for o in 0..open.len() {
+                    if parent == open[o] { step_into(index, i.to_u32(), keys[k], score, .Some(p), [], open[0..o].to_vec(), mut next) }
+                }
+            }
+        }
+        if next.len() == 0 { break }
+        steps.push(move next)
+    }
+    let last = steps.len() - 1
+    let best: u64 = 0
+    for p in steps[last] { best = std.num.max(best, p.score) }
+    let out = Located { missing: keys.len() - steps.len() }
+    let from: Option<u64> = .None
+    for p in 0..steps[last].len() {
+        if steps[last][p].score != best { continue }
+        if from is .None { from = .Some(p) }
+        if !out.places.contains(steps[last][p].site) { out.places.push(steps[last][p].site) }
+    }
+    let at = last
+    while from is .Some(p) {
+        if at < last { out.around.push(steps[at][p].site) }
+        let i = steps[at][p].calls.len()
+        while i > 0 { i -= 1; out.around.push(steps[at][p].calls[i]) }
+        from = steps[at][p].up
+        if at == 0 { break }
+        at -= 1
+    }
+    out
+}
+
+/// Adds `site` if it can have `key`. A call of a function that draws has no element of its own, so what
+/// the function draws first is looked at in its place.
+fn step_into(index: veintap.index.Index, site: u32, key: str, score: u64, up: Option<u64>, calls: Vec<u32>, open: Vec<u32>, mut out: Vec<Path>) {
+    let s = site.to_u64()
+    if !index.sites[s].component {
+        let fits = fit(index, site, key, calls)
+        if fits > 0 { add(mut out, Path { site, score: score + fits, calls: calls.clone(), open: open.clone(), up }) }
+        return
+    }
+    if calls.len() >= CALLS_DEEP || calls.contains(site) { return }
+    let inner = calls.clone()
+    inner.push(site)
+    let opened = open.clone()
+    let has_block = false
+    for i in 0..index.sites.len() { if index.sites[i].parent is .Some(p) && p == site { has_block = true } }
+    if has_block { opened.push(site) }
+    let exact = index.sites.any({ one => is_same(one.owner, index.sites[s]) })
+    for i in 0..index.sites.len() {
+        if index.sites[i].parent is .Some(p) {
+            // Its block may also be drawn first of all.
+            if p == site { step_into(index, i.to_u32(), key, score, up, inner, open, mut out) }
+            continue
+        }
+        let owner = index.sites[i].owner.clone()
+        if if exact { is_same(owner, index.sites[s]) } else { is_method(owner, index.sites[s].call) } { step_into(index, i.to_u32(), key, score, up, inner, opened, mut out) }
+    }
+}
+
+/// `charts.bar(..)` and `app.charts.bar(..)` both call the function `app.charts.bar`, from a function in `app`.
+fn is_same(owner: str, call: veintap.index.Site) -> bool {
+    if owner == call.call { return true }
+    let space = call.owner.clone()
+    while last_dot(space) is .Some(dot) {
+        space = space[0..dot].clone()
+        if owner == "$space.${call.call}" { return true }
+    }
+    false
+}
+
+fn last_dot(path: str) -> Option<u64> {
+    let i = path.len()
+    while i > 0 { i -= 1; if path.byte(i) == '.' { return .Some(i) } }
+    .None
+}
+
+/// `card.draw(..)` may call `app.Card.draw`: the source doesn't say here what `card` is.
+fn is_method(owner: str, call: str) -> bool {
+    let .Some(dot) = last_dot(call) else { return false }
+    let name = call[dot..call.len()].clone()
+    let .Some(at) = last_dot(owner) else { return false }
+    if owner[at..owner.len()] != name { return false }
+    // The type is the word before the method, and types have capitals.
+    let from = if last_dot(owner[0..at]) is .Some(before) { before + 1 } else { 0 }
+    let first = owner.byte(from)
+    first >= 'A' && first <= 'Z'
+}
+
+fn fit(index: veintap.index.Index, site: u32, key: str, calls: Vec<u32>) -> u64 {
+    let s = site.to_u64()
+    if index.sites[s].key.len() > 0 { return if index.sites[s].key == key { SPELLED } else { 0 } }
+    if index.sites[s].around_hole.clone() is .Some((before, after)) {
+        if key.len() < before.len() + after.len() || !key.starts_with(before) || !key.ends_with(after) { return 0 }
+        return if before.len() + after.len() > 0 { PARTLY } else { ANYTHING }
+    }
+    // The function was given its key, and the call that gave it may spell it out.
+    for call in calls {
+        let c = call.to_u64()
+        if index.sites[c].key == key || index.sites[c].texts.contains(key) { return PARTLY }
+    }
+    ANYTHING
+}
+
+/// Two ways to the same call through the same functions are one: the better stays.
+fn add(mut out: Vec<Path>, move path: Path) {
+    for i in 0..out.len() {
+        if out[i].site != path.site || out[i].calls != path.calls || out[i].open != path.open { continue }
+        if path.score > out[i].score { out[i] = move path }
+        return
+    }
+    if out.len() < PATHS_MAX { out.push(move path) }
+}
