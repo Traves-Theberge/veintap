@@ -126,6 +126,7 @@ fn Page.hear(mut page: Page, method: str, said: std.json.Cursor) needs { Driven 
             let entry = params.field("entry")?
             if entry.str_or("level", "")? == "error" && !entry.str_or("url", "")?.contains("favicon") { page.has_problem(entry)? }
         }
+        "Inspector.targetCrashed" => fail Failed { message: "the tab crashed" }
         "Fetch.requestPaused" => {
             page.asked.push(params.field("request")?.field("url")?.as_str()?)
             page.send("Fetch.fulfillRequest", "{\"requestId\":${std.json.encode(params.field("requestId")?.as_str()?)},\"responseCode\":${page.status}}")?
@@ -295,4 +296,11 @@ fn text_at(json: str, path: [str]) -> str fails { Failed } {
 
 fn inner_text(at: std.json.Cursor, path: [str]) -> str fails { std.json.Bad } {
     if path.is_empty() { at.as_str()? } else { inner_text(at.field(path[0])?, path[1..path.len()])? }
+}
+
+/// A mouse event anywhere, also between two whole pixels: `mouseMoved`, `mousePressed`, `mouseReleased` or `mouseWheel`. `more` is the
+/// rest of it in JSON, as `"button":"left"`.
+pub fn Page.mouse_event(mut page: Page, way: str, at: (f64, f64), more: str) needs { Driven } fails { Failed } {
+    let rest = if more.is_empty() { "" } else { ",$more" }
+    let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"$way\",\"x\":${at.0},\"y\":${at.1},\"modifiers\":${page.held}$rest}")?
 }

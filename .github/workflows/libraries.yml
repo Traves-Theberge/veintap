@@ -155,15 +155,9 @@ jobs:
         with:
           version: ${{ matrix.blood }}
       - uses: ./.github/actions/libraries
-      - run: ./scripts/install.sh
       - run: VEINTAP_EXAMPLES_OUT="$PWD/dist/examples" ./scripts/blood.sh sample ${{ matrix.sample }}
       - name: Pick every part, then use the picker as a person would, in Chrome
-        run: |
-          "$HOME/.local/bin/veintap" serve dist/examples --port 8800 &
-          sleep 1
-          export NO_GPU=1
-          node examples/sweep.mjs ${{ matrix.sample }}
-          node examples/live.mjs ${{ matrix.sample }}
+        run: NO_GPU=1 VEINTAP_EXAMPLES_OUT="$PWD/dist/examples" ./scripts/blood.sh try-sample ${{ matrix.sample }}
 
   page:
     name: ${{ matrix.page }}, Blood ${{ matrix.blood }}

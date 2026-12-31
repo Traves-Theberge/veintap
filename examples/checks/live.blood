@@ -1,0 +1,368 @@
+/// Uses the picker in a sample as a person would. The ten marks are for what a copy holds: 1 the kind of part, 2 its text, 3 its key,
+/// name and role, 4 its state, 5 the component, 6 file, line and column, 7 what is around it, 8 the item of a list, 9 a path when the
+/// source is not certain, 10 no wrong source.
+namespace checks
+
+const NOTICE_MS: i64 = 1900
+const CLOCK_MS: i64 = 1600
+const FIELD_BELOW_PX: f64 = 30.0
+const FIELD_ROLE: i64 = 8
+const MARKS: u64 = 10
+
+/// A sample, and what to look for in it.
+struct Task { site: Site, name: str, look: Look, files: Vec<SourceFile> }
+
+/// What was checked.
+struct Report {
+    name: str
+    limits_known: Vec<(str, str)>
+    total: u64 = 0
+    failed: Vec<str> = []
+    limits: Vec<str> = []
+    /// The number of a mark, and whether one of its checks passed.
+    marks: Vec<(u64, bool)> = []
+}
+
+fn Task.report(task: Task) -> Report { Report { name: task.name.clone(), limits_known: task.look.limits.clone() } }
+
+fn Report.check(mut report: Report, what: str, is_right: bool, seen: str) needs { std.sys.Stdio } { report.marks_check(0, what, is_right, seen) }
+
+/// A check that counts for one of the ten marks.
+fn Report.marks_check(mut report: Report, mark: u64, what: str, is_right: bool, seen: str) needs { std.sys.Stdio } {
+    if mark > 0 { report.marks.push((mark, is_right)) }
+    if !is_right {
+        for (limited, why) in report.limits_known {
+            if limited != what { continue }
+            report.limits.push("$what: $why")
+            std.sys.Stdio.eprintln("known ${report.name}: $what: $why")
+            return
+        }
+    }
+    report.total += 1
+    if is_right { std.sys.Stdio.eprintln("ok   ${report.name}: $what"); return }
+    report.failed.push(what.clone())
+    std.sys.Stdio.eprintln("FAIL ${report.name}: $what\n       ${if seen.is_empty() { "nothing was copied" } else { seen }}")
+}
+
+fn Report.adds(mut report: Report, move other: Report) {
+    let Report { total, failed, limits, marks, .. } = move other
+    report.total += total
+    report.failed.append_move(move failed)
+    report.limits.append_move(move limits)
+    report.marks.append_move(move marks)
+}
+
+/// For each mark that was checked, whether all of its checks passed.
+fn Report.score(report: Report) -> str {
+    let out: Vec<str> = []
+    for mark in 1..=MARKS {
+        let (passed, all): (u64, u64) = (0, 0)
+        for (one, is_right) in report.marks { if one == mark { all += 1; if is_right { passed += 1 } } }
+        if all > 0 { out.push("$mark ${if passed == all { "yes" } else if passed > 0 { "part" } else { "no" }}") }
+    }
+    std.text.join(out, ", ")
+}
+
+@derive(Copy, Eq)
+enum Kind { Copies, App, Layers, Menu, Still, Open, Outline }
+
+fn live(task: Task) -> Report needs { veintap.chrome.Driven, std.sys.Stdio, std.sys.TlsRoots, std.tasks.Tasks } {
+    let report = task.report()
+    let first = [Kind.Copies, Kind.App, Kind.Layers]
+    for part in std.tasks.par_map(first, { kind => task.part(kind, 1.0) }) { report.adds(part.clone()) }
+    for kind in [Kind.Menu, Kind.Still, Kind.Open] { report.adds(task.part(kind, 1.0)) }
+    for scale in SCALES { report.adds(task.part(.Outline, scale)) }
+    report
+}
+
+/// Runs one part in a page of its own.
+fn Task.part(task: Task, kind: Kind, scale: f64) -> Report needs { veintap.chrome.Driven, std.sys.Stdio, std.sys.TlsRoots } {
+    let report = task.report()
+    let what = match kind {
+        .Copies => "copies"
+        .App => "app"
+        .Layers => "layers"
+        .Menu => "menu, comment, several"
+        .Still => "stillness"
+        .Open => "open"
+        .Outline => "outline at scale $scale"
+    }
+    // A busy computer can be too slow for the first try.
+    let sample = task.site.open(task.name, scale) catch { _ => task.site.open(task.name, scale) catch { veintap.chrome.Failed { message } => {
+        report.check("$what: the page opens", false, message)
+        return report
+    } } }
+    let done = match kind {
+        .Copies => try task.copies(mut sample, mut report)
+        .App => try task.app(mut sample, mut report)
+        .Layers => try task.layers(mut sample, mut report)
+        .Menu => try task.menu(mut sample, mut report)
+        .Still => try stillness(mut sample, mut report)
+        .Open => try task.opening(mut sample, mut report)
+        .Outline => try task.outline(mut sample, mut report, scale)
+    }
+    if done is .Err(problem) { report.check("$what ran to its end", false, problem.message) }
+    for error in sample.errors() { report.check("$what: no page error", false, error) }
+    sample.close()
+    report
+}
+
+/// The first line of the copy has this text.
+fn names(copy: str, text: str) -> bool { first_line(copy).contains("\"$text\"") }
+
+fn Task.copied(task: Task, mut sample: Sample, text: str) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let copy = sample.pick(text)?
+    pause(NOTICE_MS)
+    copy
+}
+
+fn Task.copies(task: Task, mut sample: Sample, mut report: Report) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    let look = task.look.clone()
+    let button = task.copied(mut sample, look.button)?
+    report.marks_check(1, "a button gives its kind", has("(?i)^\\[<[\\w.]*(button|action)", button) || (look.is_touch_taller && has("^\\[<[^>]*> inside <[\\w.]*button \"", button)) || button.contains("role=\"button\""), button)
+    report.marks_check(2, "a button gives its text", names(button, look.button), button)
+    report.marks_check(6, "a button gives its line", leads_to(task.files, button, "\"${look.button}\""), button)
+    report.marks_check(3, "a button gives its role or key", has("(role|key)=\"", button) || (look.is_touch_taller && has("^\\[<[^>]*> inside <[\\w.]*button \"\\w+\">", button)), button)
+    let around: u64 = 0
+    for line in button.split("\n") { if has("^ +in \\S+ .*\\(at ", line) { around += 1 } }
+    report.marks_check(7, "a button gives the calls around it", around >= 2, button)
+    let disabled = task.copied(mut sample, look.disabled)?
+    report.marks_check(4, "a disabled button says so", has("\\sdisabled[ >]", first_line(disabled)), disabled)
+    let checked = task.copied(mut sample, look.checked)?
+    report.marks_check(4, TICK_BOX, has("\\s(un)?checked[ >]|\\s(on|off)[ >]", first_line(checked)), checked)
+    if !look.tab.is_empty() {
+        let tab = task.copied(mut sample, look.tab)?
+        report.marks_check(4, "a tab says that it's selected", has("\\sselected[ >]", first_line(tab)), tab)
+    }
+    if !look.in_component.is_empty() {
+        let inside = task.copied(mut sample, look.in_component)?
+        report.marks_check(5, "a text in a component is picked alone, with its component", names(inside, look.in_component) && has("inside <|<\\w+\\.[\\w.]+ ", first_line(inside)), inside)
+    }
+    let innermost = task.copied(mut sample, look.innermost)?
+    report.marks_check(7, "the innermost text is picked, with the cards around it", names(innermost, look.innermost) && leads_to(task.files, innermost, "\"${look.innermost}\"") && innermost.split("\n").len() > 2, innermost)
+    let cell = task.copied(mut sample, look.cell)?
+    report.marks_check(2, "a table cell gives its text", names(cell, look.cell), cell)
+    report.marks_check(6, "a table cell gives its line", leads_to(task.files, cell, look.cell_at), cell)
+    report.marks_check(8, "a table cell gives its row", has(look.cell_row, cell), cell)
+    let number = task.copied(mut sample, look.number)?
+    report.marks_check(2, "a number is picked alone", names(number, look.number) && leads_to(task.files, number, look.number_at), number)
+    let item = task.list_item(mut sample)?
+    report.marks_check(6, "a list item gives its text and line", names(item, look.item) && leads_to(task.files, item, look.item_at), item)
+    report.marks_check(8, "a list item gives its key or number", has(look.item_row, item), item)
+    let spot = task.field(mut sample)?
+    let field = sample.pick_at(spot)?
+    report.marks_check(3, "a field gives its kind and placeholder or name", has("^\\[<(field|[\\w.]*(field|input|entry))", field) && has("^\\[<[\\w.]+ \"|placeholder|label|name|key=", field), field)
+}
+
+/// Picks the item below the list's title, because its text can be in a table too.
+fn Task.list_item(task: Task, mut sample: Sample) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let _ = sample.reveal(task.look.list_title)?
+    for _ in 0..6 {
+        if task.list_top(sample.frame()?) <= 120.0 { break }
+        sample.wheel(200.0)?
+    }
+    let frame = sample.frame()?
+    let top = task.list_top(frame)
+    for run in frame.runs {
+        if run.text != task.look.item || run.y <= top { continue }
+        let copy = sample.pick_at(run.middle())?
+        pause(NOTICE_MS)
+        return copy
+    }
+    ""
+}
+
+fn Task.list_top(task: Task, frame: Frame) -> f64 {
+    for run in frame.runs { if run.text == task.look.list_title && run.size > 15.0 { return run.y } }
+    0.0
+}
+
+fn Task.field(task: Task, mut sample: Sample) -> (f64, f64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    if !task.look.field.is_empty() {
+        let label = sample.reveal(task.look.field)?
+        return (label.x + 60.0, label.y + label.h / 2.0 + FIELD_BELOW_PX)
+    }
+    let title = sample.reveal("Form")?
+    for control in sample.frame()?.controls {
+        let box = control.box()
+        if control.role == FIELD_ROLE && box.y > title.y { return (box.x + std.f64.min(box.w / 2.0, 60.0), box.y + box.h / 2.0) }
+    }
+    fail bad("the form has no field")
+}
+
+/// What a click could change: the counter, and each control with its state.
+fn Task.state(task: Task, mut sample: Sample) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let frame = sample.frame()?
+    let out = ""
+    for run in frame.runs { if has(task.look.count, run.text) { out.push("${run.text}\n") } }
+    for control in frame.controls { out.push("${control.label}: ${control.flags}\n") }
+    out
+}
+
+fn Task.app(task: Task, mut sample: Sample, mut report: Report) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    let _ = sample.reveal(task.look.button)?
+    let before = task.state(mut sample)?
+    let place = sample.reveal(task.look.button)?.middle()
+    let _ = sample.pick_at(place)?
+    pause(NOTICE_MS)
+    report.check("picking a button doesn't press it", task.state(mut sample)? == before, "the app changed")
+    sample.click_at(place, "left")?
+    pause(400)
+    report.check("the button works after picking", task.state(mut sample)? != before, "the app didn't change")
+}
+
+/// The answer in the dialog, or the last one on the page where the library doesn't draw its dialog above.
+fn Task.answer(task: Task, mut sample: Sample) -> Option<Part> needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let above: Option<Part> = .None
+    let any: Option<Part> = .None
+    for run in sample.frame()?.runs {
+        if run.text != task.look.answer { continue }
+        any = .Some(run.clone())
+        if run.overlay { above = any.clone() }
+    }
+    if above.is_some() { above } else { any }
+}
+
+fn Task.layers(task: Task, mut sample: Sample, mut report: Report) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    let answer = task.look.answer.clone()
+    sample.click(task.look.dialog)?
+    pause(400)
+    let .Some(run) = task.answer(mut sample)? else { fail bad("the dialog has no \"$answer\"") }
+    let place = run.middle()
+    let copy = sample.pick_at(place)?
+    report.check("a button in an open dialog is picked", names(copy, answer) && leads_to(task.files, copy, "\"$answer\""), copy)
+    pause(NOTICE_MS)
+    report.check("the dialog stays open", task.answer(mut sample)?.is_some(), "it closed")
+    sample.click_at(place, "left")?
+    pause(700)
+    report.check("its button works after picking", task.answer(mut sample)?.is_none(), "it's still open")
+}
+
+/// Starts picking with nothing copied, and points there.
+fn Sample.start_at(mut sample: Sample, at: (f64, f64), ms: i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.clear()?
+    sample.start()?
+    sample.move_to(at)?
+    pause(ms)
+}
+
+fn Task.menu(task: Task, mut sample: Sample, mut report: Report) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    let first = sample.reveal(task.look.button)?.middle()
+    let second = sample.reveal(task.look.second)?.middle()
+    let before = task.state(mut sample)?
+    let (one, other) = ("\"${task.look.button}\"", "\"${task.look.second}\"")
+
+    sample.start_at(first, 100)?
+    sample.click_at(first, "right")?
+    pause(500)
+    sample.page.press("ArrowDown")?
+    sample.page.press("Enter")?
+    let chosen = sample.copied()?
+    report.check("the menu's first row copies", chosen.contains(one), chosen)
+    pause(NOTICE_MS)
+
+    sample.start_at(first, 100)?
+    sample.click_at(first, "right")?
+    pause(400)
+    for _ in 0..2 {
+        sample.page.press("Escape")?
+        pause(400)
+    }
+    let nothing = sample.copied()?
+    report.check("Escape closes the menu and copies nothing", nothing.is_empty() && sample.target()?.is_none(), if nothing.is_empty() { "still picking" } else { nothing })
+
+    sample.start_at(first, 150)?
+    sample.page.press("Enter")?
+    pause(300)
+    sample.page.type_text("make this wider")?
+    pause(300)
+    sample.page.press("Enter")?
+    let comment = sample.copied()?
+    report.check("a comment is copied above its element", comment.starts_with("make this wider") && comment.contains(one), comment)
+    pause(NOTICE_MS)
+
+    sample.clear()?
+    sample.start()?
+    sample.page.key_down("Shift")?
+    for place in [first, second] {
+        sample.move_to(place)?
+        pause(100)
+        sample.click_at(place, "left")?
+        pause(100)
+    }
+    sample.page.key_up("Shift")?
+    let both = sample.copied()?
+    report.check("Shift+click copies both", both.contains(one) && both.contains(other), both)
+    pause(NOTICE_MS)
+
+    sample.clear()?
+    sample.start()?
+    let from = (std.f64.max(4.0, std.f64.min(first.0, second.0) - 60.0), first.1 - 24.0)
+    sample.drag(from, (std.f64.max(first.0, second.0) + 50.0, std.f64.max(first.1, second.1) + 22.0))?
+    let dragged = sample.copied()?
+    report.check("a drag copies both", dragged.contains(one) && dragged.contains(other), dragged)
+    pause(NOTICE_MS)
+    report.check("the app is unchanged after all of it", task.state(mut sample)? == before, "the app changed")
+}
+
+fn Sample.drag(mut sample: Sample, from: (f64, f64), to: (f64, f64)) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    sample.move_to(from)?
+    sample.page.mouse_event("mousePressed", sample.pointer, "\"button\":\"left\",\"clickCount\":1")?
+    for step in [1.0f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0] {
+        sample.pointer = sample.in_page((from.0 + (to.0 - from.0) * step / 8.0, from.1 + (to.1 - from.1) * step / 8.0))
+        sample.page.mouse_event("mouseMoved", sample.pointer, "\"button\":\"left\",\"buttons\":1")?
+    }
+    pause(150)
+    sample.page.mouse_event("mouseReleased", sample.pointer, "\"button\":\"left\",\"clickCount\":1")?
+}
+
+fn stillness(mut sample: Sample, mut report: Report) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    sample.start()?
+    sample.move_to((320.0, 300.0))?
+    pause(900)
+    let before = sample.texts()?
+    pause(CLOCK_MS)
+    report.check("the app holds still while picking", sample.texts()? == before, "its texts changed")
+    sample.stop()?
+    let after = sample.texts()?
+    pause(CLOCK_MS)
+    report.check("the app goes on after picking", sample.texts()? != after, "its clock stands still")
+}
+
+fn Sample.texts(mut sample: Sample) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let out = ""
+    for run in sample.frame()?.runs { out.push("${run.text} ${rounded(run.x)} ${rounded(run.y)}\n") }
+    out
+}
+
+/// An address on the page's own server is fetched, so the request can be caught.
+fn Task.opening(task: Task, mut sample: Sample, mut report: Report) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    sample.page.answer_for("*/open-in-editor*")?
+    let is_set = sample.page.text("(() => {
+        const { exports, handle } = window.veintapHost, bytes = new TextEncoder().encode('/open-in-editor?file={file}&line={line}&column={col}'), at = exports.blood_alloc(bytes.length, 16) >>> 0
+        new Uint8Array(exports.memory.buffer, at, bytes.length).set(bytes)
+        const answer = exports.set_editor_url(handle, at, bytes.length)
+        exports.blood_free(at, bytes.length)
+        return String(answer)
+    })()")? == "1"
+    let place = sample.reveal(task.look.button)?.middle()
+    let copy = sample.pick_at(place)?
+    let named = groups("\\(at ([^:]+):(\\d+):(\\d+)\\)", first_line(copy)) ?? fail bad("the copy names no line: $copy")
+    pause(NOTICE_MS)
+    sample.start()?
+    sample.move_to(place)?
+    pause(150)
+    sample.click_at(place, "right")?
+    pause(400)
+    let row: Option<Part> = .None
+    for run in sample.frame()?.runs { if run.text == "Open" && run.overlay && row.is_none() { row = .Some(run.clone()) } }
+    let .Some(open) = row else { fail bad("the menu has no Open") }
+    sample.click_at(open.middle(), "left")?
+    pause(500)
+    // Requests are heard of with the next answer.
+    let _ = sample.target()?
+    let count = sample.page.asked.len()
+    let wanted = "${named[0]}:${named[1]}:${named[2]}"
+    let got = if count == 0 { "" } else { sample.page.text("(({ searchParams }) => ['file', 'line', 'column'].map((name) => searchParams.get(name)).join(':'))(new URL(${std.json.encode(sample.page.asked[0])}))")? }
+    report.check("Open asks for the file, line and column of the copy", is_set && count == 1 && got == wanted, "$count requests, $got for $wanted")
+}
