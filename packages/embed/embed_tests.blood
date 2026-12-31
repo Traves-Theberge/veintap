@@ -18,9 +18,13 @@ fn index_of(text: str) -> veintap.index.Index {
 
 /// The lines of the places, then how many keys were missing.
 fn at(index: veintap.index.Index, keys: [str]) -> str {
-    let found = locate(index, "app.draw", keys)
+    let found = locate(index, "app.draw", keys, "")
     let lines: Vec<str> = ["${index.sites[p.to_u64()].line}" for p in found.places]
     "${std.text.join(lines, ",")} -${found.missing}"
+}
+
+fn said(index: veintap.index.Index, keys: [str], text: str) -> str {
+    std.text.join(["${index.sites[p.to_u64()].line}" for p in locate(index, "app.draw", keys, text).places], ",")
 }
 
 const PAGE: str = r#"namespace app
@@ -68,7 +72,7 @@ test "finds a title, a button in another function, and a row of a loop" {
 test "follows a key into the function that was given it" {
     let index = index_of(PAGE)
     std.test.assert_eq("part", at(index, ["page", "sun", "name"]), "24 -0")
-    let found = locate(index, "app.draw", ["page", "sun", "name"])
+    let found = locate(index, "app.draw", ["page", "sun", "name"], "")
     let around: Vec<str> = ["${index.sites[p.to_u64()].line}" for p in found.around]
     std.test.assert_eq("around", std.text.join(around, ","), "23,10,3")
 }
@@ -85,6 +89,14 @@ test "says when places are equally likely, and when a key isn't in the source" {
     std.test.assert_eq("no keys", at(index, []), " -0")
 }
 
+test "the text on the page decides between places that are equally likely" {
+    let index = index_of(PAGE)
+    std.test.assert_eq("on", said(index, ["page", "twice"], "on"), "14")
+    std.test.assert_eq("off", said(index, ["page", "twice"], "off"), "15")
+    std.test.assert_eq("a text that isn't in the source", said(index, ["page", "twice"], "3 left"), "14,15")
+    std.test.assert_eq("a text of something inside", said(index, ["page", "twice", "svg"], "off"), "14,15")
+}
+
 test "functions that call each other end" {
     let index = index_of("namespace app\nfn draw(mut v: vein.View<M>) { a(mut v) }\nfn a(mut v: vein.View<M>) { b(mut v) }\nfn b(mut v: vein.View<M>) { a(mut v); v.text(\"p\", \"x\", \"\", \"\") }")
     std.test.assert_eq("loop", at(index, ["x"]), "4 -0")
@@ -97,7 +109,7 @@ test "a block that isn't a view declares nothing" {
 
 test "the text for an agent" {
     let index = index_of(PAGE)
-    let found = locate(index, "app.draw", ["page", "sun", "name"])
+    let found = locate(index, "app.draw", ["page", "sun", "name"], "")
     std.test.assert_eq("text", describe(index, found, "<span>Sunshine</span>", 2),
         "[<span>Sunshine</span> in app.part (at app/app.blood:24:9)]\n  in app.part v.el (at app/app.blood:23:5)\n  in app.draw part(..) (at app/app.blood:10:9)")
     std.test.assert_eq("unknown", describe(index, Located {}, "<p>", 2), "")
