@@ -6,6 +6,24 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-30
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.5)
+
+### Added
+
+- Blood 0.0.27 and 0.0.28 work. Veintap still supports Blood 0.0.25 and every newer version, and is tested on all four.
+
+### Changed
+
+- Veintap itself, its downloads and its site are now built with Blood 0.0.28.
+- SerumUI and Plasma are tested as published: their authors merged our updates. So did the authors of VeinJs and blood-native.
+- PoraUI is tested at its own newest code, which is for Blood 0.0.28.
+
+### Known limits
+
+- VeinJs doesn't build on Blood 0.0.28 yet, because of a change in Blood's `http`. It works on 0.0.25 and 0.0.26.
+
 ## [0.2.4] - 2026-12-29
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.4)
@@ -172,7 +190,8 @@ The first public version.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.4...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.2.5...main
+[0.2.5]: https://github.com/Traves-Theberge/veintap/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Traves-Theberge/veintap/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/Traves-Theberge/veintap/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/Traves-Theberge/veintap/compare/v0.2.1...v0.2.2

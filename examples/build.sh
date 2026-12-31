@@ -23,9 +23,11 @@ fetch() {
     echo "$folder"
 }
 # The commits of these releases.
-case "${BLOOD_VERSION:-0.0.25}" in
+case "${BLOOD_VERSION:-0.0.28}" in
     0.0.25) release=427981f4d5a53da52eaa1f70b75170bd23c2de46 ;;
     0.0.26) release=5e39bf1df33b6f948a10ad29dc8060682bf0233d ;;
+    0.0.27) release=635fdfc3b31d20361847ba01d5da6d3fd8193937 ;;
+    0.0.28) release=c3b7430d145ebedb7248e0b92a86780d14c8c211 ;;
     *) release="" ;;
 esac
 [ -n "${BLOOD_REPO:-$release}" ] || { echo "build.sh: set BLOOD_REPO to a checkout of Blood $BLOOD_VERSION" >&2; exit 1; }
@@ -53,7 +55,7 @@ if [ -f "$root/packages/compat/$name/copy.sh" ]; then
 fi
 list='"packages/*"'
 for member in $members; do list="$list, \"vendor/$member\""; done
-printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n}\n' "$list" > "$work/workspace.blood"
+printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.28"\n}\n' "$list" > "$work/workspace.blood"
 
 # Once the first frame is drawn, one key that no keyboard has starts what the app does by itself.
 sed -e 's/^namespace preview/namespace example/' -e '/^struct State {/,/^}/d' -e 's/model: Model {}/model: Model {}\n        grab: new_grab()/' \
@@ -61,6 +63,8 @@ sed -e 's/^namespace preview/namespace example/' -e '/^struct State {/,/^}/d' -e
     -e 's/^    ui.web.write_header(h, mut header)$/    if !s.has_started {\n        s.has_started = true\n        h = veintap.overlay.step(mut s.grab, mut s.surface, mut s.model, now_ns, ui.engine.EV_KEY, 0, START_KEY, 0, draw, on)\n    }\n&/' \
     "$blood_repo/tools/ui-preview/frame.blood" > "$work/packages/example/frame.blood"
 cd "$work"
+# A lock file is for one version of Blood, and this folder is used for all of them.
+if [ "$(cat blood-version 2>/dev/null)" != "${BLOOD_VERSION:-0.0.28}" ]; then rm -f package.lock; echo "${BLOOD_VERSION:-0.0.28}" > blood-version; fi
 lock="$root/examples/$name/package.lock"
 if [ -f "$lock" ]; then cp "$lock" package.lock; fi
 if [ ! -f "$lock" ] || [ "$root/examples/$name/package.blood" -nt "$lock" ]; then blood pkg lock; cp package.lock "$lock"; fi
@@ -98,9 +102,9 @@ grep -q '^      ink\.rect(x, y, w, h)$' "$out/render.js" || { echo "build.sh: re
 sed -i 's/^      ink\.rect(x, y, w, h)$/      const spill = Math.min(0.3 * w + 2, 24)\n      ink.rect(x - spill, y, w + 2 * spill, h)/' "$out/render.js"
 # extras.js draws the triangles and icons that the host skips.
 cp "$root/examples/extras.js" "$out/"
-grep -q '^    lastInterleaved = !!draw(' "$out/host.js" && grep -q '^  const handle = guard(' "$out/window.js" || { echo "build.sh: host.js or window.js has changed" >&2; exit 1; }
+grep -q '^    lastInterleaved = !!draw(' "$out/host.js" && grep -qE '^  const handle = (guard|callExport)\(' "$out/window.js" || { echo "build.sh: host.js or window.js has changed" >&2; exit 1; }
 sed -i -e "0,/^import /s//import { paintExtras } from '.\/extras.js'\nimport /" -e 's/^    lastInterleaved = !!draw(.*/&\n    paintExtras(frame, scale, ink, overlayInk)/' "$out/host.js"
-sed -i 's/^  const handle = guard(.*/&\n  globalThis.veintapHost = { exports: e, handle }/' "$out/window.js"
+sed -i -E 's/^  const handle = (guard|callExport)\(.*/&\n  globalThis.veintapHost = { exports: e, handle }/' "$out/window.js"
 cp "$blood_repo/pkg/ui/linux/shaders.wgsl.inc" "$out/ui.wgsl"
 sed -e '/data-example/d' -e 's/data-height="134"/data-height="640"/' -e "s/<title>.*/<title>Veintap in $name<\/title><link rel=\"icon\" href=\"data:,\">/" \
     -e 's/488px/640px/' -e 's/<section>/<section hidden>/; s/<aside>/<aside hidden>/; s/<footer>/<footer hidden>/; s/<style>/<style>[hidden]{display:none!important}body{background:#0d0304!important}#surface{background:#1c0608!important}/' \

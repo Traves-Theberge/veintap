@@ -16,7 +16,7 @@ pub struct Page {
 /// Opens `url` in a new tab of a Chrome that was started with `--remote-debugging-port`. `browser` is
 /// its address, `ws://127.0.0.1:PORT/devtools/browser/ID`.
 pub fn Page.open(browser: str, url: str) -> Page
-    needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.TlsRoots } fails { Failed } {
+    needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, tls.Tls } fails { Failed } {
     let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true }
     let socket = provide { http.LiteralLookup } { try { http.WsConn.connect(browser, [], .None, config)? } catch { problem => fail Failed { message: "can't reach Chrome: $problem" } } }
     let page = Page { socket }
@@ -30,13 +30,13 @@ pub fn Page.open(browser: str, url: str) -> Page
     page
 }
 
-pub fn Page.close(move page: Page) needs { std.sys.Clock, std.sys.Net, std.sys.Poll } {
+pub fn Page.close(move page: Page) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, tls.Tls } {
     let Page { socket, session: _, commands: _ } = move page
     socket.abort()
 }
 
 /// Sends a command and returns its result, both as JSON.
-pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
     page.commands += 1
     let session = if page.session.is_empty() { "" } else { ",\"sessionId\":${std.json.encode(page.session)}" }
     let deadline = std.sys.Clock.now() + ANSWER_MS * 1_000_000
@@ -59,12 +59,12 @@ pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { std.sy
 }
 
 /// The text that a JavaScript expression, or its promise, gives.
-pub fn Page.text(mut page: Page, script: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+pub fn Page.text(mut page: Page, script: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
     text_at(page.call("Runtime.evaluate", "{\"expression\":${std.json.encode(script)},\"awaitPromise\":true,\"returnByValue\":true}")?, ["result", "value"])?
 }
 
 /// Waits until the expression gives a text other than "".
-pub fn Page.wait_text(mut page: Page, script: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+pub fn Page.wait_text(mut page: Page, script: str) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
     for _ in 0..WAIT_STEPS {
         let text = page.text(script)?
         if !text.is_empty() { return text }
@@ -73,11 +73,11 @@ pub fn Page.wait_text(mut page: Page, script: str) -> str needs { std.sys.Clock,
     fail Failed { message: "waited in vain for $script" }
 }
 
-pub fn Page.move_to(mut page: Page, at: (i64, i64)) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+pub fn Page.move_to(mut page: Page, at: (i64, i64)) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
     let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"mouseMoved\",\"x\":${at.0},\"y\":${at.1}}")?
 }
 
-pub fn Page.click(mut page: Page, at: (i64, i64)) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { Failed } {
+pub fn Page.click(mut page: Page, at: (i64, i64)) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { Failed } {
     page.move_to(at)?
     for way in ["mousePressed", "mouseReleased"] {
         let _ = page.call("Input.dispatchMouseEvent", "{\"type\":\"$way\",\"x\":${at.0},\"y\":${at.1},\"button\":\"left\",\"clickCount\":1}")?

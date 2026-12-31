@@ -4,12 +4,12 @@ Nine small apps, one for each Blood UI library, with Veintap in them. Each has t
 
 | Folder | Library | Built from |
 |---|---|---|
-| `ui_kit` | `ui.kit`, Blood's own | Blood 0.0.25 |
-| `serum` | [SerumUI](https://github.com/rishabhx29/serumui) | the library, with our update |
-| `bloodline` | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | the library, with our update |
+| `ui_kit` | `ui.kit`, Blood's own | your version of Blood |
+| `serum` | [SerumUI](https://github.com/rishabhx29/serumui) | as published |
+| `bloodline` | [BloodlineUI](https://github.com/boomytc/BloodlineUI) | as published |
 | `bloodmagic` | [bloodmagic](https://github.com/voidfab/bloodmagic) | the library, its glass parts only |
 | `hemocharts` | [Hemocharts](https://github.com/fcaravaca/hemocharts) | the library, with `ui.kit`'s buttons |
-| `hero` | [PoraUI](https://github.com/Porabuild/PoraUI) | the library, with our update |
+| `hero` | [PoraUI](https://github.com/Porabuild/PoraUI) | as published; before Blood 0.0.27, with our update |
 | `bloodcn` | [bloodcn](https://github.com/dazacode/bloodcn) | the library, with our update |
 | `totem` | [TOTEMui](https://github.com/neiii/blood-totem) | with our update |
 | `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | as published |
@@ -55,7 +55,7 @@ PLAYWRIGHT=/path/to/playwright-core node examples/live.mjs ui_kit
 
 ## Results
 
-The run on GitHub of 29 December 2026: everything passes on Blood 0.0.25 and on 0.0.26. The numbers are from 0.0.26. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
+The run on GitHub of 30 December 2026: everything passes on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28. The numbers are from 0.0.28. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
 
 | Library | Parts picked | Outlines within 0.5 px | Live checks | Known limits |
 |---|---|---|---|---|
@@ -66,7 +66,7 @@ The run on GitHub of 29 December 2026: everything passes on Blood 0.0.25 and on 
 | Hemocharts | 300 of 300 | 161 of 161 | 42 of 42 | - |
 | PoraUI | 278 of 278 | 100 of 100 | 42 of 42 | - |
 | bloodcn | 319 of 319 | 133 of 133 | 42 of 42 | 1 on 0.0.25 |
-| TOTEMui | 337 of 337 | 180 of 180 | 42 of 42 | - |
+| TOTEMui | 337 of 337 | 178 of 178 | 42 of 42 | - |
 | Harmo | 253 of 253 | 124 of 124 | 42 of 42 | - |
 
 Together that is 2,611 parts. One known limit:

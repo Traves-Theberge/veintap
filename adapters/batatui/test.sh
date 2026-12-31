@@ -12,7 +12,7 @@ rsync -a --delete --exclude package.lock --exclude test "${VEINTAP_CLI_SOURCE:-$
 rsync -a --delete --exclude package.lock --exclude test "$root/adapters/batatui/" "$work/adapter/"
 rsync -a --delete --exclude package.lock --exclude kitchen_tests.blood "$root/adapters/batatui/test/app/" "$work/source/"
 rsync -a --delete --exclude package.lock "$root/tests/tmux" "$root/adapters/batatui/test/terminal" "$work/"
-printf 'Workspace {\n    members: ["packages/*", "adapter", "app", "tmux", "terminal"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/*", "adapter", "app", "tmux", "terminal"]\n    toolchain: "0.0.28"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
 
 cd "$work"
 rm -rf app

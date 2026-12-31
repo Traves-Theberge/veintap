@@ -24,7 +24,7 @@
 Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, and paste it into your coding agent. The agent gets the file, the line and the function that drew it, so it doesn't have to search. It works on web pages, in apps made with Blood's `ui`, and in terminal apps.
 
 > [!WARNING]
-> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25** and newer, tested up to 0.0.26. Some libraries need [an update](docs/libraries.md) for 0.0.26 that their authors haven't merged yet.
+> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25** and newer, tested up to 0.0.28. Some libraries [don't build](docs/libraries.md) with the newest versions yet.
 
 ## How it works
 

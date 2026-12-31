@@ -43,8 +43,11 @@ try {
     foreach ($name in $used) { Copy-Item -Recurse (Join-Path $repo "packages\$name") "$work\packages\$name" }
     $members = ($used | ForEach-Object { "`"packages/$_`"" }) -join ', '
     $grants = [regex]::Match((Read-Source 'workspace.blood'), '(?ms)^    grants: \[.*?^    \]').Value
+    # As scripts/pin.sh does: before 0.0.27, a Grant can't say where its packages are from.
+    if ([version]($version -replace '-.*') -lt [version]'0.0.27') { $grants = $grants.Replace('Grant { source: .Blood, ', 'Grant { ') }
     [IO.File]::WriteAllText("$work\workspace.blood", "Workspace {`n    members: [$members]`n    toolchain: `"$version`"`n$grants`n}`n", $utf8)
-    if ($version -eq $oldest -and (Test-Path "$repo\package.lock")) { Copy-Item "$repo\package.lock" $work }
+    $pinned = [regex]::Match((Read-Source 'workspace.blood'), 'toolchain: "([^"]*)"').Groups[1].Value
+    if ($version -eq $pinned -and (Test-Path "$repo\package.lock")) { Copy-Item "$repo\package.lock" $work }
 
     # blood-web's browser file, from the revision that the picker is built with.
     $rev = [regex]::Match((Read-Source 'packages\web\package.blood'), 'rev: "([0-9a-f]*)"').Groups[1].Value

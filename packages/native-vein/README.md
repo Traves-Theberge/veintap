@@ -19,7 +19,7 @@ Vein keeps no lines. But it numbers each view by the key in its call, and keeps 
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.26 in `~/toolchains`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
 ./scripts/blood.sh exec bash packages/native-vein/test.sh
@@ -58,7 +58,7 @@ Do this in a package for development that uses your app's package, so that what 
 
 ## Tested
 
-On 29 December 2026, with Vein `3fee6eb` and Blood 0.0.25 and 0.0.26. Vein is written for 0.0.26; on 0.0.25 it is a changed copy.
+On 30 December 2026, with Vein `3fee6eb` and Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28. Vein is written for 0.0.26; on 0.0.25 it is a changed copy.
 
 **In a real app on macOS 15**, `mac.sh` passes. A click on a text field copies the line of its `v.field`, and the app doesn't get the click. In an open sheet, Up and Return copy the line of its `v.sheet`.
 

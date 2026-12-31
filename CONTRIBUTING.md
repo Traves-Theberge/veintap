@@ -16,7 +16,7 @@ blood check
 blood lint
 ```
 
-Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scripts/blood.sh`, which works on a copy on the Linux disk. That script is for Linux and WSL; on macOS and Windows itself, run `blood` as above. It looks for Blood in `~/toolchains/blood-0.0.25`, or for the version in `BLOOD_VERSION`:
+Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scripts/blood.sh`, which works on a copy on the Linux disk. That script is for Linux and WSL; on macOS and Windows itself, run `blood` as above. It looks for Blood in `~/toolchains/blood-0.0.28`, the version that `workspace.blood` is pinned to, or for the one in `BLOOD_VERSION`. `scripts/pin.sh` turns the copy into one for that version:
 
 ```bash
 ./scripts/blood.sh test
@@ -39,7 +39,7 @@ The terminal pickers are tested in tmux:
 ./scripts/blood.sh exec bash adapters/batatui/test.sh terminal
 ```
 
-The setup of apps made with `ui` is tested with Blood's own browser example. `BLOOD_REPO` is a checkout of Blood v0.0.25:
+The setup of apps made with `ui` is tested with Blood's own browser example. `BLOOD_REPO` is a checkout of Blood v0.0.28:
 
 ```bash
 BLOOD_REPO=/path/to/blood ./scripts/blood.sh exec bash tests/ui/build.sh

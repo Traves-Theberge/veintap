@@ -29,7 +29,7 @@ An adapter turns each frame into a `Shot`, passes events to `Picker.hear`, draws
 
 ## Tested
 
-Through those adapters, with Blood 0.0.25 and 0.0.26 on Linux, and through Vein's in a real Mac app. It has no tests of its own.
+Through those adapters, with Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28 on Linux, and through Vein's in a real Mac app. It has no tests of its own.
 
 `fetch.sh` downloads a library at a fixed commit for their tests. It needs git and a network the first time, and runs nothing from the library.
 

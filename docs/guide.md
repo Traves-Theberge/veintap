@@ -147,7 +147,7 @@ vein dev
 
 Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app` again: `vein dev` sees the new files, and the open page changes in place.
 
-- **Blood:** VeinJs 0.12.11 pins Blood 0.0.24, and Veintap needs 0.0.25 or newer. Set `toolchain` in your `workspace.blood` to the version that you have, and run `blood pkg lock`. VeinJs itself needs no change for it, except its package `auth` on 0.0.26.
+- **Blood:** VeinJs 0.12.11 pins Blood 0.0.24, and Veintap needs 0.0.25 or newer. Set `toolchain` in your `workspace.blood` to the version that you have, and run `blood pkg lock`. VeinJs itself needs no change for it, except its package `auth` on 0.0.26 and newer: [the update](https://github.com/tsiresymila1/vein/pull/5) is merged, but came after VeinJs 0.14.1.
 - **Security policy:** if `config.blood` has `security()`, leave it as it is. It allows the picker, which comes from your own site.
 - **Proxy:** if `proxy.blood` answers requests, let those for `/veintap/` through.
 - **No line of their own:** `<vein.Image>`, `<vein.Field>`, pages in Markdown, React components in `.tsx` files, and `html"..."` in `.blood` files. You get the element around them.
@@ -357,7 +357,7 @@ grep -ril veintap my-site/dist
 
 **The console says that the picker did not start.** A file could not be loaded. Check in the Network tab that `veintap.js`, `veintap.wasm` and a `blood-dom` file are found, and check your content security policy. Open the page through a server, not as a `file://` address.
 
-**Blood 0.0.26 refuses an island with `service_wiring`.** It no longer lets the island's `root` call its other exports, such as `bw_open`, once a page uses the package. Blood has [fixed this](https://github.com/anomalyco/blood/pull/11148) for a version after 0.0.26. On 0.0.26, take those calls out of `root`: the exports stay in the `.wasm` without them.
+**Blood 0.0.26 refuses an island with `service_wiring`.** It no longer lets the island's `root` call its other exports, such as `bw_open`, once a page uses the package. Blood has [fixed this](https://github.com/anomalyco/blood/pull/11148) in 0.0.27. On 0.0.26, take those calls out of `root`: the exports stay in the `.wasm` without them.
 
 **The line is wrong after an edit.** The page is from before the edit. Run `veintap dev` again, build the copy again, and reload.
 

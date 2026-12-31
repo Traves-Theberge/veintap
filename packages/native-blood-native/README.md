@@ -2,7 +2,7 @@
 
 Points at the views of a [blood-native](https://github.com/erkamyaman/blood-native) app by touch and copies where they come from, also for [rubro](https://github.com/caionunespn/rubro) components. Development only.
 
-**It works in an app that blood-native's own tool builds, but not on a phone yet that we know of.** It needs [our update to blood-native](https://github.com/erkamyaman/blood-native/pull/268), which its author hasn't merged yet. We tried it on the phone that blood-native's tests imitate, and not on a real one.
+**It works in an app that blood-native's own tool builds, but not on a phone yet that we know of.** It needs [our update to blood-native](https://github.com/erkamyaman/blood-native/pull/268), which its author has merged. We tried it on the phone that blood-native's tests imitate, and not on a real one.
 
 ## What works
 
@@ -15,7 +15,7 @@ The phone reports which view was touched, and the outline is a child of that vie
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.26 in `~/toolchains`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
 ./scripts/blood.sh exec bash packages/native-blood-native/test.sh --show-output
@@ -50,7 +50,7 @@ For copies on the phone, the app needs `expo-clipboard`, as for blood-native's o
 
 ## Tested
 
-On 29 December 2026, with blood-native `9784cc1` and rubro `025ac71` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25 and with 0.0.26.
+On 30 December 2026, with blood-native `9784cc1` and rubro `025ac71` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28.
 
 In an app built with our update to blood-native, on Blood 0.0.25, 3 of 3 tests pass: the app works as before, and a touch on its button or on a text copies the line, without the app getting the touch.
 

@@ -10,7 +10,7 @@ Bloodcell draws through Blood's `ui`, but names its elements by number. The adap
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.25 or 0.0.26 in `~/toolchains`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
 ./scripts/blood.sh exec bash packages/native-bloodcell/test.sh --show-output
@@ -38,7 +38,7 @@ let text = veintap.bloodcell.clean(copied)
 
 ## Tested
 
-On 28 December 2026, with bloodcell `2111c3c` as a **changed copy**, on Linux: 10 of 10 tests pass with Blood 0.0.25 and with 0.0.26.
+On 30 December 2026, with bloodcell `2111c3c` as a **changed copy**, on Linux: 10 of 10 tests pass with Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28.
 
 | Sample | Parts that show | Picked by themselves | Under something else | Missed |
 |---|---|---|---|---|
