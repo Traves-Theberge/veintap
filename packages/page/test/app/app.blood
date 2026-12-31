@@ -57,14 +57,14 @@ fn on(mut app: App, msg: Msg, args: veintap.page.Value) -> veintap.page.Value ne
 
 @export("page_start")
 pub fn page_start() -> u64 needs { veintap.page.Page } {
-    let app = start() catch { veintap.page.Thrown { message } => { veintap.page.report(veintap.page.Thrown { message }); return 0 } }
+    let app = start() catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); return 0 } }
     std.hot.box_new(app)
 }
 
 @export("page_called")
 pub fn page_called(state: u64, id: u32, args: u32) -> u32 needs { veintap.page.Page } {
     let .Some(app) = std.hot.try_box_take<App>(state) else { return 0 }
-    let answer = on(mut app, app.callbacks.message(id), veintap.page.arguments(args)) catch { veintap.page.Thrown { message } => { veintap.page.report(veintap.page.Thrown { message }); veintap.page.NONE } }
+    let answer = on(mut app, app.callbacks.message(id), veintap.page.arguments(args)) catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); veintap.page.NONE } }
     let _ = std.hot.try_box_put<App>(state, move app)
     answer.answer()
 }

@@ -110,10 +110,10 @@ pub fn Callbacks.message<M: std.Clone>(c: Callbacks<M>, id: u32) -> M { c.messag
 /// Calls it back when that happens there.
 pub fn Value.on(v: Value, event: str, callback: Value) needs { Page } fails { Thrown } { let _ = v.call("addEventListener", [text(event), callback])? }
 
-/// Writes an error to the browser's console.
-pub fn report(thrown: Thrown) needs { Page } {
-    try { let _ = WINDOW.get("console")?.call("error", [text(thrown.message)])? } catch {
-        // A page without a console has nowhere to say it.
-        Thrown { .. } => {}
-    }
+/// Writes an error to the browser's console, and returns whether that worked.
+pub fn report(thrown: Thrown) -> bool needs { Page } {
+    try {
+        let _ = WINDOW.get("console")?.call("error", [text(thrown.message)])?
+        true
+    } catch { Thrown { .. } => false }
 }
