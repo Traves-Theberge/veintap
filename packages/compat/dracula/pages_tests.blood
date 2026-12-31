@@ -1,0 +1,15 @@
+namespace veintap.compat.dracula.pages.tests
+
+const FILE: str = "packages/compat/dracula/pages.blood"
+
+test "every component of Dracula is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for page in 0..veintap.compat.dracula.pages.CALLS.len() {
+            let b = veintap.compat.open<veintap.compat.dracula.pages.Pages, veintap.compat.dracula.pages.Msg>(veintap.compat.dracula.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit(mut report, veintap.compat.dracula.pages.CALLS[page])
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

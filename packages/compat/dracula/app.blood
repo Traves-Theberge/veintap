@@ -1,0 +1,23 @@
+/// Labels, actions, a toggle, tabs and a list of Dracula.
+namespace veintap.compat.dracula
+
+@derive(Copy, Eq)
+pub enum Msg { Save, View { ix: u64 }, Close }
+
+pub struct App { pub saves: u64 = 0 }
+
+impl ui.App<Msg> for App {
+    fn draw(_a: App, mut v: ui.View<Msg>) {
+        let p = dracula.palette(true)
+        v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(20.0) }) { mut v =>
+            dracula.label(mut v, p, "title", "Settings", .Title)
+            dracula.action(mut v, p, "save", "Save changes", .Primary, .Save)
+            dracula.notice(mut v, p, "saved", "All saved", .Success)
+            dracula.tabs(mut v, p, "view", ["List", "Board"], 0, { pick => .View { ix: pick.index } })
+            for i in 0..3 {
+                v.row_at("issue", i, ui.Box { h: .Hug }) { mut v => dracula.badge(mut v, p, "state", "Issue $i", .Info) }
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Save => a.saves += 1, _ => () } }
+}

@@ -1,0 +1,25 @@
+namespace veintap.compat.cosmospan.forms.tests
+
+const FILE: str = "packages/compat/cosmospan/forms.blood"
+
+test "a badge of cosmospan's Vein leads to its call in a loop, in each branch and in a helper" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        // The page, the start of the call, the function it is in and the boxes between it and the page.
+        let forms: Vec<(u64, str, str, u64)> = [
+            (0, "\"tag\", t, \"Tag", "draw", 1),
+            (1, "\"yes\", t, \"Yes", "draw", 0),
+            (2, "\"no\", t, \"No", "draw", 0),
+            (3, "\"same\", t, \"On", "draw", 0),
+            (4, "\"same\", t, \"Off", "draw", 0),
+            (5, "\"helped\", t, \"Helped", "draw_from_helper", 1),
+        ]
+        for form in forms {
+            let (page, args, owner, depth) = form
+            let b = veintap.compat.open<veintap.compat.cosmospan.forms.Forms, veintap.compat.cosmospan.forms.Msg>(veintap.compat.cosmospan.forms.Forms { page }, FILE, source, 900.0, 900.0)
+            b.audit_call(mut report, "cosmospan.vein_badge", "cosmospan.vein_badge(mut v, $args", owner, depth)
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

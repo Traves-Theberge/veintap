@@ -188,6 +188,8 @@ The keys and the menu are those of the web picker. What you copy names your own 
 
 For that, Veintap reads the libraries in your `package.lock` from Blood's package cache. If it says that a source is missing, run `blood pkg lock` in your app, and then `veintap dev` again.
 
+**A library with its own copy of `ui`,** such as nako-ui, or an engine of its own around it, such as pyro-swift's Vein UI, can't be set up with this command yet. [Vein UI's addition](../packages/compat/vein_ui/embed/README.md) is made by hand.
+
 **Windows opened with `ui.app.Runner`, and loops of your own,** are left as they are. The command prints what to call instead, and [veintap.overlay](../packages/overlay/README.md) shows how.
 
 The copy is a workspace, with the picker's packages in its `veintap` folder. Nothing is added to your own app.
@@ -234,11 +236,13 @@ While you pick, a web page stands still: animations stop, and a menu that shows 
 
 [![Three numbers are picked while Shift is held; the label says 3 elements, then Copied 3 elements.](../film/clips/pick-several.webp)](https://traves-theberge.github.io/veintap/guide/#pick-several)
 
-**Drag.** Draw a rectangle to copy what it covers.
+**Drag.** Draw a rectangle to copy what it covers. You see what that is before you let go. Around a group, such as a row of buttons, you get each of them. Inside a single element, you get that element.
 
 **Use the arrow keys** when the element you want is under or inside another one.
 
-**Add a comment.** Press **Enter**, type what you want changed, and press **Enter** again. The comment is copied above the source.
+**Add a comment.** Press **Enter** or **Space**, type what you want changed, and press **Enter** again. The comment is copied above the source.
+
+**Comment on several things.** Right-click the toolbar's button and choose Comment. Then click an element, type, press **Enter**, and go on with the next one until **Esc**. The number on the toolbar says how many comments you have. Click it to see them, find their elements, remove some, or press **Copy all** to copy every comment with its source.
 
 [![Comment is chosen in the menu, 'make this bigger' is typed under the picked number, and it is copied.](../film/clips/add-comment.webp)](https://traves-theberge.github.io/veintap/guide/#add-comment)
 
@@ -248,7 +252,7 @@ While you pick, a web page stands still: animations stop, and a menu that shows 
 
 **Open the source in your editor.** Press **Ctrl+O** (**⌘O**), choose Open in the menu, or click the name at the top of the menu. This needs the option `editor-url`, [below](#options).
 
-**Use the toolbar.** Its button starts and stops picking. Right-click the button to choose what a click does: copy or comment. Drag the toolbar to any edge. Its arrow folds it, and while it is folded the picker is off.
+**Use the toolbar.** Its button starts and stops picking, and lists the keys when you rest the pointer on it. Right-click the button to choose what a click does: copy or comment. Drag the toolbar to any edge. Its arrow folds it, and while it is folded the picker is off.
 
 | Key | While picking |
 |---|---|
@@ -259,7 +263,7 @@ While you pick, a web page stands still: animations stop, and a menu that shows 
 | **↑** | Go to the parent |
 | **↓** | Go back down, to the child |
 | **←** **→** | Go to the element before or after |
-| **Enter** | Write a comment |
+| **Enter** or **Space** | Write a comment |
 | **Shift** + **Enter** | Start a new line in the comment |
 | Right-click, or **Shift** + **F10** | Open the menu |
 | **Ctrl+O** or **⌘O** | Open the source in your editor, with `editor-url` |

@@ -39,14 +39,19 @@ Measured on 30 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28, with t
 | [bloodmagic](https://github.com/voidfab/bloodmagic), `bm_glass` | `7c10e4e` | as published | 9 of 9 | 5 of 5 | |
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | `58c9d4a` | as published | 2 of 2 | 6 of 6 | Charts only paint, so they lead to the app's box around them |
 | [Plasma](https://github.com/zomlit/plasma-ui) | `d4a47e9` | as published | 79 of 79 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
-| [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published on 0.0.25, changed copy on newer ones, in the sandbox, without its window loop | 63 of 64 | 7 of 7 | 3: `picture_ring`. 5: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
+| [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published on 0.0.25, changed copy on newer ones, in the sandbox, without its window loop | 63 of 64 | 7 of 7 | 3: `picture_ring`. 4: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | `0a9a5ed` | with [our update](https://github.com/Ash20pk/pulse-blood/pull/16) | no pages | 3 of 3 | |
 | [bloodcn](https://github.com/dazacode/bloodcn) | `405df53` | with [our update](https://github.com/dazacode/bloodcn/pull/2) | 147 of 147 | 6 of 6 | |
 | [TOTEMui](https://github.com/neiii/blood-totem) | `ab1b8e6` | with our updates | 46 of 46 | 6 of 6 | The 6 functions that only paint lead to the app's box around them |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | `8ed8783` | as published | 56 of 56 | 6 of 6 | |
+| [Blood Material](https://github.com/sargunv/blood-material) | `c3a970c` | as published | 176 of 177 | 18 of 18 | From Blood 0.0.26: it needs `ui.InputMask`. `clickable_surface` only draws in an app whose messages are its own `PressAction`s |
+| [Dracula](https://github.com/sinhong2011/dracula) | `40e9636` | as published | 58 of 58 | 5 of 5 | From Blood 0.0.26: it needs `ui.InputMask` |
+| [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) | `6e3c4cf` | changed copy, without its C code | 83 of 84 | 6 of 6 | From Blood 0.0.26: it needs `ui.InputMask`. `collapsible` can't be called from the `draw` of a `ui.App` (`view_escapes`), so only its sample has it |
+| [Vein](https://github.com/cosmospan/vein), by cosmospan | `8faace1` | the files that its tool copies into an app, as a package | 130 of 130 | 15 of 15 | From Blood 0.0.26: it needs `View.describe_label` |
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
-| [nako-ui](https://github.com/QuillDev/nako-ui) | `e61dc90` | with its own `ui`, in the sandbox; changed copy from 0.0.26 | 24 of 24 | 5 of 5 | `drag_window` and `window_edges` draw nothing |
-| [Vein](https://github.com/jersco/vein), by jersco | `35647d4` | with its own `ui`, in the sandbox, without the overlay | 148 of 150 | 3 of 3 | 3: `move_buttons`. 4: `toasts`. Only on Blood 0.0.25: from 0.0.26 its own `ui` doesn't build |
+| [nako-ui](https://github.com/QuillDev/nako-ui) | `805b777`; before Blood 0.0.27, `e61dc90` | with its own `ui`, in the sandbox; changed copy from 0.0.26 | 24 of 24, and what is written on a `Paper` | 6 of 6 | `drag_window` and `window_edges` draw nothing. A text on a `Paper` that comes from another variable leads to `show` |
+| [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift | `53584d2` | changed copy: its patches on Blood 0.0.26's `ui`, and [our addition](vein_ui/embed/README.md) to its engine | every kind of node | 7 of 7 | One test runs the picker in a `Tree` of the engine. A row of a `KeyedList` leads to where the list is opened. Its own hosts for Linux, macOS and Windows aren't tested |
+| [Vein](https://github.com/jersco/vein), by jersco | `35647d4` | with its own `ui`, in the sandbox, without the overlay | 149 of 150 | 3 of 3 | 3: `move_buttons`. Only on Blood 0.0.25: from 0.0.26 its own `ui` doesn't build |
 | [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |
 
@@ -67,7 +72,7 @@ HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and
 | Oxy, webview | `99cca4e` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
 | [VeinJs](https://github.com/tsiresymila1/vein) | `f0f979e` | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. From 0.0.27 this version of VeinJs doesn't build. Its package `react`, which is C, and `.tsx` components are untested |
 
-nako-ui and blood-clot have no licence file for their own code, so none of it is copied here.
+nako-ui, blood-clot and cosmospan's Vein have no licence file for their own code, so none of it is copied here.
 
 [Lyn](https://github.com/lynjsx/lyn-blood) has no test yet: it is a web framework whose `.lynb` pages
 Veintap doesn't mark yet.
@@ -86,6 +91,5 @@ Libraries with native views or a renderer of their own are tested beside their p
 3. A component that takes no key can't always be told from another one without a key. Veintap then gives every place
    that fits. The right one is among them, but it isn't always the first. With the library's source, as `veintap dev` has it, the
    component whose code draws a box with that key is the only one named.
-4. The toasts of jersco's Vein have no source: the library makes their key itself.
-5. Blood UI Kit draws open menus at the top of the window, away from the button that they belong to. Their rows have no
+4. Blood UI Kit draws open menus at the top of the window, away from the button that they belong to. Their rows have no
    source.

@@ -1,0 +1,26 @@
+/// Buttons in a card, a badge, a list and a dialog of Bloody UI.
+namespace veintap.compat.bloody
+
+@derive(Copy, Eq)
+pub enum Msg { Save, Close }
+
+pub struct App { pub saves: u64 = 0, pub is_dialog_open: bool = false }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        let t = bloodyui.Theme.dark()
+        v.stack("root", ui.Box.fill()) { mut v =>
+            v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(20.0) }) { mut v =>
+                bloodyui.card(mut v, t, "hero", "Plan", .Full) { mut v =>
+                    bloodyui.button(mut v, t, "save", "Save changes", bloodyui.ButtonOptions {}, .Save)
+                }
+                bloodyui.badge(mut v, t, "unread", "Unread", .Info)
+                for i in 0..3 {
+                    v.row_at("issue", i, ui.Box { h: .Hug }) { mut v => bloodyui.button(mut v, t, "open", "Issue $i", bloodyui.ButtonOptions {}, .Close) }
+                }
+            }
+            if a.is_dialog_open { bloodyui.dialog(mut v, t, "confirm", "Delete issue", .Close) { mut v => bloodyui.button(mut v, t, "yes", "Delete", bloodyui.ButtonOptions {}, .Save) } }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Save => a.saves += 1, _ => () } }
+}

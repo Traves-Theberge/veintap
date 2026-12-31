@@ -16,6 +16,10 @@ pub struct Candidate {
     pub depth: u32 = 0
     /// `u` the picker's own UI, `i` under `data-veintap-ignore`, `h` not visible, `r` html or body.
     pub flags: str = ""
+    /// It has text of its own or is a control, so a drag never takes it apart.
+    pub is_whole: bool = false
+    /// Its tag and first class: what makes elements beside each other a group.
+    pub kind: str = ""
 }
 
 pub fn Candidate.is_pickable(c: Candidate) -> bool {
@@ -69,6 +73,8 @@ pub enum Fact {
     Hidden
     /// What the toolbar saved on an earlier visit.
     Saved(str)
+    /// The comments from before the page was loaded again.
+    Kept(str)
     Size { name: str, size: Size }
     Scroll
     Candidates(Vec<Candidate>)
@@ -117,6 +123,10 @@ pub enum Effect {
     /// Keep the toolbar's drag going over frames.
     Capture
     Save(str)
+    /// Remember the comments until the tab is closed.
+    Keep(str)
+    /// Scroll to an element.
+    Reveal(u32)
     /// The answer to a script's question.
     Answer { id: u32, text: str }
     Timer { id: u32, ms: u32 }
@@ -228,7 +238,7 @@ pub fn Fact.decode(message: str) -> Fact {
             if !data.is_empty() {
                 for record in cut(data, RECORD) {
                     let p = cut(record, FIELD)
-                    out.push(Candidate { id: u32_at(p, 0), rect: rect_at(p, 1), depth: u32_at(p, 5), flags: text_at(p, 6) })
+                    out.push(Candidate { id: u32_at(p, 0), rect: rect_at(p, 1), depth: u32_at(p, 5), flags: text_at(p, 6), is_whole: text_at(p, 7) == "1", kind: text_at(p, 8) })
                 }
             }
             Fact.Candidates(move out)
@@ -255,6 +265,7 @@ pub fn Fact.decode(message: str) -> Fact {
             }
             Fact.Boxes(move out)
         }
+        "kept" => Fact.Kept(data),
         "copied" => Fact.Copied(data == "1"),
         "openfailed" => Fact.OpenFailed,
         "activate" => Fact.Activate(if data == "comment" { .Comment } else { .Copy }),
@@ -293,6 +304,8 @@ pub fn Effect.encode(e: Effect) -> Option<str> {
         .Focus(selector) => .Some("focus $selector"),
         .Restore => .Some("restore "),
         .Capture => .Some("capture "),
+        .Keep(text) => .Some("keep $text"),
+        .Reveal(id) => .Some("reveal $id"),
         .Answer { id, text } => .Some("answer $id $text"),
         .Save(_) | .Timer { .. } => .None,
     }

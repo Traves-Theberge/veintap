@@ -208,3 +208,13 @@ test "the icon points at the pointer and turns the short way" {
     assert b.turn == -45
     assert turn_to(170, -170) == 190 && turn_to(-170, 170) == -190 && turn_to(725, 0) == 720
 }
+
+test "the tooltip lists what can be done, with what the button does first" {
+    let p = Picker {}
+    assert p.tips()[0].what == "Copy an element" && p.tips()[1].how == [Step.Cap("Enter"), Step.Say("or"), Step.Cap("Space")] && p.tips().len() == 5
+    p.bar.action = .Comment
+    p.is_mac = true
+    p.editor_url = "vscode://file/{file}"
+    assert p.tips()[0].what == "Comment on an element" && p.tips()[1].how == [Step.Say("Hold"), Step.Cap("⌘"), Step.Cap("C")]
+    assert p.tips().any({ t => t.what == "Open the source" && t.how == [Step.Cap("⌘"), Step.Cap("O")] })
+}

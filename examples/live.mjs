@@ -29,7 +29,7 @@ const drive = async (name) => {
     console.log(isRight ? "ok  " : "FAIL", `${name}: ${what}`, isRight ? "" : `\n       ${seen || "nothing was copied"}`);
   };
   const own = readLines(`examples/${name}/app.blood`), files = [[`examples/${name}/app.blood`, own]];
-  if (!own.some((line) => line.startsWith("enum Msg"))) files.push(["examples/shared.blood", readLines("examples/shared.blood")]);
+  if (!own.some((line) => line.startsWith("struct Model"))) files.push(["examples/shared.blood", readLines("examples/shared.blood")]);
   // The app's own file goes first: it leaves out the shared sections that it draws itself.
   const linesWith = (snippet) => files.map(([file, lines]) => lines.flatMap((line, index) => (line.includes(snippet) ? [[file, index + 1]] : []))).find((found) => found.length) ?? [];
   const leadsTo = (copy, snippet) => {
@@ -60,10 +60,10 @@ const drive = async (name) => {
     const pick = async (text) => { const copy = await sample.pickText(text); await sleep(NOTICE_MS); return copy; };
     const names = (copy, text) => copy.split("\n")[0].includes(`"${text}"`);
     const button = await pick(look.button);
-    check("a button gives its kind", /^\[<[\w.]*(button|action)/i.test(button) || /role="button"/.test(button), button, 1);
+    check("a button gives its kind", /^\[<[\w.]*(button|action)/i.test(button) || (look.isTouchTaller && /^\[<[^>]*> inside <[\w.]*button "/.test(button)) || /role="button"/.test(button), button, 1);
     check("a button gives its text", names(button, look.button), button, 2);
     check("a button gives its line", leadsTo(button, `"${look.button}"`), button, 6);
-    check("a button gives its role or key", /(role|key)="/.test(button), button, 3);
+    check("a button gives its role or key", /(role|key)="/.test(button) || (look.isTouchTaller && /^\[<[^>]*> inside <[\w.]*button "\w+">/.test(button)), button, 3);
     check("a button gives the calls around it", button.split("\n").filter((line) => /^ +in \S+ .*\(at /.test(line)).length >= 2, button, 7);
     const disabled = await pick(look.disabled);
     check("a disabled button says so", /\sdisabled[ >]/.test(disabled.split("\n")[0]), disabled, 4);
@@ -71,8 +71,8 @@ const drive = async (name) => {
     check("a checkbox says whether it's checked", /\s(un)?checked[ >]|\s(on|off)[ >]/.test(checked.split("\n")[0]), checked, 4);
     const tab = look.tab && (await pick(look.tab));
     if (look.tab) check("a tab says that it's selected", /\sselected[ >]/.test(tab.split("\n")[0]), tab, 4);
-    const inside = await pick(look.inComponent);
-    check("a text in a component is picked alone, with its component", names(inside, look.inComponent) && /inside <|<[\w]+\.[\w.]+ /.test(inside.split("\n")[0]), inside, 5);
+    const inside = look.inComponent && (await pick(look.inComponent));
+    if (look.inComponent) check("a text in a component is picked alone, with its component", names(inside, look.inComponent) && /inside <|<[\w]+\.[\w.]+ /.test(inside.split("\n")[0]), inside, 5);
     const innermost = await pick(look.innermost);
     check("the innermost text is picked, with the cards around it", names(innermost, look.innermost) && leadsTo(innermost, `"${look.innermost}"`) && innermost.split("\n").length > 2, innermost, 7);
     const cell = await pick(look.cell);
@@ -93,7 +93,7 @@ const drive = async (name) => {
       return [x + Math.min(w / 2, 60), y + h / 2];
     };
     const field = await sample.pickAt(...(await fieldSpot()));
-    check("a field gives its kind and placeholder or name", /^\[<(field|[\w.]*(field|input))/.test(field) && /^\[<[\w.]+ "|placeholder|label|name|key=/.test(field), field, 3);
+    check("a field gives its kind and placeholder or name", /^\[<(field|[\w.]*(field|input|entry))/.test(field) && /^\[<[\w.]+ "|placeholder|label|name|key=/.test(field), field, 3);
   });
 
   const app = part("app", async (sample) => {
@@ -167,8 +167,12 @@ const drive = async (name) => {
   const align = (scale) => part(`outline at scale ${scale}`, async (sample) => {
     const { page } = sample, { x, y } = await sample.reveal(look.button);
     // The browser puts the canvas itself on a whole device pixel, the app and the outline together.
-    const control = (await sample.frame()).controls.map(({ rect }) => rect).find(([left, top, w, h]) => left <= x + 1 && top <= y + 1 && left + w > x && top + h > y);
-    if (!control) throw Error("the button isn't among the controls");
+    const { controls, quads } = await sample.frame(), touch = controls.map(({ rect }) => rect).find(([left, top, w, h]) => left <= x + 1 && top <= y + 1 && left + w > x && top + h > y);
+    if (!touch) throw Error("the button isn't among the controls");
+    // The outline belongs on what the button paints, where that is lower than what takes a touch.
+    const paint = look.isTouchTaller && quads.find((quad) => Math.abs(quad.x - touch[0]) < 0.5 && Math.abs(quad.w - touch[2]) < 0.5 && quad.y > touch[1] && quad.y <= y && quad.y + quad.h > y && quad.y + quad.h < touch[1] + touch[3]);
+    if (look.isTouchTaller && !paint) throw Error("the button paints as much as it takes touches on");
+    const control = paint ? [paint.x, paint.y, paint.w, paint.h] : touch;
     const onPixel = (value) => Math.round(value * scale) / scale, [left, top, w, h] = [control[0] + onPixel(sample.box.x), control[1] + onPixel(sample.box.y), control[2], control[3]], pad = 8, whole = (value) => 4 * Math.floor(value / 4); // Four px are whole device pixels at every scale here.
     const clip = { x: whole(left) - pad, y: whole(top) - pad, width: whole(w) + 2 * pad + 8, height: whole(h / 2) + pad + 8 }, box = [left - clip.x, top - clip.y, left + w - clip.x, top + h / 2 - clip.y].map((value) => value * scale);
     await sample.start(); await sample.move(700, 560); await sleep(500);

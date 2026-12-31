@@ -106,15 +106,15 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web), [blood-clot](https://github.com/ChandlerBaskins/blood-clot), [VeinJs](https://github.com/tsiresymila1/vein) | Web pages | **Works** |
 | [Oxy](https://github.com/mysbryce/oxy)'s web pages | Web pages | Tested |
-| `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [PoraUI](https://github.com/Porabuild/PoraUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts), [Harmo](https://github.com/windrunner21/harmo-blood) | Canvas and native windows | **Works** |
-| [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/zomlit/plasma-ui), [nako-ui](https://github.com/QuillDev/nako-ui) | Canvas and native windows | Tested |
+| `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [PoraUI](https://github.com/Porabuild/PoraUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts), [Harmo](https://github.com/windrunner21/harmo-blood), [Blood Material](https://github.com/sargunv/blood-material), [Dracula](https://github.com/sinhong2011/dracula), [Bloody UI](https://github.com/hackrlabsinc/bloody-ui), [Vein by cosmospan](https://github.com/cosmospan/vein) | Canvas and native windows | **Works** |
+| [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/zomlit/plasma-ui), [nako-ui](https://github.com/QuillDev/nako-ui) with [Nako Native](https://github.com/QuillDev/nako-native)'s papers, [Vein UI by pyro-swift](https://github.com/pyro-swift/vein-ui) | Canvas and native windows | Tested |
 | `tui`, [batatui](https://github.com/orhun/batatui), [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | Terminals | **Works** |
 | [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell), [Vein by atresnjo](https://github.com/atresnjo/vein) | Phones and native views | In progress |
 
 - **Works**: you can use it today.
-- **Tested**: it passes our tests, but something is still missing. For most of them that is an update for newer Blood that their authors haven't merged yet.
+- **Tested**: it passes our tests, but something is still missing. For most of them that is an update for newer Blood that their authors haven't merged yet. nako-ui and Vein UI bring their own `ui`, which `veintap dev` can't set up yet.
 
-Picking in `ui` apps is tested in Chrome, in windows without a screen, and in a window on a screen of Linux (X11 and Wayland), macOS and Windows. [Nine sample apps](examples/README.md) show it, one for each library.
+Picking in `ui` apps is tested in Chrome, in windows without a screen, and in a window on a screen of Linux (X11 and Wayland), macOS and Windows. [Fifteen sample apps](examples/README.md) show it, one for each library.
 
 [Every library we know of](docs/libraries.md) has its status there. **Is yours missing, or is there something in it that you can't pick?** Please [open an issue](https://github.com/Traves-Theberge/veintap/issues/new?template=library.yml). If you make a UI library for Blood, we would love to hear from you.
 

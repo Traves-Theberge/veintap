@@ -1,0 +1,77 @@
+namespace veintap.compat.cosmospan.pages.tests
+
+const FILE: str = "packages/compat/cosmospan/pages.blood"
+
+/// The components are shared out over several tests, because a test may take 30 seconds.
+fn audit(from: u64, to: u64) -> veintap.compat.Report needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let source = std.sys.Fs.read_text(FILE)?
+    let report = veintap.compat.Report {}
+    for page in from..std.num.min(to, veintap.compat.cosmospan.pages.CALLS.len()) {
+        let b = veintap.compat.open<veintap.compat.cosmospan.pages.Pages, veintap.compat.cosmospan.pages.Msg>(veintap.compat.cosmospan.pages.Pages { page }, FILE, source, 900.0, 900.0)
+        b.audit(mut report, veintap.compat.cosmospan.pages.CALLS[page])
+    }
+    report
+}
+
+test "every component of cosmospan's Vein is named, wherever it is picked: 0 to 14" {
+    provide { std.sys.Host } {
+        let report = audit(0, 15)?
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "every component of cosmospan's Vein is named, wherever it is picked: 15 to 29" {
+    provide { std.sys.Host } {
+        let report = audit(15, 30)?
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "every component of cosmospan's Vein is named, wherever it is picked: 30 to 44" {
+    provide { std.sys.Host } {
+        let report = audit(30, 45)?
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "every component of cosmospan's Vein is named, wherever it is picked: 45 to 59" {
+    provide { std.sys.Host } {
+        let report = audit(45, 60)?
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "every component of cosmospan's Vein is named, wherever it is picked: 60 to 74" {
+    provide { std.sys.Host } {
+        let report = audit(60, 75)?
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "every component of cosmospan's Vein is named, wherever it is picked: 75 to 89" {
+    provide { std.sys.Host } {
+        let report = audit(75, 90)?
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "every component of cosmospan's Vein is named, wherever it is picked: 90 to 104" {
+    provide { std.sys.Host } {
+        let report = audit(90, 105)?
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "every component of cosmospan's Vein is named, wherever it is picked: 105 to 119" {
+    provide { std.sys.Host } {
+        let report = audit(105, 120)?
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}
+
+test "every component of cosmospan's Vein is named, wherever it is picked: 120 to 129" {
+    provide { std.sys.Host } {
+        let report = audit(120, 130)?
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

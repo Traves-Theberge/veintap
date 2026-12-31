@@ -1,0 +1,17 @@
+/// Vein UI, by pyro-swift: an engine that an app hands a tree of nodes. MIT licence.
+Package {
+    name: "veintap.compat.vein_ui"
+    version: "0.1.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.compat" }
+        Dep { name: "veintap" }
+        Dep { name: "veintap.index" }
+        Dep { name: "veintap.overlay", allow_ffi: true }
+        Dep { name: "vein_ui_engine", allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.authority" }
+        Dep { name: "ui.web", source: .Blood, allow_ffi: true }
+    ]
+}

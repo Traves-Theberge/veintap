@@ -1,0 +1,40 @@
+/// The ways an app can call a component of cosmospan's Vein, one to a page. `forms_tests.blood` picks each.
+namespace veintap.compat.cosmospan.forms
+
+@derive(Copy, Eq)
+pub enum Msg { Go }
+
+pub struct Forms { pub page: u64 }
+
+fn draw_from_helper(mut v: ui.View<Msg>) {
+    let t = cosmospan.VeinTheme {}
+    cosmospan.vein_badge(mut v, "helped", t, "Helped", .Ok)
+}
+
+impl ui.App<Msg> for Forms {
+    fn draw(a: Forms, mut v: ui.View<Msg>) {
+        let t = cosmospan.VeinTheme {}
+        v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { mut v =>
+            match a.page {
+                0 => for i in 0..3 {
+                    v.row_at("line", i, ui.Box { h: .Hug }) { mut v => cosmospan.vein_badge(mut v, "tag", t, "Tag $i", .Ok) }
+                }
+                1 | 2 => if a.page == 1 {
+                    cosmospan.vein_badge(mut v, "yes", t, "Yes", .Ok)
+                } else {
+                    cosmospan.vein_badge(mut v, "no", t, "No", .Ok)
+                }
+                3 | 4 => if a.page == 3 {
+                    cosmospan.vein_badge(mut v, "same", t, "On", .Ok)
+                } else {
+                    cosmospan.vein_badge(mut v, "same", t, "Off", .Ok)
+                }
+                _ => {
+                    v.col("left", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                    v.col("right", ui.Box { h: .Hug }) { mut v => draw_from_helper(mut v) }
+                }
+            }
+        }
+    }
+    fn on(mut _a: Forms, _msg: Msg, mut _cmds: ui.Cmds<Msg>) {}
+}

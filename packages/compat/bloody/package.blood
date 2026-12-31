@@ -1,0 +1,12 @@
+/// Bloody UI, by hackrlabsinc, without its C code: copy.sh takes that out.
+Package {
+    name: "veintap.compat.bloody"
+    version: "0.1.0"
+    caps: [.Clock]
+    test_caps: [.Fs]
+    deps: [
+        Dep { name: "veintap.compat" }
+        Dep { name: "bloodyui", caps: [.Clock], allow_ffi: true }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

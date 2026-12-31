@@ -1,0 +1,15 @@
+namespace veintap.compat.bloody.pages.tests
+
+const FILE: str = "packages/compat/bloody/pages.blood"
+
+test "every component of Bloody UI is named, wherever it is picked" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(FILE)?
+        let report = veintap.compat.Report {}
+        for page in 0..veintap.compat.bloody.pages.CALLS.len() {
+            let b = veintap.compat.open<veintap.compat.bloody.pages.Pages, veintap.compat.bloody.pages.Msg>(veintap.compat.bloody.pages.Pages { page }, FILE, source, 900.0, 900.0)
+            b.audit(mut report, veintap.compat.bloody.pages.CALLS[page])
+        }
+        std.test.assert_eq(report.text(), report.wrong, 0)
+    }
+}

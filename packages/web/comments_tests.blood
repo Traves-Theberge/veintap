@@ -1,0 +1,139 @@
+namespace veintap.web
+
+/// Picks the element with a click and comments on it, up to the copy.
+priv fn remark(mut p: Picker, id: u32, text: str) -> Vec<Effect> {
+    let at = Point { x: id.to_i64() * 20, y: 15 }
+    let _ = give(mut p, .Down { at, button: 0, ui: false })
+    let _ = give(mut p, .Up { at, shift: false })
+    let _ = give(mut p, .Candidates([cand(id)]))
+    let _ = give(mut p, .Elements([el(id)]))
+    assert p.mode == .Commenting
+    let _ = tell(mut p, .Typed, text)
+    let _ = tell(mut p, .Send, "")
+    let _ = give(mut p, .Elements([el(id)]))
+    give(mut p, .Copied(true))
+}
+
+priv fn commenting() -> Picker {
+    let p = Picker {}
+    let _ = give(mut p, .View { w: 1000, h: 800 })
+    let _ = give(mut p, .Activate(.Comment))
+    p
+}
+
+priv fn saved_in(out: Vec<Effect>) -> str {
+    for e in out { if e is .Keep(text) { return text.clone() } }
+    "none"
+}
+
+test "picking to comment goes on until Escape, and every comment is kept" {
+    let p = commenting()
+    let out = remark(mut p, 1, "Bigger")
+    assert p.mode == .Picking && !out.contains(Effect.Hold(false)) && p.comments.list.len() == 1
+    let _ = remark(mut p, 2, "Red")
+    assert p.comments.list.len() == 2 && p.comments.list[1].text == "Red" && p.comments.list[1].picked[0].id == 2
+    assert press(mut p, "Escape", 0).contains(Effect.Hold(false))
+    assert p.mode == .Idle && p.comments.list.len() == 2
+}
+
+test "a comment after an ordinary pick is kept too, and ends picking as before" {
+    let p = active()
+    hover(mut p, 1)
+    let _ = press(mut p, "Enter", 0)
+    let _ = tell(mut p, .Typed, "Bigger")
+    let _ = tell(mut p, .Send, "")
+    let _ = give(mut p, .Elements([el(1)]))
+    assert give(mut p, .Copied(true)).contains(Effect.Hold(false))
+    assert p.mode == .Idle && p.comments.list.len() == 1
+}
+
+test "without words, or when the copy fails, nothing is kept" {
+    let p = commenting()
+    let _ = remark(mut p, 1, "  ")
+    assert p.comments.list.is_empty()
+    let q = active()
+    hover(mut q, 1)
+    let _ = press(mut q, "Enter", 0)
+    let _ = tell(mut q, .Typed, "Bigger")
+    let _ = tell(mut q, .Send, "")
+    let _ = give(mut q, .Elements([el(1)]))
+    let _ = give(mut q, .Copied(false))
+    assert q.comments.list.is_empty() && q.comment == "Bigger"
+}
+
+test "one copy takes them all, each above its own element, and the events tell which" {
+    let p = commenting()
+    let _ = remark(mut p, 1, "Bigger")
+    let seen = p.seen()
+    let _ = remark(mut p, 2, "Red")
+    let record: str = "2\u{1c}a.blood\u{1c}2\u{1c}1\u{1c}p"
+    assert tell(mut p, .CopyComments, "").is_empty()
+    let _ = tell(mut p, .Comments, "")
+    assert p.mode == .Idle && p.comments.is_open
+    let out = tell(mut p, .CopyComments, "")
+    std.test.assert_eq("text", copied_text(out), "Bigger\n\n${el(1).reference(3)}\n\nRed\n\n${el(2).reference(3)}")
+    seen = p.seen()
+    let _ = give(mut p, .Copied(true))
+    let news = p.news(seen)
+    assert news.len() == 1 && news[0].starts_with("copied\u{1e}1") && news[0].ends_with("\u{1f}Red\u{1e}$record")
+    assert p.comments.all == .Copied && p.comments.list.len() == 2
+}
+
+test "a comment is pointed out where its element is now, removed alone, and all go after a second press" {
+    let p = commenting()
+    let _ = remark(mut p, 1, "Bigger")
+    let _ = remark(mut p, 2, "Red")
+    let _ = tell(mut p, .Comments, "")
+    let id = p.comments.list[0].id
+    let _ = tell(mut p, .PointComment(id), "")
+    assert p.followed() == [1u32] && p.comments.pointed_at()[0].exact.w == 0
+    let _ = give(mut p, .Boxes([Moved { id: 1, alive: true, exact: Rect { x: 500, y: 500, w: 900, h: 900 } }]))
+    assert p.comments.pointed_at()[0].exact.x == 500
+    assert tell(mut p, .ShowComment(id), "").contains(Effect.Reveal(1))
+    assert saved_in(tell(mut p, .RemoveComment(id), "")).starts_with("2\n")
+    assert p.comments.list.len() == 1 && p.comments.is_open
+    let _ = tell(mut p, .ClearComments, "")
+    assert p.comments.list.len() == 1
+    std.test.assert_eq("saved", saved_in(tell(mut p, .ClearComments, "")), "\n")
+    assert p.comments.list.is_empty() && !p.comments.is_open
+}
+
+test "the comments come back after the page was loaded again" {
+    let p = commenting()
+    let _ = remark(mut p, 1, "Bigger\nand \u{1f}red")
+    let saved = saved_in(remark(mut p, 2, "Red"))
+    let q = Picker {}
+    let _ = give(mut q, Fact.decode("kept\n$saved"))
+    assert q.comments.list.len() == 2 && q.comments.list[0].text == "Bigger\nand  red"
+    std.test.assert_eq("text", q.comments.text(), p.comments.text())
+    assert q.comments.list[1].picked[0].id == 2 && q.comments.list[1].picked[0].label() == el(2).label()
+    let r = Picker {}
+    for odd in ["", "\n", "1\nx", "1\n\u{1f}\u{1f}\u{1f}"] { let _ = give(mut r, .Kept(odd.clone())) }
+    assert r.comments.list.is_empty()
+}
+
+test "Escape, a click on the page and picking close the list" {
+    let p = commenting()
+    let _ = remark(mut p, 1, "Bigger")
+    let _ = tell(mut p, .Comments, "")
+    assert press(mut p, "Escape", 0).contains(Effect.Eat) && !p.comments.is_open
+    let _ = tell(mut p, .Comments, "")
+    let _ = give(mut p, .Down { at: Point { x: 5, y: 5 }, button: 0, ui: false })
+    assert !p.comments.is_open
+    let _ = tell(mut p, .Comments, "")
+    let _ = give(mut p, .Activate(.Copy))
+    assert !p.comments.is_open && p.mode == .Picking
+}
+
+test "Space opens a comment like Enter, and types nothing while it is still down" {
+    let p = active()
+    assert !press(mut p, " ", 0).contains(Effect.Focus("#comment"))
+    hover(mut p, 1)
+    let held = Key { key: " ", repeat: true, place: .Ui }
+    assert give(mut p, .Key(held.clone())) == [Effect.Eat] && p.mode == .Picking
+    // The toolbar's button keeps the focus after a click on it.
+    let out = give(mut p, .Key(Key { key: " ", place: .Ui }))
+    assert out.contains(Effect.Eat) && out.contains(Effect.Focus("#comment")) && p.mode == .Commenting
+    assert give(mut p, .Key(held)) == [Effect.Eat]
+    assert give(mut p, .Key(Key { key: " ", place: .Ui })).is_empty()
+}

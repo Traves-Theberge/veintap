@@ -14,6 +14,7 @@ priv const OFF_SCREEN: i64 = -9999
 priv const SELECT_ICON: str = "M20.8977 4.02356L21.8277 4.39121C22.3784 2.99813 21.0382 1.60206 19.6238 2.09546L3.47334 7.72936C1.38661 8.45728 1.49021 11.443 3.6224 12.0245L10.1289 13.799L11.2331 19.8724C11.638 22.0991 14.7072 22.4019 15.5393 20.2972L21.8277 4.39121L20.8977 4.02356Z"
 priv const CHEVRON_ICON: str = "M9.29289 16.7071C8.90237 16.3166 8.90237 15.6834 9.29289 15.2929L12.5858 12L9.29289 8.70711C8.90237 8.31658 8.90237 7.68342 9.29289 7.29289C9.68342 6.90237 10.3166 6.90237 10.7071 7.29289L14.7071 11.2929C14.8946 11.4804 15 11.7348 15 12C15 12.2652 14.8946 12.5196 14.7071 12.7071L10.7071 16.7071C10.3166 17.0976 9.68342 17.0976 9.29289 16.7071Z"
 priv const MORE_ICON: str = "M7.5 12C7.5 13.3807 6.38071 14.5 5 14.5C3.61929 14.5 2.5 13.3807 2.5 12C2.5 10.6193 3.61929 9.5 5 9.5C6.38071 9.5 7.5 10.6193 7.5 12ZM14.5 12C14.5 13.3807 13.3807 14.5 12 14.5C10.6193 14.5 9.5 13.3807 9.5 12C9.5 10.6193 10.6193 9.5 12 9.5C13.3807 9.5 14.5 10.6193 14.5 12ZM19 14.5C20.3807 14.5 21.5 13.3807 21.5 12C21.5 10.6193 20.3807 9.5 19 9.5C17.6193 9.5 16.5 10.6193 16.5 12C16.5 13.3807 17.6193 14.5 19 14.5Z"
+priv const CLOSE_ICON: str = "M5.3 5.3a1 1 0 0 1 1.4 0L12 10.6l5.3-5.3a1 1 0 1 1 1.4 1.4L13.4 12l5.3 5.3a1 1 0 0 1-1.4 1.4L12 13.4l-5.3 5.3a1 1 0 0 1-1.4-1.4L10.6 12 5.3 6.7a1 1 0 0 1 0-1.4Z"
 priv const SEND_ICON: str = "M19.2929 12.7071C19.6834 13.0976 20.3166 13.0976 20.7071 12.7071C21.0976 12.3166 21.0976 11.6834 20.7071 11.2929L12.7071 3.29289C12.5196 3.10536 12.2652 3 12 3C11.7348 3 11.4804 3.10536 11.2929 3.29289L3.29289 11.2929C2.90237 11.6834 2.90237 12.3166 3.29289 12.7071C3.68342 13.0976 4.31658 13.0976 4.70711 12.7071L11 6.41421L11 20C11 20.5523 11.4477 21 12 21C12.5523 21 13 20.5523 13 20L13 6.41422L19.2929 12.7071Z"
 priv const RETURN_ICON: str = "M10.7071 21.2071C10.3166 21.5976 9.68342 21.5976 9.29289 21.2071L3.29289 15.2071C2.90237 14.8166 2.90237 14.1834 3.29289 13.7929L9.29289 7.79289C9.68342 7.40237 10.3166 7.40237 10.7071 7.79289C11.0976 8.18342 11.0976 8.81658 10.7071 9.20711L6.41421 13.5H16C16.5523 13.5 17 13.0523 17 12.5V3.5C17 2.94772 17.4477 2.5 18 2.5C18.5523 2.5 19 2.94772 19 3.5V12.5C19 14.1569 17.6569 15.5 16 15.5H6.41421L10.7071 19.7929C11.0976 20.1834 11.0976 20.8166 10.7071 21.2071Z"
 priv const RETRY_ICON: str = "M7 2C4.23858 2 2 4.23858 2 7V15C2 17.7614 4.23858 20 7 20H8C8.55228 20 9 19.5523 9 19C9 18.4477 8.55228 18 8 18H7C5.34315 18 4 16.6569 4 15V7C4 5.34315 5.34315 4 7 4H17C18.6569 4 20 5.34315 20 7V15C20 16.6569 18.6569 18 17 18H14.4142L16.2071 16.2071C16.5976 15.8166 16.5976 15.1834 16.2071 14.7929C15.8166 14.4024 15.1834 14.4024 14.7929 14.7929L11.2929 18.2929C11.197 18.3888 11.1247 18.4993 11.0759 18.6172C11.027 18.7351 11 18.8644 11 19C11 19.2728 11.1093 19.5201 11.2864 19.7005C11.2889 19.7031 11.2914 19.7056 11.2939 19.7081L14.7929 23.2071C15.1834 23.5976 15.8166 23.5976 16.2071 23.2071C16.5976 22.8166 16.5976 22.1834 16.2071 21.7929L14.4142 20H17C19.7614 20 22 17.7614 22 15V7C22 4.23858 19.7614 2 17 2H7Z"
@@ -91,14 +92,16 @@ priv fn Picker.held(p: Picker) -> (Rect, Rect) {
     match p.anchor() { .Some(e) => (e.rect, e.exact), .None => (p.drag, Rect {}) }
 }
 
+priv fn Picker.aimed(p: Picker) -> Point { if p.notice is .Some(n) { n.aim } else { p.aim } }
+
 priv fn Picker.label_at(p: Picker) -> Spot {
     let (r, _) = p.held()
-    label_spot(r, .Some(point_in(r, p.aim).x), p.label_size, p.view)
+    label_spot(r, .Some(point_in(r, p.aimed()).x), p.label_size, p.view)
 }
 
 priv fn Picker.menu_place(p: Picker) -> Spot {
     let (r, _) = p.held()
-    menu_spot(r, point_in(r, p.aim), p.menu_size, p.view)
+    menu_spot(r, point_in(r, p.aimed()), p.menu_size, p.view)
 }
 
 /// The menu's place, or else the label's; empty until its size is known.
@@ -124,7 +127,7 @@ priv fn Picker.push_flow(p: Picker, name: str, mut out: Vec<(str, str, str)>) {
 priv fn Picker.arrow_at(p: Picker, s: Spot, w: i64, margin: i64) -> str {
     let (r, exact) = p.held()
     if exact.w == 0 { return "${s.arrow}px" }
-    let tip = exact.x + exact.w * p.aim.x / RATIO_ONE
+    let tip = exact.x + exact.w * p.aimed().x / RATIO_ONE
     let left = s.x * 100 + exact.x - r.x * 100
     "${px(within(tip - left, margin * 100, (w - margin) * 100))}px"
 }
@@ -144,6 +147,8 @@ pub fn floats(p: Picker) -> Vec<(str, Size)> {
     if p.label_kind() is .Some(_) { out.push(("label", p.label_size)) }
     if p.mode == .Menu { out.push(("menu", p.menu_size)) }
     if p.bar.menu != .Shut { out.push(("barmenu", p.bar_menu_size)) }
+    if p.has_tip() { out.push(("tip", p.tip_size)) }
+    if p.comments.is_open { out.push(("notes", p.comments.size)) }
     out
 }
 
@@ -180,6 +185,14 @@ pub fn styles(p: Picker) -> Vec<(str, str, str)> {
     if p.bar.menu != .Shut {
         let m = p.bar.menu_spot(p.bar_menu_size, p.view)
         out.push(("#barmenu", "translate", "${m.x}px ${m.y}px"))
+    }
+    if p.has_tip() {
+        let m = p.bar.menu_spot(p.tip_size, p.view)
+        out.push(("#tip", "translate", "${m.x}px ${m.y}px"))
+    }
+    if p.comments.is_open {
+        let m = p.bar.menu_spot(p.comments.size, p.view)
+        out.push(("#notes", "translate", "${m.x}px ${m.y}px"))
     }
     out
 }
@@ -265,7 +278,15 @@ priv fn draw_outlines(p: Picker, mut v: web.View<Msg>) {
         v.key("outlines")
         v.class("outlines")
         v.aria_hidden()
-        if p.mode == .Dragging { draw_drag(mut v, p.drag); return }
+        if p.mode == .Dragging {
+            draw_drag(mut v, p.drag)
+            for c in p.inside {
+                let exact = Rect { x: c.rect.x * 100, y: c.rect.y * 100, w: c.rect.w * 100, h: c.rect.h * 100 }
+                v.svg_g { v => v.key("inside-${c.id}"); v.class("inside"); draw_box(mut v, "line", exact, 0, 0); draw_rings(mut v, exact, 0) }
+            }
+            return
+        }
+        for e in p.comments.pointed_at() { v.svg_g { v => v.key("noted-${e.id}"); v.class("set"); draw_outline(mut v, e) } }
         if p.notice is .Some(n) && n.can_retry && !p.is_active() {
             for e in n.picked { v.svg_g { v => v.key("set-${e.id}"); v.class("set"); draw_outline(mut v, e) } }
             return
@@ -273,7 +294,8 @@ priv fn draw_outlines(p: Picker, mut v: web.View<Msg>) {
         if p.notice is .Some(n) && n.ok {
             let class = if p.label_at().is_above { "drain up" } else { "drain" }
             for e in n.picked { v.svg_g { v => v.key("done-${e.id}"); v.class(class); draw_outline(mut v, e); draw_box(mut v, "flood", e.exact, e.corner, 0) } }
-            return
+            // Picking may go on, and shows the next element meanwhile.
+            if !p.is_active() { return }
         }
         for e in p.selected { v.svg_g { v => v.key("set-${e.id}"); v.class("set"); draw_outline(mut v, e) } }
         if p.target is .Some(t) && index_of(p.selected, t.id) is .None {
@@ -592,6 +614,132 @@ priv fn draw_bar_menu(p: Picker, mut v: web.View<Msg>) {
     }
 }
 
+priv fn draw_note(mut v: web.View<Msg>, c: Comment) {
+    let n = c.picked.len()
+    let what: str = if n == 1 { let (owner, tag) = c.picked[0].label(); "$owner$tag" } else { "$n elements" }
+    v.li { v =>
+        v.key("note-${c.id}")
+        v.class("note")
+        v.on_pointer_enter(.PointComment(c.id))
+        v.on_pointer_leave(.PointComment(0))
+        v.button { v =>
+            v.type_attr("button")
+            v.class("says")
+            v.on_click(.ShowComment(c.id))
+            v.span { v => v.class("words"); v.attr("dir", "auto"); v.text(c.text) }
+            v.span { v => v.class("tag"); v.text(what) }
+        }
+        v.button { v =>
+            v.type_attr("button")
+            v.class("remove")
+            v.aria_label("Remove comment: ${shorten(tidy(c.text), 60)}")
+            v.on_click(.RemoveComment(c.id))
+            draw_icon(mut v, 10, CLOSE_ICON)
+        }
+    }
+}
+
+/// The kept comments, beside the toolbar.
+priv fn draw_comments(p: Picker, mut v: web.View<Msg>) {
+    if !p.comments.is_open || !p.has_toolbar { return }
+    let title = counted(p.comments.list.len())
+    v.div { v =>
+        v.key("notes")
+        v.id("notes")
+        v.class("menu pop from-${p.bar.edge.name()}")
+        v.role("dialog")
+        v.tabindex("-1")
+        v.aria_label(title)
+        v.div { v =>
+            v.class("panel")
+            v.span { v => v.class("skin") }
+            v.div { v => v.class("line top"); v.span { v => v.class("where"); v.text(title) } }
+            v.ul { v => v.class("notes"); for c in p.comments.list { draw_note(mut v, c) } }
+            v.div { v =>
+                v.class("below row")
+                draw_chip(mut v, Chip { id: "clear", text: if p.comments.is_clearing { "Really clear?" } else { "Clear all" }, is_danger: p.comments.is_clearing }, .ClearComments)
+                let text: str = match p.comments.all { .Ready => "Copy all", .Copying => "Copying…", .Copied => "Copied", .Failed => "Couldn't copy" }
+                draw_chip(mut v, Chip { id: "copyall", text }, .CopyComments)
+            }
+        }
+    }
+}
+
+/// How many comments are kept, on the toolbar's corner. It opens their list.
+priv fn draw_count(p: Picker, mut v: web.View<Msg>) {
+    let n = p.comments.list.len()
+    if n == 0 || p.bar.is_folded { return }
+    v.button { v =>
+        v.key("count")
+        v.id("count")
+        v.type_attr("button")
+        v.aria_label("Open comments ($n)")
+        v.aria("haspopup", "dialog")
+        v.aria("expanded", if p.comments.is_open { "true" } else { "false" })
+        v.on_click(.Comments)
+        v.text("$n")
+    }
+}
+
+pub fn Picker.has_tip(p: Picker) -> bool { p.has_toolbar && p.bar.is_tip && !p.is_active() && !p.comments.is_open }
+
+/// How something is done: words, or a key, drawn as a cap.
+@derive(Eq, Show)
+pub enum Step { Say(str), Cap(str) }
+
+@derive(Eq, Show)
+pub struct Tip {
+    pub what: str
+    pub how: Vec<Step>
+}
+
+/// First what the button does, then what else can be done.
+pub fn Picker.tips(p: Picker) -> Vec<Tip> {
+    let command: str = if p.is_mac { "⌘" } else { "Ctrl" }
+    // Holding the keys always copies, whatever the button does.
+    let list: Vec<Tip> = if p.bar.action == .Copy {
+        [
+            Tip { what: "Copy an element", how: [.Say("Click or hold"), .Cap(command.clone()), .Cap("C")] }
+            Tip { what: "Comment", how: [.Cap("Enter"), .Say("or"), .Cap("Space")] }
+        ]
+    } else {
+        [
+            Tip { what: "Comment on an element", how: [.Say("Click")] }
+            Tip { what: "Copy", how: [.Say("Hold"), .Cap(command.clone()), .Cap("C")] }
+        ]
+    }
+    list.push(Tip { what: "Take several", how: [.Say("Drag or"), .Cap("Shift"), .Say("click")] })
+    list.push(Tip { what: "More options", how: [.Say("Right-click")] })
+    if !p.editor_url.is_empty() { list.push(Tip { what: "Open the source", how: [.Cap(command), .Cap("O")] }) }
+    list.push(Tip { what: "Stop", how: [.Cap("Esc")] })
+    list
+}
+
+/// Shown while the pointer rests on the toolbar's button.
+priv fn draw_tip(p: Picker, mut v: web.View<Msg>) {
+    if !p.has_tip() { return }
+    let tips = p.tips()
+    v.div { v =>
+        v.key("tip")
+        v.id("tip")
+        v.class("tip from-${p.bar.edge.name()}${if p.bar.is_tip_quick { "" } else { " slow" }}")
+        v.role("tooltip")
+        for i in 0..tips.len() {
+            v.div { v =>
+                v.class(if i == 0 { "row head" } else { "row" })
+                v.span { v => v.class("what"); v.text(tips[i].what) }
+                v.span { v =>
+                    v.class("how")
+                    for step in tips[i].how {
+                        match step { .Say(words) => v.span { v => v.text(words) }, .Cap(key) => v.el("kbd") { v => v.text(key) } }
+                    }
+                }
+            }
+        }
+        v.div { v => v.class("foot"); v.text(if p.bar.action == .Copy { "Right-click this button to comment instead" } else { "Right-click this button to copy instead" }) }
+    }
+}
+
 priv fn bar_class(p: Picker) -> str {
     let b = p.bar
     let out: str = "bar ${b.edge.name()}"
@@ -637,15 +785,9 @@ priv fn draw_bar(p: Picker, mut v: web.View<Msg>) {
                         v.aria("pressed", if is_on { "true" } else { "false" })
                         v.aria("keyshortcuts", "Control+C Meta+C")
                         v.aria("haspopup", "menu")
+                        if p.has_tip() { v.aria("describedby", "tip") }
                         v.on_click(.Toggle)
                         v.span { v => v.class("icon"); draw_icon(mut v, 14, SELECT_ICON) }
-                    }
-                    if b.is_tip && !p.is_active() {
-                        v.span { v =>
-                            v.class(if b.is_tip_quick { "tip" } else { "tip slow" })
-                            v.role("tooltip")
-                            v.text(b.action.name())
-                        }
                     }
                 }
             }
@@ -658,6 +800,7 @@ priv fn draw_bar(p: Picker, mut v: web.View<Msg>) {
                 draw_icon(mut v, 18, CHEVRON_ICON)
             }
         }
+        draw_count(p, mut v)
     }
 }
 
@@ -667,6 +810,8 @@ pub fn draw(p: Picker, mut v: web.View<Msg>) {
     draw_menu(p, mut v)
     draw_bar(p, mut v)
     draw_bar_menu(p, mut v)
+    draw_tip(p, mut v)
+    draw_comments(p, mut v)
     v.div { v =>
         v.key("say")
         v.class("say")

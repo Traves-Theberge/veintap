@@ -1,0 +1,36 @@
+namespace veintap.compat.dracula.tests
+
+const FILE: str = "packages/compat/dracula/app.blood"
+
+fn open(move app: veintap.compat.dracula.App) -> veintap.compat.Bench<veintap.compat.dracula.App, veintap.compat.dracula.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.dracula.App, veintap.compat.dracula.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 640.0, 560.0)
+}
+
+test "components lead to the calls that drew them" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.dracula.App {})?
+        b.expect("label", b.text("Settings"), b.line_of("dracula.label(mut v, p, \"title\"", 0))
+        b.expect("action", b.text("Save changes"), b.line_of("dracula.action(mut v, p, \"save\"", 0))
+        b.expect("notice", b.text("All saved"), b.line_of("dracula.notice(mut v, p, \"saved\"", 0))
+        b.expect("tab", b.text("Board"), b.line_of("dracula.tabs(mut v, p, \"view\"", 0))
+    }
+}
+
+test "repeated rows lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.dracula.App {})?
+        for i in 0..3 { b.expect("issue $i", b.text("Issue $i"), b.line_of("dracula.badge(mut v, p, \"state\"", 0)) }
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.dracula.App {})?
+        b.expect_grab("button", b.text("Save changes"), b.line_of("dracula.action(mut v, p, \"save\"", 0))
+        assert b.app.saves == 0
+        b.click(b.text("Save changes"))
+        assert b.app.saves == 1
+    }
+}

@@ -1,0 +1,76 @@
+/// A paper notes down what is written on it, and one call draws it all.
+namespace veintap.paper_tests
+
+const SOURCE: str = r#"namespace app
+struct App { paper: Paper<u32> }
+fn draw(s: App, mut v: ui.View<u32>) {
+    s.paper.show(mut v, "page")
+}
+fn compose(mut s: App) {
+    s.paper.write(at, "Split a bill", big)
+    s.paper.write(at, "${sum} each", big)
+    s.paper.number_field(at, Field { label: "Bill", text: digits(sum), unit: "$" })
+    s.paper.tabs(at, Tabs { label: "People", words: ["2", "3"] })
+    s.paper.button(at, Button { label: "Save" })
+    s.paper.write(at, "Save", small)
+}
+"#
+
+fn mark(x: f32, y: f32, w: f32) -> ui.PaintText { ui.PaintText { at: ui.Rect { x, y, w, h: 12.0 }, color: ui.Color.from_rgb(0xffffffu32, 1.0), font: ui.Font.sized(10.0, ui.FACE_REGULAR) } }
+
+fn press(mut v: ui.View<u32>, i: u64, x: f32, y: f32, label: str) {
+    v.col_at("press", i, ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
+        v.button_box(label, label, .Fixed(60.0), .Fixed(20.0), v.style(ui.Style { bg: .Some(ui.Color.clear()), color: .Some(ui.Color.clear()) }), 1)
+    }
+}
+
+fn draw(_m: u32, mut v: ui.View<u32>) {
+    v.stack("page", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        let _ = v.paint_text("Split a bill", mark(10.0, 10.0, 80.0))
+        let _ = v.paint_text("$$27.50 each", mark(10.0, 30.0, 80.0))
+        let _ = v.paint_text("84", mark(14.0, 54.0, 20.0))
+        let _ = v.paint_text("2", mark(14.0, 84.0, 20.0))
+        let _ = v.paint_text("From elsewhere", mark(10.0, 150.0, 90.0))
+        press(mut v, 0, 10.0, 50.0, "Bill")
+        press(mut v, 1, 10.0, 80.0, "People: 2")
+        press(mut v, 2, 10.0, 110.0, "Save")
+    }
+}
+
+fn copied(x: f32, y: f32, source: str = SOURCE) -> str {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(0u32, mut sh, ui.OutlineText {}, draw)
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", source, mut index)
+    let r = veintap.Resolver.new(move index)
+    let .Some(node) = r.pick(w, x, y, ui.Id.none()) else { return "nothing" }
+    r.format([r.element(w, node)], "", 1)
+}
+
+test "a text leads to the call that wrote it, with the one that shows it around" {
+    std.test.assert_eq("text", copied(20.0, 16.0), "[<text \"Split a bill\"> inside <s.paper.write> in app.compose (at app.blood:7:5)]\n  in app.draw s.paper.show \"page\" (at app.blood:4:5)")
+    assert copied(20.0, 36.0).contains("(at app.blood:8:5)]")
+}
+
+test "a value and a control lead to the control's call" {
+    let rows: [(f32, u64); 2] = [(60.0, 9), (90.0, 10)]
+    for (y, line) in rows {
+        assert copied(20.0, y).contains("(at app.blood:$line:5)]")
+        assert copied(60.0, y).contains("(at app.blood:$line:5)]")
+    }
+}
+
+test "two calls that fit are both named, and a text that none has leads to the one that shows it" {
+    let both = copied(60.0, 120.0)
+    assert both.contains("(at app.blood:11:5)]") && both.contains("or inside <s.paper.write> in app.compose (at app.blood:12:5)")
+    assert copied(20.0, 156.0).contains("inside <s.paper.show \"page\"> in app.draw (at app.blood:4:5)]")
+}
+
+test "a call without a key shows the paper too, where nothing else is known" {
+    let bare = SOURCE.replace("s.paper.show(mut v, \"page\")", "s.paper.show(mut v, on)")
+    assert copied(20.0, 16.0, bare).contains("inside <s.paper.write> in app.compose (at app.blood:7:5)]")
+    assert copied(20.0, 156.0, bare).contains("inside <s.paper.show> in app.draw (at app.blood:4:5)]")
+    let in_block = SOURCE.replace("s.paper.show(mut v, \"page\")", "v.col(\"other\", b) { mut v => s.paper.show(mut v, on) }")
+    assert copied(20.0, 16.0, in_block).contains("source unknown")
+}
