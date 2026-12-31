@@ -15,7 +15,7 @@ The phone reports which view was touched, and the outline is a child of that vie
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains`, or the version in `BLOOD_VERSION`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.29 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
 ./scripts/blood.sh native blood-native --show-output
@@ -50,7 +50,7 @@ For copies on the phone, the app needs `expo-clipboard`, as for blood-native's o
 
 ## Tested
 
-On 30 December 2026, with blood-native `9784cc1` and rubro `025ac71` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28.
+On 31 December 2026, with blood-native `9784cc1` and rubro `025ac71` **as published**, on Linux: 11 of 11 tests pass with Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29.
 
 In an app built with our update to blood-native, on Blood 0.0.25, 3 of 3 tests pass: the app works as before, and a touch on its button or on a text copies the line, without the app getting the touch.
 

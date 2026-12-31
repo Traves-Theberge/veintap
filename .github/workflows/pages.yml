@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/blood
         with:
-          version: 0.0.28
+          version: 0.0.29
       - name: Build the page
         run: ./scripts/blood.sh site
         env:
