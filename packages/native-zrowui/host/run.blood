@@ -20,6 +20,7 @@ struct Running {
     tick: veintap.page.Value
     app: veintap.page.Value = veintap.page.NONE
     copied: veintap.page.Value
+    density: f64 = 1.0
 }
 
 fn Running.new(shared: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) -> Running needs { veintap.page.Page } fails { veintap.page.Thrown } {
@@ -40,8 +41,9 @@ fn Running.new(shared: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg
 }
 
 /// Fits the canvas to the screen, and returns its size and how many pixels each px has.
-fn Running.size(r: Running) -> [veintap.page.Value; 3] needs { veintap.page.Page } fails { veintap.page.Thrown } {
+fn Running.size(mut r: Running) -> [veintap.page.Value; 3] needs { veintap.page.Page } fails { veintap.page.Thrown } {
     let density = veintap.page.WINDOW.number_of("devicePixelRatio")
+    r.density = density
     let style = r.surface.get("style")?
     for (name, length) in [("width", WIDTH), ("height", HEIGHT)] {
         style.set(name, veintap.page.text("${length}px"))?
@@ -125,7 +127,12 @@ fn Running.on(mut r: Running, heard: Heard, args: veintap.page.Value) -> veintap
     if !r.app.is_there() { return veintap.page.NONE }
     match heard {
         .Loaded => ()
-        .Tick => { let _ = r.app.call("page_tick", [first])?; let _ = veintap.page.WINDOW.call("requestAnimationFrame", [r.tick])? }
+        .Tick => {
+            // A window that goes to another screen may only change this, without an event.
+            if veintap.page.WINDOW.number_of("devicePixelRatio") != r.density { let _ = r.app.call("page_resize", r.size()?)? }
+            let _ = r.app.call("page_tick", [first])?
+            let _ = veintap.page.WINDOW.call("requestAnimationFrame", [r.tick])?
+        }
         .Resize => { let _ = r.app.call("page_resize", r.size()?)? }
         .Move => r.pointer(0.0, first)?
         .Down => { let _ = r.surface.call("focus", [])?; r.pointer(1.0, first)? }
