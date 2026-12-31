@@ -1,0 +1,144 @@
+/// Runs the app: opens it, steps it, and passes the page's events on.
+namespace veintap.zrowui.host
+
+const WIDTH: f64 = 760.0
+const HEIGHT: f64 = 640.0
+/// The alignment of memory for a call. Without one, the call traps.
+const ALIGN: f64 = 16.0
+const FIRST_ROOM: f64 = 262_144.0
+/// Keys that would move the page or leave it.
+const KEPT_KEYS: [str; 4] = ["Tab", " ", "ArrowUp", "ArrowDown"]
+
+@derive(Copy)
+enum Heard { Loaded, Tick, Resize, Move, Down, Up, Leave, Wheel, KeyDown, KeyUp, Parts, Target }
+
+@derive(Copy)
+struct Running {
+    surface: veintap.page.Value
+    ready: veintap.page.Value
+    decoder: veintap.page.Value
+    tick: veintap.page.Value
+    app: veintap.page.Value = veintap.page.NONE
+    copied: veintap.page.Value
+}
+
+fn Running.new(shared: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) -> Running needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let window = veintap.page.WINDOW
+    let surface = veintap.page.must_find("#surface")?
+    let env = shared.get("env")?
+    let loading = window.get("WebAssembly")?.call("instantiateStreaming", [window.call("fetch", [veintap.page.text("page.wasm")])?, veintap.page.object([("env", env)])?])?
+    let _ = loading.call("then", [calls.add(.Run(.Loaded))])?
+    for (event, heard) in [("pointermove", Heard.Move), ("pointerdown", .Down), ("pointerup", .Up), ("pointerleave", .Leave), ("keydown", .KeyDown), ("keyup", .KeyUp)] { surface.on(event, calls.add(.Run(heard)))? }
+    let _ = surface.call("addEventListener", [veintap.page.text("wheel"), calls.add(.Run(.Wheel)), veintap.page.object([("passive", veintap.page.flag(false))])?])?
+    window.on("resize", calls.add(.Run(.Resize)))?
+    // For whoever checks the page.
+    window.set("veintapPage", veintap.page.object([("parts", calls.add(.Run(.Parts))), ("target", calls.add(.Run(.Target)))])?)?
+    Running {
+        surface: surface.keep(), ready: env.get("ready")?.keep(), tick: calls.add(.Run(.Tick))
+        decoder: window.get("TextDecoder")?.make([])?.keep(), copied: veintap.page.must_find("#copy")?.keep()
+    }
+}
+
+/// Fits the canvas to the screen, and returns its size and how many pixels each px has.
+fn Running.size(r: Running) -> [veintap.page.Value; 3] needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let density = veintap.page.WINDOW.number_of("devicePixelRatio")
+    let style = r.surface.get("style")?
+    for (name, length) in [("width", WIDTH), ("height", HEIGHT)] {
+        style.set(name, veintap.page.text("${length}px"))?
+        r.surface.set(name, px((length * density).round()))?
+    }
+    [px(WIDTH), px(HEIGHT), px(density)]
+}
+
+/// A text of the app: first how long it is, then the text once there is room.
+fn Running.read(r: Running, name: str) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let room = FIRST_ROOM
+    loop {
+        let at = r.app.call("blood_alloc", [px(room), px(ALIGN)])?
+        let length = r.app.call(name, [at, px(room)])?.number()
+        let fits = length <= room
+        let text = if fits { r.decoder.call("decode", [veintap.page.WINDOW.get("Uint8Array")?.make([r.app.get("memory")?.get("buffer")?, at, px(length)])?])? } else { veintap.page.NONE }
+        let _ = r.app.call("blood_free", [at, px(room)])?
+        if fits { return text }
+        room = length
+    }
+}
+
+/// Copies what a click has picked.
+fn Running.collect(r: Running) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let text = r.read("page_copy")?
+    if !text.flag() { return }
+    r.copied.set("textContent", text)?
+    let clipboard = veintap.page.WINDOW.get("navigator")?.get("clipboard")?
+    // Without the right to copy, the page still shows it.
+    if clipboard.is_there() { let _ = clipboard.call("writeText", [text])?.call("catch", [veintap.page.WINDOW.get("Boolean")?])? }
+}
+
+fn mods(event: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let sum = 0.0f64
+    for (name, value) in [("shiftKey", 1.0f64), ("ctrlKey", 2.0), ("altKey", 4.0), ("metaKey", 8.0)] { if event.get(name)?.flag() { sum += value } }
+    px(sum)
+}
+
+fn Running.place(r: Running, event: veintap.page.Value) -> (veintap.page.Value, veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let area = r.surface.call("getBoundingClientRect", [])?
+    (px(event.number_of("clientX") - area.number_of("x")), px(event.number_of("clientY") - area.number_of("y")))
+}
+
+fn Running.pointer(r: Running, kind: f64, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let (x, y) = r.place(event)?
+    let _ = r.app.call("page_pointer", [px(kind), x, y, px(std.f64.max(event.number_of("button"), 0.0)), mods(event)?])?
+    r.collect()?
+}
+
+fn is_kept(key: str) -> bool {
+    for kept in KEPT_KEYS { if kept == key { return true } }
+    false
+}
+
+fn Running.key_down(r: Running, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let key = event.get("key")?.text()?
+    let is_taken = r.app.call("page_key", [px(1.0), event.get("keyCode")?, mods(event)?])?.flag()
+    if is_taken || is_kept(key) { let _ = event.call("preventDefault", [])? } else if event.get("key")?.number_of("length") == 1.0 && !event.get("ctrlKey")?.flag() && !event.get("metaKey")?.flag() {
+        let length = px(key.len().to_f64())
+        let at = r.app.call("blood_alloc", [length, px(ALIGN)])?
+        let _ = veintap.page.WINDOW.get("Uint8Array")?.make([r.app.get("memory")?.get("buffer")?, at, length])?.call("set", [veintap.page.bytes(std.bytes.of_str(key))])?
+        let _ = r.app.call("page_text", [at, length])?
+        let _ = r.app.call("blood_free", [at, length])?
+    }
+    r.collect()?
+}
+
+fn Running.open(mut r: Running, loaded: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let app = loaded.get("instance")?.get("exports")?
+    r.app = app.keep()
+    let _ = r.ready.call("call", [veintap.page.NONE, app.get("memory")?])?
+    if app.get("__wasm_call_ctors")?.is_there() { let _ = app.call("__wasm_call_ctors", [])? }
+    let opened = app.call("page_open", r.size()?)?.number()
+    if opened != 0.0 { fail veintap.page.Thrown { message: "the page didn't open: $opened" } }
+    let _ = veintap.page.WINDOW.call("requestAnimationFrame", [r.tick])?
+}
+
+fn Running.on(mut r: Running, heard: Heard, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let first = args.get("0")?
+    if heard is .Loaded { r.open(first)?; return veintap.page.NONE }
+    if !r.app.is_there() { return veintap.page.NONE }
+    match heard {
+        .Loaded => ()
+        .Tick => { let _ = r.app.call("page_tick", [first])?; let _ = veintap.page.WINDOW.call("requestAnimationFrame", [r.tick])? }
+        .Resize => { let _ = r.app.call("page_resize", r.size()?)? }
+        .Move => r.pointer(0.0, first)?
+        .Down => { let _ = r.surface.call("focus", [])?; r.pointer(1.0, first)? }
+        .Up => r.pointer(2.0, first)?
+        .Leave => r.pointer(3.0, first)?
+        .Wheel => {
+            let (x, y) = r.place(first)?
+            if r.app.call("page_wheel", [x, y, first.get("deltaX")?, first.get("deltaY")?, mods(first)?])?.flag() { let _ = first.call("preventDefault", [])? }
+        }
+        .KeyDown => r.key_down(first)?
+        .KeyUp => { let _ = r.app.call("page_key", [px(0.0), first.get("keyCode")?, mods(first)?])? }
+        .Parts => return r.read("page_parts")?
+        .Target => return r.read("page_target")?
+    }
+    veintap.page.NONE
+}

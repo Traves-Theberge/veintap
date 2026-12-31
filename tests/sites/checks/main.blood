@@ -22,6 +22,7 @@ pub fn main() -> u8 {
                 "guide" => guide(sites, mut h)
                 "oxy_webview" => oxy_webview(sites, mut h)
                 "veinjs" => veinjs(sites, mut h)
+                "zrowui" => zrowui(sites, mut h)
                 _ => { std.sys.Stdio.eprintln("FAIL there are no checks called ${args[i]}"); h.failed += 1 }
             }
         }

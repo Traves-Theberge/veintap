@@ -14,7 +14,8 @@ fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, s
         "blood_clot" => clot_sites(root)?
         "oxy_webview" => oxy_sites(root)?
         "veinjs" => veinjs_site(root)?
-        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview or veinjs" }
+        "zrowui" => zrowui_site(root)?
+        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview, veinjs or zrowui" }
     }
 }
 
@@ -56,6 +57,17 @@ fn clot_sites(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys
         build_clot(work, copy, app)?
     }
     try_sites(root, work, out, "blood_clot")?
+}
+
+/// The sample of ZrowUI, which draws on a canvas and is built with Blood 0.0.28 only.
+fn zrowui_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("zrowui-site")?
+    let _ = own_veintap(root, work)?
+    let out = std.path.join(work, "sites")
+    remove_if_there(out)?
+    let b = Bench.new(root, "zrowui")?
+    b.zrowui_sample(std.path.join(out, "zrowui/copy"))?
+    try_sites(root, work, out, "zrowui")?
 }
 
 /// Builds an app of blood-clot. Its own programs run while it is built.

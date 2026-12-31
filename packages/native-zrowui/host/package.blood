@@ -1,0 +1,10 @@
+/// The page's half of the sample: draws its frames, measures and draws its letters, and passes events on.
+Package {
+    name: "veintap.zrowui.host"
+    version: "0.4.0"
+    entry: "veintap.zrowui.host.root"
+    caps: []
+    test_caps: []
+    deps: [Dep { name: "veintap.page", allow_ffi: true, caps: [] }]
+    ffi: Ffi { symbols: ["page_start", "page_called", "page_root"] }
+}

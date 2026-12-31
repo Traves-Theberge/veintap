@@ -1,0 +1,113 @@
+/// The sample of ZrowUI, which draws everything on a canvas: `veintapPage` tells where its parts are.
+namespace checks
+
+/// Fewer parts than this and the page is not whole.
+const PARTS: u64 = 60
+const SAMPLE: str = "packages/native-zrowui/app/app.blood"
+const COPIED: str = "document.querySelector('#copy').textContent"
+
+/// The place of a part on the page, the line and call that it comes from, and its text.
+struct Part { at: (i64, i64), place: str, label: str }
+
+fn zrowui(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if sites.opens(mut h, "every part that shows copies its own call") { h.ends(try every_part(mut h)) }
+    if sites.opens(mut h, "the app hears the mouse, the keys and the wheel") { h.ends(try app_hears(mut h)) }
+    if sites.opens(mut h, "a click that picks doesn't reach the app, and Escape stops") { h.ends(try pick_and_stop(mut h)) }
+    if sites.opens(mut h, "the canvas follows the screen's density") { h.ends(try follows_density(mut h)) }
+}
+
+/// Starts a check on a new page. `Hand.begins` would wait for the web picker, which isn't in this one.
+fn Sites.opens(sites: Sites, mut h: Hand, name: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
+    h.origin = "http://zrowui.localhost${sites.port}"
+    h.done += 1
+    h.name = name.clone()
+    let opened = try open_sample(mut h)
+    if opened is .Err(problem) { h.ends(.Err(problem)); return false }
+    true
+}
+
+fn open_sample(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.fresh()?
+    h.page.look(veintap.chrome.Look { width: 900, height: 760 })?
+    h.page.start_with(HELPERS)?
+    h.page.go("${h.origin}/")?
+}
+
+fn middle_of(from: str, length: str) -> i64 { ((std.num.parse_f64(from) ?? 0.0) + (std.num.parse_f64(length) ?? 0.0) / 2.0).to_i64() }
+
+fn parts(mut h: Hand) -> Vec<Part> needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.wait("globalThis.veintapPage?.parts().length > 100")?
+    let corner = place(h.js("(({ x, y }) => Math.round(x) + ' ' + Math.round(y))(document.querySelector('#surface').getBoundingClientRect())")?)?
+    let out: Vec<Part> = []
+    for line in h.js("veintapPage.parts()")?.split("\n") {
+        let cells = line.split("\t")
+        if cells.len() < 7 { continue }
+        out.push(Part { at: (corner.0 + middle_of(cells[0], cells[2]), corner.1 + middle_of(cells[1], cells[3])), place: cells[4].clone(), label: cells[6].clone() })
+    }
+    out
+}
+
+fn part_called(mut h: Hand, label: str) -> Part needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for part in parts(mut h)? { if part.label == label { return Part { at: part.at, place: part.place.clone(), label: part.label.clone() } } }
+    fail bad("nothing on the page says $label")
+}
+
+fn starts(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("document.querySelector('#surface').focus()")?
+    h.page.press("Control+c")?
+}
+
+/// The part that the outline is around is the one whose call is copied: a part that another one covers gives that one.
+fn every_part(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    let all = parts(mut h)?
+    if all.len() < PARTS { fail bad("only ${all.len()} parts show") }
+    let same_call: u64 = 0
+    for part in all {
+        starts(mut h)?
+        h.page.move_to(part.at)?
+        h.wait("veintapPage.target() !== ''")?
+        h.page.click(part.at)?
+        let copied = h.js(COPIED)?
+        let .Some(found) = groups("^\\[<([\\w.]+).*\\(at $SAMPLE:(\\d+):\\d+\\)\\]", copied)? else { fail bad("at ${part.at.0},${part.at.1} it copies: $copied") }
+        if part.place == "${found[1]}:${found[0]}" { same_call += 1 }
+        h.page.press("Escape")?
+    }
+    std.sys.Stdio.eprintln("     $same_call of ${all.len()} parts are on top in their middle")
+    if same_call * 2 < all.len() { fail bad("only $same_call of ${all.len()} parts copy their own call") }
+}
+
+fn app_hears(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let book = part_called(mut h, "Book a visit")?
+    for _ in 0..2 { h.page.click(book.at)? }
+    h.wait("veintapPage.parts().includes('Pressed 2 times')")?
+    h.is(COPIED, "")?
+    let before = h.js("veintapPage.parts()")?
+    h.page.mouse_event("mouseWheel", (book.at.0.to_f64(), book.at.1.to_f64()), ",\"deltaX\":0,\"deltaY\":300")?
+    h.wait("veintapPage.parts() !== ${std.json.encode(before)}")?
+    let name = part_called(mut h, "Your name")?
+    h.page.click(name.at)?
+    h.page.type_text("Åsa")?
+    h.wait("veintapPage.parts().includes('Åsa')")?
+}
+
+fn pick_and_stop(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let book = part_called(mut h, "Book a visit")?
+    starts(mut h)?
+    h.page.move_to(book.at)?
+    h.wait("veintapPage.target() !== ''")?
+    h.page.click(book.at)?
+    h.holds("$COPIED.includes('\"Book a visit\"')", COPIED)?
+    h.is("veintapPage.parts().includes('Pressed 0 times')", "true")?
+    starts(mut h)?
+    h.wait("veintapPage.target() !== ''")?
+    h.page.press("Escape")?
+    h.wait("veintapPage.target() === ''")?
+}
+
+fn follows_density(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let _ = parts(mut h)?
+    h.is("(({ width, height }) => width + ' ' + height)(document.querySelector('#surface'))", "760 640")?
+    let _ = h.page.call("Emulation.setDeviceMetricsOverride", "{\"width\":900,\"height\":760,\"deviceScaleFactor\":2,\"mobile\":false}")?
+    h.wait("document.querySelector('#surface').width === 1520 && document.querySelector('#surface').height === 1280")?
+    let _ = h.page.call("Emulation.clearDeviceMetricsOverride", "{}")?
+}
