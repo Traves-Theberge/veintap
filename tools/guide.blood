@@ -1,0 +1,179 @@
+/// Follows docs/guide.md for fresh sites and apps, in copies outside the repository.
+namespace tools
+
+/// Installs Veintap in `work`, and returns the command.
+fn own_veintap(root: str, work: str) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    install(root, std.path.join(work, "local"))?
+    std.path.join(work, "local/bin/veintap")
+}
+
+/// `veintap dev`, which must not change what it copies.
+fn dev(veintap: str, folder: str, name: str, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let source = std.path.join(folder, name)
+    let before = sums(source)?
+    let command: Vec<str> = [veintap.clone(), "dev", name.clone()]
+    for word in options { command.push(word.clone()) }
+    step(command, folder)?
+    if sums(source)? != before { fail Failed { message: "veintap dev changed $source" } }
+}
+
+/// Copies five sites, and builds both the copy and the original of each into target/guide, where tests/guide/browser.mjs picks elements
+/// of the copies and searches the originals. CLOT is a checkout of https://github.com/ChandlerBaskins/blood-clot; without it, that site
+/// is left out.
+fn guide(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("guide")?
+    let sites = std.path.join(work, "sites")
+    let out = std.path.join(root, "target/guide")
+    for folder in [sites.clone(), out.clone()] { remove_if_there(folder)?; std.sys.Fs.make_dir_all(folder)? }
+    let veintap = own_veintap(root, work)?
+    let names: Vec<str> = ["shop", "manual", "plain", "served"]
+    for name in names { let _ = sync(std.path.join(root, "tests/guide/$name"), std.path.join(sites, name), [])? }
+    let _ = std.sys.Fs.copy_file(std.path.join(work, "local/share/veintap/blood-dom.min.js"), std.path.join(sites, "shop/blood-dom.min.js"))?
+    if std.sys.Env.var_non_empty("CLOT") is .Some(clot) {
+        let to = std.path.join(sites, "clot")
+        for folder in ["counter", "web", "js", "tools"] { let _ = sync(std.path.join(clot, folder), std.path.join(to, folder), [])? }
+        for file in ["index.html", "main.blood", "package.blood"] { let _ = std.sys.Fs.copy_file(std.path.join(clot, file), std.path.join(to, file))? }
+        names.push("clot")
+    }
+    for name in names {
+        dev(veintap, sites, name, [])?
+        for copy in ["$name-dev", name.clone()] { build_site(work, std.path.join(sites, copy), name)? }
+    }
+
+    // The daily loop: an edit moves each place by a line, and the second run and build follow it.
+    for (file, old, new) in [
+        ("shop/counter/counter.blood", "", "// A new first line.\n")
+        ("plain/about/index.html", "", "<!-- A new first line. -->\n")
+        ("manual/pages.blood", "Start here", "Start there")
+    ] {
+        let path = std.path.join(sites, file)
+        let text = std.sys.Fs.read_text(path)?
+        write(path, if old.is_empty() { "$new$text" } else { text.replace(old, new) })?
+    }
+    dev(veintap, sites, "shop", [])?
+    dev(veintap, sites, "plain", [])?
+    dev(veintap, sites, "manual", ["--option", "toolbar=off", "--option", "context-lines=0", "--option", "freezes=false", "--option", "editor-url=/open?file={file}&line={line}"])?
+    for name in ["shop", "manual"] { for copy in ["$name-dev", name.clone()] { build_site(work, std.path.join(sites, copy), name)? } }
+    // As the program says for a server's own pages.
+    let _ = sync(std.path.join(sites, "served-dev/veintap"), std.path.join(sites, "served-dev/dist/veintap"), [])?
+
+    for name in names {
+        for (from, kind) in [(name.clone(), "production"), ("$name-dev", "copy")] {
+            let built = std.path.join(sites, from)
+            let to = std.path.join(out, "$name/$kind")
+            if name == "clot" {
+                std.sys.Fs.make_dir_all(to)?
+                let _ = std.sys.Fs.copy_file(std.path.join(built, "index.html"), std.path.join(to, "index.html"))?
+                for folder in ["js", "dist", "veintap"] { if std.sys.Fs.exists(std.path.join(built, folder))? { let _ = sync(std.path.join(built, folder), std.path.join(to, folder), [])? } }
+            } else {
+                let _ = sync(if name == "plain" { built } else { std.path.join(built, "dist") }, to, [])?
+            }
+        }
+        let _ = sync(std.path.join(sites, name), std.path.join(out, "$name/source"), ["/dist", "/target", "/.blood"])?
+    }
+}
+
+/// Builds a site as its own guide says. `name` is what it is a copy of.
+fn build_site(work: str, folder: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    match name {
+        "shop" => {
+            step(["blood", "pkg", "lock"], folder)?
+            std.sys.Fs.make_dir_all(std.path.join(folder, "target"))?
+            step(island("counter.root", "target/counter.wasm"), folder)?
+            step(["blood", "build", "shop.main", "-o", "target/shop"], folder)?
+            step(["./target/shop"], folder)?
+        }
+        "manual" | "served" => {
+            step(["blood", "pkg", "lock"], folder)?
+            step(["blood", "run"], folder)?
+        }
+        // Its own programs run while it is built.
+        "clot" => {
+            for command in ["run tools/webc.blood -- counter --scope c0 --gen-dir gen --css-out dist", "build blood_web.main --target wasm32-unknown-unknown --emit cdylib -o dist/app.wasm"] {
+                let words: Vec<str> = ["env", "BLOOD_WASM_LD=$folder/tools/wasm-ld.sh", "blood"]
+                for word in command.split(" ") { words.push(word.clone()) }
+                step(boxed(folder, std.path.join(work, "packages"), words)?, folder)?
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Follows "Apps made with ui" for two apps, and picks in their copies on a window without a screen. With "page", it also builds the copy
+/// of Blood's own browser example into target/ui/web, where "chrome" picks in it.
+fn ui_apps(root: str, what: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("ui")?
+    if what == "chrome" { pick_in_chrome(root, work)?; return }
+    if what != "apps" && what != "page" { fail Failed { message: "$what is not apps, page or chrome" } }
+    let apps = std.path.join(work, "apps")
+    let out = std.path.join(root, "target/ui")
+    for folder in [apps.clone(), out.clone()] { remove_if_there(folder)?; std.sys.Fs.make_dir_all(folder)? }
+    let veintap = own_veintap(root, work)?
+    for name in ["prefs", "hero"] {
+        let app = std.path.join(apps, name)
+        let _ = sync(std.path.join(root, "tests/ui/$name"), app, ["picks.blood.in"])?
+        step(["blood", "pkg", "lock"], app)?
+        dev(veintap, apps, name, [])?
+        let copy = std.path.join(apps, "$name-dev")
+        let _ = std.sys.Fs.copy_file(std.path.join(root, "tests/ui/$name/picks.blood.in"), std.path.join(copy, "picks_tests.blood"))?
+        let package = std.sys.Fs.read_text(std.path.join(copy, "package.blood"))?
+        let entry = if matcher("entry: \"([^\"]*)\"")?.captures(package) is .Some(found) && found.get(1) is .Some(at) { package[at.lo..at.hi].clone() } else { fail Failed { message: "$name names no entry" } }
+        step(["blood", "build", entry, "-o", name.clone()], copy)?
+        step(["blood", "test", "."], copy)?
+    }
+    if what == "apps" { return }
+
+    let web = std.path.join(apps, "web")
+    let page = std.path.join(web, "page")
+    let blood = blood_source(work, pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?)?
+    let _ = sync(std.path.join(root, "tests/ui/web"), web, [])?
+    std.sys.Fs.make_dir_all(page)?
+    for name in ["frame", "switches"] { let _ = std.sys.Fs.copy_file(std.path.join(blood, "tools/ui-preview/$name.blood"), std.path.join(web, "$name.blood"))? }
+    let _ = std.sys.Fs.copy_file(std.path.join(blood, "tools/ui-preview/index.html"), std.path.join(page, "index.html"))?
+    for name in HOST { let _ = std.sys.Fs.copy_file(std.path.join(blood, "pkg/ui/web/js/$name.js"), std.path.join(page, "$name.js"))? }
+    let _ = std.sys.Fs.copy_file(std.path.join(blood, "pkg/ui/linux/shaders.wgsl.inc"), std.path.join(page, "ui.wgsl"))?
+    step(["blood", "pkg", "lock"], web)?
+    dev(veintap, apps, "web", ["--option", "hue=240"])?
+    let copy = std.path.join(apps, "web-dev")
+    step(["blood", "build", "preview", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", "page/surface.wasm"], copy)?
+    let _ = sync(std.path.join(copy, "page"), std.path.join(out, "web"), [])?
+}
+
+/// Picks in target/ui/web, in a Chrome without a window and with an empty profile. CHROME names the program, and PORT the page's port.
+fn pick_in_chrome(root: str, work: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let page = std.path.join(root, "target/ui/web")
+    if !std.sys.Fs.exists(std.path.join(page, "surface.wasm"))? { fail Failed { message: "there is no page yet: ./scripts/blood.sh ui page" } }
+    let folder = std.path.join(work, "browser")
+    let _ = sync(std.path.join(root, "tests/chrome"), std.path.join(folder, "chrome"), ["package.lock"])?
+    let _ = sync(std.path.join(root, "tests/ui/picks"), std.path.join(folder, "picks"), ["package.lock"])?
+    let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
+    let version = pinned(settings)?
+    let text = workspace_text(["chrome", "picks"], version, grants_of(settings)?)
+    // From 0.0.27, `http` asks for `tls.Tls`. A dependency of our own needs no grant. Before that, there is nothing to ask for.
+    if is_before(version, "0.0.27")? {
+        edit_all(folder, ".blood", [(", tls\\.(?:Tls|Unaudited)\\b", ""), ("(?m)^.*name: \"tls\".*\\n", "")])?
+    } else { text = replaced(text, "(?m)^.*\"tls\"\\].*\\n", "")? }
+    write(std.path.join(folder, "workspace.blood"), text)?
+    step(["blood", "pkg", "lock"], folder)?
+    step(["blood", "build", "picks", "-o", "veintap-picks"], folder)?
+
+    let port = variable("PORT", "8137")
+    let chrome = variable("CHROME", "google-chrome")
+    let profile = temporary()?
+    defer { let _ = try remove_if_there(profile) }
+    let server = started([std.path.join(work, "local/bin/veintap"), "serve", page.clone(), "--port", port.clone()], profile)?
+    defer { (move server).abort() }
+    let browser = started([chrome.clone(), "--headless", "--remote-debugging-port=0", "--user-data-dir=$profile/chrome", "--no-first-run", "--enable-unsafe-swiftshader", "about:blank"], profile)?
+    defer { (move browser).abort() }
+    let written = std.path.join(profile, "chrome/DevToolsActivePort")
+    let lines: Vec<str> = []
+    for _ in 0..CHROME_ATTEMPTS {
+        if std.sys.Fs.exists(written)? { lines = std.sys.Fs.read_text(written)?.lines() }
+        if lines.len() >= 2 { break }
+        std.time.sleep(std.time.millis(PAUSE_MS))
+    }
+    if lines.len() < 2 { fail Failed { message: "Chrome did not start" } }
+    step([std.path.join(folder, "veintap-picks"), "ws://127.0.0.1:${lines[0]}${lines[1]}", "http://localhost:$port/"], folder)?
+}
+
+const CHROME_ATTEMPTS: u64 = 300

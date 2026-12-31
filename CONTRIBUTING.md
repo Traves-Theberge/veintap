@@ -39,11 +39,11 @@ The terminal pickers are tested in tmux:
 ./scripts/blood.sh terminal batatui terminal
 ```
 
-The setup of apps made with `ui` is tested with Blood's own browser example. `BLOOD_REPO` is a checkout of Blood v0.0.28:
+The setup of apps made with `ui` is tested with Blood's own browser example, which is downloaded:
 
 ```bash
-BLOOD_REPO=/path/to/blood ./scripts/blood.sh exec bash tests/ui/build.sh
-CHROME=/path/to/chrome ./scripts/blood.sh exec bash tests/ui/browser.sh
+./scripts/blood.sh ui page
+CHROME=/path/to/chrome ./scripts/blood.sh ui chrome
 ```
 
 The adapters for libraries with a renderer of their own each have a test, which downloads the library:
@@ -62,7 +62,7 @@ CI also picks in real windows, on Linux under X11 and Wayland, on macOS and on W
 The site builds to `dist/site`:
 
 ```bash
-bash site/build.sh
+./scripts/blood.sh site
 ```
 
 ## Before you open a pull request

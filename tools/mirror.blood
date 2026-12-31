@@ -47,7 +47,11 @@ fn in_mirror(project: str, mirror: str, own: str, version: str, args: [str]) -> 
     let _ = copy_pinned(project, mirror, KEPT_OUT, own, version)?
     let code: u8 = 0
     if args.is_empty() { fail Failed { message: "no command for Blood" } }
-    if !ours(args, mirror)? {
+    if args[0] == "site" {
+        // Results are copied back without deleting what an older build left.
+        remove_if_there(std.path.join(project, "dist/site"))?
+        site(mirror, std.path.join(project, "package.lock"))?
+    } else if !ours(args, mirror)? {
         let command: Vec<str> = ["blood"]
         for arg in args { command.push(arg.clone()) }
         code = run_in(command, mirror)?

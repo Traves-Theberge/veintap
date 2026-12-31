@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Picks in the window of prefs, which build.sh leaves in FOLDER, on the screen of a Mac.
+# Picks in the window of prefs, which `./scripts/tools.sh screen-apps` leaves in FOLDER, on the screen of a Mac.
 #   ./tests/screen/mac.sh FOLDER
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

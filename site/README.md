@@ -22,7 +22,7 @@
 ## Build and test
 
 ```sh
-./site/build.sh   # writes dist/site
+./scripts/blood.sh site   # in the folder above; writes dist/site
 PLAYWRIGHT=/path/to/node_modules/playwright-core node --test site/test/site.mjs
 ```
 

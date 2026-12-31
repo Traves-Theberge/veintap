@@ -194,14 +194,13 @@ jobs:
           case "${{ matrix.page }}" in
             guide | blood_clot) fetch clot ChandlerBaskins/blood-clot afe99ef9a5b99b6fd0a185f69c77cab217bbb5c0; echo "CLOT=$RUNNER_TEMP/clot" >> "$GITHUB_ENV" ;;
             oxy_webview) fetch oxy mysbryce/oxy 99cca4ea03a394a5c1cd25d42b9535db0156aeac; echo "OXY=$RUNNER_TEMP/oxy" >> "$GITHUB_ENV" ;;
-            ui) fetch blood anomalyco/blood "refs/tags/v$BLOOD_VERSION"; echo "BLOOD_REPO=$RUNNER_TEMP/blood" >> "$GITHUB_ENV" ;;
           esac
       - name: Build
         run: |
           case "${{ matrix.page }}" in
             web) ./scripts/install.sh; echo "TARGET=$HOME/.local/share/veintap" >> "$GITHUB_ENV" ;;
-            guide) ./scripts/blood.sh exec bash tests/guide/build.sh ;;
-            ui) ./scripts/blood.sh exec bash tests/ui/build.sh ;;
+            guide) ./scripts/blood.sh guide ;;
+            ui) ./scripts/blood.sh ui page ;;
             *) ./scripts/install.sh; ./scripts/blood.sh pkg lock; ./scripts/blood.sh exec bash packages/compat/${{ matrix.page }}/build.sh ;;
           esac
           # What a newer Blood builds stays in its mirror.
@@ -213,6 +212,6 @@ jobs:
           case "${{ matrix.page }}" in
             web) SHARDS=2 TIMEOUT_MS=300000 node packages/web/test/browser.mjs ;;
             guide) node --test tests/guide/browser.mjs ;;
-            ui) ./scripts/blood.sh exec bash tests/ui/browser.sh ;;
+            ui) ./scripts/blood.sh ui chrome ;;
             *) node --test packages/compat/${{ matrix.page }}/browser.mjs ;;
           esac

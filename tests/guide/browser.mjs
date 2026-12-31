@@ -1,4 +1,4 @@
-// Picks elements of the copies that build.sh leaves in target/guide, in the installed Chrome with an empty
+// Picks elements of the copies that `./scripts/blood.sh guide` leaves in target/guide, in the installed Chrome with an empty
 // profile, and checks the copied text against the sources. Production builds must hold nothing of Veintap.
 //   PLAYWRIGHT=/path/to/playwright-core node --test tests/guide/browser.mjs
 import assert from "node:assert/strict";

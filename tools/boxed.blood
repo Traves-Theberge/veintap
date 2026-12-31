@@ -110,8 +110,9 @@ fn check_box() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio }
 
 /// The file that a command's name stands for.
 fn which(name: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError } {
-    for folder in variable("PATH", "").split(":") {
-        let path = std.path.join(folder, name)
+    let file = if std.os.windows() { "$name.exe" } else { name.clone() }
+    for folder in variable("PATH", "").split(if std.os.windows() { ";" } else { ":" }) {
+        let path = std.path.join(folder, file)
         if !folder.is_empty() && std.sys.Fs.exists(path)? { return path }
     }
     fail Failed { message: "$name is not on the PATH" }
