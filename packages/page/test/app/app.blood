@@ -1,0 +1,74 @@
+namespace veintap.page_test
+
+@derive(Copy, Eq)
+enum Msg { Click, Focus, Later, Compare, Crash }
+
+struct App { callbacks: veintap.page.Callbacks<Msg>, count: u64, button: veintap.page.Value }
+
+fn start() -> App needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let calls: veintap.page.Callbacks<Msg> = veintap.page.callbacks()
+    let button = veintap.page.must_find("button")?
+    button.on("click", calls.add(.Click))?
+    button.on("focus", calls.add(.Focus))?
+    veintap.page.must_find("#crash")?.on("click", calls.add(.Crash))?
+
+    say("text", "blüte 🩸")?
+    say("number", "${veintap.page.WINDOW.get("Math")?.call("max", [veintap.page.number(2.0), veintap.page.number(7.5)])?.number()}")?
+    say("missing", if veintap.page.find("#nowhere")?.is_none() && !veintap.page.WINDOW.get("nowhere")?.is_there() { "none" } else { "found" })?
+    say("same", if button.is(veintap.page.WINDOW.get("document")?.call("querySelector", [veintap.page.text("button")])?) { "yes" } else { "no" })?
+    let made = veintap.page.object([("a", veintap.page.flag(true)), ("b", veintap.page.nothing()), ("c", veintap.page.NONE)])?
+    say("object", veintap.page.WINDOW.get("JSON")?.call("stringify", [made])?.text()?)?
+    let thrown = try { veintap.page.WINDOW.get("JSON")?.call("parse", [veintap.page.text("{")])?.text()? } catch { veintap.page.Thrown { message } => message[0..11].clone() }
+    say("thrown", thrown)?
+    // For the page: while the program is at work, a callback gives no answer.
+    veintap.page.WINDOW.set("compare", calls.add(.Compare))?
+    let _ = veintap.page.WINDOW.call("setTimeout", [calls.add(.Later), veintap.page.number(0.0), veintap.page.text("after")])?
+    App { callbacks: calls, count: 0, button: button.keep() }
+}
+
+/// Writes in the page's list.
+fn say(name: str, words: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let document = veintap.page.WINDOW.get("document")?
+    let line = document.call("createElement", [veintap.page.text("li")])?
+    line.set("id", veintap.page.text(name))?
+    line.set("textContent", veintap.page.text(words))?
+    let _ = veintap.page.must_find("ul")?.call("append", [line])?
+}
+
+fn on(mut app: App, msg: Msg, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match msg {
+        .Click => {
+            app.count += 1
+            say("click-${app.count}", args.get("0")?.get("type")?.text()?)?
+            // This calls the program back while it is at work.
+            let _ = app.button.call("focus", [])?
+            say("clicked", "before the focus")?
+        }
+        .Focus => say("focus", "after ${app.count}")?
+        .Later => say("later", args.get("0")?.text()?)?
+        .Compare => return veintap.page.number(args.get("0")?.number() - args.get("1")?.number())
+        .Crash => {
+            let empty: Vec<u64> = []
+            say("crash", "${empty[app.count]}")?
+        }
+    }
+    veintap.page.NONE
+}
+
+@export("page_start")
+pub fn page_start() -> u64 needs { veintap.page.Page } {
+    let app = start() catch { veintap.page.Thrown { message } => { veintap.page.report(veintap.page.Thrown { message }); return 0 } }
+    std.hot.box_new(app)
+}
+
+@export("page_called")
+pub fn page_called(state: u64, id: u32, args: u32) -> u32 needs { veintap.page.Page } {
+    let .Some(app) = std.hot.try_box_take<App>(state) else { return 0 }
+    let answer = on(mut app, app.callbacks.message(id), veintap.page.arguments(args)) catch { veintap.page.Thrown { message } => { veintap.page.report(veintap.page.Thrown { message }); veintap.page.NONE } }
+    let _ = std.hot.try_box_put<App>(state, move app)
+    answer.answer()
+}
+
+/// The package's entry. Blood exports the functions above without a call from here.
+@export("page_root")
+pub fn root(_flag: u32) -> u32 { 1 }

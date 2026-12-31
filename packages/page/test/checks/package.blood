@@ -1,0 +1,11 @@
+/// Reads what the test program of `veintap.page` wrote in its page: `checks BROWSER URL`.
+Package {
+    name: "checks"
+    version: "0.1.0"
+    entry: "checks.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio, .Tty]
+    deps: [
+        Dep { name: "veintap.chrome", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+    ]
+}

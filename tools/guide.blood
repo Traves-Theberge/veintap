@@ -103,7 +103,12 @@ fn build_site(work: str, folder: str, name: str) needs { std.sys.Env, std.sys.Fs
 /// of Blood's own browser example into target/ui/web, where "chrome" picks in it.
 fn ui_apps(root: str, what: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let work = work_folder("ui")?
-    if what == "chrome" { pick_in_chrome(root, work)?; return }
+    if what == "chrome" {
+        let page = std.path.join(root, "target/ui/web")
+        if !std.sys.Fs.exists(std.path.join(page, "surface.wasm"))? { fail Failed { message: "there is no page yet: ./scripts/blood.sh ui page" } }
+        in_chrome(root, work, page, "tests/ui/picks")?
+        return
+    }
     if what != "apps" && what != "page" { fail Failed { message: "$what is not apps, page or chrome" } }
     let apps = std.path.join(work, "apps")
     let out = std.path.join(root, "target/ui")
@@ -138,42 +143,3 @@ fn ui_apps(root: str, what: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs,
     step(["blood", "build", "preview", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", "page/surface.wasm"], copy)?
     let _ = sync(std.path.join(copy, "page"), std.path.join(out, "web"), [])?
 }
-
-/// Picks in target/ui/web, in a Chrome without a window and with an empty profile. CHROME names the program, and PORT the page's port.
-fn pick_in_chrome(root: str, work: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
-    let page = std.path.join(root, "target/ui/web")
-    if !std.sys.Fs.exists(std.path.join(page, "surface.wasm"))? { fail Failed { message: "there is no page yet: ./scripts/blood.sh ui page" } }
-    let folder = std.path.join(work, "browser")
-    let _ = sync(std.path.join(root, "tests/chrome"), std.path.join(folder, "chrome"), ["package.lock"])?
-    let _ = sync(std.path.join(root, "tests/ui/picks"), std.path.join(folder, "picks"), ["package.lock"])?
-    let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
-    let version = pinned(settings)?
-    let text = workspace_text(["chrome", "picks"], version, grants_of(settings)?)
-    // From 0.0.27, `http` asks for `tls.Tls`. A dependency of our own needs no grant. Before that, there is nothing to ask for.
-    if is_before(version, "0.0.27")? {
-        edit_all(folder, ".blood", [(", tls\\.(?:Tls|Unaudited)\\b", ""), ("(?m)^.*name: \"tls\".*\\n", "")])?
-    } else { text = replaced(text, "(?m)^.*\"tls\"\\].*\\n", "")? }
-    write(std.path.join(folder, "workspace.blood"), text)?
-    step(["blood", "pkg", "lock"], folder)?
-    step(["blood", "build", "picks", "-o", "veintap-picks"], folder)?
-
-    let port = variable("PORT", "8137")
-    let chrome = variable("CHROME", "google-chrome")
-    let profile = temporary()?
-    defer { let _ = try remove_if_there(profile) }
-    let server = started([std.path.join(work, "local/bin/veintap"), "serve", page.clone(), "--port", port.clone()], profile)?
-    defer { (move server).abort() }
-    let browser = started([chrome.clone(), "--headless", "--remote-debugging-port=0", "--user-data-dir=$profile/chrome", "--no-first-run", "--enable-unsafe-swiftshader", "about:blank"], profile)?
-    defer { (move browser).abort() }
-    let written = std.path.join(profile, "chrome/DevToolsActivePort")
-    let lines: Vec<str> = []
-    for _ in 0..CHROME_ATTEMPTS {
-        if std.sys.Fs.exists(written)? { lines = std.sys.Fs.read_text(written)?.lines() }
-        if lines.len() >= 2 { break }
-        std.time.sleep(std.time.millis(PAUSE_MS))
-    }
-    if lines.len() < 2 { fail Failed { message: "Chrome did not start" } }
-    step([std.path.join(folder, "veintap-picks"), "ws://127.0.0.1:${lines[0]}${lines[1]}", "http://localhost:$port/"], folder)?
-}
-
-const CHROME_ATTEMPTS: u64 = 300

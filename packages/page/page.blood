@@ -1,0 +1,119 @@
+/// The page, for a program that `js/page.js` starts. The program exports `page_start`, which makes its state, and `page_called`,
+/// which hears of every callback: see `test/app` for a whole one.
+namespace veintap.page
+
+/// What the page gives a program. Use the functions of `Value`.
+pub extern service Page {
+    fn get(of: u32, name: [u8]) -> i32 = "page_get"
+    fn set(of: u32, name: [u8], to: u32) -> i32 = "page_set"
+    fn call(of: u32, name: [u8], args: [Value]) -> i32 = "page_call"
+    fn make(kind: u32, args: [Value]) -> i32 = "page_new"
+    fn text(words: [u8]) -> u32 = "page_text"
+    fn number(value: f64) -> u32 = "page_number"
+    fn flag(value: u32) -> u32 = "page_flag"
+    fn nothing() -> u32 = "page_nothing"
+    fn as_number(at: u32) -> f64 = "page_as_number"
+    fn as_flag(at: u32) -> u32 = "page_as_flag"
+    fn is_same(one: u32, other: u32) -> u32 = "page_is_same"
+    fn measure(at: u32) -> i32 = "page_measure"
+    fn read(mut out: [u8]) = "page_read"
+    fn thrown() -> u32 = "page_thrown"
+    fn callback(id: u32) -> u32 = "page_callback"
+    fn keep(at: u32) -> u32 = "page_keep"
+    fn forget(at: u32) = "page_drop"
+}
+
+/// Anything that JavaScript has: an element, a text, a function. It is there until the program is done with the callback that it is in.
+/// `keep` it to use it later.
+@repr(C) @derive(Copy)
+pub struct Value { priv at: u32 }
+
+/// JavaScript's `undefined`.
+pub const NONE: Value = Value { at: 0 }
+/// `window`, or a worker's `self`.
+pub const WINDOW: Value = Value { at: 1 }
+
+/// What the page threw.
+pub struct Thrown { pub message: str }
+
+pub fn text(words: str) -> Value needs { Page } { Value { at: Page.text(std.bytes.of_str(words)) } }
+pub fn number(value: f64) -> Value needs { Page } { Value { at: Page.number(value) } }
+pub fn flag(value: bool) -> Value needs { Page } { Value { at: Page.flag(if value { 1 } else { 0 }) } }
+/// JavaScript's `null`.
+pub fn nothing() -> Value needs { Page } { Value { at: Page.nothing() } }
+
+/// A new `Object` with these.
+pub fn object(fields: [(str, Value)]) -> Value needs { Page } fails { Thrown } {
+    let out = WINDOW.get("Object")?.make([])?
+    for (name, value) in fields { out.set(name, value)? }
+    out
+}
+
+/// The one element that a selector finds first.
+pub fn find(selector: str) -> Option<Value> needs { Page } fails { Thrown } {
+    let found = WINDOW.get("document")?.call("querySelector", [text(selector)])?
+    if found.is_there() { .Some(found) } else { .None }
+}
+
+/// The same, for an element that has to be there.
+pub fn must_find(selector: str) -> Value needs { Page } fails { Thrown } { find(selector)? ?? fail Thrown { message: "the page has no $selector" } }
+
+fn checked(got: i32) -> Value needs { Page } fails { Thrown } {
+    if got >= 0 { return Value { at: got.to_u32() } }
+    let what = Value { at: Page.thrown() }
+    fail Thrown { message: what.text() catch { Thrown { message } => message } }
+}
+
+pub fn Value.get(v: Value, name: str) -> Value needs { Page } fails { Thrown } { checked(Page.get(v.at, std.bytes.of_str(name)))? }
+pub fn Value.set(v: Value, name: str, to: Value) needs { Page } fails { Thrown } { let _ = checked(Page.set(v.at, std.bytes.of_str(name), to.at))? }
+pub fn Value.call(v: Value, name: str, args: [Value]) -> Value needs { Page } fails { Thrown } { checked(Page.call(v.at, std.bytes.of_str(name), args))? }
+/// `new`, for a class.
+pub fn Value.make(v: Value, args: [Value]) -> Value needs { Page } fails { Thrown } { checked(Page.make(v.at, args))? }
+
+/// The value as text, as `String()` makes it.
+pub fn Value.text(v: Value) -> str needs { Page } fails { Thrown } {
+    let length = Page.measure(v.at)
+    if length < 0 { fail Thrown { message: "a value that has no text" } }
+    let out: Vec<u8> = Vec.filled(length.to_u64(), 0u8)
+    Page.read(mut out)
+    std.text.from_utf8_lossy(out)
+}
+pub fn Value.number(v: Value) -> f64 needs { Page } { Page.as_number(v.at) }
+/// Whether JavaScript takes it for true.
+pub fn Value.flag(v: Value) -> bool needs { Page } { Page.as_flag(v.at) == 1 }
+/// Neither `undefined` nor `null`.
+pub fn Value.is_there(v: Value) -> bool needs { Page } { v.at != 0 && !v.is(nothing()) }
+pub fn Value.is(v: Value, other: Value) -> bool needs { Page } { Page.is_same(v.at, other.at) == 1 }
+
+/// The same value, for later callbacks too, until `forget`.
+pub fn Value.keep(v: Value) -> Value needs { Page } { Value { at: Page.keep(v.at) } }
+pub fn Value.forget(v: Value) needs { Page } { Page.forget(v.at) }
+
+/// The number that `page_called` gives the page for its answer.
+pub fn Value.answer(v: Value) -> u32 { v.at }
+/// The list of arguments that `page_called` gets. The first is `get("0")`.
+pub fn arguments(at: u32) -> Value { Value { at } }
+
+/// Which message each callback stands for.
+pub struct Callbacks<M> { priv messages: Vec<M> }
+
+pub fn callbacks<M>() -> Callbacks<M> { Callbacks { messages: [] } }
+
+/// A function for the page: when it is called, `page_called` gets its number, and `message` says what it stands for. It lasts as
+/// long as the program, so make it once and use it again.
+pub fn Callbacks.add<M>(mut c: Callbacks<M>, move message: M) -> Value needs { Page } {
+    c.messages.push(move message)
+    Value { at: Page.callback((c.messages.len() - 1).to_u32()) }
+}
+pub fn Callbacks.message<M: std.Clone>(c: Callbacks<M>, id: u32) -> M { c.messages[id.to_u64()].clone() }
+
+/// Calls it back when that happens there.
+pub fn Value.on(v: Value, event: str, callback: Value) needs { Page } fails { Thrown } { let _ = v.call("addEventListener", [text(event), callback])? }
+
+/// Writes an error to the browser's console.
+pub fn report(thrown: Thrown) needs { Page } {
+    try { let _ = WINDOW.get("console")?.call("error", [text(thrown.message)])? } catch {
+        // A page without a console has nowhere to say it.
+        Thrown { .. } => {}
+    }
+}

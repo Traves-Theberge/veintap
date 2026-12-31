@@ -1,0 +1,9 @@
+/// A program that tries everything in `veintap.page`, for `./scripts/blood.sh page`.
+Package {
+    name: "veintap.page_test"
+    version: "0.4.0"
+    entry: "veintap.page_test.root"
+    caps: []
+    deps: [Dep { name: "veintap.page", allow_ffi: true, caps: [] }]
+    ffi: Ffi { symbols: ["page_start", "page_called", "page_root"] }
+}

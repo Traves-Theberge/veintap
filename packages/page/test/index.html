@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <title>veintap.page</title>
+  <button>Click</button>
+  <button id="crash">Crash</button>
+  <ul></ul>
+  <script type="module">
+    import { start } from "./page.js";
+    const say = (id, text) => document.querySelector("ul").append(Object.assign(document.createElement("li"), { id, textContent: text }));
+    await start("missing.wasm").catch(() => say("missing-program", "refused"));
+    await start("app.wasm", () => say("crashed", "heard"));
+    say("started", "yes");
+  </script>
+</html>

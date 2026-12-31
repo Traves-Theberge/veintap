@@ -1,4 +1,4 @@
-namespace picks
+namespace checks
 
 const CLEANUP: (i64, i64) = (60, 20)
 const REVERSE: (i64, i64) = (440, 105)

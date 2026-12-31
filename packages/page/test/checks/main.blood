@@ -1,0 +1,65 @@
+namespace checks
+
+/// Each line that the program writes when it starts, and what it must say.
+const WRITTEN: [(str, str); 9] = [
+    ("missing-program", "refused")
+    ("text", "blüte 🩸")
+    ("number", "7.5")
+    ("missing", "none")
+    ("same", "yes")
+    ("object", "{\"a\":true,\"b\":null}")
+    ("thrown", "SyntaxError")
+    ("started", "yes")
+    ("later", "after")
+]
+
+pub fn main() -> u8 {
+    // Only for its type: the browser is on this computer, and is reached without TLS.
+    provide { std.sys.Host, tls.Unaudited } {
+        let args = std.os.args()
+        if args.len() != 2 {
+            std.sys.Stdio.eprintln("give the address of the browser and of the page")
+            return 2
+        }
+        try {
+            let page = veintap.chrome.Page.open(args[0], args[1])?
+            defer page.close()
+            checks(mut page)?
+            std.sys.Stdio.write_out("a Blood program can use the page\n")?
+            0
+        } catch {
+            veintap.chrome.Failed { message } => { std.sys.Stdio.eprintln("FAIL: $message"); 1 },
+            std.sys.IoError { .. } => 1,
+        }
+    }
+}
+
+fn checks(mut page: veintap.chrome.Page) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { veintap.chrome.Failed } {
+    for (name, wanted) in WRITTEN { line(mut page, name, wanted)? }
+    let sorted = page.text("[3, 1, 2].sort(compare).join()")?
+    if sorted != "1,2,3" { fail veintap.chrome.Failed { message: "a callback's answers sorted a list to $sorted" } }
+    click(mut page, "button")?
+    line(mut page, "click-1", "click")?
+    line(mut page, "focus", "after 1")?
+    // The program calls `focus()`, and hears of it only when it is done with the click.
+    let order = page.text("[...document.querySelectorAll('li')].map(({ id }) => id).join().match(/click-1.*/)[0]")?
+    if order != "click-1,clicked,focus" { fail veintap.chrome.Failed { message: "the click was followed by $order" } }
+    click(mut page, "button")?
+    line(mut page, "click-2", "click")?
+    // A crash is told once, and ends the program.
+    click(mut page, "#crash")?
+    line(mut page, "crashed", "heard")?
+    click(mut page, "button")?
+    click(mut page, "#crash")?
+    let after = page.text("String(document.querySelectorAll('#click-3, #crashed').length)")?
+    if after != "1" { fail veintap.chrome.Failed { message: "the program went on after its crash" } }
+}
+
+fn click(mut page: veintap.chrome.Page, selector: str) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { veintap.chrome.Failed } {
+    let _ = page.text("(document.querySelector('$selector').click(), '')")?
+}
+
+fn line(mut page: veintap.chrome.Page, name: str, wanted: str) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { veintap.chrome.Failed } {
+    let text = page.wait_text("document.getElementById('$name')?.textContent ?? ''")?
+    if text != wanted { fail veintap.chrome.Failed { message: "$name says $text, not $wanted" } }
+}
