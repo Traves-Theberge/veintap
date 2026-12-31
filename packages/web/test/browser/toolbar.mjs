@@ -138,7 +138,8 @@ test("the tooltip waits, then lists what the picker can do, inside the window at
   assert.equal(await ui(".tip").count(), 0);
   await ui(".tip").waitFor();
   assert.deepEqual(await ui(".tip .what").allTextContents(), ["Copy an element", "Comment", "Take several", "More options", "Stop"]);
-  assert.deepEqual(await ui(".tip kbd").allTextContents(), ["Ctrl", "C", "Enter", "Esc"]);
+  assert.deepEqual(await ui(".tip kbd").allTextContents(), ["Ctrl", "C", "Enter", "Space", "Shift", "Esc"]);
+  assert.equal(await ui(".tip .how").nth(2).innerText().then((text) => text.replace(/\s+/g, " ")), "Drag or Shift click");
   assert.equal(await ui("#toggle").getAttribute("aria-describedby"), "tip");
   await page.keyboard.press("Escape");
   assert.equal(await ui(".tip").count(), 0);

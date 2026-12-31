@@ -11,6 +11,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 - On web pages, comments are kept after they were copied. The toolbar counts them, and the count opens a list that points at each one's element, removes one or all, and copies them all at once, each above its own source. They stay until the tab is closed, also when the page is loaded again.
 - `veintap:copied` says which comments were in the copy: `detail.comments` lists `{ text, elements }`.
 - Resting the pointer on the toolbar's button shows what the picker can do, and with which keys. It only said "Copy" before.
+- On web pages, Space opens a comment on the picked element, like Enter.
 
 ### Changed
 

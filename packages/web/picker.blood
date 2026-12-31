@@ -565,7 +565,10 @@ priv fn Picker.key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
             if k.key == "Escape" { out.push(.Eat); p.mode = .Picking; p.press = .None }
         }
         .Commenting => {
-            if k.key == "Escape" || (p.is_discarding && k.key == "Enter" && k.place != .Ui) {
+            if k.key == " " && k.repeat && p.comment.is_empty() {
+                // The key that opened the comment is still down.
+                out.push(.Eat)
+            } else if k.key == "Escape" || (p.is_discarding && k.key == "Enter" && k.place != .Ui) {
                 out.push(.Eat)
                 p.deactivate(mut out)
             } else if p.is_discarding {
@@ -608,9 +611,10 @@ priv fn Picker.key(mut p: Picker, k: Key, mut out: Vec<Effect>) {
                 if k.place == .Field { return }
                 out.push(.Eat)
                 p.walk(way, mut out)
-            } else if is_plain && k.key == "Enter" && !p.group().is_empty() {
+            } else if is_plain && (k.key == "Enter" || k.key == " ") && !p.group().is_empty() {
                 out.push(.Eat)
-                p.open_comment(mut out)
+                // Space may still be down from switching picking on.
+                if k.key == "Enter" || !k.repeat { p.open_comment(mut out) }
             } else if is_menu_key && k.place != .Ui {
                 out.push(.Eat)
                 if p.anchor() is .Some(_) { p.aim = MIDDLE; p.open_menu(mut out) }

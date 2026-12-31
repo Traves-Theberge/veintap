@@ -116,3 +116,17 @@ test("the next element is outlined at once, while the last one says Copied", asy
   assert.equal(await ui(".label .where").textContent(), "Copied");
   clean();
 });
+
+test("Space opens a comment, also right after a click on the toolbar's button, and is typed in it", async () => {
+  await shown();
+  await ui("#toggle").click();
+  await hover("#add");
+  await page.keyboard.press("Space");
+  await ui("#comment").waitFor();
+  await page.keyboard.type("Two words");
+  await page.keyboard.press("Enter");
+  await ui("#ask").waitFor({ state: "detached" });
+  assert.equal(await clipboard(), `Two words\n\n${ADD}`);
+  assert.deepEqual(await events(), []);
+  clean();
+});

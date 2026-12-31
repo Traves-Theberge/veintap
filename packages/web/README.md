@@ -19,7 +19,7 @@ The first line shows the element with its own text and up to 8 attributes: first
 | Drag | Copy what the rectangle covers, outlined while you drag (Shift: add it to the selection). Around a group, that is each element in it; inside a single element, that element |
 | Arrow keys | Parent, child, previous, next |
 | Ctrl/Cmd+C again | Copy the current element |
-| Enter | Write a comment that goes before the context; Shift+Enter for a new line. A click outside asks before it is lost. If picking was started to comment, it goes on with the next element |
+| Enter, Space | Write a comment that goes before the context; Shift+Enter for a new line. A click outside asks before it is lost. If picking was started to comment, it goes on with the next element |
 | Click on the toolbar's count | List the comments: point at one to see its element, click it to scroll there, remove one or all, or copy them all |
 | Right-click, Shift+F10 | Copy, Comment, Copy path, and Open once `data-editor-url` is set |
 | Ctrl/Cmd+O, or a click on the name in the menu or over a comment | Open the source in an editor, once `data-editor-url` is set |

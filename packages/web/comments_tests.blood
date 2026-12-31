@@ -124,3 +124,16 @@ test "Escape, a click on the page and picking close the list" {
     let _ = give(mut p, .Activate(.Copy))
     assert !p.comments.is_open && p.mode == .Picking
 }
+
+test "Space opens a comment like Enter, and types nothing while it is still down" {
+    let p = active()
+    assert !press(mut p, " ", 0).contains(Effect.Focus("#comment"))
+    hover(mut p, 1)
+    let held = Key { key: " ", repeat: true, place: .Ui }
+    assert give(mut p, .Key(held.clone())) == [Effect.Eat] && p.mode == .Picking
+    // The toolbar's button keeps the focus after a click on it.
+    let out = give(mut p, .Key(Key { key: " ", place: .Ui }))
+    assert out.contains(Effect.Eat) && out.contains(Effect.Focus("#comment")) && p.mode == .Commenting
+    assert give(mut p, .Key(held)) == [Effect.Eat]
+    assert give(mut p, .Key(Key { key: " ", place: .Ui })).is_empty()
+}

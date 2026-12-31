@@ -161,7 +161,8 @@ pub fn Bar.spot(b: Bar, view: Rect) -> Point {
 
 /// Where the toolbar's menu goes: beside the toolbar, away from its edge, and inside the window.
 pub fn Bar.menu_spot(b: Bar, s: Size, view: Rect) -> Point {
-    let gap: i64 = 8
+    // The count of comments stands out of the toolbar's corner.
+    let gap: i64 = 12
     let pad: i64 = 8
     let own = bar_size(b.edge)
     let x = match b.edge {

@@ -683,28 +683,35 @@ priv fn draw_count(p: Picker, mut v: web.View<Msg>) {
 
 pub fn Picker.has_tip(p: Picker) -> bool { p.has_toolbar && p.bar.is_tip && !p.is_active() && !p.comments.is_open }
 
-/// Something the picker can do: with the mouse, in words, or with keys, drawn as caps.
+/// How something is done: words, or a key, drawn as a cap.
+@derive(Eq, Show)
+pub enum Step { Say(str), Cap(str) }
+
 @derive(Eq, Show)
 pub struct Tip {
     pub what: str
-    pub how: str = ""
-    pub keys: Vec<str> = []
+    pub how: Vec<Step>
 }
 
 /// First what the button does, then what else can be done.
 pub fn Picker.tips(p: Picker) -> Vec<Tip> {
     let command: str = if p.is_mac { "⌘" } else { "Ctrl" }
-    let hold: Vec<str> = [command.clone(), "C"]
     // Holding the keys always copies, whatever the button does.
     let list: Vec<Tip> = if p.bar.action == .Copy {
-        [Tip { what: "Copy an element", how: "Click or hold", keys: hold }, Tip { what: "Comment", keys: ["Enter"] }]
+        [
+            Tip { what: "Copy an element", how: [.Say("Click or hold"), .Cap(command.clone()), .Cap("C")] }
+            Tip { what: "Comment", how: [.Cap("Enter"), .Say("or"), .Cap("Space")] }
+        ]
     } else {
-        [Tip { what: "Comment on an element", how: "Click" }, Tip { what: "Copy", how: "Hold", keys: hold }]
+        [
+            Tip { what: "Comment on an element", how: [.Say("Click")] }
+            Tip { what: "Copy", how: [.Say("Hold"), .Cap(command.clone()), .Cap("C")] }
+        ]
     }
-    list.push(Tip { what: "Take several", how: "Drag" })
-    list.push(Tip { what: "More options", how: "Right-click" })
-    if !p.editor_url.is_empty() { list.push(Tip { what: "Open the source", keys: [command, "O"] }) }
-    list.push(Tip { what: "Stop", keys: ["Esc"] })
+    list.push(Tip { what: "Take several", how: [.Say("Drag or"), .Cap("Shift"), .Say("click")] })
+    list.push(Tip { what: "More options", how: [.Say("Right-click")] })
+    if !p.editor_url.is_empty() { list.push(Tip { what: "Open the source", how: [.Cap(command), .Cap("O")] }) }
+    list.push(Tip { what: "Stop", how: [.Cap("Esc")] })
     list
 }
 
@@ -723,8 +730,9 @@ priv fn draw_tip(p: Picker, mut v: web.View<Msg>) {
                 v.span { v => v.class("what"); v.text(tips[i].what) }
                 v.span { v =>
                     v.class("how")
-                    if !tips[i].how.is_empty() { v.span { v => v.text(tips[i].how) } }
-                    for key in tips[i].keys { v.el("kbd") { v => v.text(key) } }
+                    for step in tips[i].how {
+                        match step { .Say(words) => v.span { v => v.text(words) }, .Cap(key) => v.el("kbd") { v => v.text(key) } }
+                    }
                 }
             }
         }

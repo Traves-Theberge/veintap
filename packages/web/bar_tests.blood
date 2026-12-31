@@ -211,10 +211,10 @@ test "the icon points at the pointer and turns the short way" {
 
 test "the tooltip lists what can be done, with what the button does first" {
     let p = Picker {}
-    assert p.tips()[0].what == "Copy an element" && p.tips()[1] == Tip { what: "Comment", keys: ["Enter"] } && p.tips().len() == 5
+    assert p.tips()[0].what == "Copy an element" && p.tips()[1].how == [Step.Cap("Enter"), Step.Say("or"), Step.Cap("Space")] && p.tips().len() == 5
     p.bar.action = .Comment
     p.is_mac = true
     p.editor_url = "vscode://file/{file}"
-    assert p.tips()[0].what == "Comment on an element" && p.tips()[1] == Tip { what: "Copy", how: "Hold", keys: ["⌘", "C"] }
-    assert p.tips().contains(Tip { what: "Open the source", keys: ["⌘", "O"] })
+    assert p.tips()[0].what == "Comment on an element" && p.tips()[1].how == [Step.Say("Hold"), Step.Cap("⌘"), Step.Cap("C")]
+    assert p.tips().any({ t => t.what == "Open the source" && t.how == [Step.Cap("⌘"), Step.Cap("O")] })
 }

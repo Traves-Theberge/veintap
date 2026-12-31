@@ -238,7 +238,7 @@ While you pick, a web page stands still: animations stop, and a menu that shows 
 
 **Use the arrow keys** when the element you want is under or inside another one.
 
-**Add a comment.** Press **Enter**, type what you want changed, and press **Enter** again. The comment is copied above the source.
+**Add a comment.** Press **Enter** or **Space**, type what you want changed, and press **Enter** again. The comment is copied above the source.
 
 **Comment on several things.** Right-click the toolbar's button and choose Comment. Then click an element, type, press **Enter**, and go on with the next one until **Esc**. The number on the toolbar says how many comments you have. Click it to see them, find their elements, remove some, or press **Copy all** to copy every comment with its source.
 
@@ -261,7 +261,7 @@ While you pick, a web page stands still: animations stop, and a menu that shows 
 | **↑** | Go to the parent |
 | **↓** | Go back down, to the child |
 | **←** **→** | Go to the element before or after |
-| **Enter** | Write a comment |
+| **Enter** or **Space** | Write a comment |
 | **Shift** + **Enter** | Start a new line in the comment |
 | Right-click, or **Shift** + **F10** | Open the menu |
 | **Ctrl+O** or **⌘O** | Open the source in your editor, with `editor-url` |
