@@ -1,4 +1,4 @@
-/// Vein UI, by pyro-swift. packages/compat/vein_ui/copy.sh fetches it, with the `ui` that it needs.
+/// Vein UI, by pyro-swift. tools/copies.blood fetches it, with the `ui` that it needs.
 Package {
     name: "example"
     version: "0.1.0"

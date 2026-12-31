@@ -1,4 +1,4 @@
-/// Blood UI Kit. Its own C code is compiled and run in the sandbox of `test.sh` only.
+/// Blood UI Kit. Its own C code is compiled and run in the sandbox of `tools/boxed.blood` only.
 Package {
     name: "veintap.compat.buk"
     version: "0.1.0"

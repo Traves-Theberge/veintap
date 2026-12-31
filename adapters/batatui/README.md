@@ -5,7 +5,7 @@ The picker for terminal apps made with [batatui](https://github.com/orhun/batatu
 ## Try it
 
 ```bash
-bash examples/terminal/run.sh batatui
+./scripts/tools.sh try-terminal batatui
 ```
 
 Press Ctrl+G, click something, and paste. `q` quits.
@@ -45,6 +45,6 @@ While you pick, the app gets no ticks and no keys.
 On 30 December 2026, with batatui `95bb3ad` as published, on Linux with Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28: 16 of 16 tests, and 4 of 4 in tmux, with full-screen and inline apps.
 
 ```bash
-./scripts/blood.sh exec bash adapters/batatui/test.sh
-./scripts/blood.sh exec bash adapters/batatui/test.sh terminal
+./scripts/blood.sh terminal batatui
+./scripts/blood.sh terminal batatui terminal
 ```

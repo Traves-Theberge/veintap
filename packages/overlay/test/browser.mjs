@@ -1,6 +1,6 @@
 // The overlay in a real Chrome: what "Open" asks a server for, whether the app holds still, a row of
 // the app's own, and the colours that `hue` gives.
-// PLAYWRIGHT=/path/to/playwright-core PAGE=/folder/of/build.sh/page node --test packages/overlay/test/browser.mjs
+// PLAYWRIGHT=/path/to/playwright-core PAGE=/folder/of/overlay-page/page node --test packages/overlay/test/browser.mjs
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";

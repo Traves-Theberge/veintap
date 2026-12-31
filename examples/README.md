@@ -22,7 +22,7 @@ Fifteen small apps, one for each Blood UI library, with Veintap in them. Each ha
 
 "With our update" is the commit of a pull request that we sent to the library, and that its author hasn't merged yet. [The list](../docs/libraries.md) links each one.
 
-Some libraries are built from a changed copy. The build fetches the library and changes that copy. `packages/compat/NAME/copy.sh` shows each change.
+Some libraries are built from a changed copy. The build fetches the library and changes that copy. [`tools/copies.blood`](../tools/copies.blood) has each change.
 
 ichor, Oxy and jersco's Vein aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
 
@@ -33,7 +33,7 @@ ZrowUI has an engine of its own, so [its sample](../packages/native-zrowui/READM
 You need what [CONTRIBUTING.md](../CONTRIBUTING.md) lists, and git. From the repo's folder, on Linux or WSL:
 
 ```bash
-./scripts/blood.sh exec bash examples/build.sh ui_kit
+./scripts/blood.sh sample ui_kit
 ```
 
 The page goes to `dist/examples/ui_kit`. The first build fetches Blood's repository at your version into `~/.cache/veintap-examples`. To use a checkout of your own, set `BLOOD_REPO` to its folder.

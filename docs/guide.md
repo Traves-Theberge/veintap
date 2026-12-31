@@ -199,7 +199,7 @@ The copy is a workspace, with the picker's packages in its `veintap` folder. Not
 Try the picker in a sample first, from your clone of Veintap. The samples are `harbor`, made with `tui`, and a smaller one for each library: `tui`, `batatui` and `eddatui`:
 
 ```sh
-bash examples/terminal/run.sh harbor
+./scripts/tools.sh try-terminal harbor
 ```
 
 Press **Ctrl+G** to start picking, because Ctrl+C quits terminal apps. Click a part of the app, and paste. While you pick, the app stands still.

@@ -1,4 +1,4 @@
-/// Vein, by cosmospan. packages/compat/cosmospan/copy.sh fetches it and makes a package of it.
+/// Vein, by cosmospan. tools/copies.blood fetches it and makes a package of it.
 Package {
     name: "example"
     version: "0.1.0"

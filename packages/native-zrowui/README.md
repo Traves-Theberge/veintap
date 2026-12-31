@@ -9,7 +9,7 @@ It works in an app that has a frame loop of its own, as our sample in the browse
 From the root of this repository, on Linux or in WSL, with Blood 0.0.28 in `~/toolchains` and `bubblewrap` installed:
 
 ```sh
-./scripts/blood.sh exec bash packages/native-zrowui/build.sh
+./scripts/blood.sh sample zrowui
 veintap serve dist/examples --port 8800
 ```
 

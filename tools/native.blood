@@ -219,8 +219,8 @@ fn older_vein(library: str) needs { std.sys.Env, std.sys.Fs } fails { Failed, st
 /// Copies the picker into the sources of a blood-native app, as rubro's components are: its tool lets an app have no package of its
 /// own beside it. `names` are the files to pick in, from the app's folder. Run it again after you change those files. The app's
 /// package must be called `app`, as in a new project.
-fn add_blood_native(app: str, names: [str]) needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
-    let packages = std.path.join(std.sys.Env.var_non_empty("VEINTAP_ROOT") ?? fail Failed { message: "start this with scripts/tools.sh" }, "packages")
+fn add_blood_native(root: str, app: str, names: [str]) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let packages = std.path.join(root, "packages")
     if !std.sys.Fs.exists(std.path.join(app, "src/package.blood"))? { fail Failed { message: "no src/package.blood in $app" } }
     let to = std.path.join(app, "src/veintap")
     remove_if_there(to)?

@@ -81,9 +81,8 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
 }
 
 /// Builds a terminal sample with the picker in it, and runs it here. The lock of the build is free again while the app is open.
-fn try_terminal(name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+fn try_terminal(root: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     let app = match name { "harbor" => "harbor", "tui" => "board", "eddatui" => "desk", "batatui" => "kitchen", _ => fail Failed { message: "no terminal sample named $name: harbor, tui, eddatui or batatui" } }
-    let root = std.sys.Env.var_non_empty("VEINTAP_ROOT") ?? fail Failed { message: "start this with scripts/tools.sh" }
     step([std.path.join(root, "scripts/blood.sh"), "terminal", name.clone(), "build"], root)?
     step([std.path.join(work_folder("tui")?, "$app/$app")], ".")?
 }
@@ -96,7 +95,7 @@ fn eddatui(cache: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process }
     std.sys.Fs.make_dir_all(cache)?
     let part = "$folder.part"
     remove_if_there(part)?
-    step(["git", "clone", "--quiet", "--no-checkout", EDDATUI_URL, part], cache)?
+    step(["git", "clone", "--quiet", "--no-checkout", EDDATUI_URL, part.clone()], cache)?
     step(["git", "-c", "core.hooksPath=/dev/null", "checkout", "--quiet", EDDATUI_REVISION], part)?
     std.sys.Fs.rename(part, folder)?
     folder

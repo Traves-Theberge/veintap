@@ -245,7 +245,7 @@ priv fn terminals(links: Links, mut v: web.View<web.NoMsg>) {
             figure(links.screens[2], Crop { x: 29, y: 2, w: 45, h: 12 }, "Right-click, or press M, for the menu.", "A menu under the same card, with Copy, Comment and Copy path, and the element's file and line.", mut v)
         }
         v.p { v => v.text("This sample comes with Veintap. In your clone, run it with:") }
-        code_block("bash examples/terminal/run.sh harbor", true, mut v)
+        code_block("./scripts/tools.sh try-terminal harbor", true, mut v)
     }
 }
 

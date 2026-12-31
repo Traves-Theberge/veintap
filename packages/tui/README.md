@@ -5,7 +5,7 @@ The picker for terminal apps made with `tui`: point at a part of the app, click,
 ## Try it
 
 ```bash
-bash examples/terminal/run.sh tui
+./scripts/tools.sh try-terminal tui
 ```
 
 Press Ctrl+G, click something, and paste. `q` quits.

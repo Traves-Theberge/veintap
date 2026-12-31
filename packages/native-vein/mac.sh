@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the shop of app/ with the picker around it as a real Mac app, and picks in its window.
-# Usage, on a Mac with Xcode: mac.sh FOLDER. It builds and runs Vein's native code, which test.sh doesn't.
+# Usage, on a Mac with Xcode: mac.sh FOLDER. It builds and runs Vein's native code, which `native vein` doesn't.
 # The keyboard and the mouse are used, so leave them alone until it's done. Pictures go to ./shots.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; root="$(cd "$here/../.." && pwd)"

@@ -1,4 +1,4 @@
-/// Vein, with its own copy of `ui`. Its own C code is compiled and run in the sandbox of `test.sh` only.
+/// Vein, with its own copy of `ui`. Its own C code is compiled and run in the sandbox of `tools/boxed.blood` only.
 Package {
     name: "veintap.compat.vein"
     version: "0.1.0"

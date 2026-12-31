@@ -1,4 +1,4 @@
-/// Oxy's native mode. Its own C code is compiled and run in the sandbox of `test.sh` only.
+/// Oxy's native mode. Its own C code is compiled and run in the sandbox of `tools/boxed.blood` only.
 Package {
     name: "veintap.compat.oxy"
     version: "0.1.0"

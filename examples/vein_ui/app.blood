@@ -88,7 +88,7 @@ fn Model.move_up(mut m: Model, id: u64) {
     }
 }
 
-/// What the engine draws around the app's nodes. build.sh hands it to the picker.
+/// What the engine draws around the app's nodes. tools/samples.blood hands it to the picker.
 fn hidden_nodes() -> Vec<ui.Id> { vein_ui_engine.wrappers() }
 
 fn ink() -> ui.Color { ui.Color.srgb(251, 238, 234, 1.0) }
