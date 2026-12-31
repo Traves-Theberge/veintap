@@ -22,6 +22,8 @@ source_of() { printf 'namespace %s\nconst PATH: str = "%s"\nconst SOURCE: str = 
 source_of veintap.zrowui.web > "$work/packages/native-zrowui/web/source.blood"
 source_of veintap.zrowui.test > "$work/packages/native-zrowui/test/source.blood"
 cd "$work"
+# Blood takes no package without a file. The marked one comes below.
+[ -f "$sample" ] || cp "$root/$sample" "$sample"
 rm -f package.lock
 blood pkg lock
 blood pkg fetch
