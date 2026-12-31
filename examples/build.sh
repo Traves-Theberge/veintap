@@ -55,7 +55,7 @@ if [ -f "$root/packages/compat/$name/copy.sh" ]; then
 fi
 list='"packages/*"'
 for member in $members; do list="$list, \"vendor/$member\""; done
-printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.28"\n}\n' "$list" > "$work/workspace.blood"
+printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n}\n' "$list" > "$work/workspace.blood"
 
 # Once the first frame is drawn, one key that no keyboard has starts what the app does by itself.
 sed -e 's/^namespace preview/namespace example/' -e '/^struct State {/,/^}/d' -e 's/model: Model {}/model: Model {}\n        grab: new_grab()/' \

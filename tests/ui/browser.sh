@@ -9,7 +9,7 @@ port="${PORT:-8137}"
 
 mkdir -p "$work/browser"
 rsync -a --delete --exclude package.lock "$root/tests/chrome" "$root/tests/ui/picks" "$work/browser/"
-printf 'Workspace {\n    members: ["chrome", "picks"]\n    toolchain: "0.0.28"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/browser/workspace.blood"
+printf 'Workspace {\n    members: ["chrome", "picks"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/browser/workspace.blood"
 cd "$work/browser"
 # From 0.0.27, `http` asks for `tls.Tls`. A dependency of our own needs no grant. Before that, there is nothing to ask for.
 if [ "$(printf '%s\n' 0.0.27 "$BLOOD_VERSION" | sort -V | head -n 1)" = 0.0.27 ]; then

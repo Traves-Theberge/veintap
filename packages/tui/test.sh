@@ -11,7 +11,7 @@ for package in index term html tui; do rsync -a --delete --exclude package.lock 
 rsync -a --delete --exclude package.lock --exclude test "${VEINTAP_CLI_SOURCE:-$root/packages/cli}/" "$work/packages/cli/"
 rsync -a --delete --exclude package.lock --exclude board_tests.blood "$app/" "$work/source/"
 rsync -a --delete --exclude package.lock "$root/tests/tmux" "$root/packages/tui/test/terminal" "$work/"
-printf 'Workspace {\n    members: ["packages/*", "app", "tmux", "terminal"]\n    toolchain: "0.0.28"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/*", "app", "tmux", "terminal"]\n    toolchain: "0.0.25"\n%s\n}\n' "$(sed -n '/^    grants: \[/,/^    \]/p' "$root/workspace.blood")" > "$work/workspace.blood"
 
 cd "$work"
 rm -rf app

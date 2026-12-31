@@ -7,9 +7,9 @@ Package {
     test_deps: [Dep { name: "veintap" }, Dep { name: "veintap.index" }]
     deps: [
         Dep { name: "veintap.compat" }
-        Dep { name: "poraui", source: .Git { url: "https://github.com/Porabuild/PoraUI", rev: "4fb221b48191dc69ff61a87c824db82a01c0e844", path: "bindings/blood/packages/components" }, caps: [] }
-        Dep { name: "poraui.core", source: .Git { url: "https://github.com/Porabuild/PoraUI", rev: "4fb221b48191dc69ff61a87c824db82a01c0e844", path: "bindings/blood/packages/core" }, caps: [] }
-        Dep { name: "poraui.theme", source: .Git { url: "https://github.com/Porabuild/PoraUI", rev: "4fb221b48191dc69ff61a87c824db82a01c0e844", path: "bindings/blood/packages/theme" }, caps: [] }
+        Dep { name: "poraui", source: .Git { url: "https://github.com/Traves-Theberge/PoraUI", rev: "df1297535fd05c4af4bb57a6b9ee688d0b00427e", path: "bindings/blood/packages/components" }, caps: [] }
+        Dep { name: "poraui.core", source: .Git { url: "https://github.com/Traves-Theberge/PoraUI", rev: "df1297535fd05c4af4bb57a6b9ee688d0b00427e", path: "bindings/blood/packages/core" }, caps: [] }
+        Dep { name: "poraui.theme", source: .Git { url: "https://github.com/Traves-Theberge/PoraUI", rev: "df1297535fd05c4af4bb57a6b9ee688d0b00427e", path: "bindings/blood/packages/theme" }, caps: [] }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.tokens", source: .Blood }
     ]

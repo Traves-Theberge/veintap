@@ -10,7 +10,7 @@ mkdir -p "$work/packages"
 for package in veintap index overlay native-hemlock; do rsync -a --delete --delete-excluded --exclude 'package.lock' --exclude '/*_tests.blood' "$root/packages/$package/" "$work/packages/$package/"; done
 mkdir -p "$work/packages/harness"; rsync -a --delete --exclude package.lock "$root/packages/compat/harness/" "$work/packages/harness/"
 bash "$root/packages/native-hemlock/patch.sh" "$library" "$work/library"
-printf 'Workspace {\n    members: ["packages/veintap", "packages/index", "packages/overlay", "packages/harness", "packages/native-hemlock/app", "library/core", "library/desktop"]\n    toolchain: "0.0.28"\n}\n' > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/veintap", "packages/index", "packages/overlay", "packages/harness", "packages/native-hemlock/app", "library/core", "library/desktop"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
 cd "$work"
 rm -f package.lock; blood pkg lock
 blood check packages/native-hemlock/app

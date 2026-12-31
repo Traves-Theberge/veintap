@@ -24,7 +24,7 @@ mkdir -p "$tools/packages" "$source" "$parts"
 workspace() {
   local members
   members=$(printf '"%s", ' "${@:2}")
-  printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.28"\n%s\n}\n' "${members%, }" "$grants" > "$1/workspace.blood"
+  printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n%s\n}\n' "${members%, }" "$grants" > "$1/workspace.blood"
   cp "$lock" "$1/package.lock"
 }
 

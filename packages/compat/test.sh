@@ -115,7 +115,7 @@ if [ "$core" = yes ]; then
     sed -i '/name: "veintap.overlay"\|name: "ui.web"/d' "$work/packages/compat/harness/package.blood"
     list="${list/, \"packages\/overlay\"/}"; list="${list/, \"packages\/compat\/host\"/}"
 fi
-printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.28"\n}\n' "$list" > "$work/workspace.blood"
+printf 'Workspace {\n    members: [%s]\n    toolchain: "0.0.25"\n}\n' "$list" > "$work/workspace.blood"
 
 cd "$work"
 # A lock file is for one version of Blood, and this folder is used for all of them.

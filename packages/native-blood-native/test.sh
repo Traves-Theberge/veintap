@@ -12,7 +12,7 @@ rsync -a --delete --exclude '*_tests.blood' --exclude package.lock "$library/blo
 # Rubro is copied into an app's own sources; here it is the package `app`, as in its gallery.
 mkdir -p "$work/rubro"; rsync -a --delete --exclude '*_tests.blood' "$rubro/gallery/src/ui/" "$work/rubro/"
 printf 'Package {\n    name: "app"\n    version: "0.1.0"\n    deps: [Dep { name: "native", source: .Path { path: "../library" } }]\n}\n' > "$work/rubro/package.blood"
-printf 'Workspace {\n    members: ["packages/index", "packages/term", "packages/native-core", "packages/native-blood-native/adapter", "packages/native-blood-native/app", "library", "rubro"]\n    toolchain: "0.0.28"\n}\n' > "$work/workspace.blood"
+printf 'Workspace {\n    members: ["packages/index", "packages/term", "packages/native-core", "packages/native-blood-native/adapter", "packages/native-blood-native/app", "library", "rubro"]\n    toolchain: "0.0.25"\n}\n' > "$work/workspace.blood"
 cd "$work"
 rm -f package.lock; blood pkg lock
 blood check packages/native-core packages/native-blood-native/adapter packages/native-blood-native/app
