@@ -190,7 +190,7 @@ fn Sample.page(s: Sample, own: Option<OwnUi>) needs { std.sys.Env, std.sys.Fs } 
     s.must_edit("render.js", "(?m)^      ink\\.rect\\(x, y, w, h\\)$$", "      const spill = Math.min(0.3 * w + 2, 24)\n      ink.rect(x - spill, y, w + 2 * spill, h)")?
     if own is .Some(u) {
         // Blood 0.0.26 went from sixteenths of a point to sixty-fourths for the size of a text. A library's own `ui` can be of the other sort than the host.
-        let units = if u.has("RUN_SIZE_UNITS_PER_PT") || u.has("size_milli.to_f32() / 64.0") { 64 } else { 16 }
+        let units = if u.has("RUN_SIZE_UNITS_PER_PT") || u.has("size_milli.to_f32() / 64.0") { "64" } else { "16" }
         edit(s.to("render.js"), [("izeMilli / (?:16|64)\\)", "izeMilli / $units)")])?
     }
     s.must_edit("host.js", "(?m)^    lastInterleaved = !!draw\\(.*", "$${0}\n    paintExtras(frame, scale, ink, overlayInk)")?
