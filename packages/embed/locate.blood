@@ -35,7 +35,8 @@ struct Path {
 
 /// Finds the element with `keys`, outermost first, in an app whose drawing starts in the function `entry`,
 /// such as `app.draw`. If the source has no such start, it looks for the outermost key everywhere.
-pub fn locate(index: veintap.index.Index, entry: str, keys: [str]) -> Located {
+/// `text` is what the element says on the page, or nothing: it decides between places that fit equally well.
+pub fn locate(index: veintap.index.Index, entry: str, keys: [str], text: str) -> Located {
     if keys.len() == 0 { return Located {} }
     let steps: Vec<Vec<Path>> = []
     let first: Vec<Path> = []
@@ -73,8 +74,10 @@ pub fn locate(index: veintap.index.Index, entry: str, keys: [str]) -> Located {
     for p in steps[last] { best = std.num.max(best, p.score) }
     let out = Located { missing: keys.len() - steps.len() }
     let from: Option<u64> = .None
+    // With keys missing, the text is of something inside these places.
+    let is_said = text.len() > 0 && out.missing == 0 && steps[last].any({ p => p.score == best && says(index, p, text) })
     for p in 0..steps[last].len() {
-        if steps[last][p].score != best { continue }
+        if steps[last][p].score != best || (is_said && !says(index, steps[last][p], text)) { continue }
         if from is .None { from = .Some(p) }
         if !out.places.contains(steps[last][p].site) { out.places.push(steps[last][p].site) }
     }
@@ -88,6 +91,11 @@ pub fn locate(index: veintap.index.Index, entry: str, keys: [str]) -> Located {
         at -= 1
     }
     out
+}
+
+/// Whether the call spells this text out, or a call of the function around it does.
+fn says(index: veintap.index.Index, path: Path, text: str) -> bool {
+    index.sites[path.site.to_u64()].texts.contains(text) || path.calls.any({ c => index.sites[c.to_u64()].texts.contains(text) })
 }
 
 /// Adds `site` if it can have `key`. A call of a function that draws has no element of its own, so what
