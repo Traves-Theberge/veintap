@@ -1,0 +1,187 @@
+/// Opens a program in a window of its own or in Windows Terminal, starts picking, points at a place in the window, clicks, and fails
+/// unless the clipboard then has what is expected. It uses your mouse and keyboard, and leaves pictures of the screen in a folder.
+namespace hands
+
+const OPENING_MS: i64 = 6000
+const SHORT_MS: i64 = 50
+const MOMENT_MS: i64 = 300
+const SETTLED_MS: i64 = 1000
+/// Held down, a key repeats. In a terminal, Ctrl+G starts picking at once.
+const REPEATS: u64 = 30
+const CONTROL: (u8, u8) = (17, 29)
+const KEY_C: u8 = 67
+const KEY_G: u8 = 71
+const KEY_UP: u32 = 2
+const MOUSE_MOVED: u32 = 1
+const MOUSE_DOWN: u32 = 2
+const MOUSE_UP: u32 = 4
+const UNICODE_TEXT: u32 = 13
+const CLIPBOARD_TRIES: u64 = 20
+const COPY_PIXELS: u32 = 13_369_376
+const TITLE_IN_TERMINAL: str = "picked"
+const BITMAP_HEADER_BYTES: u32 = 54
+
+@repr(C) @derive(Copy)
+struct Area { left: i32, top: i32, right: i32, bottom: i32 }
+
+/// `BITMAPINFOHEADER`.
+@repr(C) @derive(Copy)
+struct Picture { size: u32, width: i32, height: i32, planes: u16, bits: u16, compression: u32, bytes: u32, x_density: i32, y_density: i32, used: u32, important: u32 }
+
+extern service User {
+    fn find_window(@ptr class: Option<[u16]>, @ptr title: Option<[u16]>) -> u64 = "FindWindowW"
+    fn area_of(window: u64, mut area: Area) -> i32 = "GetWindowRect"
+    fn bring_front(window: u64) -> i32 = "SetForegroundWindow"
+    fn front() -> u64 = "GetForegroundWindow"
+    fn put_mouse(x: i32, y: i32) -> i32 = "SetCursorPos"
+    fn mouse(what: u32, x: i32, y: i32, data: u32, extra: u64) = "mouse_event"
+    fn key(code: u8, scan: u8, what: u32, extra: u64) = "keybd_event"
+    fn open_clipboard(window: u64) -> i32 = "OpenClipboard"
+    fn empty_clipboard() -> i32 = "EmptyClipboard"
+    fn clipboard(kind: u32) -> u64 = "GetClipboardData"
+    fn close_clipboard() -> i32 = "CloseClipboard"
+    fn measure(what: i32) -> i32 = "GetSystemMetrics"
+    fn screen(window: u64) -> u64 = "GetDC"
+    fn release_screen(window: u64, screen: u64) -> i32 = "ReleaseDC"
+}
+
+extern service Kernel {
+    fn lock(memory: u64) -> u64 = "GlobalLock"
+    fn unlock(memory: u64) -> i32 = "GlobalUnlock"
+    fn length(text: u64) -> i32 = "lstrlenW"
+    fn copy_text(@ptr mut to: [u16], from: u64, room: i32) -> u64 = "lstrcpynW"
+}
+
+extern service Gdi {
+    fn like(screen: u64) -> u64 = "CreateCompatibleDC"
+    fn bitmap_like(screen: u64, width: i32, height: i32) -> u64 = "CreateCompatibleBitmap"
+    fn select(on: u64, thing: u64) -> u64 = "SelectObject"
+    fn copy(to: u64, x: i32, y: i32, width: i32, height: i32, from: u64, from_x: i32, from_y: i32, how: u32) -> i32 = "BitBlt"
+    fn pixels(screen: u64, bitmap: u64, first: u32, lines: u32, @ptr mut to: [u8], mut picture: Picture, colours: u32) -> i32 = "GetDIBits"
+    fn delete(thing: u64) -> i32 = "DeleteObject"
+    fn delete_screen(screen: u64) -> i32 = "DeleteDC"
+}
+
+@derive(Eq, Show)
+struct Failed { message: str }
+
+fn pause(ms: i64) needs { std.sys.Clock } { std.sys.Clock.sleep(std.time.millis(ms)) }
+
+fn say(words: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(words) }
+
+/// A picture of the whole screen, as a .bmp file.
+fn shoot(folder: str, name: str) needs { User, Gdi, std.sys.Fs } fails { std.sys.IoError } {
+    let (width, height) = (User.measure(0), User.measure(1))
+    let screen = User.screen(0)
+    let copy = Gdi.like(screen)
+    let bitmap = Gdi.bitmap_like(screen, width, height)
+    let before = Gdi.select(copy, bitmap)
+    let _ = Gdi.copy(copy, 0, 0, width, height, screen, 0, 0, COPY_PIXELS)
+    let _ = Gdi.select(copy, before)
+    let size = width.to_u64() * height.to_u64() * 4
+    let dots: Vec<u8> = std.Vec.filled(size, 0u8)
+    // With its height below zero, a picture starts at its top.
+    let picture = Picture { size: 40, width, height: 0 - height, planes: 1, bits: 32, compression: 0, bytes: 0, x_density: 0, y_density: 0, used: 0, important: 0 }
+    let _ = Gdi.pixels(copy, bitmap, 0, height.to_u32(), mut dots, mut picture, 0)
+    let _ = Gdi.delete(bitmap)
+    let _ = Gdi.delete_screen(copy)
+    let _ = User.release_screen(0, screen)
+    let file: Vec<u8> = [66, 77]
+    for word in [BITMAP_HEADER_BYTES + size.to_u32(), 0, BITMAP_HEADER_BYTES, 40, width.to_u32()] { file.push_u32_le(word) }
+    file.push_u32_le(std.u32.MAX - height.to_u32() + 1)
+    file.push_u16_le(1)
+    file.push_u16_le(32)
+    for _ in 0..6 { file.push_u32_le(0) }
+    file.append_move(move dots)
+    std.sys.Fs.write(std.path.join(folder, "$name.bmp"), file)?
+}
+
+/// Another program can have the clipboard open for a moment.
+fn opens_clipboard() -> bool needs { User, std.sys.Clock } {
+    for _ in 0..CLIPBOARD_TRIES {
+        if User.open_clipboard(0) != 0 { return true }
+        pause(SHORT_MS)
+    }
+    false
+}
+
+fn copied() -> str needs { User, Kernel, std.sys.Clock } {
+    if !opens_clipboard() { return "" }
+    let memory = User.clipboard(UNICODE_TEXT)
+    let text = ""
+    if memory != 0 {
+        let from = Kernel.lock(memory)
+        if from != 0 {
+            let room = Kernel.length(from) + 1
+            let units: Vec<u16> = std.Vec.filled(room.to_u64(), 0u16)
+            let _ = Kernel.copy_text(mut units, from, room)
+            text = std.utf16.utf16_to_utf8_lossy(units[0..room.to_u64() - 1])
+            let _ = Kernel.unlock(memory)
+        }
+    }
+    let _ = User.close_clipboard()
+    text
+}
+
+fn wide(text: str) -> Vec<u16> {
+    let out: Vec<u16> = std.utf16.utf8_to_utf16(text)
+    out.push(0)
+    out
+}
+
+fn work(program: str, at: (i32, i32), is_terminal: bool, expect: str, folder: str) needs { User, Kernel, Gdi, std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let title = if is_terminal { TITLE_IN_TERMINAL.clone() } else { "Prefs" }
+    let window = User.find_window(.None, .Some(wide(title)))
+    if window == 0 { shoot(folder, "none")?; fail Failed { message: "$program opened no window called $title" } }
+    let area = Area { left: 0, top: 0, right: 0, bottom: 0 }
+    let _ = User.area_of(window, mut area)
+    say("window ${area.left},${area.top} - ${area.right},${area.bottom}")
+    let _ = User.bring_front(window)
+    say("it is in front: ${User.front() == window}")
+    let (x, y) = (area.left + at.0, area.top + at.1)
+    let _ = User.put_mouse(x, y)
+    pause(MOMENT_MS)
+    shoot(folder, "before")?
+    let key = if is_terminal { KEY_G } else { KEY_C }
+    User.key(CONTROL.0, CONTROL.1, 0, 0)
+    for _ in 0..if is_terminal { 1 } else { REPEATS } { User.key(key, 0, 0, 0); pause(SHORT_MS) }
+    User.key(key, 0, KEY_UP, 0)
+    User.key(CONTROL.0, CONTROL.1, KEY_UP, 0)
+    pause(SETTLED_MS)
+    let _ = User.put_mouse(x + 3, y)
+    pause(SHORT_MS * 2)
+    User.mouse(MOUSE_MOVED, 1, 0, 0, 0)
+    pause(SETTLED_MS)
+    shoot(folder, "picking")?
+    User.mouse(MOUSE_DOWN, 0, 0, 0, 0)
+    pause(SHORT_MS)
+    User.mouse(MOUSE_UP, 0, 0, 0, 0)
+    pause(SETTLED_MS)
+    shoot(folder, "copied")?
+    let text = copied()
+    say("copied: $text")
+    if !text.contains(expect) { fail Failed { message: "that doesn't have $expect" } }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, User, Kernel, Gdi } {
+        let args = std.os.args()
+        if args.len() != 6 { say("hands: give a program, X, Y, window or terminal, what the copy must have, and a folder for pictures"); return 2 }
+        let (program, is_terminal, folder) = (args[0].clone(), args[3] == "terminal", args[5].clone())
+        let at = (std.num.parse_i32(args[1]) ?? 0, std.num.parse_i32(args[2]) ?? 0)
+        try {
+            std.sys.Fs.make_dir_all(folder)?
+            if opens_clipboard() { let _ = User.empty_clipboard(); let _ = User.close_clipboard() }
+            let command: Vec<str> = if is_terminal { ["wt.exe", "--window", "new", "--title", TITLE_IN_TERMINAL, "--suppressApplicationTitle", program.clone()] } else { [program.clone()] }
+            let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: true, reset_sigpipe: true }
+            let child = std.sys.spawn_io(std.sys.argv_command(command), options)?
+            defer { (move child).abort() }
+            pause(OPENING_MS)
+            work(program, at, is_terminal, args[4], folder)?
+            0
+        } catch {
+            Failed { message } => { say("hands: $message"); 1 }
+            std.sys.IoError { path, kind } => { say("hands: $path: ${kind.message()}"); 1 }
+        }
+    }
+}

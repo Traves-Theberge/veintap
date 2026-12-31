@@ -110,15 +110,10 @@ jobs:
         run: ./scripts/tools.sh screen-apps "$VEINTAP" "$RUNNER_TEMP/screen"
       - name: Pick in a window
         if: runner.os == 'macOS'
-        run: ./tests/screen/mac.sh "$RUNNER_TEMP/screen"
-      - name: Pick in a window
+        run: ./scripts/tools.sh screen mac "$RUNNER_TEMP/screen"
+      - name: Pick in a window and in Windows Terminal
         if: runner.os == 'Windows'
-        shell: powershell
-        run: .\tests\screen\drive.ps1 -Program "$env:RUNNER_TEMP\screen\prefs.exe" -X 285 -Y 52 -Expect 'ui.kit.switch "s"'
-      - name: Pick in Windows Terminal
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: .\tests\screen\drive.ps1 -Program "$env:RUNNER_TEMP\screen\board.exe" -X 50 -Y 75 -Mode terminal -Expect 'main.blood:' -Out shots-terminal
+        run: ./scripts/tools.sh screen windows "$RUNNER_TEMP/screen"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -151,7 +146,7 @@ jobs:
         run: |
           sudo apt-get install --yes --no-install-recommends clang-19 lld-19 libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev \
             libfreetype-dev libharfbuzz-dev libfontconfig-dev mesa-vulkan-drivers fonts-dejavu-core xvfb xauth xdotool xclip imagemagick \
-            sway wtype wl-clipboard wayland-utils socat grim jq
+            sway wtype wl-clipboard grim
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 3 -o wgpu.zip https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
           echo "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  wgpu.zip" | sha256sum --check
@@ -170,12 +165,10 @@ jobs:
       - name: Build an app to use on the screen
         run: ./scripts/tools.sh screen-apps "$HOME/.local/bin/veintap" "$RUNNER_TEMP/screen"
       - name: Pick in a window
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24" ./tests/screen/linux.sh "$RUNNER_TEMP/screen"
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24" ./scripts/tools.sh screen x11 "$RUNNER_TEMP/screen"
       - name: Pick in a window under Wayland
         if: always()
-        run: |
-          mv shots shots-x11
-          ./tests/screen/wayland.sh "$RUNNER_TEMP/screen"
+        run: ./scripts/tools.sh screen wayland "$RUNNER_TEMP/screen"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

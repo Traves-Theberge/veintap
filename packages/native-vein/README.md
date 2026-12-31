@@ -30,7 +30,7 @@ This runs the picker in Vein's own test host, `vein.Probe`. It downloads Vein to
 On a Mac with Xcode, Blood and Clang, this builds the small shop from [`app`](app/app.blood) as a real app and picks in its window. It uses the mouse and the keyboard, so leave them alone until it's done:
 
 ```sh
-bash packages/native-vein/mac.sh /tmp/vein
+./scripts/tools.sh vein-on-mac /tmp/vein
 ```
 
 ## In an app
@@ -54,13 +54,13 @@ Do this in a package for development that uses your app's package, so that what 
 
 4. Where the app calls `vein.open`, `vein.take` and `vein.send`, call `veintap.native_vein.open`, `take` and `send`. `open` takes `source` as a second argument, and the others are the same.
 
-[`mac/main.blood`](mac/main.blood) is a whole app that does this, and [`mac.sh`](mac.sh) has the commands.
+[`mac/main.blood`](mac/main.blood) is a whole app that does this, and `vein_on_mac` in [`tools/desktop.blood`](../../tools/desktop.blood) has the steps.
 
 ## Tested
 
 On 30 December 2026, with Vein `3fee6eb` and Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28. Vein is written for 0.0.26; on 0.0.25 it is a changed copy.
 
-**In a real app on macOS 15**, `mac.sh` passes. A click on a text field copies the line of its `v.field`, and the app doesn't get the click. In an open sheet, Up and Return copy the line of its `v.sheet`.
+**In a real app on macOS 15**, `vein-on-mac` passes. A click on a text field copies the line of its `v.field`, and the app doesn't get the click. In an open sheet, Up and Return copy the line of its `v.sheet`.
 
 **In the test host on Linux**, 13 of 13 tests pass. Eleven use the same shop, and two use Vein's own gallery:
 

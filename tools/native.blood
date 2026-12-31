@@ -171,7 +171,7 @@ impl vein.App<Msg> for State {
 
 /// The packages of atresnjo's Vein that are pure Blood, in a throwaway copy.
 fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
-    let from = b.library("https://github.com/atresnjo/vein", "3fee6eb22f62ae3824d7347c3058fb757c69441c")?
+    let from = b.library(VEIN_SOURCE.0, VEIN_SOURCE.1)?
     b.packages(["index", "term", "native-core", "native-vein"])?
     let library = b.at("library")
     let _ = sync(from, library, ["package.lock", ".git", "/host", "/tools", "/trunk", "/bin", "/workspace.blood"], .All)?
@@ -188,7 +188,7 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
             write(path, out)?
         }
     }
-    older_vein(library)?
+    older_vein(library, variable("BLOOD_VERSION", ""))?
     write(b.at("library/apps/gallery/probe_app.blood"), "$VEIN_PROBE\n")?
     // A test without a host has no files, so it brings the text of its sources.
     let app = "packages/native-vein/app"
@@ -208,8 +208,8 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
 }
 
 /// 0.0.25 has a stricter check on borrows, which 0.0.26 no longer needs.
-fn older_vein(library: str) needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
-    if variable("BLOOD_VERSION", "") != "0.0.25" { return }
+fn older_vein(library: str, version: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    if version != "0.0.25" { return }
     for (file, name) in [("accordion", "accordion"), ("grid", "grid"), ("table", "table_rows")] {
         edit(std.path.join(library, "base/$file.blood"), [("(?m)^pub fn $name<Msg>", "pub fn $name<Msg: std.Storable>")])?
     }

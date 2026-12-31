@@ -128,7 +128,7 @@ jobs:
         with:
           node-version: 26
       - run: npm ci --prefix target/blood-native
-      - run: packages/native-blood-native/phone.sh target/blood-native
+      - run: ./scripts/tools.sh on-phone target/blood-native
 
   sample:
     name: sample ${{ matrix.sample }}, Blood ${{ matrix.blood }}

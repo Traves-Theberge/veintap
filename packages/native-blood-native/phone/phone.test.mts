@@ -1,4 +1,4 @@
-// Runs in blood-native's checkout, where phone.sh puts it: taps an app with the picker in it.
+// Runs in blood-native's checkout, where `tools on-phone` puts it: taps an app with the picker in it.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
