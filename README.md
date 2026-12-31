@@ -158,6 +158,7 @@ Blood keeps no data about components while an app runs, so Veintap has two ways 
 | [`veintap.index`](packages/index) | Scans Blood source for UI calls; reads and writes the index; marks blood-web elements |
 | [`veintap.html`](packages/html) | Marks the elements of plain `.html` pages |
 | [`veintap.web`](packages/web) | The picker for blood-web pages |
+| [`veintap.embed`](packages/embed) | Finds the source of an element from its keys, for programs with a picker of their own |
 | [`veintap.editor`](packages/editor) | Makes the addresses that open a source in an editor, for the web picker |
 | [`veintap.overlay`](packages/overlay) | The picker for `ui` apps |
 | [`veintap.tui`](packages/tui), [`veintap.eddatui`](packages/eddatui), [`veintap.batatui`](adapters/batatui) | The pickers for terminal apps |

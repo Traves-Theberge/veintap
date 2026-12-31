@@ -8,6 +8,8 @@ priv enum Flavor {
     Web
     /// Its type isn't visible in this file, so a method counts only if its arguments fit.
     Unknown
+    /// The view of the `Dialect` that the caller gave.
+    Host
     /// Not a view: a parameter that hides one.
     Other
 }
@@ -100,6 +102,7 @@ priv struct Walk {
     pub next_params: Vec<Name>
     /// The parameters of the function being read that aren't views. One may be a block to draw.
     pub given: Vec<str> = []
+    pub dialect: Option<Dialect> = .None
     /// The names of what holds a paper: `s.paper`, or `p` in `mut p: Paper<Msg>`.
     pub papers: Vec<str> = []
     /// The file declares a tree of `vein_ui_engine.Node { key: "save", .. }`.
@@ -109,7 +112,9 @@ priv struct Walk {
 }
 
 /// Every declaring call in `text`, in source order, so a parent always comes before its children.
-priv fn walk(text: str) -> Walk {
+priv fn walk(text: str) -> Walk { walk_as(text, .None) }
+
+priv fn walk_as(text: str, move dialect: Option<Dialect>) -> Walk {
     let tokens = lex(text)
     let pairs = pair_brackets(tokens)
     let roles: Vec<Role> = Vec.filled<Role>(tokens.len(), Role {})
@@ -117,7 +122,7 @@ priv fn walk(text: str) -> Walk {
         text: text.clone(), tokens: move tokens, pairs: move pairs, roles: move roles
         frames: [Frame { close: NONE, site: NONE, element: NONE, owner: 0, names: 0 }]
         names: [], owners: [""], found: [], bare: .Unknown, space: ""
-        next_owner: NONE, next_depth: 0, next_params: []
+        next_owner: NONE, next_depth: 0, next_params: [], dialect: move dialect
     }
     w.papers = w.paper_names()
     w.has_tree = text.contains(TREE_ENGINE)
@@ -182,14 +187,14 @@ priv fn Walk.open_frame(mut w: Walk, at: u64) {
         let is_view = match role.params {
             .First => i == 0,
             .Last => i + 1 == params.len() && !param.is_move,
-            .Marked => param.is_mut || (!param.is_move && known is .Ui | .Web | .Unknown),
+            .Marked => param.is_mut || (!param.is_move && known is .Ui | .Web | .Unknown | .Host),
             // The call is unknown, so only a parameter named like a view may be one.
-            .None => !role.is_set && param.is_mut && (known is .Ui | .Web | .Unknown || w.text[param.lo..param.hi] == "v"),
+            .None => !role.is_set && param.is_mut && (known is .Ui | .Web | .Unknown | .Host || w.text[param.lo..param.hi] == "v"),
         }
         let flavor: Flavor = if !(param.flavor is .Other) { param.flavor }
             else if !is_view { .Other }
             else if role.is_set { role.flavor }
-            else if known is .Ui | .Web { known }
+            else if known is .Ui | .Web | .Host { known }
             else { w.bare }
         w.bind(param, flavor)
     }
@@ -441,6 +446,7 @@ priv fn Walk.is_among_nodes(w: Walk, i: u64) -> bool {
 priv fn Walk.method(mut w: Walk, i: u64, last: u64, flavor: Flavor, has_args: bool, args: [Arg], skip: u64, blocks: [u64]) {
     let method = w.word_at(last).to_owned()
     let count = args.len() - skip
+    if flavor is .Host { w.host_method(i, last, method, args, skip, blocks); return }
     let is_web = flavor is .Web
     let shape: Option<Shape> = if is_web { .None } else { ui_shape(method) }
     let element: Option<Element> = if flavor is .Ui { .None } else { web_element(method) }
@@ -484,6 +490,41 @@ priv fn Walk.method(mut w: Walk, i: u64, last: u64, flavor: Flavor, has_args: bo
         .Views => w.give_role(blocks, Role { is_set: true, params: .First, flavor, site }),
         .Closed => w.give_role(blocks, Role { is_set: true, params: .None, site }),
         .Opens => w.open_until_end(site),
+    }
+}
+
+/// A call on the view of the caller's `Dialect`.
+priv fn Walk.host_method(mut w: Walk, i: u64, last: u64, method: str, args: [Arg], skip: u64, blocks: [u64]) {
+    let known = w.drawing(method)
+    let .Some((key_at, nests)) = known else {
+        w.give_role(blocks, Role { is_set: true, params: .Marked, flavor: .Host })
+        return
+    }
+    let at = skip + key_at
+    if at >= args.len() { return }
+    let key = w.literal(args[at])
+    let site = w.declare(i, last, key ?? "", .Named)
+    if key is .None { w.found[site].around_hole = w.hole(args[at]) }
+    w.found[site].texts = w.strings(args[at + 1..args.len()])
+    w.give_role(blocks, if nests { Role { is_set: true, params: .First, flavor: .Host, site } } else { Role { is_set: true, params: .None, site } })
+}
+
+/// Where the key stands in a call of the dialect's `method`, and whether its block draws.
+priv fn Walk.drawing(w: Walk, method: str) -> Option<(u64, bool)> {
+    match w.dialect {
+        .Some(d) => { for one in d.drawings { if one.name == method { return .Some((one.key, one.nests)) } } }
+        .None => {}
+    }
+    .None
+}
+
+priv fn Walk.is_host_view(w: Walk, from: u64, last: u64) -> bool {
+    match w.dialect {
+        .Some(d) => {
+            let name = w.spelled(from, last)
+            name == d.view || name.starts_with("${d.view}.")
+        }
+        .None => false,
     }
 }
 
@@ -835,6 +876,7 @@ priv fn Walk.view_type(w: Walk, at: u64) -> Flavor {
     while one_of(w.word_at(from), ["mut", "move", "view"]) { from += 1 }
     if !w.is_word(from) { return .Other }
     let last = w.path_end(from)
+    if w.is_host_view(from, last) { return .Host }
     // `View.new` in `let v = ui.View.new<Msg>()` names the type one word earlier.
     let has_type = w.word_at(last) == "View" || (last >= from + 2 && w.word_at(last - 2) == "View")
     if !has_type { return .Other }

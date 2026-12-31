@@ -8,6 +8,8 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- [`veintap.embed`](packages/embed): for a program that shows an app and has a picker of its own. It says where an element is written from the keys around it, so the app needs no marks and no development copy. It is not in the `veintap` command yet.
+- `veintap.index.scan_with` reads apps that draw with a view layer that Veintap doesn't know, once you describe its methods.
 - On web pages, comments are kept after they were copied. The toolbar counts them, and the count opens a list that points at each one's element, removes one or all, and copies them all at once, each above its own source. They stay until the tab is closed, also when the page is loaded again.
 - `veintap:copied` says which comments were in the copy: `detail.comments` lists `{ text, elements }`.
 - Resting the pointer on the toolbar's button shows what the picker can do, and with which keys. It only said "Copy" before.

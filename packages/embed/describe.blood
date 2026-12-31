@@ -1,0 +1,35 @@
+/// What an agent is told about a located element.
+namespace veintap.embed
+
+const PLACES_SHOWN: u64 = 4
+
+/// `shown` is the element as the reader knows it, such as `<h1>Hello</h1>`. It comes from the running app,
+/// so clean it first. `lines` is how much of what is around the element to add. Empty when nothing is known.
+///
+///     [<h1>Hello</h1> in app.draw (at app/app.blood:12:9)]
+///       in app.draw "top" (at app/app.blood:11:5)
+pub fn describe(index: veintap.index.Index, found: Located, shown: str, lines: u64) -> str {
+    if !found.is_known() { return "" }
+    let first = found.places[0].to_u64()
+    let out = "[$shown ${if found.missing > 0 { "inside ${name(index, first)} " } else { "" }}in ${index.sites[first].owner} (at ${path(index, first)})]"
+    if found.places.len() > 1 {
+        out.push("\n  or, as likely:")
+        for i in 1..std.num.min(found.places.len(), PLACES_SHOWN) { out.push(" ${index.sites[found.places[i].to_u64()].owner} (at ${path(index, found.places[i].to_u64())})") }
+        if found.places.len() > PLACES_SHOWN { out.push(" and ${found.places.len() - PLACES_SHOWN} more") }
+    }
+    for i in 0..std.num.min(found.around.len(), lines) {
+        let at = found.around[i].to_u64()
+        out.push("\n  in ${index.sites[at].owner} ${name(index, at)} (at ${path(index, at)})")
+    }
+    out
+}
+
+/// `app/app.blood:12:9`
+pub fn path(index: veintap.index.Index, site: u64) -> str { "${index.sites[site].file}:${index.sites[site].line}:${index.sites[site].col}" }
+
+/// The key of an element, or the function that a call calls.
+fn name(index: veintap.index.Index, site: u64) -> str {
+    if index.sites[site].component { return "${index.sites[site].call}(..)" }
+    if index.sites[site].key.len() > 0 { return "\"${index.sites[site].key}\"" }
+    if index.sites[site].around_hole.clone() is .Some((before, after)) { "\"$before…$after\"" } else { index.sites[site].call.clone() }
+}

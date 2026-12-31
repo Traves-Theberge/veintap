@@ -13,8 +13,9 @@ namespace veintap.index
 ///   source: it is a variable, has `${..}` in it, or is fixed inside the called function. Such a
 ///   site gives context, but must not be matched by name.
 /// - `line` and `col` count from 1; `col` counts characters, not bytes.
-pub fn scan(file: str, text: str, mut index: Index) {
-    let w = walk(text)
+pub fn scan(file: str, text: str, mut index: Index) { collect(walk(text), file, text, mut index) }
+
+priv fn collect(w: Walk, file: str, text: str, mut index: Index) {
     let base = index.sites.len()
     let place = Place {}
     for i in 0..w.found.len() {
