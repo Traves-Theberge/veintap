@@ -8,6 +8,7 @@ pub const PAGE_LINE: str = "\n  in counter.page <main> (at src/main.blood:10:5)"
 const SHOWN_MS: i64 = 950
 const SETTLED_MS: i64 = 450
 const HOLD_MS: i64 = 250
+const DRAG_STEPS: i64 = 5
 /// Shift and Control go down before the picker can know what follows, so the page does see them.
 const EVENTS: str = "(window.pageEvents?.splice(0) ?? []).filter((event) => !/:(Control|Shift)$$/.test(event))"
 /// In every page as `hand`. It keeps the browser's own functions, because the picker holds those of the page still.
@@ -189,7 +190,7 @@ fn Hand.close_picker(mut h: Hand) needs { veintap.chrome.Driven } fails { veinta
 fn only(selector: str) -> str { "((all) => { if (all.length !== 1) throw Error(all.length + ' of them'); return all[0] })(hand.all('$selector'))" }
 
 /// Waits until the picker shows this.
-fn Hand.appears(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.wait("((el) => el?.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width)(hand.ui('$selector'))")? }
+fn Hand.appears(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.wait(visible(selector))? }
 
 /// Waits until the picker has none of these.
 fn Hand.goes(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.wait("!hand.ui('$selector')")? }
@@ -203,7 +204,7 @@ fn Hand.lie_same(mut h: Hand, one: str, other: str, sides: str, most: i64) needs
 fn Hand.drags(mut h: Hand, from: (i64, i64), to: (i64, i64), steps: i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
     h.page.move_to(from)?
     h.page.press_mouse(from, .Left)?
-    for i in 1..steps + 1 { h.page.move_to((from.0 + (to.0 - from.0) * i / steps, from.1 + (to.1 - from.1) * i / steps))? }
+    for i in 1..=steps { h.page.move_to((from.0 + (to.0 - from.0) * i / steps, from.1 + (to.1 - from.1) * i / steps))? }
 }
 
 /// Loads the page again as a person does, and waits for the picker.
@@ -216,4 +217,47 @@ fn Hand.reload(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chro
         pause(25)
     }
     fail veintap.chrome.Failed { message: "the page didn't load again" }
+}
+
+/// Whether the picker shows it, as JavaScript.
+fn visible(selector: str) -> str { "((el) => { const at = el && hand.box(el); return Boolean(at && at.width && at.height && el.checkVisibility({ visibilityProperty: true })) })(hand.ui('$selector'))" }
+
+/// The texts of all of these in the picker, as JSON.
+fn Hand.says(mut h: Hand, selector: str, wanted: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.is("hand.all('$selector').map(({ textContent }) => textContent)", wanted)? }
+
+/// The middle of one of the picker's, once a click there reaches it. Before it has faded in, the toolbar takes none.
+fn Hand.reach_ui(mut h: Hand, selector: str) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.wait("(async () => {
+        const at = (await hand.middle(() => hand.ui('$selector'))).split(' ').map(Number), el = hand.ui('$selector')
+        return el && !el.disabled && el.contains(hand.root().elementFromPoint(...at))
+    })()")?
+    h.middle_of_ui(selector)?
+}
+
+fn Hand.press_ui(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.press_ui_with(selector, .Left)? }
+fn Hand.press_ui_with(mut h: Hand, selector: str, button: veintap.chrome.Button) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let at = h.reach_ui(selector)?
+    h.page.click_with(at, button)?
+}
+
+fn Hand.hover_ui(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let at = h.reach_ui(selector)?
+    h.page.move_to(at)?
+}
+
+/// Where the toolbar is and how large, to 3 px.
+fn Hand.bar_is(mut h: Hand, at: (i64, i64), size: (i64, i64)) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.is("((box) => [box.x - ${at.0}, box.y - ${at.1}, box.width - ${size.0}, box.height - ${size.1}].every((gap) => Math.abs(gap) <= 3) || box)(hand.box(hand.ui('#bar .panel')))", "true")?
+}
+
+/// Drags the toolbar by its middle, lets it go at rest, and waits until it has moved to its edge.
+fn Hand.drag_bar(mut h: Hand, to: (i64, i64)) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let from = h.middle_of_ui("#bar .panel")?
+    h.drags(from, to, DRAG_STEPS)?
+    pause(50)
+    let end = (to.0, to.1 + 1)
+    h.page.move_to(end)?
+    h.frame()?
+    h.page.release_mouse(end, .Left)?
+    h.settled()
 }

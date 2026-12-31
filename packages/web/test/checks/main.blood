@@ -15,20 +15,24 @@ pub fn main() -> u8 {
         let h = Hand { page, origin: args[1][0..args[1].len() - 1].clone() }
         for i in 2..args.len() {
             match args[i] {
+                "api" => api(mut h)
+                "comments" => comments(mut h)
+                "demo" => demo(mut h)
                 "follow-1" => follow(mut h, 0)
                 "follow-2" => follow(mut h, 1)
                 "follow-3" => follow(mut h, 2)
                 "follow-4" => follow(mut h, 3)
-                "api" => api(mut h)
-                "comments" => comments(mut h)
+                "frames" => frames(mut h)
+                "freeze" => freeze(mut h)
                 "keys" => keys(mut h)
+                "kinds" => kinds(mut h)
+                "look" => look(mut h)
+                "open" => open(mut h)
                 "page" => page_checks(mut h)
                 "panels" => panels(mut h)
                 "pick" => pick(mut h)
                 "presence" => presence(mut h)
-                "frames" => frames(mut h)
-                "freeze" => freeze(mut h)
-                "demo" => demo(mut h)
+                "toolbar" => toolbar(mut h)
                 _ => { std.sys.Stdio.eprintln("FAIL there are no checks called ${args[i]}"); h.failed += 1 }
             }
         }

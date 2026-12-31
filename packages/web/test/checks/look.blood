@@ -1,0 +1,163 @@
+/// Contrast, and what moves.
+namespace checks
+
+/// Reads every text in a part of the picker, and where it is.
+const TEXTS: str = """
+((panel) => [...panel.querySelectorAll("*")]
+  .filter((el) => el.localName === "textarea" || [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()))
+  .filter((el) => !el.matches(":disabled") && el.checkVisibility() && !el.closest(".shimmer"))
+  .map((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const box = el.localName === "textarea" ? el.getBoundingClientRect() : range.getBoundingClientRect();
+    const colour = el.localName === "textarea" && !el.value ? getComputedStyle(el, "::placeholder").color : getComputedStyle(el).color;
+    return { text: el.textContent || el.value || el.placeholder, colour, box: [box.x, box.y, box.width, box.height].map(Math.round) };
+  }))
+"""
+/// Makes every text invisible, so that a picture shows what is behind it.
+const BLANK: str = "window.blank = new CSSStyleSheet(); window.blank.replaceSync('*,::placeholder{color:transparent!important;caret-color:transparent!important;transition:none!important}'); hand.root().adoptedStyleSheets.push(window.blank); await hand.drawn()"
+const UNBLANK: str = "hand.root().adoptedStyleSheets = hand.root().adoptedStyleSheets.filter((sheet) => sheet !== window.blank)"
+/// Gives each of `window.texts` with the least contrast between it and what is painted behind it.
+const CONTRASTS: str = """
+(async (picture) => {
+  const bytes = Uint8Array.from(atob(picture), (c) => c.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const brush = new OffscreenCanvas(image.width, image.height).getContext("2d", { willReadFrequently: true });
+  brush.drawImage(image, 0, 0);
+  const channel = (c) => (c / 255 <= 0.03928 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+  const light = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  return window.texts.map(({ text, colour, box }) => {
+    const front = light(colour.match(/[\\d.]+/g).map(Number));
+    const { data } = brush.getImageData(...box);
+    let least = 99;
+    for (let i = 0; i < data.length; i += 4) {
+      const back = light(data.subarray(i, i + 3));
+      least = Math.min(least, (Math.max(front, back) + 0.05) / (Math.min(front, back) + 0.05));
+    }
+    return [text, least];
+  });
+})
+"""
+const RUNNING: str = "hand.root().getAnimations().filter((one) => one.playState === 'running').length"
+
+fn look(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    for theme in ["light", "red"] { if h.begins("every text has a contrast of at least 4.5 on a $theme page") { h.ends(try has_contrast(mut h, theme)) } }
+    if h.begins("while a panel stretches, its text stays inside it") { h.ends(try stretches(mut h)) }
+    if h.begins("the toolbar stays solid while picking, and its drip stays in the window") { h.ends(try drips(mut h)) }
+    if h.begins("with reduced motion nothing moves, and what would have moved is complete") { h.ends(try moves_less(mut h)) }
+}
+
+/// Stops every animation at one moment.
+fn freeze_at(mut h: Hand, selector: str, ms: i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.run("for (const animation of hand.ui('$selector').getAnimations({ subtree: true })) { animation.pause(); animation.currentTime = $ms }")? }
+
+fn is_clear(mut h: Hand, state: str, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.texts = $TEXTS(hand.ui('$selector'))")?
+    h.run(BLANK)?
+    let picture = h.page.picture((0, 0), (900, 700))?
+    h.run(UNBLANK)?
+    h.is("window.texts.length > 0 || '$state has no text'", "true")?
+    same("what is hard to read in $state", h.js("$CONTRASTS('$picture').then((list) => list.filter(([, contrast]) => !(contrast >= 4.5)))")?, "[]")?
+}
+
+fn has_contrast(mut h: Hand, theme: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("document.documentElement.className = '$theme'")?
+    h.shown()
+    h.start()?
+    h.hover("#reset")?
+    h.settled()
+    is_clear(mut h, "label", "#label .panel")?
+    h.page.press("Enter")?
+    // The label grows into the comment box in 260 ms.
+    h.settled()
+    is_clear(mut h, "comment, empty", "#label .panel")?
+    h.page.type_text("Make it round")?
+    is_clear(mut h, "comment", "#label .panel")?
+    h.click("#title")?
+    h.settled()
+    is_clear(mut h, "discard", "#label .panel")?
+    h.page.press("Enter")?
+    h.start()?
+    h.click_with("#add", .Right)?
+    h.settled()
+    is_clear(mut h, "menu", "#menu .panel")?
+    for row in 1..=3 {
+        h.page.press("ArrowDown")?
+        h.settled()
+        is_clear(mut h, "menu, row $row", "#menu .panel")?
+    }
+    h.page.press("Home")?
+    h.page.press("Enter")?
+    h.hover_ui(".done")?
+    for ms in [150i64, 250, 350, 450, 600, 1500] {
+        freeze_at(mut h, "#label", ms)?
+        is_clear(mut h, "copied, while it fills ($ms ms)", "#label .panel")?
+    }
+    h.page.move_to((5, 5))?
+    h.press_ui_with("#toggle", .Right)?
+    h.hover_ui("#choice-1")?
+    h.settled()
+    is_clear(mut h, "toolbar menu", "#barmenu .panel")?
+}
+
+/// Every text of the panel is inside it at that moment. Returns its right side.
+fn right_of(mut h: Hand, panel: str, ms: i64) -> f64 needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    freeze_at(mut h, panel, ms)?
+    h.run("window.panel = ((el) => ({
+        box: el.querySelector('.skin').getBoundingClientRect().right,
+        texts: [...el.children]
+            .filter((child) => child.matches('.state,.ask,.line,.list') && child.checkVisibility())
+            .map((child) => child.getBoundingClientRect().right - (Number.parseFloat(getComputedStyle(child).clipPath.split(' ')[1]) || 0)),
+    }))(hand.ui('$panel .panel'))")?
+    h.is("(window.panel.texts.length > 0 && window.panel.texts.every((right) => right <= window.panel.box + 0.5)) || ['$panel', $ms, window.panel]", "true")?
+    number(h.js("window.panel.box")?)?
+}
+
+fn stretches(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.shown()
+    h.start()?
+    h.hover("#prose")?
+    h.settled()
+    h.hover("#reset")?
+    let from = right_of(mut h, "#label", 0)?
+    for ms in [40i64, 90, 150] { let _ = right_of(mut h, "#label", ms)? }
+    let to = right_of(mut h, "#label", 259)?
+    if to <= from + 5.0 { fail veintap.chrome.Failed { message: "the label didn't grow: $from and $to" } }
+    h.click_with("#reset", .Right)?
+    for ms in [0i64, 40, 90, 150] { let _ = right_of(mut h, "#menu", ms)? }
+}
+
+fn drips(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.shown()
+    h.is(visible(".drip"), "false")?
+    h.start()?
+    h.hover("#reset")?
+    h.settled()
+    pause(400)
+    h.is("getComputedStyle(hand.ui('#bar')).opacity", "1")?
+    h.run("window.lengths = new Set()")?
+    for i in 0i64..=10 {
+        freeze_at(mut h, ".drip", i * 470)?
+        h.is("((box) => { window.lengths.add(Math.round(box.height * 4)); return box.y + box.height <= 700 || box })(hand.box(hand.all('.drip .drop').at(-1)))", "true")?
+    }
+    // The drop changes its shape.
+    h.is("window.lengths.size > 4 || [...window.lengths]", "true")?
+    h.page.press("Escape")?
+    h.settled()
+    h.is(visible(".drip"), "false")?
+}
+
+fn moves_less(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.fresh()?
+    h.page.prefer("prefers-reduced-motion", "reduce")?
+    h.load("")?
+    h.shown()
+    h.start()?
+    h.hover("#reset")?
+    h.is(RUNNING, "0")?
+    h.is(visible(".drip"), "true")?
+    h.click("#reset")?
+    h.wait(visible(".pool"))?
+    h.is(RUNNING, "0")?
+    // The label is full. Its lowest trough is 5.6 px under its highest crest.
+    h.is("((pool, blood) => (blood.y + 5.6 <= pool.y && blood.y + blood.height >= pool.y + pool.height) || [pool, blood])(hand.box(hand.ui('.pool')), hand.box(hand.ui('.pool .front')))", "true")?
+}

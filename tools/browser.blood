@@ -139,7 +139,7 @@ fn web_tests(root: str, only: [str]) needs { std.sys.Clock, std.sys.Env, std.sys
     std.sys.Fs.make_dir_all(std.path.join(page, "veintap"))?
     std.sys.Fs.make_dir_all(std.path.join(page, "assets"))?
     let pages = std.path.join(root, "packages/web/test")
-    for name in ["fixture.html", "fixture.css", "fixture.js", "kinds.html", "kinds.css", "demo.html", "follow.html", "follow.css", "follow.js"] { let _ = std.sys.Fs.copy_file(std.path.join(pages, name), std.path.join(page, name))? }
+    for name in ["fixture.html", "fixture.css", "fixture.js", "kinds.html", "kinds.css", "kinds.blood.in", "demo.html", "follow.html", "follow.css", "follow.js"] { let _ = std.sys.Fs.copy_file(std.path.join(pages, name), std.path.join(page, name))? }
     let _ = std.sys.Fs.copy_file(std.path.join(root, "site/public/fonts/geist.woff2"), std.path.join(page, "late.woff2"))?
     let built = std.path.join(work, "local/share/veintap")
     for (from, name) in [("web/js/veintap.js", "veintap.js"), ("web/js/demo.js", "demo.js"), ("page/js/page.js", "page.js")] { let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/$from"), std.path.join(page, "veintap/$name"))? }
@@ -150,7 +150,7 @@ fn web_tests(root: str, only: [str]) needs { std.sys.Clock, std.sys.Env, std.sys
     let _ = sync(std.path.join(root, "tests/guide/shop"), shop, ["package.lock"])?
     step(["blood", "pkg", "lock"], shop)?
     step(island("counter.root", std.path.join(page, "assets/counter.wasm")), shop)?
-    let groups: Vec<Vec<str>> = [["keys", "page", "presence", "follow-1", "api"], ["follow-2", "comments", "frames"], ["follow-3", "pick", "demo"], ["follow-4", "panels", "freeze"]]
+    let groups: Vec<Vec<str>> = [["keys", "page", "presence", "follow-1", "api", "look"], ["follow-2", "comments", "frames", "open"], ["follow-3", "pick", "demo", "toolbar"], ["follow-4", "panels", "freeze", "kinds"]]
     if !only.is_empty() { groups = [rest(only, 0)] }
     in_chrome(root, work, page, "packages/web/test/checks", Trial { server: .Some("packages/web/test/server"), groups: move groups })?
 }
