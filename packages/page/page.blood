@@ -65,6 +65,9 @@ pub fn names(list: [str]) -> Value needs { Page } fails { Thrown } {
     WINDOW.get("Array")?.call("of", words)?
 }
 
+/// A new `Array` with these.
+pub fn list(items: [Value]) -> Value needs { Page } fails { Thrown } { WINDOW.get("Array")?.call("of", items)? }
+
 /// The one element that a selector finds first.
 pub fn find(selector: str) -> Option<Value> needs { Page } fails { Thrown } {
     let found = WINDOW.get("document")?.call("querySelector", [text(selector)])?
@@ -93,6 +96,14 @@ pub fn Value.numbers(v: Value, names: Value, mut out: [f64]) needs { Page } fail
 /// `get` and `call` with a name that is a text of the page, made with `text` and kept. Faster, for what is done thousands of times.
 pub fn Value.get_named(v: Value, name: Value) -> Value needs { Page } fails { Thrown } { checked(Page.get_named(v.at, name.at))? }
 pub fn Value.call_named(v: Value, name: Value, args: [Value]) -> Value needs { Page } fails { Thrown } { checked(Page.call_named(v.at, name.at, args))? }
+
+/// The function with this name, with its first arguments. The page can call it without the program, as in `queueMicrotask`: then
+/// callbacks that it causes don't have to wait for the program.
+pub fn Value.bind(v: Value, name: str, args: [Value]) -> Value needs { Page } fails { Thrown } {
+    let all: Vec<Value> = [v]
+    for arg in args { all.push(arg) }
+    v.get(name)?.call("bind", all)?
+}
 
 const ITEMS: u64 = 2_097_152
 

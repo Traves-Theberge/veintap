@@ -1,5 +1,3 @@
-[![BloodPkg](https://bloodpkg.org/badge/traves-theberge/veintap.svg)](https://bloodpkg.org/pkg/traves-theberge/veintap/)
-
 <h1 align="center">
   <a href="https://traves-theberge.github.io/veintap/"><img src="site/public/logo.svg" width="520" alt="Veintap"></a>
 </h1>
@@ -12,6 +10,10 @@
   <a href="docs/guide.md">Guide</a> ·
   <a href="#supported-ui-libraries">Supported libraries</a> ·
   <a href="https://github.com/Traves-Theberge/veintap/releases/latest">Latest release</a>
+</p>
+
+<p align="center">
+  <a href="https://bloodpkg.org/pkg/traves-theberge/veintap/veintap/"><img src="https://img.shields.io/github/v/release/Traves-Theberge/veintap?label=blood%20pkg&labelColor=17181A&color=B3121F" alt="Veintap on BloodPkg"></a>
 </p>
 
 <p>
@@ -162,13 +164,16 @@ Blood keeps no data about components while an app runs, so Veintap has two ways 
 | [`veintap.html`](packages/html) | Marks the elements of plain `.html` pages |
 | [`veintap.web`](packages/web) | The picker for blood-web pages |
 | [`veintap.embed`](packages/embed) | Finds the source of an element from its keys, for programs with a picker of their own |
-| [`veintap.hands`](packages/hands) | Reads the page's elements for the web picker |
+| [`veintap.hands`](packages/hands) | What the web picker does in the page: elements, pointer and keys, clipboard, freezing |
 | [`veintap.page`](packages/page) | Lets a Blood program use the page it runs in, through one small loader |
 | [`veintap.editor`](packages/editor) | Makes the addresses that open a source in an editor, for the web picker |
 | [`veintap.overlay`](packages/overlay) | The picker for `ui` apps |
 | [`veintap.tui`](packages/tui), [`veintap.eddatui`](packages/eddatui), [`veintap.batatui`](adapters/batatui) | The pickers for terminal apps |
 | [`veintap.term`](packages/term) | The toolbar, labels and menu that the terminal pickers share |
+| [`veintap.native`](packages/native-core) | What the adapters for libraries with an engine of their own share |
 | [`veintap.cli`](packages/cli) | The `veintap` command |
+
+[BloodPkg](https://bloodpkg.org/packages/?q=veintap) lists the packages with their versions.
 
 ## Contributing
 

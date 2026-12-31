@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clean, click, copied, events, frame, hover, isPicking, middle, open, page, problems, start, ui, RESET } from "../harness.mjs";
+import { clean, click, context, copied, events, frame, hover, isPicking, middle, open, page, problems, start, ui, RESET } from "../harness.mjs";
 
 const wait = (ms) => page.waitForTimeout(ms);
 /** Rules for the page, which its strict policy lets only a script add. */
@@ -303,4 +303,50 @@ test("two thousand animations are held without a long wait", async () => {
   assert.ok(Math.max(...longest) < 250, String(longest));
   assert.equal(await isPicking(), false);
   await ui("#label").waitFor({ state: "detached" });
+});
+
+test("a picker that crashes while the page is held lets it go", async () => {
+  // The second program that starts is the picker; the first one is its guard, which cleans up.
+  await context.addInitScript(() => {
+    const real = WebAssembly.instantiateStreaming;
+    let count = 0;
+    WebAssembly.instantiateStreaming = async (...args) => {
+      const { instance } = await real(...args);
+      if (!instance.exports.page_called || ++count !== 2) return { instance };
+      const page_called = (...given) => {
+        if (window.isBroken) throw new WebAssembly.RuntimeError("unreachable");
+        return instance.exports.page_called(...given);
+      };
+      return { instance: { exports: { ...instance.exports, page_called } } };
+    };
+  });
+  await open();
+  await css(LOOK);
+  await page.evaluate(() => {
+    window.frames_seen = 0;
+    const next = () => (window.frames_seen++, requestAnimationFrame(next));
+    next();
+  });
+  const styles = () => page.evaluate(() => [...document.querySelectorAll("body *")].map((el) => el.getAttribute("style")));
+  const before = await styles();
+  const sheets = await page.evaluate(() => document.adoptedStyleSheets.length);
+  await hover("#reset");
+  await page.waitForTimeout(200);
+  await start();
+  const seen = () => page.evaluate(() => window.frames_seen);
+  const held = await seen();
+  await page.waitForTimeout(100);
+  assert.equal(await seen(), held);
+  await page.evaluate(() => (window.isBroken = true));
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator("veintap-picker").count(), 0);
+  assert.equal(await page.evaluate(() => "__VEINTAP__" in window), false);
+  assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length), sheets);
+  assert.deepEqual(await styles(), before);
+  assert.ok((await seen()) > held);
+  assert.ok(problems.length > 0 && problems.every((problem) => /the picker stopped/.test(problem)), String(problems));
+  await events();
+  await click("#reset");
+  assert.ok((await events()).length > 0);
 });

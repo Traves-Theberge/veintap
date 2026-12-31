@@ -1,0 +1,240 @@
+/// What a person does with the pointer and the keys, before the page hears of it.
+namespace veintap.hands
+
+// Checkboxes and buttons have no text to copy, so the shortcut still works on them.
+const FIELDS: str = "input:not([type=button],[type=checkbox],[type=color],[type=file],[type=image],[type=radio],[type=range],[type=reset],[type=submit]),textarea,select,[role=textbox],[role=searchbox],[role=combobox]"
+const PRESSES: [str; 11] = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick", "contextmenu", "touchstart", "touchend", "dragstart"]
+const LOOKS: [str; 12] = ["mouseenter", "mouseleave", "mouseover", "mouseout", "pointerenter", "pointerleave", "pointerover", "pointerout", "focus", "blur", "focusin", "focusout"]
+/// Typing a comment or using the toolbar is not input for the page's own shortcuts and handlers.
+const TYPED: [str; 8] = ["keydown", "keyup", "keypress", "input", "beforeinput", "paste", "focusin", "focusout"]
+const WHEEL_LINE_PX: f64 = 16.0
+const PRESS_END_MS: f64 = 50.0
+
+fn how(signal: veintap.page.Value, is_passive: bool) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { veintap.page.object([("capture", veintap.page.flag(true)), ("passive", veintap.page.flag(is_passive)), ("signal", signal)])? }
+
+fn listen(target: veintap.page.Value, event: str, callback: veintap.page.Value, options: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } { let _ = target.call("addEventListener", [veintap.page.text(event), callback, options])? }
+
+/// Whether an event comes from who this picker listens to: a person, or a demo's script.
+fn Picker.is_heard(p: Picker, event: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { event.get("isTrusted")?.flag() != p.is_demo }
+
+fn path(event: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { event.call("composedPath", [])? }
+
+/// Whether an event is on the picker itself, and not on the shield that lies over the page.
+fn is_of(event: veintap.page.Value, host: veintap.page.Value, shield: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let path = path(event)?
+    path.call("includes", [host])?.flag() && !path.get("0")?.is(shield)
+}
+
+fn Picker.is_ui(p: Picker, event: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { is_of(event, p.host, p.shield)? }
+
+/// Whether that is in a part of the picker's own.
+fn Picker.is_in(p: Picker, event: veintap.page.Value, selector: str) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let path = path(event)?
+    if !path.call("includes", [p.host])?.flag() { return false }
+    for el in path.items() {
+        if el.is(p.shadow) { break }
+        if el.get("matches")?.is_there() && el.call("matches", [veintap.page.text(selector)])?.flag() { return true }
+    }
+    false
+}
+
+fn Picker.at(p: Picker, event: veintap.page.Value) -> (i64, i64) needs { veintap.page.Page } { (round(event.number_of("clientX") - p.reader.x), round(event.number_of("clientY") - p.reader.y)) }
+
+fn bit(is_on: bool) -> str { if is_on { "1" } else { "0" } }
+
+fn Picker.drop_bar(mut p: Picker, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let held = p.bar_pointer ?? return
+    if event.number_of("pointerId") != held { return }
+    p.pull_bar()?
+    p.bar_pointer = .None
+    p.send("drop", "")?
+}
+
+fn Picker.on_press(mut p: Picker, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !p.is_heard(event)? { return }
+    let kind = event.get("type")?.text()?
+    let is_ours = p.is_ui(event)?
+    let (x, y) = p.at(event)
+    if kind == "pointerdown" {
+        let _ = veintap.page.WINDOW.call("clearTimeout", [veintap.page.number(p.press_timer)])?
+        p.is_press_held = p.is_holding && !is_ours
+    }
+    // A press that began while picking is kept from the page to its end, even if it ended the picking.
+    // A click with no count comes from the keyboard, not from that press.
+    let is_from_press = p.is_press_held && !(kind == "click" && event.number_of("detail") == 0.0)
+    let is_kept = is_from_press || (p.is_holding && !is_ours)
+    let is_primary = event.get("isPrimary")?.flag()
+    if kind == "pointerdown" && is_primary {
+        let button = event.number_of("button").to_i64()
+        p.send("down", "$x$FIELD$y$FIELD$button$FIELD${bit(is_ours)}")?
+        if p.is_in(event, "#bar")? {
+            p.bar_pointer = .Some(event.number_of("pointerId"))
+            p.send("grab", "$x$FIELD$y$FIELD$button$FIELD${round(event.number_of("timeStamp"))}")?
+        }
+    }
+    if kind == "pointerup" { p.drop_bar(event)? }
+    if kind == "contextmenu" && is_ours {
+        let _ = event.call("preventDefault", [])?
+        if p.is_in(event, "#toggle")? { p.send("barcontext", "")? }
+    }
+    if p.is_holding && kind == "pointerup" && is_primary { p.send("up", "$x$FIELD$y$FIELD${bit(event.get("shiftKey")?.flag())}")? }
+    if p.is_holding && kind == "contextmenu" { p.send("context", "$x$FIELD$y$FIELD${bit(is_ours)}")? }
+    if kind == "pointerup" { p.press_timer = veintap.page.WINDOW.call("setTimeout", [p.ours.press_end, veintap.page.number(PRESS_END_MS)])?.number() }
+    if is_kept { eat(event)? }
+}
+
+fn eat(event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = event.call("preventDefault", [])?
+    let _ = event.call("stopImmediatePropagation", [])?
+}
+
+fn Picker.on_move(mut p: Picker, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !p.is_heard(event)? || !event.get("isPrimary")?.flag() { return }
+    let (x, y) = p.at(event)
+    p.pointer = .Some((x, y))
+    if p.bar_pointer is .Some(id) {
+        if event.number_of("pointerId") == id {
+            p.bar_at = .Some((x, y, round(event.number_of("timeStamp"))))
+            p.schedule()?
+        }
+    }
+    if !p.is_holding { return }
+    p.has_moved = true
+    p.schedule()?
+}
+
+fn Picker.place_of(p: Picker, event: veintap.page.Value) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.is_ui(event)? { return "ui" }
+    let el = path(event)?.get("0")?
+    if !el.is_there() { return "page" }
+    let own = el.get("ownerDocument")?
+    let document = if own.is_there() { own } else { veintap.page.WINDOW.get("document")? }
+    let is_field = document.get("designMode")?.text()? == "on" || el.get("isContentEditable")?.flag() || (el.get("matches")?.is_there() && el.call("matches", [veintap.page.text(FIELDS)])?.flag())
+    if is_field { "field" } else { "page" }
+}
+
+fn has_part_selected(el: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { !el.get("selectionStart")?.is(el.get("selectionEnd")?) }
+
+fn has_selection(event: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let el = path(event)?.get("0")?
+    // Some fields throw when they are asked.
+    if has_part_selected(el) catch { veintap.page.Thrown { .. } => false } { return true }
+    let document = el.get("ownerDocument")?
+    let view = if document.is_there() { document.get("defaultView")? } else { veintap.page.NONE }
+    let selection = (if view.is_there() { view } else { veintap.page.WINDOW }).call("getSelection", [])?
+    selection.is_there() && !selection.text()?.is_empty()
+}
+
+fn word_of(event: veintap.page.Value, name: str) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let value = event.get(name)?
+    if value.is_there() { clean(value.text()?) } else { "" }
+}
+
+fn Picker.on_key_down(mut p: Picker, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !p.is_heard(event)? || event.get("isComposing")?.flag() || (p.is_demo && !p.is_holding) { return }
+    let mods: u64 = 0
+    for (name, value) in [("shiftKey", 1u64), ("ctrlKey", 2u64), ("altKey", 4u64), ("metaKey", 8u64)] { if event.get(name)?.flag() { mods += value } }
+    p.current = event
+    defer p.current = veintap.page.NONE
+    p.send("key", "${word_of(event, "key")?}$FIELD${word_of(event, "code")?}$FIELD$mods$FIELD${bit(event.get("repeat")?.flag())}$FIELD${p.place_of(event)?}$FIELD${bit(has_selection(event)?)}")?
+}
+
+fn Picker.on_key_up(mut p: Picker, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !p.is_heard(event)? { return }
+    let key = word_of(event, "key")?
+    if key == "Shift" && p.is_holding { p.send("shiftup", "")? }
+    p.send("keyup", "$key$FIELD${word_of(event, "code")?}")?
+}
+
+fn can_scroll(way: f64, at: f64, size: f64, whole: f64, overflow: str, is_root: bool) -> bool {
+    way != 0.0 && (is_root || overflow.contains("auto") || overflow.contains("scroll")) && (if way < 0.0 { at > 1.0 } else { at + size < whole - 1.0 })
+}
+
+/// The shield takes the wheel too. The page itself scrolls by the browser, everything inside it by this.
+fn Picker.on_wheel(p: Picker, event: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if event.get("ctrlKey")?.flag() { return }
+    let mode = event.number_of("deltaMode")
+    let unit = if mode == 0.0 { 1.0 } else if mode == 1.0 { WHEEL_LINE_PX } else { veintap.page.WINDOW.number_of("innerHeight") }
+    let (left, top) = (event.number_of("deltaX") * unit, event.number_of("deltaY") * unit)
+    let found = p.reader.beneath(event.number_of("clientX"), event.number_of("clientY"))?
+    let el = if found.len() > 0 { found[0] } else { veintap.page.NONE }
+    let page = veintap.page.WINDOW.get("document")?.get("scrollingElement")?
+    while el.is_there() && !el.is(page) {
+        let is_root = el.is(el.get("ownerDocument")?.get("scrollingElement")?)
+        let style = veintap.page.WINDOW.call("getComputedStyle", [el])?
+        if can_scroll(top, el.number_of("scrollTop"), el.number_of("clientHeight"), el.number_of("scrollHeight"), style.get("overflowY")?.text()?, is_root) || can_scroll(left, el.number_of("scrollLeft"), el.number_of("clientWidth"), el.number_of("scrollWidth"), style.get("overflowX")?.text()?, is_root) {
+            let _ = event.call("preventDefault", [])?
+            let _ = el.call("scrollBy", [veintap.page.object([("left", veintap.page.number(left)), ("top", veintap.page.number(top)), ("behavior", veintap.page.text("instant"))])?])?
+            return
+        }
+        el = p.reader.parent(el)?
+    }
+}
+
+/// What a window with the focus hears first: the page's own, and that of each frame of the same origin.
+fn Picker.listen_to_keys(p: Picker, window: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let active = how(p.signal, false)?
+    for (event, callback) in p.ours.keys { listen(window, event, callback, active)? }
+    let _ = p.guard.call("listen", [window])?
+    if p.is_demo { return }
+    for (event, callback) in p.ours.on_window { listen(window, event, callback, how(p.signal, false)?)? }
+    let document = window.get("document")?
+    for (event, callback) in p.ours.on_document {
+        // Not on the window: a load never gets there.
+        listen(document, event, callback, veintap.page.object([("capture", veintap.page.flag(event == "load")), ("signal", p.signal)])?)?
+    }
+}
+
+/// Listens in frames that are new, and minds their loops.
+fn Picker.enter_frames(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.is_demo { return }
+    let seen: Vec<veintap.page.Value> = []
+    for document in documents()? {
+        let window = document.get("defaultView")?
+        if !window.is_there() { continue }
+        if !p.entered.call("has", [document])?.flag() {
+            p.listen_to_keys(window)?
+            let _ = p.entered.call("add", [document])?
+        }
+        seen.push(document)
+    }
+    if p.is_watching_loops { let _ = p.guard.call("enter", [veintap.page.list(seen)?])? }
+}
+
+fn Picker.on_view(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    p.reader.place()?
+    let (right, bottom) = if p.reader.scope.is_there() {
+        let box = p.reader.scope.call("getBoundingClientRect", [])?
+        (box.number_of("right") - p.reader.x, box.number_of("bottom") - p.reader.y)
+    } else { (veintap.page.WINDOW.get("document")?.get("documentElement")?.number_of("clientWidth"), veintap.page.WINDOW.number_of("innerHeight")) }
+    p.send("view", "${round(right)}$FIELD${round(bottom)}")?
+}
+
+fn Picker.listen_to_page(mut p: Picker, mut calls: veintap.page.Callbacks<Msg>) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let document = veintap.page.WINDOW.get("document")?
+    let active = how(p.signal, false)?
+    let passive = how(p.signal, true)?
+    let press = calls.add(.Press)
+    for event in PRESSES { listen(veintap.page.WINDOW, event, press, active)? }
+    listen(veintap.page.WINDOW, "pointermove", calls.add(.Move), active)?
+    listen(veintap.page.WINDOW, "pointercancel", calls.add(.PointerCancel), active)?
+    p.listen_to_keys(veintap.page.WINDOW)?
+    p.enter_frames()?
+    if !p.is_demo {
+        listen(veintap.page.WINDOW, "focus", calls.add(.WindowFocus), passive)?
+        listen(document, "visibilitychange", calls.add(.Visibility), passive)?
+    }
+    listen(veintap.page.WINDOW, "scroll", calls.add(.Scroll), passive)?
+    let view = calls.add(.View)
+    listen(veintap.page.WINDOW, "resize", view, passive)?
+    if p.reader.scope.is_there() {
+        p.sizes = veintap.page.WINDOW.get("ResizeObserver")?.make([view])?.keep()
+        let _ = p.sizes.call("observe", [p.reader.scope])?
+    }
+    p.on_view()?
+    // The browser does this one itself: such an event can come while this program is at work.
+    let stop = veintap.page.WINDOW.get("Event")?.get("prototype")?.get("stopPropagation")?
+    let stopper = stop.get("call")?.call("bind", [stop])?
+    for event in PRESSES { let _ = p.host.call("addEventListener", [veintap.page.text(event), stopper])? }
+    for event in TYPED { let _ = p.host.call("addEventListener", [veintap.page.text(event), stopper])? }
+}

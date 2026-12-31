@@ -1,0 +1,191 @@
+/// `window.__VEINTAP__`, and the events that tell a page what the picker did.
+namespace veintap.hands
+
+@derive(Copy)
+enum Asked { Close, Activate, Comment, Deactivate, Toggle, Reset, IsActive, IsEnabled, SetEnabled, CopyElement, GetText, GetSource, GetState, GetToolbarState, SetToolbarState, OnToolbarStateChange, SetOptions }
+
+const API: [(str, Asked); 18] = [
+    ("close", .Close), ("dispose", .Close), ("activate", .Activate), ("comment", .Comment), ("deactivate", .Deactivate), ("toggle", .Toggle), ("reset", .Reset)
+    ("isActive", .IsActive), ("isEnabled", .IsEnabled), ("setEnabled", .SetEnabled), ("copyElement", .CopyElement), ("getText", .GetText), ("getSource", .GetSource)
+    ("getState", .GetState), ("getToolbarState", .GetToolbarState), ("setToolbarState", .SetToolbarState), ("onToolbarStateChange", .OnToolbarStateChange), ("setOptions", .SetOptions)
+]
+
+fn api(host: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg>) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out = veintap.page.object([("host", host)])?
+    for (name, asked) in API { out.set(name, calls.add(.Api(asked)))? }
+    // Frozen: the scripts of a page share it.
+    veintap.page.WINDOW.get("Object")?.call("freeze", [out])?
+}
+
+/// A part of the picker's last state.
+fn Picker.field(p: Picker, i: u64) -> str { if i < p.state.len() { p.state[i].clone() } else { "" } }
+
+fn Picker.elements_of(p: Picker, list: str) -> Vec<veintap.page.Value> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out: Vec<veintap.page.Value> = []
+    if list.is_empty() { return out }
+    for id in list.split(",") {
+        let el = p.reader.element(id)?
+        if el.is_there() { out.push(el) }
+    }
+    out
+}
+
+struct Bar { edge: str, ratio: f64, is_folded: bool, is_enabled: bool, action: str }
+
+fn Picker.bar(p: Picker) -> Bar {
+    let parts = p.field(6).split(" ")
+    let part: [str; 4] = ["", "0", "", ""]
+    for i in 0..std.num.min<u64>(parts.len(), 4) { part[i] = parts[i].clone() }
+    Bar { edge: part[0].clone(), ratio: (std.num.parse_i64(part[1]) ?? 0).to_f64(), is_folded: part[2] == "folded", is_enabled: p.field(2) == "1", action: part[3].clone() }
+}
+
+fn Picker.toolbar_state(p: Picker) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let bar = p.bar()
+    veintap.page.object([("edge", veintap.page.text(bar.edge)), ("ratio", veintap.page.number(bar.ratio / 10000.0)), ("collapsed", veintap.page.flag(bar.is_folded)), ("enabled", veintap.page.flag(bar.is_enabled)), ("defaultAction", veintap.page.text(bar.action))])?
+}
+
+/// Nothing if the element says no source.
+fn source_of(parts: [str]) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if parts.len() < 5 || parts[1].is_empty() { return veintap.page.NONE }
+    veintap.page.object([("filePath", veintap.page.text(parts[1])), ("lineNumber", veintap.page.number((std.num.parse_i64(parts[2]) ?? 0).to_f64())), ("columnNumber", veintap.page.number((std.num.parse_i64(parts[3]) ?? 0).to_f64())), ("componentName", if parts[4].is_empty() { veintap.page.NULL } else { veintap.page.text(parts[4]) })])?
+}
+
+fn Picker.details(mut p: Picker, records: [str]) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out: Vec<veintap.page.Value> = []
+    for record in records {
+        let parts = record.split(PART)
+        let own = p.reader.element(parts[0])?
+        let el = if own.is_there() { own } else { p.reader.followed(parts[0])? }
+        if !el.is_there() { continue }
+        let shown = el.get("innerText")?
+        let words = if shown.is_there() { shown } else { el.get("textContent")? }
+        let detail = veintap.page.object([("element", el), ("tagName", el.get("localName")?), ("id", attribute(el, "id")?), ("className", attribute(el, "class")?), ("textContent", words.call("slice", [veintap.page.number(0.0), veintap.page.number(100.0)])?)])?
+        let _ = veintap.page.WINDOW.get("Object")?.call("assign", [detail, source_of(parts)?])?
+        out.push(detail)
+    }
+    veintap.page.list(out)?
+}
+
+fn attribute(el: veintap.page.Value, name: str) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let value = el.call("getAttribute", [veintap.page.text(name)])?
+    if value.flag() { value } else { veintap.page.NONE }
+}
+
+/// Listeners may call the picker, so they run once Blood is done.
+fn tell(name: str, detail: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } { soon(veintap.page.WINDOW, "dispatchEvent", [veintap.page.WINDOW.get("CustomEvent")?.make([veintap.page.text("veintap:$name"), veintap.page.object([("detail", detail)])?])?])? }
+
+fn Picker.news(mut p: Picker, item: str) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.is_demo { return }
+    let comments = item.split(FIELD)
+    let records = comments[0].split(RECORD)
+    let name = records[0].clone()
+    if name == "toolbar-changed" { return tell(name, p.toolbar_state()?)? }
+    let detail = veintap.page.object([("elements", p.details(records[1..records.len()])?)])?
+    if name == "copied" || name == "copy-failed" {
+        detail.set("text", veintap.page.text(p.last_text))?
+        let list: Vec<veintap.page.Value> = []
+        for i in 1..comments.len() {
+            let own = comments[i].split(RECORD)
+            list.push(veintap.page.object([("text", veintap.page.text(own[0])), ("elements", p.details(own[1..own.len()])?)])?)
+        }
+        detail.set("comments", veintap.page.list(list)?)?
+    }
+    tell(name, detail)?
+}
+
+fn Picker.listed(p: Picker, elements: veintap.page.Value) -> Vec<veintap.page.Value> needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out: Vec<veintap.page.Value> = []
+    if !elements.is_there() { return out }
+    let all: Vec<veintap.page.Value> = if elements.get("nodeType")?.flag() { [elements] } else { veintap.page.WINDOW.get("Array")?.call("from", [elements])?.items() }
+    for el in all { if el.is_there() && el.number_of("nodeType") == 1.0 && p.reader.is_in_page(el)? { out.push(el) } }
+    out
+}
+
+fn Picker.option_lines(p: Picker) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let platform = veintap.page.WINDOW.get("navigator")?.get("platform")?.text()?.lower()
+    let is_mac = platform.contains("mac") || platform.contains("iphone") || platform.contains("ipad")
+    let out = ""
+    for name in ["toolbar", "contextLines", "activationMode", "keyHoldDuration", "allowActivationInsideInput"] { out.push("${p.option(name)?}\n") }
+    out.push("${if is_mac { "mac" } else { "" }}\n${if p.is_demo { "demo" } else { "" }}\n${p.option("editorUrl")?}\n${p.option("freezes")?}")
+    out
+}
+
+fn Picker.option(p: Picker, name: str) -> str needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let value = p.options.get(name)?
+    if value.is_there() { value.text()?.replace("\n", "") } else { "" }
+}
+
+fn already(value: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { veintap.page.WINDOW.get("Promise")?.call("resolve", [value])? }
+
+fn Picker.on_asked(mut p: Picker, asked: Asked, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let first = args.get("0")?
+    match asked {
+        .Close => p.close()?
+        .Activate => p.send("activate", "")?
+        .Comment => p.send("activate", "comment")?
+        .Deactivate => p.send("deactivate", "")?
+        .Toggle => p.send(if p.is_holding { "deactivate" } else { "activate" }, "")?
+        .Reset => p.send("reset", "")?
+        .IsActive => return veintap.page.flag(p.is_holding)
+        .IsEnabled => return veintap.page.flag(p.field(2) == "1")
+        .SetEnabled => p.send("enable", bit(first.flag()))?
+        // Copies one element or several without showing anything, and tells whether it worked.
+        .CopyElement => {
+            let list = p.listed(first)?
+            if list.len() == 0 { return already(veintap.page.flag(false))? }
+            let (promise, waiting) = promise()?
+            p.ask("text", list, .Copy(waiting, veintap.page.list(list)?.keep()))?
+            return promise
+        }
+        // What a copy of these elements would put on the clipboard.
+        .GetText => {
+            let list = p.listed(first)?
+            if list.len() == 0 { return already(veintap.page.text(""))? }
+            let (promise, waiting) = promise()?
+            p.ask("text", list, .Text(waiting))?
+            return promise
+        }
+        .GetSource => {
+            let list = p.listed(first)?
+            if list.len() == 0 { return already(veintap.page.NULL)? }
+            let (promise, waiting) = promise()?
+            p.ask("source", [list[0]], .Source(waiting))?
+            return promise
+        }
+        .GetState => return p.whole_state()?
+        .GetToolbarState => return p.toolbar_state()?
+        .SetToolbarState => {
+            let next = veintap.page.WINDOW.get("Object")?.call("assign", [p.toolbar_state()?, first])?
+            let collapsed = first.get("collapsed")?
+            let enabled = first.get("enabled")?
+            let is_folded = if collapsed.is_there() { collapsed.flag() } else if enabled.is_there() { !enabled.flag() } else { next.get("collapsed")?.flag() }
+            p.send("bar", "${next.get("edge")?.text()?} ${round(next.number_of("ratio") * 10000.0)} ${if is_folded { "folded" } else { "open" }} ${next.get("defaultAction")?.text()?}")?
+        }
+        // Calls back after each change; returns the function that ends this.
+        .OnToolbarStateChange => {
+            let listener = p.ours.heard.call("bind", [veintap.page.NONE, first])?
+            let _ = veintap.page.WINDOW.call("addEventListener", [veintap.page.text("veintap:toolbar-changed"), listener])?
+            return veintap.page.WINDOW.bind("removeEventListener", [veintap.page.text("veintap:toolbar-changed"), listener])?
+        }
+        .SetOptions => {
+            let _ = veintap.page.WINDOW.get("Object")?.call("assign", [p.options, first])?
+            p.send("options", p.option_lines()?)?
+        }
+    }
+    veintap.page.NONE
+}
+
+fn Picker.whole_state(p: Picker) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let mode = p.field(0)
+    let target = p.field(3)
+    let found = if target == "0" || target.is_empty() { veintap.page.NONE } else { p.reader.element(target)? }
+    let drag = if mode == "dragging" {
+        let n = numbers_in(p.field(5))
+        veintap.page.object([("x", veintap.page.number(n[0])), ("y", veintap.page.number(n[1])), ("width", veintap.page.number(n[2])), ("height", veintap.page.number(n[3]))])?
+    } else { veintap.page.NULL }
+    veintap.page.object([
+        ("isActive", veintap.page.flag(p.is_holding)), ("isDragging", veintap.page.flag(mode == "dragging")), ("isCopying", veintap.page.flag(p.field(1) == "1")), ("isCommenting", veintap.page.flag(mode == "commenting"))
+        ("isMenuOpen", veintap.page.flag(mode == "menu")), ("targetElement", if found.is_there() { found } else { veintap.page.NULL }), ("elements", veintap.page.list(p.elements_of(p.field(4))?)?)
+        ("dragBounds", drag), ("toolbarState", p.toolbar_state()?)
+    ])?
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clean, click, copied, frame, hover, isPicking, page, shown, start, ui, RESET } from "../harness.mjs";
+import { clean, click, context, copied, frame, hover, isPicking, open, page, shown, start, ui, RESET } from "../harness.mjs";
 
 const parts = () => ui(".outlines rect, #label, #menu").count();
 
@@ -60,11 +60,13 @@ test("a hidden element has no box, and gets it back when it shows again", async 
 });
 
 test("nothing runs while nothing is drawn, and nothing is written while nothing moves", async () => {
-  await page.evaluate(() => {
+  // Before the picker starts, because it keeps the browser's own function.
+  await context.addInitScript(() => {
     const real = window.requestAnimationFrame.bind(window);
     window.asked = 0;
     window.requestAnimationFrame = (call) => (window.asked++, real(call));
   });
+  await open();
   const asked = async () => {
     await page.evaluate(() => (window.asked = 0));
     await page.waitForTimeout(200);
