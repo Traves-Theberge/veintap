@@ -117,6 +117,20 @@ fn painted_rect<Msg>(w: ui.Scene<Msg>, item: ui.engine.PaintTextAt) -> ui.Rect {
     ui.Rect { x: x + whole_w * (1.0 - item.scale) / 2.0, y: y + whole_h * (1.0 - item.scale) / 2.0, w: whole_w * item.scale, h: whole_h * item.scale }
 }
 
+/// How wide the word is, up to where the next one on its line starts: a library may leave some room
+/// after each piece of a line of code. What lies over most of the word, as a second copy of it does
+/// for a shadow, isn't the next one.
+fn room_before_next<Msg>(w: ui.Scene<Msg>, item: ui.engine.PaintTextAt, whole: ui.Rect) -> f32 {
+    let room = whole.w
+    for other in w.slab.v.decl.paint_texts {
+        if other.node != item.node || other.size_pt != item.size_pt || other.y != item.y { continue }
+        let next = painted_rect(w, other)
+        let step = next.x - whole.x
+        if step >= whole.w / 2.0 - 0.01 && step < room && whole.w - step < item.size_pt { room = step }
+    }
+    room
+}
+
 fn word_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.Rect> {
     let host = host_of(node)
     let item = painted(w.slab.v.decl, node)?
@@ -127,7 +141,7 @@ fn word_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.Rect> {
     if letters.len() > 1 {
         let last = painted_rect(w, letters[letters.len() - 1])
         whole.w = last.x + letter_step(letters) * w.slab.shown.scale_at(host) - whole.x
-    }
+    } else { whole.w = room_before_next(w, item, whole) }
     let seen = overlap(whole, ui.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h })?
     let clip = w.slab.shown.clip[host]
     if !ui.engine.is_no_clip(clip) { seen = overlap(seen, clip)? }
