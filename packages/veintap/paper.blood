@@ -1,0 +1,103 @@
+/// Some libraries draw on a paper first: `s.paper.write(spot, "Split a bill", ..)` only notes the text
+/// down, and one `s.paper.show(mut v, ..)` draws it all. The nodes then lead to `show`. What is
+/// written on them leads on to the call that wrote it.
+namespace veintap
+
+/// Whether `text` is what `written` spells, with anything where it has a hole.
+fn spells(written: str, text: str) -> bool {
+    let parts = written.split(veintap.index.ANY)
+    let last = parts.len() - 1
+    if last == 0 { return tidy(std.bytes.of_str(written)) == text }
+    if !text.starts_with(parts[0]) || !text.ends_with(parts[last]) || text.len() < parts[0].len() + parts[last].len() { return false }
+    let at = parts[0].len()
+    for i in 1..last {
+        at = parts[i].len() + (text.find_from(parts[i], at) catch { NotFound { .. } => return false })
+    }
+    at + parts[last].len() <= text.len()
+}
+
+/// A control in a group may be called by both: `People: 2`.
+fn names_control(written: str, label: str) -> bool { spells(written, label) || label.starts_with("$written: ") }
+
+fn Resolver.writers(r: Resolver, text: str, is_control: bool) -> Vec<u32> {
+    let plain: Vec<u32> = []
+    let filled: Vec<u32> = []
+    if text.is_empty() { return plain }
+    for i in 0..r.index.sites.len() {
+        if !(r.index.sites[i].kind is .Painted) { continue }
+        let is_plain = false
+        let is_filled = false
+        for written in r.index.sites[i].texts {
+            if !(if is_control { names_control(written, text) } else { spells(written, text) }) { continue }
+            if written.contains(veintap.index.ANY) { is_filled = true } else { is_plain = true }
+        }
+        if is_plain { plain.push(i.to_u32()) } else if is_filled { filled.push(i.to_u32()) }
+    }
+    if plain.is_empty() { filled } else { plain }
+}
+
+/// The smallest control beside or over the word `node`, in what its host holds.
+fn control_over<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<u64> {
+    let .Some(rect) = visible_rect(w, node) else { return .None }
+    let host = host_of(node)
+    let found = Option<u64>.None
+    let least: f32 = 0.0
+    for at in host + 1..std.num.min(w.slab.v.decl.end[host].to_u64(), live_count(w)) {
+        if !(w.slab.v.decl.kind[at] is ui.engine.Kind.Button) && !is_field(w, at) { continue }
+        let .Some(own) = visible_rect(w, at) else { continue }
+        if !own.contains(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0) { continue }
+        if found is .None || own.w * own.h < least { found = .Some(at); least = own.w * own.h }
+    }
+    found
+}
+
+/// What a method is called on: `paper` in `s.paper.show`.
+fn receiver_of(call: str) -> str {
+    let parts = call.split(".")
+    if parts.len() < 2 { "" } else { parts[parts.len() - 2].clone() }
+}
+
+/// The calls that show a paper which the app writes on.
+fn shows_in(index: veintap.index.Index) -> Vec<u32> {
+    let papers = [receiver_of(site.call) for site in index.sites if site.kind is .Painted]
+    let out: Vec<u32> = []
+    for i in 0..index.sites.len() {
+        let site = index.sites[i]
+        if site.component && method_of(site.call).starts_with("show") && papers.contains(receiver_of(site.call)) { out.push(i.to_u32()) }
+    }
+    out
+}
+
+/// The call that shows the paper which an element is on. One without a key is known by its place: it is
+/// the only one in the block around everything unknown.
+fn Resolver.show_of(r: Resolver, found: Found) -> Option<u32> {
+    if found.places.len() == 1 { return if r.shows.contains(found.places[0].site) { .Some(found.places[0].site) } else { .None } }
+    if !found.places.is_empty() { return .None }
+    let fits: Vec<u32> = []
+    for show in r.shows {
+        let block = call_around(r, show)
+        let is_there = if block is .Some(site) { !found.around.is_empty() && found.around[0].contains(Place { site }) } else { found.around.is_empty() }
+        if is_there { fits.push(show) }
+    }
+    if fits.len() == 1 { .Some(fits[0]) } else { .None }
+}
+
+fn Resolver.lead_to_paper<Msg>(r: Resolver, w: ui.Scene<Msg>, node: u64, mut e: Element) {
+    if r.shows.is_empty() { return }
+    let .Some(show) = r.show_of(e.found) else { return }
+    let is_known = e.found.is_known()
+    let out = r.writers(e.label, !is_word(node))
+    if is_word(node) && control_over(w, node) is .Some(control) {
+        let of_control = r.writers(r.node_element(w, control).label, true)
+        let both = [one for one in out if of_control.contains(one)]
+        // What is typed in a field may be what another call spells.
+        if !both.is_empty() { out = both } else if out.is_empty() || is_field(w, control) { out = move of_control }
+    }
+    if out.is_empty() && is_known { return }
+    e.selector = ""
+    if out.is_empty() { e.found.places = [Place { site: show, inside: true }]; return }
+    e.found.places = [Place { site: one, inside: true } for one in out]
+    let around: Vec<Vec<Place>> = [[Place { site: show }]]
+    around.append_move(std.mem.take(mut e.found.around))
+    e.found.around = move around
+}

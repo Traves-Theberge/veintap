@@ -29,4 +29,11 @@ export const CHECKS = {
   // Its buttons take touches on 48 px and paint 40.
   material: { ...COMMON, isTouchTaller: true, inComponent: "O negative, gave in May" },
   dracula: { ...COMMON, inComponent: "No donors today", cellAt: "dracula.table(", numberAt: "dracula.table(" },
+  // The app draws each cell, in the row and the column that the table counts.
+  bloody: { ...COMMON, inComponent: "Two units are left.", cellRow: /in item 2, item 2 in/, cellAt: 'v.text("cell"', numberAt: 'v.text("cell"' },
+  cosmospan: { ...COMMON, inComponent: "Two units are left.", cellRow: /in item 2, item 2 in/, cellAt: 'v.text("cell"', numberAt: 'v.text("cell"' },
+  // The app's own helpers give its texts.
+  // Vein UI has nodes, not components.
+  vein_ui: { ...COMMON, inComponent: "", cellAt: 'words("customer"', numberAt: 'words("amount"', itemAt: 'words("name"' },
+  nako: { ...COMMON, inComponent: "Notifications", limits: { "a checkbox says whether it's checked": "nako.ui.tick_box gives its button the state selected, so a copy says that" } },
 };

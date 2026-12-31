@@ -30,15 +30,17 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
-        library: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, material, dracula, pulse, plasma, buk, ichor, nako, vein, oxy, bloodshad, bugs, shapes]
+        library: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, material, dracula, bloody, cosmospan, pulse, plasma, buk, ichor, nako, vein_ui, vein, oxy, bloodshad, bugs, shapes]
         exclude:
           # Its own copy of `ui` doesn't build there: `ui.authority` and `ui` need each other.
           - { blood: 0.0.26, library: vein }
           - { blood: 0.0.27, library: vein }
           - { blood: 0.0.28, library: vein }
-          # They need `ui.InputMask`, which came in 0.0.26.
+          # They need `ui.InputMask` or `View.describe_label`, which came in 0.0.26.
           - { blood: 0.0.25, library: material }
           - { blood: 0.0.25, library: dracula }
+          - { blood: 0.0.25, library: bloody }
+          - { blood: 0.0.25, library: cosmospan }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:
@@ -128,11 +130,13 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
-        sample: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, material, dracula]
+        sample: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, material, dracula, bloody, cosmospan, nako, vein_ui]
         exclude:
-          # They need `ui.InputMask`, which came in 0.0.26.
+          # They need `ui.InputMask` or `View.describe_label`, which came in 0.0.26.
           - { blood: 0.0.25, sample: material }
           - { blood: 0.0.25, sample: dracula }
+          - { blood: 0.0.25, sample: bloody }
+          - { blood: 0.0.25, sample: cosmospan }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:

@@ -16,7 +16,9 @@ fn new_grab() -> veintap.overlay.Grab {
     veintap.index.scan("EXAMPLE_PATH", SOURCE, mut index)
     if !SHARED.is_empty() { veintap.index.scan("examples/shared.blood", SHARED, mut index) }
     scan_libraries(mut index)
-    veintap.overlay.Grab.new(move index, veintap.overlay.Options { toolbar: .Always, confirms_copy: true })
+    let grab = veintap.overlay.Grab.new(move index, veintap.overlay.Options { toolbar: .Always, confirms_copy: true })
+    grab.set_hidden([])
+    grab
 }
 
 @export("overlay_call")

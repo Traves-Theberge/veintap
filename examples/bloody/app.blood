@@ -1,0 +1,222 @@
+/// Bloody UI. What it has no component for is in ../shared.blood.
+namespace example
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let t = bloodyui.Theme.dark()
+    let look = Look { page: t.background, panel: t.card, line: t.border, ink: t.foreground, faint: t.muted_foreground, accent: t.primary }
+    page(look, mut v, { mut v =>
+        buttons(m, t, look, mut v)
+        badges(t, look, mut v)
+        live(m, t, look, mut v)
+        kit_motion(m, look, mut v)
+        media(m, t, look, mut v)
+        loading(m, t, look, mut v)
+        form(m, t, look, mut v)
+        tabs(m, t, look, mut v)
+        table(t, look, mut v)
+        openers(t, look, mut v)
+        list(m, t, look, mut v)
+        nesting(m, t, look, mut v)
+        texts(t, look, mut v)
+        own(m, t, look, mut v)
+    }, { mut v => layers(m, t, look, mut v) })
+}
+
+fn buttons(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Buttons", look) { mut v =>
+        line(mut v, "looks") { mut v =>
+            bloodyui.button(mut v, t, "default", "Default", bloodyui.ButtonOptions {}, .Click)
+            bloodyui.button(mut v, t, "secondary", "Secondary", bloodyui.ButtonOptions { variant: .Secondary }, .Click)
+            bloodyui.button(mut v, t, "outline", "Outline", bloodyui.ButtonOptions { variant: .Outline }, .Click)
+            bloodyui.button(mut v, t, "ghost", "Ghost", bloodyui.ButtonOptions { variant: .Ghost }, .Click)
+            bloodyui.button(mut v, t, "danger", "Danger", bloodyui.ButtonOptions { variant: .Destructive }, .Click)
+        }
+        line(mut v, "more") { mut v =>
+            bloodyui.icon_button(mut v, t, "settings", "Settings", .Settings, bloodyui.ButtonOptions { variant: .Outline }, .Click)
+            bloodyui.button(mut v, t, "new", "New project", bloodyui.ButtonOptions { icon: .Some(.Plus) }, .Click)
+            bloodyui.button(mut v, t, "off", "Disabled", bloodyui.ButtonOptions { is_disabled: true }, .Click)
+            v.text("count", "${m.clicks} clicks", faint(mut v, look))
+        }
+    }
+}
+
+fn badges(t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Badges", look) { mut v =>
+        line(mut v, "badges") { mut v =>
+            bloodyui.badge(mut v, t, "draft", "Draft", .Neutral)
+            bloodyui.badge(mut v, t, "due", "Due soon", .Warning)
+            bloodyui.badge(mut v, t, "danger", "Overdue", .Destructive)
+            bloodyui.badge(mut v, t, "live", "Live", .Success)
+        }
+    }
+}
+
+fn live(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Live data", look) { mut v =>
+        let list = stats(m)
+        for ix in 0..list.len() {
+            bloodyui.card(mut v, t, "counter$ix", list[ix].label, .Full) { mut v =>
+                line(mut v, "reading") { mut v =>
+                    v.text("value", list[ix].value, words(mut v, 20.0, ui.FACE_SEMIBOLD, look.ink))
+                    bloodyui.badge(mut v, t, "change", list[ix].change, if list[ix].is_good { .Success } else { .Destructive })
+                }
+            }
+        }
+        clock(m, look, mut v)
+    }
+}
+
+fn media(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Media card", look) { mut v =>
+        bloodyui.card(mut v, t, "player", "Now playing", .Full) { mut v =>
+            v.text("song", "Venous Return", words(mut v, 16.0, ui.FACE_SEMIBOLD, look.ink))
+            v.text("band", "The Capillaries", faint(mut v, look))
+            bars(m, look, mut v)
+            line(mut v, "controls") { mut v =>
+                bloodyui.icon_button(mut v, t, "back", "Previous", .SkipBack, bloodyui.ButtonOptions { variant: .Ghost }, .Click)
+                bloodyui.button(mut v, t, "play", if m.is_playing { "Pause" } else { "Play" }, bloodyui.ButtonOptions { size: .Small }, .Play)
+                bloodyui.icon_button(mut v, t, "next", "Next", .SkipForward, bloodyui.ButtonOptions { variant: .Ghost }, .Click)
+            }
+        }
+    }
+}
+
+fn loading(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Loading", look) { mut v =>
+        bloodyui.skeleton_text(mut v, t, "lines", 2)
+        bloodyui.progress(mut v, t, "progress", "Progress", (m.ticks % 40).to_f32() / 40.0)
+        line(mut v, "wait") { mut v =>
+            bloodyui.spinner(mut v, t, "spinner", "Loading", 18.0)
+            v.text("text", "Loading results", faint(mut v, look))
+        }
+    }
+}
+
+fn form(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Form", look) { mut v =>
+        bloodyui.input(mut v, t, "email", bloodyui.Field { label: "Email", value: m.email.value.clone(), placeholder: "ada@lovelace.dev" }, { move text => .EmailText(move text) })
+        bloodyui.select(mut v, t, "role", "Role", roles(), m.role ?? 0, m.is_role_open, .ToggleRoles, { ix => .PickRole { ix } })
+        bloodyui.checkbox(mut v, t, "accept", "Accept terms", if m.accepts { .Checked } else { .Unchecked }, bloodyui.CheckboxOptions {}, .Accept)
+        bloodyui.switch(mut v, t, "notify", "Notifications", m.notifies, .Notify)
+        bloodyui.slider(mut v, t, "volume", "Volume", "${(m.volume * 100.0).to_i32()}%", m.volume * 100.0, bloodyui.SliderOptions {}, { value => .Volume { value: value / 100.0 } })
+    }
+}
+
+fn tabs(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Tabs", look) { mut v =>
+        bloodyui.tabs(mut v, t, "tabs", tab_names(), m.tab, { ix => .Go { ix } })
+        v.text("panel", tab_text(m.tab), plain(mut v, look))
+    }
+}
+
+fn cell_text(invoice: Invoice, column: u64) -> str {
+    match column { 0 => invoice.number.clone(), 1 => invoice.customer.clone(), 2 => invoice.status.clone(), _ => invoice.amount.clone() }
+}
+
+/// The table asks the app for each cell. This one can't be sorted, so it needs no state of its own.
+fn table(t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    let list = invoices()
+    let columns = [bloodyui.TableColumn { title: title.clone(), can_sort: false, can_hide: false } for title in ["Invoice", "Customer", "Status", "Amount"]]
+    let state = bloodyui.TableState.new(move columns, bloodyui.TableOptions {}, list.len(), { row, column => .Text(cell_text(list[row], column)) })
+    section(mut v, "Table", look) { mut v =>
+        bloodyui.data_table(mut v, t, "invoices", state, { mut v, row, column => v.text("cell", cell_text(list[row], column), plain(mut v, look)) }, { mut _v, _row => () }, { move _event => .Click })
+    }
+}
+
+fn openers(t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Overlays", look) { mut v =>
+        line(mut v, "openers") { mut v =>
+            bloodyui.button(mut v, t, "dialog", "Open dialog", bloodyui.ButtonOptions { variant: .Outline }, .Open { layer: .Dialog })
+            bloodyui.button(mut v, t, "menu", "Open menu", bloodyui.ButtonOptions { variant: .Outline }, .Open { layer: .Menu })
+            bloodyui.tooltip(mut v, t, "hint", "Opens in a new window", 32.0) { mut v =>
+                bloodyui.button(mut v, t, "tip", "Show tip", bloodyui.ButtonOptions { variant: .Outline }, .Click)
+            }
+            bloodyui.button(mut v, t, "toast", "Show toast", bloodyui.ButtonOptions { variant: .Outline }, .Open { layer: .Toast })
+        }
+    }
+}
+
+fn menu_items() -> Vec<bloodyui.MenuItem<Msg>> {
+    [
+        bloodyui.MenuItem<Msg> { label: "Duplicate", msg: .Some(.Close), shortcut: "D" }
+        bloodyui.MenuItem<Msg> { is_separator: true }
+        bloodyui.MenuItem<Msg> { label: "Archive", msg: .Some(.Close) }
+        bloodyui.MenuItem<Msg> { label: "Delete", msg: .Some(.Close) }
+    ]
+}
+
+fn layers(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    match m.layer {
+        .Dialog => bloodyui.dialog(mut v, t, "ask", "Discard the sample?", .Close) { mut v =>
+            v.text("text", "It can't be used after this.", plain(mut v, look))
+            line(mut v, "answers") { mut v =>
+                bloodyui.button(mut v, t, "keep", "Keep it", bloodyui.ButtonOptions { variant: .Outline }, .Close)
+                bloodyui.button(mut v, t, "discard", "Discard", bloodyui.ButtonOptions { variant: .Destructive }, .Close)
+            }
+        }
+        .Menu => {
+            let state = bloodyui.MenuState {}
+            state.open_at(24.0, 24.0)
+            bloodyui.menu(mut v, t, "actions", menu_items(), state, { event => match event { .Close | .Pick { .. } | .Enter => .Close, _ => .Open { layer: .Menu } } })
+        }
+        .Toast => {
+            let state = bloodyui.ToastState {}
+            state.update(.Show(bloodyui.Toast { tone: .Success, title: "Saved", body: "All changes are stored", corner: .TopLeft, lasts_ms: .None }), { move _event => Msg.Close }, mut ui.Cmds.new<Msg>())
+            bloodyui.toasts(mut v, t, "toasts", state, { move event => match move event { .Dismiss(_) => .Close, _ => .Open { layer: .Toast } } })
+        }
+        _ => ()
+    }
+}
+
+fn list(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "List", look) { mut v =>
+        for ix in 0..m.tasks.len() {
+            v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.text_box("name", m.tasks[ix].name, .Fill, .Hug, plain(mut v, look))
+                bloodyui.button(mut v, t, "up", "Move up", bloodyui.ButtonOptions { variant: .Outline, size: .Small }, .Up { ix })
+                bloodyui.button(mut v, t, "remove", "Remove", bloodyui.ButtonOptions { variant: .Ghost, size: .Small }, .Remove { ix })
+            }
+        }
+        line(mut v, "add_row") { mut v => bloodyui.button(mut v, t, "add", "Add a task", bloodyui.ButtonOptions {}, .Add) }
+    }
+}
+
+fn nesting(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Nesting", look) { mut v =>
+        bloodyui.card(mut v, t, "outer", "Outer card", .Full) { mut v =>
+            bloodyui.card(mut v, t, "inner", "Inner card", .Full) { mut v => v.text("core", "The innermost text", plain(mut v, look)) }
+        }
+        bloodyui.collapsible(mut v, t, "more", "Who can donate?", m.own % 2 == 0, .Own { ix: m.own + 1 }) { mut v =>
+            v.text("answer", "Most healthy adults.", plain(mut v, look))
+        }
+        clipped(look, mut v)
+    }
+}
+
+fn texts(t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Text", look) { mut v =>
+        bloodyui.text(mut v, t, "heading", "A heading", bloodyui.css("text-xl font-semibold text-foreground"))
+        prose(look, mut v)
+        bloodyui.separator(mut v, t, "rule")
+        line(mut v, "keys") { mut v =>
+            bloodyui.kbd(mut v, t, "key", "Ctrl+C")
+            v.text("does", "copies what you point at", faint(mut v, look))
+        }
+    }
+}
+
+fn own(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Only in Bloody UI", look) { mut v =>
+        bloodyui.alert(mut v, t, "low", .Warning, "O negative is running low", "Two units are left.")
+        bloodyui.segmented(mut v, t, "view", "View", [bloodyui.Segment { label: "Day" }, bloodyui.Segment { label: "Week" }, bloodyui.Segment { label: "Month" }], m.own % 3, bloodyui.SegmentedOptions {}, { ix => .Own { ix } })
+        bloodyui.radio_group(mut v, t, "sort", ["Newest first", "Oldest first", "By name"], m.own % 3, { ix => .Own { ix } })
+        bloodyui.rating(mut v, t, "stars", "Service", 1 + m.own % 5, bloodyui.RatingOptions {}, { ix => .Own { ix } })
+        bloodyui.tree(mut v, t, "bank", [bloodyui.TreeItem { id: 1, label: "Fridges", icon: .Some(.Folder) }, bloodyui.TreeItem { id: 2, label: "Freezers", icon: .Some(.Folder), count: .Some(4) }], bloodyui.TreeOptions {}, bloodyui.TreeState {}, { move _event => .Click })
+        bloodyui.code_lines(mut v, t, "code", "fn draw(mut v: ui.View<Msg>) {\n    v.text(\"hello\", \"Blood\")\n}")
+        line(mut v, "team") { mut v =>
+            bloodyui.avatar(mut v, t, "ada", "Ada Lovelace", "AL", 36.0)
+            bloodyui.avatar(mut v, t, "charles", "Charles Drew", "CD", 36.0)
+        }
+    }
+}

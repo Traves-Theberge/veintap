@@ -1,0 +1,42 @@
+namespace veintap.compat.bloody.tests
+
+const FILE: str = "packages/compat/bloody/app.blood"
+
+fn open(move app: veintap.compat.bloody.App) -> veintap.compat.Bench<veintap.compat.bloody.App, veintap.compat.bloody.Msg>
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed }
+{
+    veintap.compat.open<veintap.compat.bloody.App, veintap.compat.bloody.Msg>(move app, FILE, std.sys.Fs.read_text(FILE)?, 640.0, 560.0)
+}
+
+test "components lead to the calls that drew them" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloody.App {})?
+        b.expect("button", b.text("Save changes"), b.line_of("bloodyui.button(mut v, t, \"save\"", 0))
+        b.expect("badge", b.text("Unread"), b.line_of("bloodyui.badge(mut v, t, \"unread\"", 0))
+    }
+}
+
+test "repeated rows lead to the line in the loop" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloody.App {})?
+        for i in 0..3 { b.expect("issue $i", b.text("Issue $i"), b.line_of("bloodyui.button(mut v, t, \"open\"", 0)) }
+    }
+}
+
+test "a dialog and its content lead to their call" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloody.App { is_dialog_open: true })?
+        b.expect("dialog title", b.text("Delete issue"), b.line_of("bloodyui.dialog(mut v, t, \"confirm\"", 0))
+        b.expect("dialog button", b.text("Delete"), b.line_of("bloodyui.button(mut v, t, \"yes\"", 0))
+    }
+}
+
+test "the overlay copies the button instead of pressing it" {
+    provide { std.sys.Host } {
+        let b = open(veintap.compat.bloody.App {})?
+        b.expect_grab("button", b.text("Save changes"), b.line_of("bloodyui.button(mut v, t, \"save\"", 0))
+        assert b.app.saves == 0
+        b.click(b.text("Save changes"))
+        assert b.app.saves == 1
+    }
+}

@@ -33,3 +33,35 @@ test "the overlay copies the button instead of pressing it" {
         assert b.app.saves == 1
     }
 }
+
+const PAPER: str = "packages/compat/nako/paper.blood"
+
+test "what is written on a paper leads to the call that wrote it" {
+    provide { std.sys.Host } {
+        let source = std.sys.Fs.read_text(PAPER)?
+        let b = veintap.compat.open<veintap.compat.nako.paper.App, veintap.compat.nako.paper.Msg>(veintap.compat.nako.paper.App.new(), PAPER, source, 620.0, 640.0)
+        let calls: [(str, str); 6] = [
+            ("Split a bill", "s.paper.write(page.next(24.0)"), ("84.00", "s.paper.number_field("), ("3", "s.paper.segments("),
+            ("For 2 friends", "s.paper.write(page.next(28.0)"), ("Save the bill", "s.paper.button("), ("Rounded up", "note(mut s.paper"),
+        ]
+        for (text, call) in calls { b.expect(text, painted(b, text), b.line_of(call, 0)) }
+        // This one paints no word.
+        b.expect("switch", b.text("Dark"), b.line_of("s.paper.toggle(", 0))
+        b.expect_grab("button", painted(b, "Save the bill"), b.line_of("s.paper.button(", 0))
+        assert b.app.saves == 0
+        b.click(painted(b, "Save the bill"))
+        assert b.app.saves == 1
+    }
+}
+
+/// The middle of a word that is painted, not a node of its own.
+fn painted<A, Msg>(b: veintap.compat.Bench<A, Msg>, text: str) -> veintap.compat.Point {
+    let w = b.surface.win
+    let d = w.slab.v.decl
+    for host in 0..d.len() { for number in 0..32 {
+        let .Some(node) = veintap.find(w, d.id[host].child("veintap:word").index(number)) else { break }
+        let .Some(rect) = veintap.visible_rect(w, node) else { continue }
+        if veintap.Resolver.new(veintap.index.Index {}).element(w, node).label == text { return veintap.compat.Point { x: rect.x + rect.w / 2.0, y: rect.y + rect.h / 2.0 } }
+    } }
+    veintap.compat.Point { x: -1.0, y: -1.0 }
+}

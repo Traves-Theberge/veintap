@@ -16,9 +16,33 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 ### Changed
 
 - When picking was started to comment, it goes on after each comment, so that the next one can follow. Escape ends it.
-
 - On web pages, a drag around a group, such as a row of buttons or the squares of a board, copies each of them and not the container around them. A card with a title and a text stays one element. A small drag inside an element takes that element instead of nothing.
 - What a drag will take is outlined before you let go.
+
+## [0.4.0] - 2026-12-31
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.4.0)
+
+### Added
+
+- [nako-ui](https://github.com/QuillDev/nako-ui) is tested at its newest code, with a sample app. What an app writes on a `Paper`, as [Nako Native](https://github.com/QuillDev/nako-native) does, leads to the call that wrote it.
+- [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift, is tested, with a sample app. A node of its tree leads to the line that declares it. Its engine needs [a small addition](packages/compat/vein_ui/embed/README.md) that `veintap dev` can't make yet.
+
+### Fixed
+
+- An empty box over a painted word no longer hides the word from the picker.
+
+## [0.3.1] - 2026-12-30
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.3.1)
+
+### Added
+
+- [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) and [cosmospan's Vein](https://github.com/cosmospan/vein) are supported. Each has a sample app, and every component is tested. Both need Blood 0.0.26 or newer.
+
+### Fixed
+
+- The outline of a painted word ends where the next word on its line starts, as in Bloody UI's lines of code.
 
 ## [0.3.0] - 2026-12-30
 
@@ -214,7 +238,9 @@ The first public version.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.3.0...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.4.0...main
+[0.4.0]: https://github.com/Traves-Theberge/veintap/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/Traves-Theberge/veintap/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Traves-Theberge/veintap/compare/v0.2.5...v0.3.0
 [0.2.5]: https://github.com/Traves-Theberge/veintap/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/Traves-Theberge/veintap/compare/v0.2.3...v0.2.4

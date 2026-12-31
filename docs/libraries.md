@@ -39,9 +39,14 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [Harmo](https://github.com/windrunner21/harmo-blood) | **Works** | |
 | [Blood Material](https://github.com/sargunv/blood-material) | **Works** | From Blood 0.0.26, because it needs `ui.InputMask`. Every component but `clickable_surface`, which only draws in an app whose messages are its own `PressAction`s |
 | [Dracula](https://github.com/sinhong2011/dracula) | **Works** | From Blood 0.0.26, because Dracula needs `ui.InputMask` |
+| [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) | **Works** | From Blood 0.0.26, because it needs `ui.InputMask`. We test it without its own C code, which opens and drags windows and blurs what is behind them |
+| [Vein](https://github.com/cosmospan/vein), by cosmospan | **Works** | From Blood 0.0.26. Its tool copies the components into your app. A copied component leads to your call, and also to its own line where that line has a key |
 | [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part. [An update](https://github.com/lpturmel/hemlock/pull/14) for Blood 0.0.25 is with its author. From Blood 0.0.26, it needs one change more |
-| [nako-ui](https://github.com/QuillDev/nako-ui) | Tested | Has its own copy of `ui`. Every component is named in our tests. [An update](https://github.com/QuillDev/nako-ui/pull/50) for Blood 0.0.25 is with its author |
+| [nako-ui](https://github.com/QuillDev/nako-ui), and [Nako Native](https://github.com/QuillDev/nako-native), which is drawn with it | Tested | Has its own copy of `ui`, and `veintap dev` can't set that up yet: it builds the picker with Blood's. [Our sample](../examples/README.md) shows it working. Its newest code is for Blood 0.0.27 and newer; for 0.0.25 and 0.0.26, use the commit of [our update](https://github.com/QuillDev/nako-ui/pull/50). What is written on a `Paper` leads to the call that wrote it. A text that comes from a list or another variable leads to where the paper is shown |
+| [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift | Tested | Its engine needs [a small addition](../packages/compat/vein_ui/embed/README.md) in your development copy, which `veintap dev` can't make yet. Tried in a browser, not in its own windows. Every kind of node leads to its line. A row of a `KeyedList` leads to where the list is opened |
 | [Vein](https://github.com/jersco/vein), by jersco | In progress | Has its own copy of `ui`, which doesn't build on Blood 0.0.26 yet: `ui.authority` and `ui` need each other |
+| [redplot](https://github.com/nejcm/redplot) | Planned | Charts |
+| [bloodyfanguikit](https://github.com/nfsprogramming/bloodyfanguikit-by-BLOOD) | Planned | |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. [An update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 and newer is with its author |
 | [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery. Its author merged [our update](https://github.com/zomlit/plasma-ui/pull/43) for Blood 0.0.26 |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16), and [an update](https://github.com/NoxLoveYa/blood-ui-kit/pull/1) for Blood 0.0.25 |
@@ -64,6 +69,15 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell) | In progress | [What works in our tests](../packages/native-bloodcell/README.md). Needs [a way in for tools](https://github.com/Traves-Theberge/veintap/issues/3) |
 | [Vein](https://github.com/atresnjo/vein), by atresnjo | In progress | Picking works in [a real Mac app](../packages/native-vein/README.md). [What it lacks](https://github.com/Traves-Theberge/veintap/issues/27): a try on a phone, first of all. Written for Blood 0.0.26 |
 | [bone-native](https://github.com/tuancookiez-hub/bone-native) | Planned | |
+| [ZrowUI](https://github.com/StringNick/zrowui) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/53) |
+| [Flodd](https://github.com/herox215/flodd) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/54) |
+| [Spectrin](https://github.com/emmachase/spectrin) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/55) |
+| [HemoUI](https://github.com/bloodworksdev/hemoui) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/56) |
+| [Mayil](https://github.com/ChargingTrex/mayil) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/57) |
+| [BloodKit](https://github.com/copey02/bloodkit) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/58) |
+| [Serum](https://github.com/VM451/serum), by VM451 | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/59) |
+| [Hematite](https://github.com/Morphexe/hematite) | Planned | HTML and CSS for games |
+| [BloodBane](https://github.com/dmuso/bloodbane) | Planned | For games. The app does the drawing |
 | [ichor](https://github.com/flazouh/ichor), by flazouh | In progress | Our tests pass on a changed copy. Needs [changes](https://github.com/Traves-Theberge/veintap/issues/7) for Blood 0.0.25 |
 | [Oxy](https://github.com/mysbryce/oxy), native windows | In progress | From Oxy 0.7.16, which runs on Blood 0.0.25 |
 | [clots](https://github.com/devagrawal09/clots) | Planned | Needs [an update](https://github.com/devagrawal09/clots/pull/1) for Blood 0.0.25 and [line numbers](https://github.com/Traves-Theberge/veintap/issues/1) |

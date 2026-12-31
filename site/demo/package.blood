@@ -1,7 +1,7 @@
 /// The islands of the site, in one wasm module: the staged demo and the parts of the demo page that move or react.
 Package {
     name: "veintap.demo"
-    version: "0.3.0"
+    version: "0.4.0"
     entry: "veintap.demo.root"
     caps: []
     test_caps: []

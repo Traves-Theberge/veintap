@@ -295,3 +295,24 @@ test "what is drawn on a canvas is called a canvas, a picture an image, and only
     let said = [r.element(w, node).tag.clone() for node in 1..4]
     std.test.assert_eq("tags", std.text.join(said, " "), "canvas image spacer")
 }
+
+fn code_line(_m: u32, mut v: ui.View<u32>) {
+    v.stack("line", ui.Box { h: .Fill }) { mut v =>
+        let _ = v.paint_text("draw", mark(20.0, 10.0, 30.0))
+        let _ = v.paint_text("(", mark(44.0, 10.0, 12.0))
+        let _ = v.paint_text("Shade", mark(20.0, 40.0, 30.0, 0x111111u32))
+        let _ = v.paint_text("Shade", mark(21.0, 40.0, 30.0))
+    }
+}
+
+test "a word with room after it ends where the next one starts, and a word over its shadow stays whole" {
+    let w = ui.Scene.open<u32>(64, 300.0, 200.0)
+    let _ = w.step_with(0u32, mut ui.FakeShell {}, ui.OutlineText {}, code_line)
+    let none = ui.Id.none()
+    let word = veintap.pick(w, 30.0, 16.0, none) ?? 0
+    assert veintap.visible_rect(w, word) == .Some(ui.Rect { x: 20.0, y: 10.0, w: 24.0, h: 12.0 })
+    let bracket = veintap.pick(w, 47.0, 16.0, none) ?? 0
+    assert veintap.visible_rect(w, bracket) == .Some(ui.Rect { x: 44.0, y: 10.0, w: 12.0, h: 12.0 })
+    let shade = veintap.pick(w, 30.0, 46.0, none) ?? 0
+    assert veintap.visible_rect(w, shade) == .Some(ui.Rect { x: 21.0, y: 40.0, w: 30.0, h: 12.0 })
+}
