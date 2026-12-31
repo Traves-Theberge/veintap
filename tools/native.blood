@@ -12,7 +12,7 @@ struct Bench {
     members: Vec<str> = []
 }
 
-fn native(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn native(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let cache = work_folder("native")?
     let folder = if name == "vein" { "vein-atresnjo" } else { name.clone() }
     let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
@@ -140,7 +140,7 @@ fn Bench.ichor(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process
     b.blood(command)?
 }
 
-fn Bench.blood_native(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn Bench.blood_native(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     let from = b.library("https://github.com/erkamyaman/blood-native", "9784cc122d20b1ff3014c157cefc66200574cf7c")?
     let rubro = b.library("https://github.com/caionunespn/rubro", "025ac71d0475d0efb7bb06195b77936bbf0dec5f")?
     b.packages(["index", "term", "native-core", "native-blood-native"])?

@@ -3,6 +3,7 @@ namespace tools
 pub struct Failed { pub message: str }
 
 /// A command that ended with another code than 0. It has said why itself.
+@derive(Copy)
 pub struct Stopped { pub code: u8 }
 
 const USAGE: str = """

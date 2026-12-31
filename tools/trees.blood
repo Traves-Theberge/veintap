@@ -150,7 +150,7 @@ fn Walk.folder(mut w: Walk, from: str, to: str, name: str) needs { std.sys.Fs } 
     for old in there.keys() { if !names.contains(old) && !has(w.skip, old) { std.sys.Fs.remove_tree(std.path.join(to, old))? } }
 }
 
-fn Walk.file(mut w: Walk, source: str, target: str, name: str, is_there: bool) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+fn Walk.file(mut w: Walk, source: str, target: str, name: str, is_there: bool) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let now = std.sys.Fs.stat(source)?
     w.out.push("$name\t${now.len}\t${now.modified.ns}\t${now.mode}\n")
     if is_there && w.seen.lookup(name) is .Some(old) && old.len == now.len && old.modified == now.modified.ns && old.mode == now.mode {

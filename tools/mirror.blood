@@ -28,9 +28,9 @@ pub fn blood(project: str, args: [str]) -> u8 needs { std.sys.Clock, std.sys.Env
 fn followed(path: str) -> str needs { std.sys.Fs } {
     let at = path.clone()
     for _ in 0..8 {
-        let next = std.sys.Fs.read_link(at) catch { _ => break }
+        let next = std.sys.Fs.read_link(at) ?? break
         if next.starts_with("/") { at = next } else {
-            let end = at.rfind("/") catch { _ => break }
+            let end = at.rfind("/") ?? break
             at = std.path.join(at[0..end].clone(), next)
         }
     }
