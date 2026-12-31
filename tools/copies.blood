@@ -188,6 +188,7 @@ fn keep_only(folder: str, names: [str]) needs { std.sys.Fs } fails { std.sys.IoE
 }
 
 fn parent(path: str) -> str {
-    let end = path.rfind("/") ?? return "."
-    path[0..end].clone()
+    let plain = if std.os.windows() { path.replace("\\", "/") } else { path.clone() }
+    let end = plain.rfind("/") ?? return "."
+    plain[0..end].clone()
 }
