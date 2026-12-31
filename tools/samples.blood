@@ -66,7 +66,10 @@ fn build_sample(root: str, name: str, cache: str, pages: str) needs { std.sys.En
     // An app that doesn't have its own state uses the shared one.
     let shared = if matcher("(?m)^struct Model")?.captures(s.app).is_some() { "" } else { std.sys.Fs.read_text(std.path.join(root, "examples/shared.blood"))? }
     if !shared.is_empty() { write(s.at("packages/example/shared.blood"), shared)? }
-    for gone in refused_calls(name, version)? { if s.app.contains("$gone(") { edit(s.at("packages/example/app.blood"), [("(?m)^.*\\b${gone.replace(".", "\\.")}\\(.*\n", "")])? } }
+    for gone in refused_calls(name, version)? {
+        // An empty box in its place keeps the rest of the page where it is.
+        if s.app.contains("$gone(") { edit(s.at("packages/example/app.blood"), [("\\b${gone.replace(".", "\\.")}\\(mut v, [^()]*\\)", "v.rect(\"gone\", ui.Box { h: .Fixed { pt: 72.0 } })")])? }
+    }
     if !s.how.url.is_empty() { let _ = vendored(root, name, s.how, cache, s.work, is_before("0.0.25", version)?, version)? }
     let own: Option<OwnUi> = if s.how.own_ui.is_empty() { .None } else { .Some(OwnUi.read(s.at("vendor/${s.how.own_ui}"))?) }
     remove_if_there(s.at("packages/ui_web"))?
