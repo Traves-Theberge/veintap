@@ -37,12 +37,18 @@ fn grants_of(settings: str) -> str fails { Failed } {
 /// Makes `to` a workspace with copies of these packages.
 fn package_workspace(root: str, to: str, names: [str]) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
     let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
-    let list = ""
-    for i in 0..names.len() {
-        let _ = sync(std.path.join(root, "packages/${names[i]}"), std.path.join(to, "packages/${names[i]}"), ["package.lock"])?
-        list.push(if i == 0 { "\"packages/${names[i]}\"" } else { ", \"packages/${names[i]}\"" })
+    let members: Vec<str> = []
+    for name in names {
+        let _ = sync(std.path.join(root, "packages/$name"), std.path.join(to, "packages/$name"), ["package.lock"])?
+        members.push("packages/$name")
     }
-    write(std.path.join(to, "workspace.blood"), "Workspace {\n    members: [$list]\n    toolchain: \"${pinned(settings)?}\"\n${grants_of(settings)?}\n}\n")?
+    write(std.path.join(to, "workspace.blood"), workspace_text(members, pinned(settings)?, grants_of(settings)?))?
+}
+
+fn workspace_text(members: [str], version: str, grants: str) -> str {
+    let list = ""
+    for i in 0..members.len() { list.push(if i == 0 { "\"${members[i]}\"" } else { ", \"${members[i]}\"" }) }
+    "Workspace {\n    members: [$list]\n    toolchain: \"$version\"\n$grants\n}\n"
 }
 
 fn sum_of(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -60,10 +66,10 @@ fn download(url: str, sum: str, to: str) needs { std.sys.Fs, std.sys.Process } f
     if sum_of(to)? != sum { fail Failed { message: "$url is not the file that Veintap expects" } }
 }
 
-/// The revision of blood-web that the picker is built with.
-fn web_revision(root: str) -> str needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
-    let text = std.sys.Fs.read_text(std.path.join(root, "packages/web/package.blood"))?
-    if matcher("rev: \"([0-9a-f]*)\"")?.captures(text) is .Some(found) && found.get(1) is .Some(at) { text[at.lo..at.hi].clone() } else { fail Failed { message: "packages/web/package.blood names no revision" } }
+/// The revision of blood-web that a package names.
+fn web_revision(package: str) -> str needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(package)?
+    if matcher("rev: \"([0-9a-f]*)\"")?.captures(text) is .Some(found) && found.get(1) is .Some(at) { text[at.lo..at.hi].clone() } else { fail Failed { message: "$package names no revision" } }
 }
 
 const WASM: [str; 6] = ["--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"]
@@ -86,7 +92,7 @@ fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.F
         let dom = std.path.join(built, "blood-dom.min.js")
         let kept = std.path.join(root, "target/blood-dom.min.js")
         if std.sys.Fs.exists(kept)? { let _ = std.sys.Fs.copy_file(kept, dom)? }
-        download("https://raw.githubusercontent.com/anomalyco/blood-web/${web_revision(root)?}/js/blood-dom.min.js", DOM_SUM, dom)?
+        download("https://raw.githubusercontent.com/anomalyco/blood-web/${web_revision(std.path.join(root, "packages/web/package.blood"))?}/js/blood-dom.min.js", DOM_SUM, dom)?
         for (from, name) in [("packages/web/js/veintap.js", "veintap.js"), ("LICENSE", "LICENSE")] { let _ = std.sys.Fs.copy_file(std.path.join(root, from), std.path.join(built, name))? }
         // The source of the picker for apps made with ui: Blood builds it into the development copy.
         for name in ["index", "veintap", "overlay"] {
@@ -102,9 +108,7 @@ fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.F
 
         step(["blood", "pkg", "lock"], work)?
         step(["blood", "build", "veintap.cli.main", "-o", "built/$program"], work)?
-        let picker: Vec<str> = ["blood", "build", "veintap.web.root", "-o", "built/veintap.wasm"]
-        for word in WASM { picker.push(word.clone()) }
-        step(picker, work)?
+        step(island("veintap.web.root", "built/veintap.wasm"), work)?
 
         std.sys.Fs.make_dir_all(share)?
         // A running program can't be written over, but it can be replaced.

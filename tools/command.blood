@@ -35,9 +35,8 @@ fn try_command(root: str, veintap: str) needs { std.sys.Clock, std.sys.Env, std.
         must_have(std.path.join(copy, "dist/manual/index.html"), "data-veintap=\"pages.blood:")?
 
         let server = started([veintap.clone(), "serve", "manual-dev/dist/manual", "--base", "manual", "--port", port.clone()], work)?
-        let answer: Option<()> = try served(work, port)
-        server.abort()
-        if answer.is_none() { fail Failed { message: "veintap serve doesn't show the page as it should" } }
+        defer { server.abort() }
+        served(work, port)?
     })?
     std.sys.Stdio.write_out("veintap help, index, dev and serve work\n")?
 }

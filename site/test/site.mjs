@@ -1,5 +1,5 @@
 // Serves dist/site under /veintap/, as GitHub Pages does, and uses it in headless Chromium.
-//   ./site/build.sh && PLAYWRIGHT=/path/to/node_modules/playwright-core node --test site/test/site.mjs
+//   ./scripts/blood.sh site && PLAYWRIGHT=/path/to/node_modules/playwright-core node --test site/test/site.mjs
 // SHOTS=/some/folder also writes screenshots there.
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";

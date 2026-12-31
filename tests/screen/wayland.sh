@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Picks in the window of prefs, which build.sh leaves in FOLDER, under Wayland: ./tests/screen/wayland.sh FOLDER
+# Picks in the window of prefs, which `./scripts/tools.sh screen-apps` leaves in FOLDER, under Wayland: ./tests/screen/wayland.sh FOLDER
 # Starts a sway of its own that nobody sees. Needs sway, wtype, wl-clipboard, wayland-info, socat, grim, jq and ImageMagick.
 set -euo pipefail
 app="$(cd "$1" && pwd)/prefs.exe"

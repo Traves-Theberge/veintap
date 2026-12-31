@@ -43,7 +43,7 @@ jobs:
           ./scripts/install.sh
           ./scripts/tools.sh try-command "$HOME/.local/bin/veintap"
       - name: Build the copies of apps made with ui, and pick in them
-        run: ./scripts/blood.sh exec bash tests/ui/build.sh
+        run: ./scripts/blood.sh ui
 
   # The command on the other systems that Blood has releases for.
   systems:
@@ -75,7 +75,7 @@ jobs:
         env:
           VERSION: ${{ matrix.blood }}
         run: |
-          ./scripts/pin.sh "$VERSION"
+          ./scripts/tools.sh pin "$PWD" "$VERSION"
           rm package.lock
       - run: blood pkg lock
       - run: blood check
@@ -162,7 +162,7 @@ jobs:
         env:
           VERSION: ${{ matrix.blood }}
         run: |
-          ./scripts/pin.sh "$VERSION"
+          ./scripts/tools.sh pin "$PWD" "$VERSION"
           rm package.lock
       - run: ./scripts/install.sh
       - name: Build an app to use on the screen

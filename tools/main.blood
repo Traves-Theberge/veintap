@@ -15,6 +15,9 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools overlay-page FOLDER      builds the page that the overlay is tested in
        tools terminal NAME [WHAT]     tests a picker for apps in a terminal
        tools try-terminal NAME        builds a terminal sample and runs it: harbor, tui, eddatui or batatui
+       tools blood PROJECT site       builds the project's site into dist/site
+       tools guide                    follows docs/guide.md for fresh sites, for tests/guide/browser.mjs
+       tools ui [apps|page|chrome]    the same for apps made with `ui`, for a page of theirs, and picks in that page
        tools check-box                tries to get out of the sandbox that others' C code runs in
        tools install PREFIX           builds Veintap and installs it; scripts/install.sh and install.ps1 start this
        tools pack FOLDER NAME OUT     packs an installed Veintap for download
@@ -66,6 +69,8 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.
         "try-command" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_command(root, args[1])? }
         "try-packed" => { if args.len() != 2 { fail Failed { message: USAGE } }; try_packed(root, args[1])? }
         "screen-apps" => { if args.len() != 3 { fail Failed { message: USAGE } }; screen_apps(root, args[1], args[2])? }
+        "guide" => { if args.len() != 1 { fail Failed { message: USAGE } }; guide(root)? }
+        "ui" => { if args.len() > 2 { fail Failed { message: USAGE } }; ui_apps(root, if args.len() == 2 { args[1].clone() } else { "apps" })? }
         "check-box" => check_box()?
         "add-vein-ui" => { if args.len() != 2 { fail Failed { message: USAGE } }; add_vein_ui(root, args[1])? }
         _ => { return false }

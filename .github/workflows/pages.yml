@@ -3,7 +3,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["site/**", "packages/**", "film/**", "docs/guide.md", "docs/libraries.md", "scripts/blood.sh", "package.lock", "workspace.blood", ".github/workflows/pages.yml"]
+    paths: ["site/**", "packages/**", "film/**", "docs/guide.md", "docs/libraries.md", "scripts/**", "tools/**", "package.lock", "workspace.blood", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions: {}
@@ -26,7 +26,7 @@ jobs:
         with:
           version: 0.0.28
       - name: Build the page
-        run: bash site/build.sh
+        run: ./scripts/blood.sh site
         env:
           VEINTAP_REV: ${{ github.sha }}
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

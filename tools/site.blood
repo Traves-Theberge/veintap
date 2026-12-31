@@ -1,0 +1,59 @@
+/// Builds the project's site into dist/site: `./scripts/blood.sh site`. It is built from a copy made by `veintap dev`, with the real
+/// picker on it: the page is the demo, and so the one exception to "never ship it". VEINTAP_REV is the revision that links to the
+/// source name; by default, main.
+namespace tools
+
+const GPU_SUM: str = "b748dca7bf14ebfdc94b0f1a5dcd48620bf8e5bafc77f46ccae50b85e45f8a29"
+
+/// `root` is the mirror of the repository, and `lock` the lock file of the repository itself, which is left out of the mirror.
+fn site(root: str, lock: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    // Outside the repository, so that its workspace is not taken for part of this one.
+    let work = work_folder("site")?
+    let tools = std.path.join(work, "tools")
+    let source = std.path.join(work, "source")
+    let copy = std.path.join(work, "copy")
+    let gathered = std.path.join(work, "parts")
+    let out = std.path.join(root, "dist/site")
+    for folder in [tools.clone(), source.clone(), copy.clone(), gathered.clone(), out.clone()] { remove_if_there(folder)? }
+    std.sys.Fs.make_dir_all(gathered)?
+
+    let revision = web_revision(std.path.join(root, "site/page/package.blood"))?
+    for (name, sum) in [("blood-dom.min.js", DOM_SUM), ("blood-gpu.min.js", GPU_SUM)] {
+        let kept = std.path.join(work, "$revision-$name")
+        download("https://raw.githubusercontent.com/anomalyco/blood-web/$revision/js/$name", sum, kept)?
+        let _ = std.sys.Fs.copy_file(kept, std.path.join(gathered, name))?
+    }
+    for (folder, name) in [("packages/web/js", "veintap.js"), ("packages/web/js", "demo.js"), ("docs", "guide.md"), ("docs", "libraries.md")] {
+        let _ = std.sys.Fs.copy_file(std.path.join(root, "$folder/$name"), std.path.join(gathered, name))?
+    }
+    for name in ["clips", "film"] { let _ = sync(std.path.join(root, "film/$name"), std.path.join(gathered, name), [])? }
+
+    package_workspace(root, tools, used_packages(root, ["cli", "web"])?)?
+    let _ = std.sys.Fs.copy_file(lock, std.path.join(tools, "package.lock"))?
+    step(["blood", "pkg", "lock"], tools)?
+    let veintap = std.path.join(work, "veintap")
+    step(["blood", "build", "veintap.cli.main", "-o", veintap.clone()], tools)?
+    step(island("veintap.web.root", std.path.join(gathered, "veintap.wasm")), tools)?
+
+    // Only site/ is copied, from a folder that holds nothing else, so that places read `site/page/...`.
+    let _ = sync(std.path.join(root, "site"), std.path.join(source, "site"), ["package.lock"])?
+    let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
+    // It gets none of the permissions that the program's web server needs.
+    write(std.path.join(source, "workspace.blood"), workspace_text(["site/page", "site/demo"], version, ""))?
+    let _ = std.sys.Fs.copy_file(lock, std.path.join(source, "package.lock"))?
+    step(["blood", "pkg", "lock"], source)?
+    step(["blood", "test", "site/page"], source)?
+    step([veintap.clone(), "instrument", source.clone(), "-o", copy.clone(), "--no-picker"], work)? // the demo page loads it by itself
+    step(["blood", "pkg", "lock"], copy)?
+    step(island("veintap.demo.root", std.path.join(gathered, "demo.wasm")), copy)?
+    let page = std.path.join(work, "site")
+    step(["blood", "build", "veintap.site.main", "-o", page.clone()], copy)?
+    step([page.clone(), "site", gathered.clone(), out.clone(), variable("VEINTAP_REV", "main")], copy)?
+}
+
+/// The command that builds a package for a page.
+fn island(package: str, to: str) -> Vec<str> {
+    let command: Vec<str> = ["blood", "build", package.clone(), "-o", to.clone()]
+    for word in WASM { command.push(word.clone()) }
+    command
+}

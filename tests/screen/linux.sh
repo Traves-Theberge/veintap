@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Picks in the window of prefs, which build.sh leaves in FOLDER, on an X11 screen. Without one: xvfb-run ./tests/screen/linux.sh FOLDER
+# Picks in the window of prefs, which `./scripts/tools.sh screen-apps` leaves in FOLDER, on an X11 screen. Without one: xvfb-run ./tests/screen/linux.sh FOLDER
 # Needs xdotool, xclip and ImageMagick.
 set -euo pipefail
 app="$(cd "$1" && pwd)/prefs.exe"
