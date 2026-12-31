@@ -28,7 +28,7 @@ Libraries are pinned by revision with `caps: []`. Options of a library in [`tool
 
 ## Results
 
-Measured on 30 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28, with the same results on all unless the table says otherwise. "With our update" means the commit of a pull request that we sent to the library and that its author hasn't merged yet.
+Measured on 31 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29, with the same results on all unless the table says otherwise. "With our update" means the commit of a pull request that we sent to the library and that its author hasn't merged yet.
 
 | Library | Revision | How | Every component | Tests | What fails or isn't tested |
 |---|---|---|---|---|---|

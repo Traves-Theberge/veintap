@@ -19,6 +19,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Changed
 
+- Blood 0.0.29 is supported, and tested with everything else. It wants `allow_ffi: true` on the library in your app's `deps`, if the library draws with `ui`.
 - The web picker is all in Blood: a second program, `hands.wasm`, uses the page instead of JavaScript. What is left of `veintap.js` only starts it. `veintap` puts `hands.wasm` and `page.js` in your folder with the other files. If you serve the files yourself, copy these two as well.
 - For `ui` apps in a browser, the page's side of the picker is in Blood too: `overlay.js` only starts `overlay.wasm`. If your build copies `overlay.js`, copy `overlay.wasm` and `page.js` with it.
 - What draws charts and icons on the samples' pages is in Blood. Filled charts have no thin seams any more.

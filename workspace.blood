@@ -1,6 +1,6 @@
 Workspace {
     members: ["packages/*"]
-    toolchain: "0.0.28"
+    toolchain: "0.0.29"
     // For `veintap serve`, which uses Blood's own web server.
     grants: [
         Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }
