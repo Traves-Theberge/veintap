@@ -9,4 +9,4 @@ It stands between `host.js` and the app: `host.js` gets the app's functions with
 | `root.blood` | Every callback, and joining the app |
 | `surface.blood` | One surface: its events, and what the picker wants of the page |
 
-[`overlay.js`](../overlay/js/overlay.js) starts it. The browser tests of [`veintap.overlay`](../overlay/test/browser.mjs) test it.
+[`overlay.js`](../overlay/js/overlay.js) starts it. `./scripts/blood.sh overlay` tests it in Chrome.

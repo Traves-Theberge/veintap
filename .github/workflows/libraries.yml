@@ -200,7 +200,7 @@ jobs:
           case "${{ matrix.page }}" in
             web) ./scripts/install.sh; echo "TARGET=$HOME/.local/share/veintap" >> "$GITHUB_ENV" ;;
             guide) ./scripts/blood.sh guide ;;
-            ui) ./scripts/blood.sh ui page; ./scripts/blood.sh overlay-page "$RUNNER_TEMP/overlay" ;;
+            ui) ./scripts/blood.sh ui page ;;
             *) ./scripts/install.sh; ./scripts/blood.sh pkg lock; ./scripts/blood.sh exec bash packages/compat/${{ matrix.page }}/build.sh ;;
           esac
           # What a newer Blood builds stays in its mirror.
@@ -212,6 +212,6 @@ jobs:
           case "${{ matrix.page }}" in
             web) SHARDS=2 TIMEOUT_MS=300000 node packages/web/test/browser.mjs ;;
             guide) node --test tests/guide/browser.mjs ;;
-            ui) ./scripts/blood.sh ui chrome; NO_GPU=1 PAGE="$RUNNER_TEMP/overlay/page" node --test packages/overlay/test/browser.mjs ;;
+            ui) ./scripts/blood.sh ui chrome; ./scripts/blood.sh overlay ;;
             *) node --test packages/compat/${{ matrix.page }}/browser.mjs ;;
           esac
