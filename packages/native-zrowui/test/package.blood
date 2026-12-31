@@ -10,6 +10,7 @@ Package {
         Dep { name: "veintap.zrowui.sample", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
         Dep { name: "zrowui_engine", allow_ffi: true, caps: [.Fs] }
         Dep { name: "zrowui_ffi_shims", allow_ffi: true }
+        Dep { name: "zrowui_gpu_core", allow_ffi: true }
         Dep { name: "zrowui_gpu_d3d12", allow_ffi: true }
         Dep { name: "zrowui_gpu_metal", allow_ffi: true }
         Dep { name: "zrowui_gpu_vulkan", allow_ffi: true, caps: [.Fs] }

@@ -13,7 +13,7 @@ struct Shown {
 fn window(height: u32) -> zrowui_ui.AppConfig { zrowui_ui.AppConfig.default_with("Veintap in ZrowUI", veintap.zrowui.sample.WIDTH.to_u32(), height) }
 
 /// Delivers what the app has to hear and mounts until nothing moves, as the page in the browser does for each frame.
-fn show(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
+fn show(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_gpu_core.GpuError } {
     for _ in 0..ROUNDS {
         while t.sess.next_delivery() is .Some(delivery) {
             let zrowui_ui.Delivery { msg, event } = move delivery
@@ -21,26 +21,26 @@ fn show(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown) need
         }
         t.sess.mount(s.veintap.over(veintap.zrowui.sample.page(mut s.app)))
         t.now_ns += 16000000
-        t.frame()?
+        let _ = t.sess.prepare_frame_wasm(t.now_ns)?
         if !veintap.zrowui.sample.settle(mut s.app, mut t.sess) && !s.veintap.settle(mut t.sess) { return }
     }
     std.test.assert_eq("the page", "moves", "stands still")
 }
 
 /// As the page in the browser passes an event on.
-fn send(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, ev: zrowui_engine.HostInput) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
+fn send(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, ev: zrowui_engine.HostInput) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_gpu_core.GpuError } {
     if !s.veintap.hear(mut t.sess, ev) { t.sess.feed(ev) }
     show(mut t, mut s)?
 }
 
-fn click(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, x: f32, y: f32) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
+fn click(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, x: f32, y: f32) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_gpu_core.GpuError } {
     for what in [zrowui_engine.HostInputKind.PointerMove, .PointerDown, .PointerUp] {
         t.now_ns += 1000000
         send(mut t, mut s, zrowui_engine.HostInput.pointer(what, x, y, 0, 0, t.now_ns))?
     }
 }
 
-fn key(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, name: str, mods: u32 = 0) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
+fn key(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, name: str, mods: u32 = 0) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_gpu_core.GpuError } {
     t.now_ns += 1000000
     send(mut t, mut s, zrowui_engine.HostInput.key_press(.KeyDown, name, 0, mods, t.now_ns))?
 }
@@ -55,7 +55,7 @@ fn place_of(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, label: str) ->
     found
 }
 
-fn click_on(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, label: str) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_ui.DriverError } {
+fn click_on(mut t: zrowui_ui.UiDriver<veintap.zrowui.sample.Msg>, mut s: Shown, label: str) needs { std.test.Asserts, zrowui_ui.Headless } fails { zrowui_gpu_core.GpuError } {
     let rect = place_of(mut t, label)
     click(mut t, mut s, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)?
 }
