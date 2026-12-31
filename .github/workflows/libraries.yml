@@ -7,6 +7,11 @@ on:
     inputs:
       blood:
         description: The versions of Blood, such as ["0.0.29"]. Without it, all of them.
+      only:
+        description: One group of tests, or all of them when this is empty
+        type: choice
+        default: ''
+        options: ['', library, adapter, terminal, phone, sample, page]
   schedule:
     - cron: "17 5 * * 1"
 
@@ -23,6 +28,7 @@ defaults:
 
 jobs:
   library:
+    if: inputs.only == '' || inputs.only == 'library'
     name: ${{ matrix.library }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -58,6 +64,7 @@ jobs:
       - run: ./scripts/blood.sh compat ${{ matrix.library }}
 
   adapter:
+    if: inputs.only == '' || inputs.only == 'adapter'
     name: native-${{ matrix.adapter }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -86,6 +93,7 @@ jobs:
       - run: ./scripts/blood.sh native ${{ matrix.adapter }}
 
   terminal:
+    if: inputs.only == '' || inputs.only == 'terminal'
     name: ${{ matrix.picker }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -110,6 +118,7 @@ jobs:
 
   # Builds a real app with blood-native's own tool, which takes 0.0.25, and taps it on the phone of its tests.
   phone:
+    if: inputs.only == '' || inputs.only == 'phone'
     name: blood-native app, Blood 0.0.25
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -134,6 +143,7 @@ jobs:
       - run: ./scripts/tools.sh on-phone target/blood-native
 
   sample:
+    if: inputs.only == '' || inputs.only == 'sample'
     name: sample ${{ matrix.sample }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -163,6 +173,7 @@ jobs:
         run: NO_GPU=1 VEINTAP_EXAMPLES_OUT="$PWD/dist/examples" ./scripts/blood.sh try-sample ${{ matrix.sample }}
 
   page:
+    if: inputs.only == '' || inputs.only == 'page'
     name: ${{ matrix.page }}, Blood ${{ matrix.blood }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
