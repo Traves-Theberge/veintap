@@ -1,0 +1,88 @@
+namespace veintap.zrowui.mark
+
+const APP: str = """
+namespace shop
+
+pub fn view_shop(s: State) -> zrowui_ui.View<Msg> {
+    let title = zrowui_ui.text<Msg>("Cart (3)", zrowui_ui.Style.new())
+    zrowui_ui.col<Msg>(zrowui_ui.Style.new(), [
+        title,
+        zrowui_ui.primary_button<Msg>("Pay", .Pay).with_test_id("pay"),
+        row_of("Apples"),
+        parts.note("later"),
+    ])
+}
+
+fn row_of(name: str) -> zrowui_ui.View<Msg> { zrowui_ui.text<Msg>(name, zrowui_ui.Style.new()) }
+
+fn total(s: State) -> u32 { s.count(3u32) }
+
+fn build(mut b: zrowui_ui.ViewBuilder<Msg>) {
+    let row = b.begin_row(zrowui_ui.Style.new())
+    b.text("Built", zrowui_ui.Style.new())
+    b.end()
+}
+"""
+
+const PARTS: str = """
+namespace shop.parts
+
+pub fn note(text: str) -> zrowui_ui.View<Msg> {
+    zrowui_ui.muted_text<Msg>(text)
+}
+"""
+
+fn marked(mut source: veintap.native.Source) -> Vec<str> {
+    mark(mut source, [File { name: "src/shop.blood", text: APP }, File { name: "src/parts.blood", text: PARTS }])
+}
+
+fn line_of(text: str, words: str) -> str {
+    for line in text.split("\n") { if line.contains(words) { return line.clone() } }
+    ""
+}
+
+fn lines(text: str) -> u64 {
+    let out: u64 = 0
+    for _ in text.split("\n") { out += 1 }
+    out
+}
+
+test "marks each view with the call that made it, and moves no line" {
+    let source = veintap.native.Source {}
+    let out = marked(mut source)
+    let calls: Vec<str> = []
+    for site in source.index.sites { calls.push("${site.file}:${site.line} ${site.call} ${site.key} ${site.component}") }
+    assert calls == [
+        "src/shop.blood:4 zrowui_ui.text  false"
+        "src/shop.blood:5 zrowui_ui.col  false"
+        "src/shop.blood:7 zrowui_ui.primary_button pay true"
+        "src/shop.blood:8 row_of  true"
+        "src/shop.blood:9 parts.note  true"
+        "src/shop.blood:13 zrowui_ui.text  false"
+        "src/shop.blood:18 b.begin_row  false"
+        "src/shop.blood:19 b.text  false"
+        "src/parts.blood:4 zrowui_ui.muted_text  true"
+    ]
+    assert lines(out[0]) == lines(APP)
+    assert line_of(out[0], "\"Pay\"") == "        zrowui_ui.primary_button<Msg>(\"Pay\", .Pay).when_group(\"veintap site 2\", .Disabled, zrowui_ui.Style.new()).with_test_id(\"pay\"),"
+    assert line_of(out[0], "\"Built\"").ends_with("; b.nodes[b.len - 1u64].rules.push(zrowui_ui.StateRule { state: .Disabled, group: \"veintap site 7\", style: zrowui_ui.Style.new() })")
+    assert line_of(out[0], "begin_row").contains("let row = b.begin_row(zrowui_ui.Style.new()); b.nodes")
+    assert line_of(out[0], "count(3u32)") == "fn total(s: State) -> u32 { s.count(3u32) }"
+}
+
+test "knows what a call is written in, its words and its function" {
+    let source = veintap.native.Source {}
+    let _ = marked(mut source)
+    assert source.index.sites[2].parent == .Some(1u32)
+    assert source.index.sites[0].parent.is_none()
+    assert source.index.sites[0].texts == ["Cart (3)"]
+    assert source.index.sites[1].texts.is_empty()
+    assert source.index.sites[4].owner == "shop.view_shop"
+    assert source.index.sites[8].owner == "shop.parts.note"
+}
+
+test "reads its own numbers only" {
+    assert site_in("veintap site 12") == .Some(12u32)
+    assert site_in("row").is_none()
+    assert site_in("veintap site x").is_none()
+}

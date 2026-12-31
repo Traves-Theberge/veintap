@@ -1,0 +1,16 @@
+/// Veintap for ZrowUI: reads what a session shows, hears its events and draws the outline.
+Package {
+    name: "veintap.zrowui"
+    version: "0.4.0"
+    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "veintap.native", caps: [] }
+        Dep { name: "veintap.zrowui.mark", caps: [] }
+        Dep { name: "zrowui_core_input", allow_ffi: true }
+        Dep { name: "zrowui_core_tree", allow_ffi: true }
+        Dep { name: "zrowui_core_wire", allow_ffi: true }
+        Dep { name: "zrowui_engine", allow_ffi: true, caps: [.Fs] }
+        Dep { name: "zrowui_ffi_shims", allow_ffi: true }
+        Dep { name: "zrowui_ui", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
+    ]
+}

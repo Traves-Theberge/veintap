@@ -1,0 +1,11 @@
+/// The sample: ZrowUI's components on one page.
+Package {
+    name: "veintap.zrowui.sample"
+    version: "0.4.0"
+    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "zrowui_core_tree", allow_ffi: true }
+        Dep { name: "zrowui_host", allow_ffi: true, caps: [.Clock, .Scheduler] }
+        Dep { name: "zrowui_ui", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
+    ]
+}
