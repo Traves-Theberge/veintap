@@ -1,0 +1,172 @@
+/// Blood Material. What it has no component for is in ../shared.blood.
+namespace example
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    provide { material.Theme.BaselineDark } {
+        let c = material.Theme.colors()
+        let look = Look { page: c.surface, panel: c.surface_container, line: c.outline_variant, ink: c.on_surface, faint: c.on_surface_variant, accent: c.primary }
+        page(look, mut v, { mut v =>
+            buttons(m, look, mut v)
+            badges(look, mut v)
+            kit_live(m, look, mut v)
+            kit_motion(m, look, mut v)
+            media(m, look, mut v)
+            loading(m, look, mut v)
+            form(m, look, mut v)
+            tabs(m, look, mut v)
+            kit_table(look, mut v)
+            openers(m, look, mut v)
+            list(m, look, mut v)
+            nesting(look, mut v)
+            texts(look, mut v)
+            own(m, look, mut v)
+        }, { mut v => layers(m, look, mut v) })
+    }
+}
+
+fn buttons(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    section(mut v, "Buttons", look) { mut v =>
+        line(mut v, "looks") { mut v =>
+            material.filled_button(mut v, "default", "Default", .Click)
+            material.tonal_button(mut v, "secondary", "Secondary", .Click)
+            material.outlined_button(mut v, "outline", "Outline", .Click)
+            material.text_button(mut v, "ghost", "Ghost", .Click)
+            material.elevated_button(mut v, "raised", "Raised", .Click)
+        }
+        line(mut v, "more") { mut v =>
+            material.filled_icon_button(mut v, "settings", .Tune, "Settings", .Click)
+            material.button(mut v, "new", "New project", material.ButtonStyle { icon: .Some(.Add) }, .Click)
+            material.button(mut v, "off", "Disabled", material.ButtonStyle { disabled: true }, .Click)
+            v.text("count", "${m.clicks} clicks", faint(mut v, look))
+        }
+    }
+}
+
+fn badges(look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    section(mut v, "Badges", look) { mut v =>
+        line(mut v, "badges") { mut v =>
+            material.badge(mut v, "new", .Label("New"))
+            material.badge(mut v, "unread", .Count(12))
+            material.assist_chip(mut v, "chip", "Add to calendar", material.ChipStyle {}, .Click)
+            live_badge(look, mut v)
+        }
+    }
+}
+
+fn media(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    section(mut v, "Media card", look) { mut v =>
+        material.filled_card(mut v, "player", .Fill, .Hug) { mut v, move _ink =>
+            v.text("song", "Venous Return", words(mut v, 16.0, ui.FACE_SEMIBOLD, look.ink))
+            v.text("band", "The Capillaries", faint(mut v, look))
+            bars(m, look, mut v)
+            material.filled_button(mut v, "play", if m.is_playing { "Pause" } else { "Play" }, .Play)
+        }
+    }
+}
+
+fn loading(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    let done = (m.ticks % 40).to_f32() / 40.0
+    section(mut v, "Loading", look) { mut v =>
+        ui.kit.skeleton_lines(mut v, "lines", 2, 12.0, 8.0, .Dark)
+        material.linear_progress(mut v, "progress", .Determinate(done))
+        line(mut v, "wait") { mut v =>
+            material.circular_progress(mut v, "spinner", .Indeterminate { phase: done })
+            v.text("text", "Loading results", faint(mut v, look))
+        }
+    }
+}
+
+fn form(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    section(mut v, "Form", look) { mut v =>
+        material.text_field.text_field(mut v, "email", "Email", m.email, material.text_field.TextFieldStyle {}, { move event => match move event { .Change(change) => .Email(move change), _ => .Click } })
+        ui.kit.select(mut v, "role", "Select a role", roles(), m.role, m.is_role_open, .Dark, .ToggleRoles, { ix => .PickRole { ix } })
+        notes(m, look, mut v)
+        material.checkbox_row(mut v, "accept", "Accept terms", if m.accepts { .Checked } else { .Unchecked }, material.CheckboxStyle {}, .Accept)
+        material.switch_row(mut v, "notify", "Notifications", m.notifies, material.SwitchStyle {}, .Notify)
+        material.slider.slider(mut v, "volume", "Volume", m.volume, material.slider.SliderSpec {}, material.slider.SliderTracker {}, { event => match event { .Change(value) => .Volume { value }, _ => .Volume { value: m.volume } } })
+    }
+}
+
+fn tabs(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    section(mut v, "Tabs", look) { mut v =>
+        material.tabs.tab_row(mut v, "tabs", [material.tabs.TabItem { label: "Account" }, material.tabs.TabItem { label: "Billing" }, material.tabs.TabItem { label: "Team" }], m.tab, material.tabs.TabRowStyle {}, "", { ix => .Go { ix } })
+        v.text("panel", tab_text(m.tab), plain(mut v, look))
+    }
+}
+
+fn openers(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    section(mut v, "Overlays", look) { mut v =>
+        line(mut v, "openers") { mut v =>
+            material.outlined_button(mut v, "dialog", "Open dialog", .Open { layer: .Dialog })
+            material.outlined_button(mut v, "menu", "Open menu", .Open { layer: .Menu })
+            material.tooltip.plain_tooltip_box(mut v, "hint", m.layer == .Tip, "Opens in a new window", material.tooltip.TooltipConfig {}, { mut v => material.outlined_button(mut v, "tip", "Show tip", .Open { layer: .Tip }) })
+            material.outlined_button(mut v, "toast", "Show toast", .Open { layer: .Toast })
+        }
+    }
+}
+
+fn layers(m: Model, _look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    material.dialog.alert_dialog(mut v, "ask", m.layer == .Dialog, material.dialog.AlertDialogSpec { title: "Discard the sample?", supporting_text: "It can't be used after this.", confirm_label: "Discard", dismiss_label: "Keep it" }, .Close, .Close)
+    let menu = material.menu.MenuState.new()
+    menu.set_open(m.layer == .Menu)
+    material.menu.dropdown_menu(mut v, "actions", menu, [material.menu.MenuItem.Action { label: "Duplicate", trailing_text: "D" }, material.menu.MenuItem.Divider, material.menu.MenuItem.Action { label: "Archive" }, material.menu.MenuItem.Action { label: "Delete" }], material.menu.MenuStyle {}, { event => match event { .Select { .. } | .Dismiss | .Confirm => .Close, _ => .Open { layer: .Menu } } })
+    material.snackbar.snackbar(mut v, "toast", m.layer == .Toast, material.snackbar.SnackbarSpec { message: "All changes are stored", action_label: "Undo" }, .Some(.Close), .Some(.Close))
+}
+
+fn list(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    section(mut v, "List", look) { mut v =>
+        for ix in 0..m.tasks.len() {
+            v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.text_box("name", m.tasks[ix].name, .Fill, .Hug, plain(mut v, look))
+                material.tonal_button(mut v, "up", "Move up", .Up { ix })
+                material.text_button(mut v, "remove", "Remove", .Remove { ix })
+            }
+        }
+        line(mut v, "add_row") { mut v => material.filled_button(mut v, "add", "Add a task", .Add) }
+    }
+}
+
+fn nesting(look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    section(mut v, "Nesting", look) { mut v =>
+        material.elevated_card(mut v, "outer", .Fill, .Hug) { mut v, move _ink =>
+            v.text("name", "Outer card", plain(mut v, look))
+            material.outlined_card(mut v, "inner", .Fill, .Hug) { mut v, move _ink => v.text("core", "The innermost text", plain(mut v, look)) }
+        }
+        clipped(look, mut v)
+    }
+}
+
+fn texts(look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    section(mut v, "Text", look) { mut v =>
+        material.a11y.heading(mut v, "heading", "A heading", .HeadlineSmall)
+        prose(look, mut v)
+        material.horizontal_divider(mut v, "rule")
+        line(mut v, "keys") { mut v =>
+            ui.kit.kbd(mut v, "key", "Ctrl+C", .Dark)
+            v.text("does", "copies what you point at", faint(mut v, look))
+        }
+    }
+}
+
+fn own(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
+    let places = [
+        material.navigation.NavDestination { id: "0", label: "Home", icon: .Home }
+        material.navigation.NavDestination { id: "1", label: "Layers", icon: .Layers }
+        material.navigation.NavDestination { id: "2", label: "Shapes", icon: .Shapes }
+    ]
+    section(mut v, "Only in Blood Material", look) { mut v =>
+        material.app_bar.top_app_bar(mut v, "bar", "Blood bank")
+        material.navigation.navigation_bar(mut v, "places", places, "${m.own % 3}", material.navigation.NavBarStyle {}, { ix => .Own { ix } })
+        material.segmented_button_row(mut v, "view", [material.SegmentedButtonItem { label: "Day" }, material.SegmentedButtonItem { label: "Week" }, material.SegmentedButtonItem { label: "Month" }], material.SegmentedButtonStyle {}, { ix => .Own { ix } })
+        material.list_item(mut v, "donor", "Ada Lovelace", material.ListItemSpec { supporting: "O negative, gave in May", leading_icon: .Some(.Home), trailing_text: "3 units" })
+        material.radio_row(mut v, "newest", "Newest first", m.own % 2 == 0, material.RadioStyle {}, .Own { ix: 0 })
+        material.radio_row(mut v, "oldest", "Oldest first", m.own % 2 == 1, material.RadioStyle {}, .Own { ix: 1 })
+        line(mut v, "floating") { mut v =>
+            material.fab(mut v, "fab", .Add, "Add a donor", material.FabStyle {}, .Click)
+            material.extended_fab(mut v, "invite", .Add, "Invite", material.ExtendedFabStyle {}, .Click)
+            material.split_button(mut v, "split", "Send", false, material.SplitButtonStyle {}, .Click, .Click)
+        }
+        material.time_picker.time_picker(mut v, "time", material.time_picker.TimePickerState.new(9, 30), ui.TextField { value: "09" }, ui.TextField { value: "30" }, material.time_picker.TimePickerSpec {}, { _event => .Click }, { move _change => .Click }, { move _change => .Click })
+    }
+}

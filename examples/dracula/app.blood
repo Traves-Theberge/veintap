@@ -1,0 +1,214 @@
+/// Dracula. What it has no component for is in ../shared.blood.
+namespace example
+
+fn draw(m: Model, mut v: ui.View<Msg>) {
+    if m.ticks == 0 { start(mut v, .Tick) }
+    let p = dracula.palette(true)
+    let look = Look { page: p.canvas, panel: p.surface, line: p.line, ink: p.ink, faint: p.muted, accent: p.accent }
+    page(look, mut v, { mut v =>
+        buttons(m, p, look, mut v)
+        badges(p, look, mut v)
+        live(m, p, look, mut v)
+        kit_motion(m, look, mut v)
+        kit_media(m, look, mut v)
+        loading(m, p, look, mut v)
+        form(m, p, look, mut v)
+        tabs(m, p, look, mut v)
+        table(p, look, mut v)
+        openers(m, p, look, mut v)
+        list(m, p, look, mut v)
+        kit_nesting(look, mut v)
+        texts(p, look, mut v)
+        charts(m, p, look, mut v)
+        own(m, p, look, mut v)
+    }, { mut v => layers(m, p, look, mut v) })
+}
+
+fn buttons(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Buttons", look) { mut v =>
+        line(mut v, "looks") { mut v =>
+            dracula.action(mut v, p, "default", "Default", .Primary, .Click)
+            dracula.action(mut v, p, "secondary", "Secondary", .Plain, .Click)
+            outline_button(look, mut v)
+            dracula.action(mut v, p, "ghost", "Ghost", .Quiet, .Click)
+            dracula.action(mut v, p, "danger", "Danger", .Danger, .Click)
+        }
+        line(mut v, "more") { mut v =>
+            dracula.icon(mut v, "settings", .Gear, 20.0, look.ink)
+            icon_text_button("New project", look, mut v)
+            dracula.loading_button(mut v, p, "off", "Disabled", "Working", .Disabled, .Plain, .Click)
+            v.text("count", "${m.clicks} clicks", faint(mut v, look))
+        }
+    }
+}
+
+fn badges(p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Badges", look) { mut v =>
+        line(mut v, "badges") { mut v =>
+            dracula.badge(mut v, p, "default", "Default", .Info)
+            dracula.badge(mut v, p, "secondary", "Due soon", .Warning)
+            dracula.badge(mut v, p, "danger", "Overdue", .Error)
+            dracula.badge(mut v, p, "live", "Live", .Success)
+        }
+    }
+}
+
+fn live(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Live data", look) { mut v =>
+        line(mut v, "counters") { mut v =>
+            let list = stats(m)
+            for ix in 0..list.len() {
+                dracula.stat_card(mut v, p, "counter$ix", dracula.StatSpec { title: list[ix].label.clone(), value: list[ix].value.clone(), change: list[ix].change.clone(), tone: if list[ix].is_good { .Success } else { .Error } })
+            }
+        }
+        clock(m, look, mut v)
+    }
+}
+
+fn loading(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Loading", look) { mut v =>
+        dracula.skeleton(mut v, p, "lines", 2)
+        dracula.progress(mut v, "progress", "fill", ui.Size { w: 320.0, h: 8.0 }, p.line, p.accent, (m.ticks % 40).to_f32(), 40.0)
+        line(mut v, "wait") { mut v =>
+            dracula.spinner(mut v, p, "spinner", "Loading results")
+            dracula.progress_ring(mut v, "ring", ui.Size { w: 28.0, h: 28.0 }, p.line, p.accent, (m.ticks % 40).to_f32(), 40.0)
+            dracula.loading_button(mut v, p, "save", "Save", "Saving", if m.ticks % 16 < 8 { .Busy } else { .Ready }, .Primary, .Click)
+        }
+    }
+}
+
+fn form(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Form", look) { mut v =>
+        dracula.label(mut v, p, "email_label", "Email", .Caption)
+        dracula.field(mut v, p, "email", "Email", m.email, .Click, { move change => .Email(move change) })
+        ui.kit.select(mut v, "role", "Select a role", roles(), m.role, m.is_role_open, .Dark, .ToggleRoles, { ix => .PickRole { ix } })
+        dracula.checkbox(mut v, p, "accept", "Accept terms", m.accepts, .Accept)
+        line(mut v, "notify_row") { mut v =>
+            dracula.toggle(mut v, "notify", "Notifications", m.notifies, .Notify, dracula.ToggleSpec { on: p.accent, off: p.line })
+            v.text("notify_label", "Notifications", faint(mut v, look))
+        }
+        dracula.percent_slider(mut v, "volume", "Volume", (m.volume * 100.0).to_i32(), false, dracula.PercentSpec { width: 260.0, track: p.line, fill: p.accent }) { change =>
+            match change {
+                .Set(value) => .Volume { value: value.to_f32() / 100.0 }
+                .Drag { value, .. } => .Volume { value: value.to_f32() / 100.0 }
+                .Wheel(_) => .Volume { value: m.volume }
+            }
+        }
+    }
+}
+
+fn tabs(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Tabs", look) { mut v =>
+        dracula.tabs(mut v, p, "tabs", tab_names(), m.tab, { pick => .Go { ix: pick.index } })
+        v.text("panel", tab_text(m.tab), plain(mut v, look))
+    }
+}
+
+fn table(p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Table", look) { mut v =>
+        let cells: Vec<str> = []
+        for invoice in invoices() {
+            cells.push(invoice.number.clone())
+            cells.push(invoice.customer.clone())
+            cells.push(invoice.status.clone())
+            cells.push(invoice.amount.clone())
+        }
+        dracula.table(mut v, p, "invoices", [dracula.GridColumn { label: "Invoice" }, dracula.GridColumn { label: "Customer" }, dracula.GridColumn { label: "Status" }, dracula.GridColumn { label: "Amount", numeric: true }], cells)
+    }
+}
+
+fn openers(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Overlays", look) { mut v =>
+        line(mut v, "openers") { mut v =>
+            dracula.action(mut v, p, "dialog", "Open dialog", .Plain, .Open { layer: .Dialog })
+            dracula.action(mut v, p, "menu", "Open menu", .Plain, .Open { layer: .Menu })
+            dracula.tooltip(mut v, p, "hint", "Opens in a new window", if m.layer == .Tip { .Visible } else { .Hidden }, { state => if state is .Visible { .Open { layer: .Tip } } else { .Close } }) { mut v =>
+                dracula.action(mut v, p, "tip", "Show tip", .Plain, .Open { layer: .Tip })
+            }
+            dracula.action(mut v, p, "toast", "Show toast", .Plain, .Open { layer: .Toast })
+        }
+    }
+}
+
+/// Dracula's dialog is a panel to fill, and it has no toast: that is a banner here.
+fn layers(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    match m.layer {
+        .Dialog => {
+            let sheet = ui.Box { w: .Fixed(360.0), h: .Hug, gap: 14.0, pad: ui.Insets.all(20.0), style: boxed(mut v, look) }
+            dracula.floating_panel(mut v, "ask", "sheet", sheet, dracula.PanelSpec {}, .Dialog) { mut v =>
+                dracula.label(mut v, p, "title", "Discard the sample?", .Heading)
+                dracula.paragraph(mut v, p, "text", "It can't be used after this.", .Body)
+                line(mut v, "answers") { mut v =>
+                    dracula.action(mut v, p, "keep", "Keep it", .Plain, .Close)
+                    dracula.action(mut v, p, "discard", "Discard", .Danger, .Close)
+                }
+            }
+        }
+        .Menu => dracula.menu(mut v, p, "actions", ["Duplicate", "Archive", "Delete"], dracula.MenuState { open: true }, dracula.MenuSpec { x: 24.0, y: 24.0 }) { change =>
+            match change { .Select(_, _) | .Dismiss(_) => .Close, _ => .Open { layer: .Menu } }
+        }
+        .Toast => v.col("toast", ui.Box { w: .Fixed(360.0), h: .Hug, pad: ui.Insets.all(24.0) }) { mut v =>
+            dracula.banner(mut v, p, "saved", "Saved: all changes are stored", .Success, .En, .Close)
+        }
+        _ => ()
+    }
+}
+
+fn list(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "List", look) { mut v =>
+        for ix in 0..m.tasks.len() {
+            v.row("task${m.tasks[ix].id}", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center }) { mut v =>
+                v.text_box("name", m.tasks[ix].name, .Fill, .Hug, plain(mut v, look))
+                dracula.action(mut v, p, "up", "Move up", .Plain, .Up { ix })
+                dracula.action(mut v, p, "remove", "Remove", .Quiet, .Remove { ix })
+            }
+        }
+        line(mut v, "add_row") { mut v => dracula.action(mut v, p, "add", "Add a task", .Primary, .Add) }
+    }
+}
+
+fn texts(p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Text", look) { mut v =>
+        dracula.label(mut v, p, "heading", "A heading", .Title)
+        prose(look, mut v)
+        line(mut v, "keys") { mut v =>
+            dracula.kbd(mut v, p, "key", ["Ctrl", "C"])
+            v.text("does", "copies what you point at", faint(mut v, look))
+        }
+    }
+}
+
+fn charts(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    let size = ui.Size { w: 200.0, h: 110.0 }
+    let units: [u64; 6] = [12, 19, 9, 24, 17, 21]
+    section(mut v, "Charts", look) { mut v =>
+        line(mut v, "shapes") { mut v =>
+            dracula.bar_chart(mut v, p, "bars", size, units)
+            dracula.area_chart(mut v, p, "area", size, units)
+            dracula.donut_chart(mut v, p, "donut", size, units)
+        }
+        line(mut v, "readings") { mut v =>
+            dracula.breakdown_chart(mut v, p, "breakdown", size, units)
+            dracula.heatmap(mut v, p, "heat", size, units, 3)
+            dracula.gauge(mut v, p, "gauge", size, (m.ticks % 40).to_f32(), 40.0)
+        }
+    }
+}
+
+fn own(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
+    section(mut v, "Only in Dracula", look) { mut v =>
+        dracula.notice(mut v, p, "low", "O negative is running low.", .Warning)
+        dracula.breadcrumb(mut v, p, "path", ["Bank", "Fridges", "Shelf 2"], 2, { ix => .Own { ix } })
+        dracula.progress_tracker(mut v, p, "steps", ["Draw", "Test", "Store"], m.own % 3)
+        dracula.button_group(mut v, p, "view", ["Day", "Week", "Month"], { ix => .Own { ix } })
+        dracula.radio_group(mut v, p, "sort", ["Newest first", "Oldest first", "By name"], m.own % 3, { pick => .Own { ix: pick.index } })
+        dracula.rating(mut v, p, "stars", 1 + m.own % 5, .En, { pick => .Own { ix: pick.index } })
+        dracula.accordion(mut v, p, "questions", ["Who can donate?", "How often?"], ["Most healthy adults.", "Every eight weeks."], .Some(m.own % 2), { open => .Own { ix: open ?? 0 } })
+        dracula.pagination(mut v, p, "pages", 1 + m.own % 5, 5, .En, { ix => .Own { ix } })
+        line(mut v, "team") { mut v =>
+            dracula.avatar(mut v, p, "ada", "AL", "Ada Lovelace", 36.0)
+            dracula.avatar_group(mut v, p, "others", ["Charles Drew", "Mary Seacole", "Rosalind Franklin"], 2)
+        }
+        dracula.empty_state(mut v, p, "empty", "No donors today", "Invite the first one.")
+    }
+}

@@ -1,6 +1,6 @@
 # UI library samples
 
-Nine small apps, one for each Blood UI library, with Veintap in them. Each has the same sections, so you can compare how Veintap picks in each library. The sections are buttons, badges, live data, motion, a media card, loading, a form, tabs, a table, overlays, a list, nesting, text, and what only that library has.
+Eleven small apps, one for each Blood UI library, with Veintap in them. Each has the same sections, so you can compare how Veintap picks in each library. The sections are buttons, badges, live data, motion, a media card, loading, a form, tabs, a table, overlays, a list, nesting, text, and what only that library has.
 
 | Folder | Library | Built from |
 |---|---|---|
@@ -13,6 +13,8 @@ Nine small apps, one for each Blood UI library, with Veintap in them. Each has t
 | `bloodcn` | [bloodcn](https://github.com/dazacode/bloodcn) | the library, with our update |
 | `totem` | [TOTEMui](https://github.com/neiii/blood-totem) | with our update |
 | `harmo` | [Harmo](https://github.com/windrunner21/harmo-blood) | as published |
+| `material` | [Blood Material](https://github.com/sargunv/blood-material) | as published |
+| `dracula` | [Dracula](https://github.com/sinhong2011/dracula) | as published |
 
 "With our update" is the commit of a pull request that we sent to the library, and that its author hasn't merged yet. [The list](../docs/libraries.md) links each one.
 

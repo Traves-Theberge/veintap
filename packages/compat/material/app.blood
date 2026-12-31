@@ -1,0 +1,27 @@
+/// Buttons in a card, a chip, a list and a dialog of Blood Material.
+namespace veintap.compat.material
+
+@derive(Copy, Eq)
+pub enum Msg { Save, Close }
+
+pub struct App { pub saves: u64 = 0, pub is_dialog_open: bool = false }
+
+impl ui.App<Msg> for App {
+    fn draw(a: App, mut v: ui.View<Msg>) {
+        provide { material.Theme.BaselineDark } {
+            v.stack("root", ui.Box.fill()) { mut v =>
+                v.col("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(20.0) }) { mut v =>
+                    material.filled_card(mut v, "hero", .Fill, .Hug) { mut v, move _ink =>
+                        material.filled_button(mut v, "save", "Save changes", .Save)
+                    }
+                    material.filter_chip(mut v, "unread", "Unread", false, material.FilterChipStyle {}, .Close)
+                    for i in 0..3 {
+                        v.row_at("issue", i, ui.Box { h: .Hug }) { mut v => material.text_button(mut v, "open", "Issue $i", .Close) }
+                    }
+                }
+                material.dialog.alert_dialog(mut v, "confirm", a.is_dialog_open, material.dialog.AlertDialogSpec { title: "Delete issue", supporting_text: "Gone for good", confirm_label: "Delete", dismiss_label: "Keep" }, .Save, .Close)
+            }
+        }
+    }
+    fn on(mut a: App, msg: Msg, mut _cmds: ui.Cmds<Msg>) { match msg { .Save => a.saves += 1, _ => () } }
+}

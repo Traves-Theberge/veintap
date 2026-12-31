@@ -6,6 +6,11 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- [Blood Material](https://github.com/sargunv/blood-material) and [Dracula](https://github.com/sinhong2011/dracula) are supported. Each has a sample app, and every component is tested.
+- A copy says which row or item of a component it is from when the library spells the number in a key, as in `row-3`.
+
 ## [0.2.5] - 2026-12-30
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.2.5)

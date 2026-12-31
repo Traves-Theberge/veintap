@@ -20,6 +20,7 @@ fn draw(mut v: ui.View<u32>) {
         v.text_field("code", "Code", s.masked, spec, { c => 5 })
         for i in 0..2 { v.row_at("queue", i, b) { mut v => v.text("name", s.names[i], s) } }
         lib.push_button(mut v, "locked", "Locked")
+        lib.spelled_table(mut v, "stock", ["O negative", "A positive"])
     }
 }
 """
@@ -33,6 +34,12 @@ pub fn data_table(mut v: ui.View<u32>, key: str, cells: [str]) {
         }
     }
 }
+pub fn spelled_table(mut v: ui.View<u32>, key: str, cells: [str]) {
+    v.col(key, b) { mut v =>
+        v.text("header", "Type", s)
+        for i in 0..cells.len() { v.row("row-$$i", b) { mut v => v.text("cell", cells[i], s) } }
+    }
+}
 """
 
 fn data_table(mut v: ui.View<u32>, key: str, cells: [str]) {
@@ -40,6 +47,13 @@ fn data_table(mut v: ui.View<u32>, key: str, cells: [str]) {
         for i in 0..cells.len() {
             v.row_at("row", i, ui.Box { h: .Hug }) { mut v => v.text("cell", cells[i], ui.StyleId.none()) }
         }
+    }
+}
+/// As Dracula's: the number of a row is spelled in its key.
+fn spelled_table(mut v: ui.View<u32>, key: str, cells: [str]) {
+    v.col(key, ui.Box { h: .Hug }) { mut v =>
+        v.text("header", "Type", ui.StyleId.none())
+        for i in 0..cells.len() { v.row("row-$i", ui.Box { h: .Hug }) { mut v => v.text("cell", cells[i], ui.StyleId.none()) } }
     }
 }
 /// As SerumUI's: a box that can be selected, and no role that says switch.
@@ -88,6 +102,7 @@ fn draw(_m: u32, mut v: ui.View<u32>) {
         v.text_field("code", "Code", typed("••••"), spec, { move _c => 5 })
         for i in 0..2 { v.row_at("queue", i, ui.Box { h: .Hug }) { mut v => v.text("name", if i == 0 { "First" } else { "Second" }, ui.StyleId.none()) } }
         push_button(mut v, "locked", "Locked")
+        spelled_table(mut v, "stock", ["O negative", "A positive"])
     }
 }
 
@@ -152,6 +167,12 @@ test "rows 5, 6, 7 and 8: a table's cell says its row, its component, and where 
   drawn at lib/table.blood:5:46
   in app.draw v.col "root" (at app.blood:3:5)
 """.trim())
+}
+
+test "row 8: a number that a library spells in the key of a row counts as its row" {
+    expect(at("stock").child("row-0").child("cell"), "[<text \"O negative\"> in row 1 inside <lib.spelled_table \"stock\"> in app.draw (at app.blood:18:9)]\n  drawn at lib/table.blood:12:65")
+    expect(at("stock").child("row-1").child("cell"), "[<text \"A positive\"> in row 2 inside <lib.spelled_table \"stock\"> in app.draw (at app.blood:18:9)]\n  drawn at lib/table.blood:12:65")
+    expect(at("stock").child("header"), "[<text \"Type\"> inside <lib.spelled_table \"stock\"> in app.draw (at app.blood:18:9)]\n  drawn at lib/table.blood:11:9")
 }
 
 test "row 7: components of a library don't use up the lines" {

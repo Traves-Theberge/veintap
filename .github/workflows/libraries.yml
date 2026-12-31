@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
-        library: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, pulse, plasma, buk, ichor, nako, vein, oxy, bloodshad, bugs, shapes]
+        library: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, material, dracula, pulse, plasma, buk, ichor, nako, vein, oxy, bloodshad, bugs, shapes]
         exclude:
           # Its own copy of `ui` doesn't build there: `ui.authority` and `ui` need each other.
           - { blood: 0.0.26, library: vein }
@@ -125,7 +125,7 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28"]') }}
-        sample: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo]
+        sample: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, material, dracula]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:

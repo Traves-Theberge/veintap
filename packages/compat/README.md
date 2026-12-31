@@ -44,6 +44,8 @@ Measured on 30 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27 and 0.0.28, with t
 | [bloodcn](https://github.com/dazacode/bloodcn) | `405df53` | with [our update](https://github.com/dazacode/bloodcn/pull/2) | 147 of 147 | 6 of 6 | |
 | [TOTEMui](https://github.com/neiii/blood-totem) | `ab1b8e6` | with our updates | 46 of 46 | 6 of 6 | The 6 functions that only paint lead to the app's box around them |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | `8ed8783` | as published | 56 of 56 | 6 of 6 | |
+| [Blood Material](https://github.com/sargunv/blood-material) | `c3a970c` | as published | 176 of 177 | 18 of 18 | `clickable_surface` only draws in an app whose messages are its own `PressAction`s |
+| [Dracula](https://github.com/sinhong2011/dracula) | `40e9636` | as published | 58 of 58 | 5 of 5 | |
 | [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | `e61dc90` | with its own `ui`, in the sandbox; changed copy from 0.0.26 | 24 of 24 | 5 of 5 | `drag_window` and `window_edges` draw nothing |
 | [Vein](https://github.com/jersco/vein), by jersco | `35647d4` | with its own `ui`, in the sandbox, without the overlay | 148 of 150 | 3 of 3 | 3: `move_buttons`. 4: `toasts`. Only on Blood 0.0.25: from 0.0.26 its own `ui` doesn't build |

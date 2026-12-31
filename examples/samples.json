@@ -8,7 +8,9 @@
     { "name": "hemocharts", "title": "Hemocharts", "by": "fcaravaca", "note": "Charts only, so the buttons are ui.kit's." },
     { "name": "bloodcn", "title": "bloodcn", "by": "dazacode", "note": "MIT licence." },
     { "name": "totem", "title": "TOTEMui", "by": "neiii", "note": "With our update." },
-    { "name": "harmo", "title": "Harmo", "by": "windrunner21", "note": "As published." }
+    { "name": "harmo", "title": "Harmo", "by": "windrunner21", "note": "As published." },
+    { "name": "material", "title": "Blood Material", "by": "sargunv", "note": "MIT licence." },
+    { "name": "dracula", "title": "Dracula", "by": "sinhong2011", "note": "MIT licence." }
   ],
   "left_out": [
     { "title": "ichor, Oxy, Vein, nako-ui", "why": "They have C code of their own, or a fork of ui, and run only in the test sandbox." }
