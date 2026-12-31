@@ -8,7 +8,7 @@ const UNITS: u64 = 200
 const LINES: u64 = 50
 
 @derive(Copy, Eq, Show)
-pub enum Msg { Press, Check, Tab(u32), Named, Dialog(bool), Overlay(bool), Menu(bool), Sheet(bool), Row(u64) }
+pub enum Msg { Press, Check, Tab(u32), Named, Dialog(bool), Overlay(bool), Menu(bool), Sheet(bool), Drawer(bool), Row(u64) }
 
 pub struct State {
     pub presses: u32 = 0
@@ -19,6 +19,7 @@ pub struct State {
     has_overlay: bool = false
     has_menu: bool = false
     has_sheet: bool = false
+    has_drawer: bool = false
     row: u64 = 0
     units: zrowui_ui.VirtualListState = zrowui_ui.VirtualListState.fixed(UNITS, ROW_PX)
     kept: zrowui_ui.VirtualListState = zrowui_ui.VirtualListState.fixed(UNITS, ROW_PX)
@@ -40,6 +41,7 @@ pub fn update(mut s: State, move msg: Msg, move ev: zrowui_ui.UiEvent) {
         .Overlay(is_open) => s.has_overlay = is_open
         .Menu(is_open) => s.has_menu = is_open
         .Sheet(is_open) => s.has_sheet = is_open
+        .Drawer(is_open) => s.has_drawer = is_open
         .Row(at) => s.row = at
     }
 }
@@ -170,6 +172,11 @@ fn lists(mut s: State, th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
                 { i => "$i" }, { i, _key => zrowui_ui.text<Msg>("Nurse ${i + 1}", row_look(th)) }, { _range, _rows => [] }, { _range, _rows => [] }),
             zrowui_ui.virtual_grid_of<Msg>("cells", look, s.cells, 4, 4.0, { i => zrowui_ui.text<Msg>("c$i", row_look(th).width(50.0)) }),
             zrowui_ui.virtual_grid_view<Msg>("grid", look, s.grid, { i => zrowui_ui.text<Msg>("g$i", row_look(th).width(50.0)) }),
+            zrowui_ui.virtual_list_view<Msg>(th, UNITS, ROW_PX, 128.0, 0.0, "Unit").merge_style(style().width(220.0)),
+            zrowui_ui.virtual_list<Msg>(look, 2, ROW_PX, 0.0, [
+                zrowui_ui.text<Msg>("Ward one", row_look(th)),
+                zrowui_ui.text<Msg>("Ward two", row_look(th)),
+            ]),
         ]),
         zrowui_ui.text<Msg>("Row ${s.row}", small(th)),
     ])
@@ -190,6 +197,34 @@ fn scrolls(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
             zrowui_ui.scroll_view<Msg>(look, 0.0, [zrowui_ui.text<Msg>("In a scroll view", small(th))]),
             zrowui_ui.scroll_list<Msg>(th, 90.0, 0.0, [zrowui_ui.text<Msg>("In a scroll list", small(th))]),
             zrowui_ui.pan_zoom<Msg>("map", zrowui_ui.PanZoom.new(200.0, 90.0), zrowui_ui.text<Msg>("Pan and zoom", small(th).size(200.0, 90.0))).merge_style(style().size(200.0, 90.0)),
+        ]),
+    ])
+}
+
+/// A drop, as the bytes that ZrowUI draws a shape from.
+fn drop() -> Vec<u8> {
+    let b = zrowui_core_anim.vector_builder_new([0.0, 0.0, 24.0, 24.0])
+    zrowui_core_anim.vector_builder_fill(mut b, 0xffffffff)
+    zrowui_core_anim.vector_builder_move_to(mut b, 12.0, 2.0)
+    zrowui_core_anim.vector_builder_cubic_to(mut b, 16.0, 8.0, 20.0, 12.0, 20.0, 15.0)
+    zrowui_core_anim.vector_builder_cubic_to(mut b, 20.0, 25.0, 4.0, 25.0, 4.0, 15.0)
+    zrowui_core_anim.vector_builder_cubic_to(mut b, 4.0, 12.0, 8.0, 8.0, 12.0, 2.0)
+    zrowui_core_anim.vector_builder_close(mut b)
+    zrowui_core_anim.vector_builder_finish(move b)
+}
+
+/// What a server could send.
+fn sent(th: zrowui_ui.Theme) -> zrowui_ui.ViewJsonDoc {
+    std.json.decode<zrowui_ui.ViewJsonDoc>(zrowui_ui.view_json_encode<Msg>("sent", zrowui_ui.text<Msg>("From a server", small(th)))) catch { _ => zrowui_ui.ViewJsonDoc.empty("sent") }
+}
+
+fn drawings(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
+    let doc = sent(th)
+    section(th, "Shapes and views from JSON", [
+        zrowui_ui.row<Msg>(line(), [
+            zrowui_ui.vector_icon<Msg>("drop", drop(), 32.0, .Some(th.primary)).with_ax_label("Drop"),
+            zrowui_ui.vector_icon_sized<Msg>("wide", drop(), 48.0, 24.0, .Some(th.danger)).with_ax_label("Wide drop"),
+            zrowui_ui.view_from_json_doc<Msg>(doc),
         ]),
     ])
 }
@@ -216,6 +251,7 @@ fn openers(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
             zrowui_ui.secondary_button<Msg>(th, "Open question", .Overlay(true)),
             zrowui_ui.secondary_button<Msg>(th, "Open menu", .Menu(true)).with_test_id("menu-button"),
             zrowui_ui.secondary_button<Msg>(th, "Open sheet", .Sheet(true)),
+            zrowui_ui.secondary_button<Msg>(th, "Open drawer", .Drawer(true)),
         ]),
     ])
 }
@@ -234,7 +270,7 @@ pub fn page(mut s: State) -> zrowui_ui.View<Msg> {
     let screen = zrowui_host.Screen.of_size(WIDTH, 640.0)
     let parts: Vec<zrowui_ui.View<Msg>> = [
         zrowui_ui.scroll_area<Msg>(style().flex_grow(1.0).flex_basis(0.0).min_height(0.0).padding(20.0).gap(24.0), [
-            buttons(s, th), words(th), cards(th), form(s, th), table(th), lists(mut s, th), scrolls(th), pages(th), openers(th),
+            buttons(s, th), words(th), cards(th), form(s, th), table(th), lists(mut s, th), scrolls(th), pages(th), drawings(th), openers(th),
         ]).with_test_id("page"),
         zrowui_ui.modal<Msg>(s.has_dialog, style().background_color(th.modal_backdrop), style().padding(20.0).gap(12.0).background_color(th.bg_elevated), [
             zrowui_ui.text<Msg>("Cancel this visit?", small(th)),
@@ -247,5 +283,6 @@ pub fn page(mut s: State) -> zrowui_ui.View<Msg> {
         ], .Sheet(false)).with_key("sheet"),
     ]
     if s.has_menu { parts.push(menu(th)) }
+    if s.has_drawer { parts.push(zrowui_ui.sheet<Msg>(zrowui_ui.SheetLook.of(th), screen, "drawer", [zrowui_ui.text<Msg>("Pick an hour", small(th))], .Drawer(false)).with_key("drawer")) }
     zrowui_ui.col<Msg>(style().flex_grow(1.0).background_color(th.bg_canvas), move parts)
 }

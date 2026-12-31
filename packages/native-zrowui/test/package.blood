@@ -1,0 +1,20 @@
+/// Tests of the adapter with the sample, in a session without a window. They run ZrowUI's C code, for the letters.
+Package {
+    name: "veintap.zrowui.test"
+    version: "0.4.0"
+    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "veintap.native", caps: [] }
+        Dep { name: "veintap.zrowui.mark", caps: [] }
+        Dep { name: "veintap.zrowui", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
+        Dep { name: "veintap.zrowui.sample", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
+        Dep { name: "zrowui_engine", allow_ffi: true, caps: [.Fs] }
+        Dep { name: "zrowui_ffi_shims", allow_ffi: true }
+        Dep { name: "zrowui_gpu_d3d12", allow_ffi: true }
+        Dep { name: "zrowui_gpu_metal", allow_ffi: true }
+        Dep { name: "zrowui_gpu_vulkan", allow_ffi: true, caps: [.Fs] }
+        Dep { name: "zrowui_layout", allow_ffi: true }
+        Dep { name: "zrowui_text_engine", allow_ffi: true }
+        Dep { name: "zrowui_ui", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
+    ]
+}

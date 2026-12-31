@@ -8,7 +8,7 @@ work="${VEINTAP_NATIVE_WORK:-$HOME/.cache/veintap-native}/zrowui"
 library="$(bash "$root/packages/native-core/fetch.sh" https://github.com/StringNick/zrowui "$revision")"
 mkdir -p "$work/packages" "$work/library/pkg"
 for package in veintap index term native-core; do rsync -a --delete --exclude package.lock --exclude '/*_tests.blood' "$root/packages/$package/" "$work/packages/$package/"; done
-rsync -a --delete --exclude package.lock --exclude app/app.blood --exclude web/source.blood "$root/packages/native-zrowui/" "$work/packages/native-zrowui/"
+rsync -a --delete --exclude package.lock --exclude app/app.blood --exclude web/source.blood --exclude test/source.blood "$root/packages/native-zrowui/" "$work/packages/native-zrowui/"
 rsync -a --delete "$library/pkg/" "$work/library/pkg/"
 members=""
 for folder in "$work"/packages/{veintap,index,term,native-core,native-zrowui/*} "$work"/library/pkg/*; do
@@ -20,6 +20,7 @@ as_text() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/$$/g' "$1" | awk '{ pri
 # Locations are looked up in the file as it was written, so the page has that one.
 source_of() { printf 'namespace %s\nconst PATH: str = "%s"\nconst SOURCE: str = "%s"\n' "$1" "$sample" "$(as_text "$root/$sample")"; }
 source_of veintap.zrowui.web > "$work/packages/native-zrowui/web/source.blood"
+source_of veintap.zrowui.test > "$work/packages/native-zrowui/test/source.blood"
 cd "$work"
 rm -f package.lock
 blood pkg lock

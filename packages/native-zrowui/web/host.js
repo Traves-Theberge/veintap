@@ -131,10 +131,12 @@ const env = {
 const { instance } = await WebAssembly.instantiateStreaming(fetch("page.wasm"), { env });
 page = instance.exports;
 page.__wasm_call_ctors?.();
+// The alignment of memory for a call. Without one, the call traps.
+const ALIGN = 16;
 // Asks for a text: first how long it is, then the text.
 const read = (name) => {
   for (let room = 1 << 18; ; room *= 4) {
-    const at = page.blood_alloc(room), length = page[name](at, room), text = length <= room ? words(at, length) : null;
+    const at = page.blood_alloc(room, ALIGN), length = page[name](at, room), text = length <= room ? words(at, length) : null;
     page.blood_free(at, room);
     if (text !== null) return text;
   }
@@ -157,7 +159,7 @@ surface.addEventListener("pointerup", pointer(2)); surface.addEventListener("poi
 surface.addEventListener("wheel", (event) => { if (page.page_wheel(...place(event), event.deltaX, event.deltaY, mods(event))) event.preventDefault(); }, { passive: false });
 surface.addEventListener("keydown", (event) => {
   if (page.page_key(1, event.keyCode, mods(event)) || ["Tab", " ", "ArrowUp", "ArrowDown"].includes(event.key)) event.preventDefault();
-  else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) { const text = new TextEncoder().encode(event.key), at = page.blood_alloc(text.length); bytes(at, text.length).set(text); page.page_text(at, text.length); page.blood_free(at, text.length); }
+  else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) { const text = new TextEncoder().encode(event.key), at = page.blood_alloc(text.length, ALIGN); bytes(at, text.length).set(text); page.page_text(at, text.length); page.blood_free(at, text.length); }
   collect();
 });
 surface.addEventListener("keyup", (event) => page.page_key(0, event.keyCode, mods(event)));
