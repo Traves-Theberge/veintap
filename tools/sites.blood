@@ -14,10 +14,11 @@ fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, s
         "blood_clot" => clot_sites(root)?
         "oxy_webview" => oxy_sites(root)?
         "veinjs" => veinjs_site(root)?
+        "lyn" => lyn_site(root)?
         "zrowui" => zrowui_site(root)?
         "mayil" => mayil_site(root)?
         "serum" => serum_site(root)?
-        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview, veinjs, zrowui, mayil or serum" }
+        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview, veinjs, lyn, zrowui, mayil or serum" }
     }
 }
 
@@ -118,8 +119,8 @@ fn veinjs_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sy
     let package = std.sys.Fs.read_text(std.path.join(from, "web/package.blood"))?
     let revision = if matcher("vein\\.git\", rev: \"([0-9a-f]+)\"")?.captures(package) is .Some(found) && found.get(1) is .Some(at) { package[at.lo..at.hi].clone() } else { fail Failed { message: "the app names no revision of VeinJs" } }
     let source = fetch(work_folder("compat")?, "https://github.com/tsiresymila1/vein.git", revision)?
-    let (vein, app, copy, production, pipe) = (std.path.join(work, "vein"), std.path.join(work, "app"), std.path.join(work, "app-dev"), std.path.join(work, "production"), std.path.join(work, "pipe"))
-    for folder in [vein.clone(), app.clone(), copy.clone(), production.clone(), pipe.clone()] { remove_if_there(folder)? }
+    let (vein, app, copy, production) = (std.path.join(work, "vein"), std.path.join(work, "app"), std.path.join(work, "app-dev"), std.path.join(work, "production"))
+    for folder in [vein.clone(), app.clone(), copy.clone(), production.clone()] { remove_if_there(folder)? }
 
     for part in ["vein", "cli"] { std.sys.Fs.make_dir_all(std.path.join(vein, part))?; let _ = sync(std.path.join(source, part), std.path.join(vein, part), [])? }
     let settings = std.sys.Fs.read_text(std.path.join(from, "workspace.blood"))?
@@ -142,14 +143,66 @@ fn veinjs_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sy
     // Fills the store of `vein dev`, so that its first page doesn't take long.
     for word in ["gen", "check"] { in_box(work, std.path.join(copy, "web"), ["vein", word.clone()])? }
 
+    try_own_server(root, work, std.path.join(copy, "web"), ["vein", "dev"], "veinjs")?
+}
+
+/// Runs the checks called `group` on the server of a library, which `command` starts at port 3000 in the sandbox, in a folder of `work`.
+fn try_own_server(root: str, work: str, folder: str, command: [str], group: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let pipe = std.path.join(work, "pipe")
+    remove_if_there(pipe)?
     let _ = sync(std.path.join(root, "tests/sites/pipe"), pipe, ["package.lock"])?
     step(["blood", "pkg", "lock"], pipe)?
     step(["blood", "build", ".", "-o", "../tools/pipe"], pipe)?
     let socket = std.path.join(work, "server.socket")
     remove_if_there(socket)?
-    let server = started(boxed(work, std.path.join(work, "cache/blood"), ["env", "-C", std.path.join(copy, "web"), "PATH=$work/tools:${box_path()?}", "PORT=3000", "pipe", "3000", socket.clone(), "vein", "dev"])?, work)?
+    let words: Vec<str> = ["env", "-C", folder.clone(), "PATH=$work/tools:${box_path()?}", "PORT=3000", "pipe", "3000", socket.clone()]
+    for word in command { words.push(word.clone()) }
+    let server = started(boxed(work, std.path.join(work, "cache/blood"), words)?, work)?
     defer { (move server).abort() }
-    in_chrome(root, work, socket, "tests/sites/checks", Trial { server: .Some("tests/sites/pipe"), shared: ["packages/web/test/checks/hand.blood"], given: [work.clone()], groups: [["veinjs"]] })?
+    in_chrome(root, work, socket, "tests/sites/checks", Trial { server: .Some("tests/sites/pipe"), shared: ["packages/web/test/checks/hand.blood"], given: [work.clone()], groups: [[group.clone()]] })?
+}
+
+const LYN: str = "05fcc4ba2ca716c93ccb8cc5abeda0a71abb0d57"
+
+/// A small Lyn app of ours, as a copy that `veintap dev` made, on Lyn's own server. Lyn's compiler also has to take the copies of its
+/// own examples. The server is C and needs the headers of SQLite. It is built and run in the sandbox.
+fn lyn_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    if !std.sys.Fs.exists("/usr/include/sqlite3.h")? { fail Failed { message: "Lyn's server needs the headers of SQLite, such as libsqlite3-dev" } }
+    let work = work_folder("lyn")?
+    let veintap = own_veintap(root, work)?
+    let source = fetch(work_folder("compat")?, "https://github.com/lynjsx/lyn-blood", LYN)?
+    let lyn = std.path.join(work, "lyn")
+    remove_if_there(lyn)?
+    let _ = sync(source, lyn, [".git"])?
+    // Our update, https://github.com/lynjsx/lyn-blood/pull/1, for the Blood that runs: Lyn takes the one version that it names.
+    let version = variable("BLOOD_VERSION", "")
+    edit(std.path.join(lyn, "Makefile"), [("\\*0\\.0\\.23\\*", "*$version*")])?
+    edit(std.path.join(lyn, "server/lyn_lang.h"), [("(#define LYN_BLOOD_VERSION) \"0\\.0\\.23\"", "$$1 \"$version\"")])?
+    in_box(work, lyn, ["make", "-j4"])?
+    let lynb = std.path.join(lyn, "bin/lynb")
+
+    let apps = std.path.join(work, "apps")
+    remove_if_there(apps)?
+    std.sys.Fs.make_dir_all(apps)?
+    for name in ["board", "site", "kanban"] { let _ = sync(std.path.join(source, "examples/$name"), std.path.join(apps, name), [])? }
+    for name in std.sys.Fs.list(apps)? {
+        dev(veintap, apps, name.name, [])?
+        in_box(work, apps, [lynb.clone(), "check", "${name.name}-dev"])?
+    }
+
+    for name in ["app", "app-dev"] { remove_if_there(std.path.join(work, name))? }
+    let _ = sync(std.path.join(root, "packages/compat/lyn/app"), std.path.join(work, "app"), [])?
+    dev(veintap, work, "app", [])?
+    // A normal build holds nothing of Veintap.
+    in_box(work, work, [lynb.clone(), "build", "app", "--out=production"])?
+    for path in files(std.path.join(work, "production"), [])? {
+        let text = std.text.from_utf8_lossy(std.sys.Fs.read(path)?)
+        // Not the name alone: a library names the folder that it was built in.
+        for word in ["data-veintap", "veintap.js"] { if text.contains(word) { fail Failed { message: "the normal build has $word in $path" } } }
+    }
+    // Fills its store, so that the first page doesn't take long.
+    in_box(work, work, [lynb.clone(), "check", "app-dev"])?
+    try_own_server(root, work, std.path.join(work, "app-dev"), [lynb, "serve", "--port", "3000"], "lyn")?
 }
 
 /// Fetches what the lock files of a workspace name into the sandbox's own cache, because the sandbox has no network.

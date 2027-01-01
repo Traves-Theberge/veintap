@@ -199,7 +199,7 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
-        page: [web, guide, ui, blood_clot, oxy_webview, veinjs, zrowui, mayil, serum]
+        page: [web, guide, ui, blood_clot, oxy_webview, veinjs, lyn, zrowui, mayil, serum]
         exclude:
           # VeinJs itself doesn't build there: `http.DetachedConn.into_fd` gives a `Result`.
           - { blood: 0.0.29, page: veinjs }
@@ -219,6 +219,9 @@ jobs:
         with:
           version: ${{ matrix.blood }}
       - uses: ./.github/actions/libraries
+      - name: Install the headers that Lyn's server needs
+        if: matrix.page == 'lyn'
+        run: sudo apt-get install --yes --no-install-recommends libsqlite3-dev
       - name: Build, and pick in Chrome
         run: |
           case "${{ matrix.page }}" in

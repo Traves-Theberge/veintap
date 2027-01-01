@@ -154,6 +154,7 @@ priv const NAMING_ATTRS: [str; 14] = [
 /// - blood-web: `data-b`, `data-b-ignore`, `data-bw-*`, and what its script sets beside those.
 /// - blood-clot: `data-c` for scoped styles, with `data-host` on a component's root, and `data-wb-branch`.
 /// - VeinJs: `data-v-*`, `data-e-*` and `data-vein-*`.
+/// - Lyn: `data-pe-*`.
 /// Oxy adds none; `data-oxy-drag` is written by the author.
 priv fn Frame.is_added(f: Frame, name: str) -> bool {
     match name {
@@ -162,7 +163,7 @@ priv fn Frame.is_added(f: Frame, name: str) -> bool {
         "data-active" => !f.attr("data-bw-tab").is_empty(),
         "data-copied" => !f.attr("data-bw-copy").is_empty(),
         _ => name.starts_with("data-veintap") || name.starts_with("data-b-") || name.starts_with("data-bw-")
-            || name.starts_with("data-v-") || name.starts_with("data-e-") || name.starts_with("data-vein-"),
+            || name.starts_with("data-v-") || name.starts_with("data-e-") || name.starts_with("data-vein-") || name.starts_with("data-pe-"),
     }
 }
 

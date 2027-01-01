@@ -22,7 +22,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. Tested with VeinJs 0.15.4 on Blood 0.0.26 to 0.0.28, and with VeinJs 0.14.2 on 0.0.25. VeinJs 0.15.4 doesn't build on 0.0.29 |
 | [Oxy](https://github.com/mysbryce/oxy), web pages | Tested | HTML files. Not tried in Oxy's own window yet |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | In progress | Its `html"…"` pages have no source yet |
-| [Lyn](https://github.com/lynjsx/lyn-blood) | In progress | [An update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 is with its author. Has its own markup files. [What is missing](https://github.com/Traves-Theberge/veintap/issues/17) |
+| [Lyn](https://github.com/lynjsx/lyn-blood) | Tested | `.lynb` and `.lblood` files. [How to set it up](guide.md#a-lyn-app). Needs [an update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet: as published, Lyn takes only 0.0.23. With the same change for each newer version, it passes our tests up to 0.0.29. Lyn's own pages, such as Studio and Admin, have no picker |
 
 ## Drawn with Blood's `ui`
 
@@ -47,7 +47,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [Vein](https://github.com/jersco/vein), by jersco | In progress | Has its own copy of `ui`, which doesn't build on Blood 0.0.26 yet: `ui.authority` and `ui` need each other |
 | [redplot](https://github.com/nejcm/redplot) | Planned | Charts |
 | [bloodyfanguikit](https://github.com/nfsprogramming/bloodyfanguikit-by-BLOOD) | Planned | |
-| [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. [An update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 and newer is with its author |
+| [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. Its author merged [our update](https://github.com/Ash20pk/pulse-blood/pull/16): use a commit that has it |
 | [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery. Its author merged [our update](https://github.com/zomlit/plasma-ui/pull/43) for Blood 0.0.26 |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16), and [an update](https://github.com/NoxLoveYa/blood-ui-kit/pull/1) for Blood 0.0.25 |
 

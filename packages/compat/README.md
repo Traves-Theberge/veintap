@@ -40,7 +40,7 @@ Measured on 31 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29
 | [Hemocharts](https://github.com/fcaravaca/hemocharts) | `58c9d4a` | as published | 2 of 2 | 6 of 6 | Charts only paint, so they lead to the app's box around them |
 | [Plasma](https://github.com/zomlit/plasma-ui) | `d4a47e9` | as published | 79 of 79 | 5 of 5 | `visually_hidden` draws nothing. Its gallery isn't tested: it needs the headers of Pango and Cairo |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | `04e93ff` | as published on 0.0.25, changed copy on newer ones, in the sandbox, without its window loop | 63 of 64 | 7 of 7 | 3: `picture_ring`. 4: menus. Its `desktop` package isn't tested. Left out: `ring`, `focus_ring` and `lit`, which draw nothing of their own, and `context_menu`, `menu_area` and `list_menu`, which only add a menu. |
-| [Pulse](https://github.com/Ash20pk/pulse-blood) | `0a9a5ed` | with [our update](https://github.com/Ash20pk/pulse-blood/pull/16) | no pages | 3 of 3 | |
+| [Pulse](https://github.com/Ash20pk/pulse-blood) | `1fa2d65` | as published | no pages | 3 of 3 | |
 | [bloodcn](https://github.com/dazacode/bloodcn) | `405df53` | with [our update](https://github.com/dazacode/bloodcn/pull/2) | 147 of 147 | 6 of 6 | |
 | [TOTEMui](https://github.com/neiii/blood-totem) | `ab1b8e6` | with our updates | 46 of 46 | 6 of 6 | The 6 functions that only paint lead to the app's box around them |
 | [Harmo](https://github.com/windrunner21/harmo-blood) | `8ed8783` | as published | 56 of 56 | 6 of 6 | |
@@ -64,18 +64,16 @@ functions the bound `std.Storable`, because of [a fault in Blood 0.0.26](https:/
 The changed copy of ichor renames `ui.motion.X` to `motion.X`, which Blood 0.0.24 moved, and what Blood 0.0.26 renamed. It gives
 every message type the bounds `std.Clone` and `std.Storable`, and four functions copy a message where they moved or lent it twice.
 
-HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and `veinjs`:
+HTML templates, `.bloodx` and `.lynb` files are tested by `blood_clot`, `oxy_webview`, `veinjs` and `lyn`:
 
 | Library | Revision | How | Result |
 |---|---|---|---|
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | `afe99ef` | as published | 5 of 5 browser tests. It has no loops or child components |
 | Oxy, webview | `99cca4e` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
 | [VeinJs](https://github.com/tsiresymila1/vein) | `8b389ca`, 0.15.4; on Blood 0.0.25, `d9f42f8`, 0.14.2 | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 to 0.0.28: layouts, loops, conditions, a form, a client component, navigation and an edit. It doesn't build on 0.0.29, where `http.DetachedConn.into_fd` gives a `Result`. Its package `react`, which is C, and `.tsx` components are untested |
+| [Lyn](https://github.com/lynjsx/lyn-blood) | `05fcc4b` | changed copy, in the sandbox | 7 of 7 browser tests, on its own server, with all five versions of Blood: loops, conditions, a component, a layout, navigation, a change of state, an answer of the server and an edit. Lyn also compiles the copies of its own three examples. The change is [our update](https://github.com/lynjsx/lyn-blood/pull/1), with the version that runs. `live`, a database, and `"navigation": "mpa"` are untested in the browser |
 
 nako-ui, blood-clot and cosmospan's Vein have no licence file for their own code, so none of it is copied here.
-
-[Lyn](https://github.com/lynjsx/lyn-blood) has no test yet: it is a web framework whose `.lynb` pages
-Veintap doesn't mark yet.
 
 Libraries with native views or a renderer of their own are tested beside their pickers, and [their pages](../native-core/README.md#used-by) have the results. One of them:
 

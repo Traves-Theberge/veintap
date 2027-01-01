@@ -34,7 +34,7 @@ fn without_generated(files: Vec<str>) -> Vec<str> {
     out
 }
 
-/// What `add_layout_picker` did, and what to say about it.
+/// What `add_layout_picker` or `add_lyn_picker` did, and what to say about it.
 struct Layouts {
     is_found: bool = false
     notes: Vec<str> = []
@@ -48,23 +48,10 @@ fn add_layout_picker(target: str, files: Vec<str>, mut markup: Vec<Change>, sett
     let apps = vein_apps(files)
     let done = Layouts { is_found: !apps.is_empty() }
     if apps.is_empty() { return done }
-    for change in markup {
-        if change.text.contains("veintap.js") {
-            done.notes.push("${change.file} already names veintap.js, so the picker was not added to any page.")
-            return done
-        }
-    }
-    let from = program_folder()
-    for name in PICKER_FILES {
-        if !std.sys.Fs.exists(std.path.join(from, name))? { fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" } }
-    }
+    if named_in(markup) is .Some(note) { done.notes.push(note.clone()); return done }
     let tag = script_tag("/veintap/veintap.js", page_attributes(settings))
     for app in apps {
-        for name in PICKER_FILES {
-            let file = in_app(app, "public/veintap/$name")
-            check_free(files, file)?
-            copy_in(std.path.join(from, name), target, file)?
-        }
+        add_picker_files(target, files, in_app(app, "public"))?
 
         let changed: Vec<str> = []
         for i in 0..markup.len() {
@@ -85,4 +72,23 @@ fn add_layout_picker(target: str, files: Vec<str>, mut markup: Vec<Change>, sett
         if files.contains(in_app(app, "proxy.blood")) { done.notes.push("veintap: ${in_app(app, "proxy.blood")} sees requests before VeinJs does: it must let those for /veintap/ through") }
     }
     done
+}
+
+/// What to say when somebody has added the picker by hand.
+fn named_in(markup: Vec<Change>) -> Option<str> {
+    for change in markup { if change.text.contains("veintap.js") { return .Some("${change.file} already names veintap.js, so the picker was not added to any page.") } }
+    .None
+}
+
+/// Puts the picker in `veintap/` in `folder` of the copy, whose files a server gives as they are.
+fn add_picker_files(target: str, files: Vec<str>, folder: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, std.sys.IoError } {
+    let from = program_folder()
+    for name in PICKER_FILES {
+        if !std.sys.Fs.exists(std.path.join(from, name))? { fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" } }
+    }
+    for name in PICKER_FILES {
+        let file = "$folder/veintap/$name"
+        check_free(files, file)?
+        copy_in(std.path.join(from, name), target, file)?
+    }
 }

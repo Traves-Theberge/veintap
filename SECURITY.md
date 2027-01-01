@@ -17,4 +17,4 @@ A scan of this repository reports the following. Each is there for a reason:
 - **Packages have `ffi`, or allow it for others.** Blood's own `ui` needs it on a web page, and so do the libraries that we support.
 - **The terminal packages use `std.os.Libc`.** Blood's `terminal` and batatui ask for it to read the keys.
 - **Windows of some libraries need `std.Unsafe`,** such as [spectrin's](packages/native-spectrin/README.md), to call the system's graphics. Veintap's own code doesn't use it.
-- **A test app's dependency may use the network, files and programs.** That is [VeinJs](packages/compat/veinjs), which has a web server. Only the tests build it.
+- **A test app's dependency may use the network, files and programs.** That is [VeinJs](packages/compat/veinjs), which has a web server. Only the tests build it. They also build [Lyn](packages/compat/lyn), whose server is C, and run both in a sandbox without a network.
