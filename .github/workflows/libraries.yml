@@ -72,7 +72,7 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
-        adapter: [vein, ichor, blood-native, bloodcell, hemlock, zrowui, hemoui]
+        adapter: [vein, ichor, blood-native, bloodcell, hemlock, zrowui, hemoui, spectrin, mayil]
         exclude:
           # ZrowUI itself needs 0.0.28.
           - { blood: 0.0.25, adapter: zrowui }
@@ -181,7 +181,7 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
-        page: [web, guide, ui, blood_clot, oxy_webview, veinjs, zrowui]
+        page: [web, guide, ui, blood_clot, oxy_webview, veinjs, zrowui, mayil]
         exclude:
           # VeinJs itself doesn't build there: `http` asks for `tls.Tls`.
           - { blood: 0.0.27, page: veinjs }

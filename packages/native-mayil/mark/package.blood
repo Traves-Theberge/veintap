@@ -1,0 +1,10 @@
+/// Numbers the calls of a Mayil app, in a development copy of its source.
+Package {
+    name: "veintap.mayil.mark"
+    version: "0.4.0"
+    caps: []
+    deps: [
+        Dep { name: "veintap.index" }
+        Dep { name: "veintap.native" }
+    ]
+}

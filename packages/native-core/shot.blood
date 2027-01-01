@@ -14,6 +14,8 @@ pub struct Item {
     pub clip: Option<Rect> = .None
     /// Draws something itself, rather than only holding others.
     pub is_painted: bool = false
+    /// It draws only an edge, this wide. What is within belongs to others.
+    pub edge: Option<f32> = .None
     /// Drawn by the library for the element around it, such as a button's label.
     pub is_part: bool = false
     /// Not the app's, such as the outline itself.
@@ -65,11 +67,18 @@ fn Shot.is_within(s: Shot, at: u64, root: u64) -> bool {
     false
 }
 
+/// Whether a point is within an element that is only an edge.
+fn Shot.is_hollow_at(s: Shot, at: u64, x: f32, y: f32) -> bool {
+    let .Some(edge) = s.items[at].edge else { return false }
+    let r = s.items[at].rect
+    Rect { x: r.x + edge, y: r.y + edge, w: r.w - 2.0 * edge, h: r.h - 2.0 * edge }.contains(x, y)
+}
+
 /// The frontmost element at a point. An empty container over something visible doesn't hide it.
 pub fn Shot.pick(s: Shot, x: f32, y: f32) -> Option<u64> {
     if !s.is_current { return .None }
     let stack: Vec<u64> = []
-    for i in 0..s.items.len() { if s.visible(i) is .Some(rect) && rect.contains(x, y) { stack.push(i) } }
+    for i in 0..s.items.len() { if s.visible(i) is .Some(rect) && rect.contains(x, y) && !s.is_hollow_at(i, x, y) { stack.push(i) } }
     let i = stack.len()
     while i > 0 {
         i -= 1
@@ -364,6 +373,7 @@ pub fn Shot.survey(s: Shot, source: Source, target: |f32, f32| -> Option<u64>) -
         if !s.items[i].is_painted { continue }
         let .Some(rect) = s.visible(i) else { continue }
         out.seen += 1
+        if s.items[i].edge is .Some(edge) { rect.h = std.num.min(rect.h, edge) }
         let want = s.items[s.control_of(i)].id
         let is_hit = false
         let is_under = true
