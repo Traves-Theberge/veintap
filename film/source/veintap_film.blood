@@ -46,6 +46,9 @@ priv fn light() -> Look {
 priv const TEXT: ui.Color = ui.Color.srgb(255u8, 241u8, 239u8, 1.0)
 priv const SOFT: ui.Color = ui.Color.srgb(239u8, 185u8, 179u8, 1.0)
 
+priv const LOW: ui.Color = ui.Color.srgb(90u8, 7u8, 17u8, 1.0)
+priv const FRESH: ui.Color = ui.Color.srgb(143u8, 13u8, 28u8, 1.0)
+
 priv const FACE_TEXT: u8 = 20u8
 priv const FACE_BOLD: u8 = 21u8
 priv const FACE_MONO: u8 = 22u8
@@ -646,6 +649,28 @@ priv fn toolbar(f: Film, mut stage: bloodshot.Stage, t: u64, c: Cam, a: f32, und
     stage.shader(on_stage(c.rect(ui.Rect.new(BAR.x - 26.0, BAR.y - 12.0, BAR.w + 52.0, BAR.h + 60.0))), f.panel.stamp(s), bloodshot.secs(t), 1.0)
 }
 
+/// How many comments are kept, on the toolbar's corner, from the first one on.
+priv fn kept(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64, c: Cam, a: f32) {
+    let q = f.cues
+    if q.ask == NEVER || !is_after(t, q.send) || a <= 0.004 { return }
+    let here = a * ramp(t, q.send, 160)
+    // The digit comes when the disc behind it is there, so that it can be read all the time.
+    let y = BAR.y - 9.0 - 3.0 * (1.0 - run(t, q.send, 220))
+    let x = BAR.x + BAR.w - 9.0
+    // A layer of its own, over the toolbar's shader.
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
+    stage.bleed_begin(v)
+    slab(mut v, mut stage, "kept-edge", c.rect(ui.Rect.new(x - 1.5, y - 1.5, 21.0, 21.0)), 10.5 * c.k, faded(LOW, here * 2.4))
+    slab(mut v, mut stage, "kept", c.rect(ui.Rect.new(x, y, 18.0, 18.0)), 9.0 * c.k, faded(TEXT, here * 2.4))
+    stage.bleed_end(v)
+    stage.layer_end(v)
+    stage.layer_begin(v, c.over(REF))
+    stage.bleed_begin(v)
+    page_put(f.bold, mut v, mut stage, REF, "kept-n", "1", Ink { x: x + 9.0 - f.bold.advance("1", 11.0) * 0.5, y: y + 9.0, pt: 11.0, ink: faded(FRESH, here * 3.0 - 1.1) })
+    stage.bleed_end(v)
+    stage.layer_end(v)
+}
+
 priv fn keycap(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, name: str, x: f32, w: f32, down: f32, a: f32, low: f32) {
     let k = f.look
     let y = 384.0 + low + 3.0 * down
@@ -803,27 +828,30 @@ priv fn libraries(f: Film, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloo
     let on = 1.0 - ramp(t, q.cover - 140, 140)
     let left: f32 = 120.0
     // A chip begins each group; then the kind, the names and where they stand.
-    let chips: [(str, u64, f32); 3] = [("Works today", 0, 58.0), ("Tested, almost there", 4, 276.0), ("In progress", 5, 370.0)]
+    let chips: [(str, u64, f32); 3] = [("Works today", 0, 48.0), ("Tested, almost there", 5, 272.0), ("In progress", 7, 388.0)]
     for n in 0..3 {
         let (say, row, y) = chips[n].clone()
-        let u = snap(t, q.libs + row * 170, 420) * on
+        let u = snap(t, q.libs + row * 110, 420) * on
         let tone = if n == 0 { (BLOOD, BLOOD, BONE) } else { (k.card, k.edge, k.ink) }
         chip(f, mut v, mut stage, "chip$n", say, (left, y), tone, u)
     }
-    let rows: [(str, str, f32); 6] = [
-        ("Web pages", "blood-web · blood-clot · VeinJs", 122.0)
-        ("ui", "ui · ui.kit · SerumUI · PoraUI", 160.0)
-        ("", "BloodlineUI · bloodmagic · Hemocharts", 194.0)
-        ("Terminals", "tui · eddacraft-tui · batatui", 232.0)
-        ("", "Oxy · bloodcn · TOTEMui · Harmo · Pulse · Plasma", 335.0)
-        ("", "ichor · blood-native · rubro · bloodcell · Vein", 429.0)
+    let rows: [(str, str, f32); 9] = [
+        ("Web pages", "blood-web · blood-clot · VeinJs", 108.0)
+        ("ui", "ui · ui.kit · SerumUI · PoraUI · BloodlineUI", 144.0)
+        ("", "bloodmagic · Hemocharts · Harmo · Dracula", 174.0)
+        ("", "Blood Material · Bloody UI · Vein by cosmospan", 204.0)
+        ("Terminals", "tui · eddacraft-tui · batatui", 240.0)
+        ("", "bloodcn · TOTEMui · Pulse · Plasma · nako-ui · Vein UI · Oxy", 328.0)
+        ("", "ZrowUI · HemoUI · Spectrin · Mayil · Flodd", 356.0)
+        ("", "ichor · blood-native · rubro · bloodcell · hemlock · Blood UI Kit", 444.0)
+        ("", "Lyn · bloodshad · Vein by atresnjo · Vein by jersco", 472.0)
     ]
-    for i in 0..6 {
+    for i in 0..9 {
         let (kind, names, y) = rows[i].clone()
-        let u = snap(t, q.libs + 120 + i * 170, 420)
-        let size: f32 = if i < 4 { 28.0 } else { 22.0 }
-        if kind != "" { put(f.text, mut v, mut stage, "kind$i", kind, Ink { x: left, y: y + 8.0 * (1.0 - u), pt: 22.0, ink: faded(k.quiet, u * on) }) }
-        put(f.bold, mut v, mut stage, "names$i", names, Ink { x: if i < 4 { left + 136.0 } else { left }, y: y + 8.0 * (1.0 - u), pt: size, ink: faded(k.ink, u * on) })
+        let u = snap(t, q.libs + 120 + i * 110, 420)
+        let size: f32 = if i < 5 { 25.0 } else { 21.0 }
+        if kind != "" { put(f.text, mut v, mut stage, "kind$i", kind, Ink { x: left, y: y + 8.0 * (1.0 - u), pt: 21.0, ink: faded(k.quiet, u * on) }) }
+        put(f.bold, mut v, mut stage, "names$i", names, Ink { x: if i < 5 { left + 136.0 } else { left }, y: y + 8.0 * (1.0 - u), pt: size, ink: faded(k.ink, u * on) })
     }
 }
 
@@ -905,6 +933,7 @@ impl bloodshot.Painter for Film {
                 toolbar(f, mut stage, t, c, far, 0.0)
                 keys(f, mut v, mut stage, t)
                 stage.layer_end(v)
+                kept(f, mut v, mut stage, t, c, far)
                 panel_words(f, mut v, mut stage, t, c)
                 stage.layer_begin(v, bloodshot.gpu.LayerTransform {})
                 pointer(q, mut stage, t, c)
