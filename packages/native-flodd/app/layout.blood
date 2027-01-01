@@ -1,0 +1,49 @@
+/// The pages with containers and with words.
+namespace veintap_sample
+
+fn stops() -> [flodd.Stop; 2] { [flodd.Stop { icon: flodd.icons.HOME, label: "Home" }, flodd.Stop { icon: flodd.icons.MAIL, label: "Mail", count: 3 }] }
+
+fn layout(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    ui.app_bar("Bar", .Some(.Nothing), th) { mut ui => ui.text("Edit", th.body()) }
+    ui.tabs(["Files", "People"], s.at % 2, th) { i => Msg.At(i) }
+    ui.card(th) { mut ui =>
+        ui.text("In a card", th.body())
+        ui.divider(th)
+        ui.memo(1, flodd.Style { w: .Fill }) { mut ui => ui.text("Kept", th.body()) }
+    }
+    ui.room(flodd.Style { w: .Fill }) { mut ui, w, _h => ui.text(if w > 300.0 { "Wide" } else { "Narrow" }, th.body()) }
+    ui.ratio(4.0, flodd.Style { w: .Fill, bg: th.line }) { mut ui => ui.text("Four to one", th.body()) }
+    ui.at_most(200.0) { mut ui => ui.text("No wider than 200", th.body()) }
+    ui.grid(4, 2, 8.0) { mut ui, i => note("Square $i", th, mut ui) }
+    ui.nav_bar(stops(), s.at % 2, th) { i => Msg.At(i) }
+    ui.row(flodd.Style { w: .Fill, h: .Px(200.0) }) { mut ui =>
+        ui.nav_rail(stops(), s.at % 2, th) { i => Msg.At(i) }
+        ui.column(flodd.Style { grow: 1.0 }) { mut ui => ui.stops(stops(), s.at % 2, th) { i => Msg.At(i) } }
+    }
+    ui.stack(flodd.Style { w: .Fill, h: .Px(260.0) }) { mut ui =>
+        ui.tall_bar("Tall", .Some(.Nothing), th, { mut ui => ui.text("Done", th.body()) }) { mut ui, _high =>
+            ui.scroll(flodd.Style { w: .Fill, h: .Fill }) { mut ui => ui.text("Below the tall bar", th.body()) }
+        }
+    }
+}
+
+fn words(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    ui.heading("Words", th.heading())
+    ui.text("Plain", th.body())
+    ui.text_box("In a box", th.body(), flodd.Style { bg: th.line })
+    ui.selectable("Hold a word to select it", th.body(), flodd.Style { w: .Fill })
+    ui.selection(flodd.Style { w: .Fill, gap: 4.0 }) { mut ui =>
+        ui.text("One paragraph", th.body())
+        ui.text("and another", th.body())
+    }
+    ui.markdown("# Title\n\nSome *slanted* text and [a link](https://example.com).\n\n- one\n- two\n\n```\nlet a = 1\n```\n", th) { _ => .Nothing }
+    let rich = flodd.Rich.new()
+    rich.add("Text with ", th.body())
+    rich.link("a link", flodd.TextStyle { color: th.accent, ..th.body() }, 1)
+    ui.rich(rich, th.body(), flodd.Style { w: .Fill }) { _ => .Nothing }
+    let chart = flodd.Chart { names: ["Mon", "Tue"], series: [flodd.Series { name: "Rain", values: [3.0, 5.0] }, flodd.Series { name: "Sun", values: [6.0, 2.0] }] }
+    ui.chart_key(chart, th)
+    ui.chart(chart, .None, th, flodd.Style { w: .Fill, h: .Px(160.0) }) { i => Msg.At(i) }
+    ui.ring_chart([(3.0, th.accent), (1.0, th.muted)], 140.0) { mut ui => ui.text("75 %", th.body()) }
+    taps(s, th, mut ui)
+}

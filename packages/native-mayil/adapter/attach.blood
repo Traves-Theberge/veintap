@@ -1,0 +1,192 @@
+/// Reads what a marked app has drawn on a canvas, hears its events and draws the outline.
+namespace veintap.mayil
+
+const OUTLINE_PX: u32 = 1
+const LABEL_SCALE: u32 = 2
+const LABEL_PADDING_PX: u32 = 6
+const LABEL_RADIUS_PX: f32 = 4.0
+/// An edge is easier to point at when it is at least this wide.
+const EDGE_MIN_PX: f32 = 4.0
+/// Calls that others are drawn on, although nothing in the code says so.
+const GROUNDS: [str; 4] = ["draw_adaptive_card", "draw_cupertino_card", "draw_glass_surface", "draw_m3_card"]
+
+/// Veintap for one canvas.
+pub struct Veintap {
+    pub picker: veintap.native.Picker
+    /// The last frame.
+    pub shot: veintap.native.Shot
+}
+
+pub fn Veintap.new(move source: veintap.native.Source) -> Veintap { Veintap { picker: .new(move source), shot: veintap.native.Shot { window: .zero() } } }
+
+/// Numbers the app's files as `marker` did for the build, so give them in the same order.
+pub fn Veintap.of(files: [veintap.mayil.mark.File]) -> Veintap {
+    let source = veintap.native.Source {}
+    let _ = veintap.mayil.mark.mark(mut source, files)
+    Veintap.new(move source)
+}
+
+/// Takes in an event before the app does. Places are pixels of the canvas. Returns whether it is kept from the app; then draw a new frame.
+pub fn Veintap.hear(mut v: Veintap, what: veintap.native.Input) -> bool {
+    let under: Option<u64> = match what { .Move { x, y } | .Down { x, y } => v.under(x, y), _ => .None }
+    v.picker.hear(v.shot, what, under)
+}
+
+/// The id of the part on top at a point.
+pub fn Veintap.under(v: Veintap, x: f32, y: f32) -> Option<u64> { .Some(v.shot.items[v.shot.pick(x, y)?].id) }
+
+/// The same for a key that goes down, by its name in a browser. `with_control` says that Ctrl or Cmd is held.
+pub fn Veintap.key(mut v: Veintap, name: str, with_control: bool) -> bool {
+    if with_control && (name == "c" || name == "C") { return v.hear(.Toggle) }
+    if !v.picker.is_active { return false }
+    match name {
+        "ArrowUp" => v.hear(.Go { way: .Out })
+        "ArrowDown" => v.hear(.Go { way: .In })
+        "ArrowRight" => v.hear(.Go { way: .Next })
+        "ArrowLeft" => v.hear(.Go { way: .Previous })
+        "Enter" => v.hear(.Take)
+        "Escape" => v.hear(.Escape)
+        _ => true
+    }
+}
+
+/// What a click copied since the last call. Put it on the clipboard.
+pub fn Veintap.take_copy(mut v: Veintap) -> Option<str> { v.picker.take_copy() }
+
+/// Call this once the app has drawn a whole frame, before it is shown. It reads the notes, takes them out of `c.semantics`, and draws the
+/// outline on top.
+pub fn Veintap.draw(mut v: Veintap, mut c: mayil.Canvas) {
+    v.shot = shot(c, v.picker.source)
+    let nodes = std.mem.replace<Vec<mayil.SemanticNode>>(mut c.semantics, [])
+    for node in move nodes { if !node.role.starts_with(NOTE) { c.semantics.push(move node) } }
+    if v.picker.mark(v.shot) is .Some(mark) { outline(mut c, mark) }
+}
+
+fn red(alpha: u8) -> mayil.Rgba { mayil.Rgba { r: 0xd3u8, g: 0x13u8, b: 0x2cu8, a: alpha } }
+
+fn outline(mut c: mayil.Canvas, mark: veintap.native.Mark) {
+    let around = mayil.Rect { x: mark.rect.x.to_i32(), y: mark.rect.y.to_i32(), w: mark.rect.w.to_u32(), h: mark.rect.h.to_u32() }
+    c.fill_rect(around, red(0x14u8))
+    // A stroke of the library lies half beside its rectangle and is blurred there.
+    let right = around.x + around.w.to_i32() - OUTLINE_PX.to_i32()
+    let bottom = around.y + around.h.to_i32() - OUTLINE_PX.to_i32()
+    for y in [around.y, bottom] { c.fill_rect(mayil.Rect { x: around.x, y, w: around.w, h: OUTLINE_PX }, red(0xffu8)) }
+    for x in [around.x, right] { c.fill_rect(mayil.Rect { x, y: around.y, w: OUTLINE_PX, h: around.h }, red(0xffu8)) }
+    let scale = LABEL_SCALE
+    if mayil.measure_text(mark.label, scale) + 2 * LABEL_PADDING_PX > c.width { scale = 1 }
+    let plate = mayil.Rect { x: mark.label_x.to_i32(), y: mark.label_y.to_i32(), w: mayil.measure_text(mark.label, scale) + 2 * LABEL_PADDING_PX, h: veintap.native.LABEL_HEIGHT_PX.to_u32() }
+    plate.x = std.num.max(std.num.min(plate.x, c.width.to_i32() - plate.w.to_i32()), 0)
+    c.fill_rounded_rect(plate, LABEL_RADIUS_PX, false, red(0xffu8))
+    c.draw_text(plate.x + LABEL_PADDING_PX.to_i32(), plate.y + (plate.h.to_i32() - (LETTER_PX * scale).to_i32()) / 2, mark.label, scale, mayil.WHITE)
+}
+
+fn rect_of(r: mayil.Rect) -> veintap.native.Rect { veintap.native.Rect { x: r.x.to_f32(), y: r.y.to_f32(), w: r.w.to_f32(), h: r.h.to_f32() } }
+
+fn holds(outer: veintap.native.Rect, inner: veintap.native.Rect) -> bool { inner.x >= outer.x && inner.y >= outer.y && inner.right() <= outer.right() && inner.bottom() <= outer.bottom() }
+
+fn is_larger(a: veintap.native.Rect, b: veintap.native.Rect) -> bool { a.w * a.h > b.w * b.h }
+
+/// A call that has begun: its number, its item and where its notes start.
+@derive(Copy)
+struct Open { site: u32, item: u64, from: u64 }
+
+/// What the notes on a canvas say. The number of each call is certain, so there is nothing to match.
+pub fn shot(c: mayil.Canvas, source: veintap.native.Source) -> veintap.native.Shot {
+    let out = veintap.native.Shot { window: veintap.native.Rect { x: 0.0, y: 0.0, w: c.width.to_f32(), h: c.height.to_f32() } }
+    let open: Vec<Open> = []
+    for i in 0..c.semantics.len() {
+        let role = c.semantics[i].role
+        if !role.starts_with(NOTE) { continue }
+        let site = std.num.parse_u32(c.semantics[i].label) ?? continue
+        if site.to_u64() >= source.index.sites.len() { continue }
+        let call = source.index.sites[site.to_u64()].call
+        let parent: Option<u64> = if open.is_empty() { .None } else { .Some(open[open.len() - 1].item) }
+        if role == BEGIN {
+            let item = add(mut out, parent, .Some(site), veintap.native.Rect.zero(), short(call), "")
+            open.push(Open { site, item, from: i + 1 })
+        } else if role == END {
+            // A call that failed has no end. The one around it ends it.
+            while open.find_index({ one => one.site == site }) is .Some(_) {
+                let last = open[open.len() - 1]
+                open.truncate(open.len() - 1)
+                if source.index.sites[last.site.to_u64()].call.starts_with("mayil.") { read_library(mut out, c, last, i) }
+                if last.site == site { break }
+            }
+        } else {
+            let item = add(mut out, parent, .Some(site), rect_of(c.semantics[i].bounds), short(call), c.semantics[i].state)
+            out.items[item].is_painted = true
+            if role == EDGED { out.items[item].edge = .Some(std.num.max(c.semantics[i].depth.to_f32(), EDGE_MIN_PX)) }
+        }
+    }
+    enclose(mut out)
+    lay_on_grounds(mut out)
+    out
+}
+
+/// `draw_text` of `c.draw_text`.
+fn short(call: str) -> str { call[(call.rfind(".") ?? return call.clone()) + 1..call.len()].clone() }
+
+/// Adds an item. Its id is the same in each frame that has the call at the same place among its likes.
+fn add(mut out: veintap.native.Shot, parent: Option<u64>, site: Option<u32>, rect: veintap.native.Rect, tag: str, label: str) -> u64 {
+    let around = if parent is .Some(at) { out.items[at].id } else { 0 }
+    let sites: Vec<u32> = if site is .Some(one) { [one] } else { [] }
+    let count: u64 = 0
+    for item in out.items { if item.parent == parent && item.sites == sites { count += 1 } }
+    let id = std.hash.fnv1a(std.bytes.of_str("$around/${if site is .Some(one) { "$one" } else { "part" }}/$count"))
+    out.items.push(veintap.native.Item { id, parent, rect, tag: tag.clone(), label: label.clone(), is_part: site.is_none(), sites })
+    out.items.len() - 1
+}
+
+/// Reads what a call of the library noted itself. The first node of the lowest depth is the call's own. The others are parts, such as the
+/// buttons of a dialog.
+fn read_library(mut out: veintap.native.Shot, c: mayil.Canvas, call: Open, end: u64) {
+    if call.from == end { return }
+    let own = call.from
+    for i in call.from..end { if c.semantics[i].depth < c.semantics[own].depth { own = i } }
+    out.items[call.item].rect = rect_of(c.semantics[own].bounds)
+    out.items[call.item].label = c.semantics[own].label.clone()
+    out.items[call.item].is_painted = true
+    let parts: Vec<(u64, u64)> = []
+    for i in call.from..end {
+        if i == own { continue }
+        let rect = rect_of(c.semantics[i].bounds)
+        let parent = call.item
+        for (node, item) in parts {
+            if c.semantics[node].depth < c.semantics[i].depth && holds(out.items[item].rect, rect) && (parent == call.item || is_larger(out.items[parent].rect, out.items[item].rect)) { parent = item }
+        }
+        let item = add(mut out, .Some(parent), .None, rect, c.semantics[i].role, c.semantics[i].label)
+        out.items[item].is_painted = true
+        parts.push((i, item))
+    }
+}
+
+/// A function of the app is as large as all that it draws.
+fn enclose(mut out: veintap.native.Shot) {
+    let i = out.items.len()
+    while i > 0 {
+        i -= 1
+        let inner = out.items[i].rect
+        let .Some(at) = out.items[i].parent else { continue }
+        if out.items[at].is_painted || inner.w <= 0.0 || inner.h <= 0.0 { continue }
+        let outer = out.items[at].rect
+        if outer.w <= 0.0 { out.items[at].rect = inner; continue }
+        let x = std.num.min(outer.x, inner.x)
+        let y = std.num.min(outer.y, inner.y)
+        out.items[at].rect = veintap.native.Rect { x, y, w: std.num.max(outer.right(), inner.right()) - x, h: std.num.max(outer.bottom(), inner.bottom()) - y }
+    }
+}
+
+/// A button on a card is a call beside the card's, not in it. The smallest card that it lies on becomes its parent.
+fn lay_on_grounds(mut out: veintap.native.Shot) {
+    let parents = [item.parent for item in out.items]
+    for i in 0..out.items.len() {
+        if out.items[i].is_part || out.items[i].rect.w <= 0.0 { continue }
+        let ground: Option<u64> = .None
+        for k in 0..i {
+            if parents[k] != parents[i] || !veintap.native.has(GROUNDS, out.items[k].tag) || !holds(out.items[k].rect, out.items[i].rect) || !is_larger(out.items[k].rect, out.items[i].rect) { continue }
+            if ground is .Some(best) && !is_larger(out.items[best].rect, out.items[k].rect) { continue }
+            ground = .Some(k)
+        }
+        if ground is .Some(_) { out.items[i].parent = ground }
+    }
+}

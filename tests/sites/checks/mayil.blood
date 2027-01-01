@@ -1,0 +1,113 @@
+/// The sample of Mayil, which draws everything on a canvas: `veintapPage` tells where its parts are.
+namespace checks
+
+const MAYIL_COPIED: str = "document.querySelector('#copy').textContent"
+/// What the bar at the bottom opens, by the middle of its names, and how many parts at least each screen has.
+const MAYIL_SCREENS: [(i64, u64); 5] = [(48, 15), (121, 11), (195, 12), (268, 29), (341, 6)]
+const MAYIL_TABS_Y: i64 = 800
+
+/// A part's place on the page, its line, or none for a part of a component, and its text.
+struct Painted { at: (i64, i64), line: str, label: str }
+
+fn mayil(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if sites.opens_mayil(mut h, "on every screen, a click copies the part that the outline is around") { h.ends(try every_painted(mut h)) }
+    if sites.opens_mayil(mut h, "the app hears a click without the picker, and none with it") { h.ends(try mayil_hears(mut h)) }
+    if sites.opens_mayil(mut h, "the arrow keys, Enter and Escape work") { h.ends(try mayil_keys(mut h)) }
+}
+
+/// Starts a check on a new page. `Hand.begins` would wait for the web picker, which isn't in this one.
+fn Sites.opens_mayil(sites: Sites, mut h: Hand, name: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
+    h.origin = "http://mayil.localhost${sites.port}"
+    h.done += 1
+    h.name = name.clone()
+    let opened = try open_mayil(mut h)
+    if opened is .Err(problem) { h.ends(.Err(problem)); return false }
+    true
+}
+
+fn open_mayil(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.fresh()?
+    h.page.look(veintap.chrome.Look { width: 900, height: 1100 })?
+    h.page.start_with(HELPERS)?
+    h.page.go("${h.origin}/")?
+    h.wait("globalThis.veintapPage?.parts().length > 100")?
+}
+
+fn mayil_corner(mut h: Hand) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { place(h.js("(({ x, y }) => Math.round(x) + ' ' + Math.round(y))(document.querySelector('#surface').getBoundingClientRect())")?)? }
+
+fn painted(mut h: Hand) -> Vec<Painted> needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let corner = mayil_corner(mut h)?
+    let out: Vec<Painted> = []
+    for line in h.js("veintapPage.parts()")?.split("\n") {
+        let cells = line.split("\t")
+        if cells.len() < 5 { continue }
+        let at = place("${cells[0]} ${cells[1]}")?
+        out.push(Painted { at: (corner.0 + at.0, corner.1 + at.1), line: cells[2].clone(), label: cells[4].clone() })
+    }
+    out
+}
+
+fn painted_called(mut h: Hand, label: str) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for part in painted(mut h)? { if part.label == label { return part.at } }
+    fail veintap.chrome.Failed { message: "nothing on the page says $label" }
+}
+
+fn starts_mayil(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("document.querySelector('#surface').focus(); document.querySelector('#copy').textContent = ''")?
+    h.page.press("Control+c")?
+}
+
+/// A part whose middle another one covers gives that one, so some copy another line than their own.
+fn every_painted(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } fails { veintap.chrome.Failed } {
+    let all: u64 = 0
+    let own: u64 = 0
+    for (x, least) in MAYIL_SCREENS {
+        let corner = mayil_corner(mut h)?
+        h.page.click((corner.0 + x, corner.1 + MAYIL_TABS_Y))?
+        let parts = painted(mut h)?
+        if parts.len() < least { fail veintap.chrome.Failed { message: "only ${parts.len()} parts show" } }
+        for part in parts {
+            starts_mayil(mut h)?
+            h.page.move_to(part.at)?
+            h.wait("veintapPage.target() !== ''")?
+            let target = h.js("veintapPage.target()")?
+            h.page.click(part.at)?
+            let copied = h.js(MAYIL_COPIED)?
+            if !copied.starts_with("[<$target") || !copied.contains("(at packages/native-mayil/app/app.blood:") { fail veintap.chrome.Failed { message: "the outline is around $target, and it copies: $copied" } }
+            if !part.line.is_empty() && copied.lines()[0].contains("app.blood:${part.line}:") { own += 1 }
+            if part.line.is_empty() && copied.contains("inside <") { own += 1 }
+            all += 1
+        }
+    }
+    std.sys.Stdio.eprintln("     $own of $all parts are on top in their middle")
+    if own * 10 < all * 8 { fail veintap.chrome.Failed { message: "only $own of $all parts copy their own call" } }
+}
+
+fn mayil_hears(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let book = painted_called(mut h, "Book a visit")?
+    let open = painted_called(mut h, "Give blood")?
+    starts_mayil(mut h)?
+    h.page.click(open)?
+    h.holds("$MAYIL_COPIED.startsWith('[<mayil.draw_m3_button \"Give blood\">')", MAYIL_COPIED)?
+    h.is("String(veintapPage.parts().includes('Give blood?'))", "false")?
+    h.run("document.querySelector('#copy').textContent = ''")?
+    h.page.click(book)?
+    h.page.click(open)?
+    h.is("String(veintapPage.parts().includes('Give blood?'))", "true")?
+    h.is(MAYIL_COPIED, "")?
+}
+
+fn mayil_keys(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let book = painted_called(mut h, "Book a visit")?
+    starts_mayil(mut h)?
+    h.page.move_to(book)?
+    h.page.press("ArrowUp")?
+    h.is("veintapPage.target()", "mayil.draw_m3_card")?
+    h.page.press("Enter")?
+    h.holds("$MAYIL_COPIED.startsWith('[<mayil.draw_m3_card \"Next visit\">')", MAYIL_COPIED)?
+    starts_mayil(mut h)?
+    h.page.move_to(book)?
+    h.is("veintapPage.target()", "mayil.draw_m3_button")?
+    h.page.press("Escape")?
+    h.is("veintapPage.target()", "")?
+}

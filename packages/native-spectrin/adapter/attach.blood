@@ -1,0 +1,266 @@
+/// Shows Veintap what a spectrin window has on it, hears the pointer and the keys before the app, and draws the outline.
+///
+/// `Window.frame` gives the events to the tree by itself, so there is no place to hear them in front of it. While Veintap is on,
+/// a node of its own lies over everything and gets the pointer, and the node with the focus is made to
+/// ask for every key, which `hear` takes before the app is called. So the focus stays where it is, and menus stay open.
+namespace veintap.spectrin
+
+const RED: sp.Color = sp.rgb(0xd3132c)
+const FILL_ALPHA: f32 = 0.08
+const OUTLINE_PX: f32 = 1.0
+const LABEL_TEXT_PX: f32 = 12.0
+const LABEL_PADDING_PX: f32 = 6.0
+const LABEL_RADIUS_PX: f32 = 4.0
+const KEY: str = "veintap"
+/// Above the library's toasts, which have 1000.
+const FRONT: i32 = 1000000
+/// How soon there is a new frame while Veintap is on, so that the outline follows what has moved in the last one.
+const FOLLOW_SECS: f64 = 0.05
+const NONE_AT: u64 = veintap.index.NONE
+const SCALE: u64 = 6
+const ROTATE: u64 = 7
+const OPACITY: u64 = 8
+const BACKGROUND_ALPHA: u64 = 13
+/// Below this nothing of a node is seen.
+const FAINT: f32 = 0.01
+
+/// Veintap in one window.
+pub struct Veintap {
+    pub picker: veintap.native.Picker
+    /// What the last whole frame showed.
+    shown: veintap.native.Shot = veintap.native.Shot { window: veintap.native.Rect.zero() }
+    toasts: Map<str, u32>
+    /// The nodes that the pointer was on when Veintap was turned on. They stay as they were, with their tooltips.
+    held: Vec<u64> = []
+    /// The node over everything.
+    cover: u64 = 0
+    pointer: sp.Vec2 = .{}
+}
+
+pub fn Veintap.new(move source: veintap.native.Source) -> Veintap { Veintap { picker: .new(move source), toasts: Map.new() } }
+
+/// Numbers the app's files as `marker` did for the build, so give them in the same order.
+pub fn Veintap.of(files: [File]) -> Veintap {
+    let source = veintap.native.Source {}
+    let _ = mark(mut source, files)
+    Veintap.new(move source)
+}
+
+fn plain(r: sp.Rect) -> veintap.native.Rect { veintap.native.Rect { x: r.x, y: r.y, w: r.w, h: r.h } }
+
+/// A place of node `n`, as the node and what is around it are scaled and turned: the box around that.
+fn turned(ui: sp.Ui, n: u32, r: sp.Rect) -> veintap.native.Rect {
+    let corners: [sp.Vec2; 4] = [sp.vec2(r.x, r.y), sp.vec2(r.right(), r.y), sp.vec2(r.x, r.bottom()), sp.vec2(r.right(), r.bottom())]
+    let is_turned = false
+    let at = n
+    while at != sp.NIL {
+        let k = ui.old_nodes[at].kept
+        let scale = ui.kept[k].channels.now[SCALE]
+        let turn = ui.kept[k].channels.now[ROTATE]
+        if scale != 1.0 || turn != 0.0 {
+            is_turned = true
+            let middle = ui.kept[k].shown.center()
+            let sin = std.f32.sin(turn * std.f32.TAU)
+            let cos = std.f32.cos(turn * std.f32.TAU)
+            for i in 0..4 {
+                let d = corners[i].sub(middle).scale(scale)
+                corners[i] = sp.vec2(middle.x + d.x * cos - d.y * sin, middle.y + d.x * sin + d.y * cos)
+            }
+        }
+        if ui.old_nodes[at].style.place.floats() { break }
+        at = ui.old_nodes[at].parent
+    }
+    if !is_turned { return plain(r) }
+    let low = corners[0]
+    let high = corners[0]
+    for c in corners {
+        low = sp.vec2(low.x.min(c.x), low.y.min(c.y))
+        high = sp.vec2(high.x.max(c.x), high.y.max(c.y))
+    }
+    veintap.native.Rect { x: low.x, y: low.y, w: high.x - low.x, h: high.y - low.y }
+}
+
+fn is_drawn(ui: sp.Ui, n: u32) -> bool {
+    let node: view sp.Node = ui.old_nodes[n]
+    let k = node.kept
+    node.text_to > node.text_from || node.marks_to > node.marks_from || node.style.image.n != 0 || node.style.border > 0.0 || node.style.borders is .Some(_)
+        || ui.kept[k].channels.now[BACKGROUND_ALPHA] > 0.0 || !(node.style.gradient.kind is .None) || node.style.shadow.color.a > 0.0 || node.style.outline.n != 0
+}
+
+/// Reads the last whole frame. The numbers are certain, so there is nothing to match.
+pub fn Veintap.shot(v: Veintap, ui: sp.Ui) -> veintap.native.Shot {
+    let out = veintap.native.Shot { window: veintap.native.Rect { x: 0.0, y: 0.0, w: ui.size.x, h: ui.size.y } }
+    let known = notes(ui)
+    let places = Vec.filled<u64>(ui.old_nodes.len(), NONE_AT)
+    let toasts: u32 = sp.NIL
+    for n in ui.order {
+        if n >= ui.old_nodes.len().to_u32() { continue }
+        let node: view sp.Node = ui.old_nodes[n]
+        // The window itself is around everything, and the app doesn't make it.
+        if node.parent == sp.NIL { continue }
+        let k = node.kept
+        let is_top = ui.old_nodes[node.parent].parent == sp.NIL
+        if is_top && node.style.key == "toasts" { toasts = n; continue }
+        let is_in = is_top || node.parent == toasts || places[node.parent] != NONE_AT
+        // What leaves is only a picture of what was there.
+        if !is_in || ui.kept[k].id != node.id || node.id == v.cover || ui.kept[k].leaving || ui.kept[k].node == sp.NIL || ui.kept[k].channels.now[OPACITY] < FAINT { continue }
+        let sites = known.lookup(node.id) ?? Vec<u32>.new()
+        if node.parent == toasts && v.toasts.lookup_str(node.style.key) is .Some(site) { sites.push(site) }
+        let label = if node.text_to > node.text_from { ui.old_pool[node.text_from.to_u64()..node.text_to.to_u64()].clone() } else { node.style.label.trim().clone() }
+        let around: Option<u64> = if places[node.parent] == NONE_AT { .None } else { .Some(places[node.parent]) }
+        let count = std.num.max(sites.len(), 1)
+        for i in 0..count {
+            let is_last = i + 1 == count
+            let place = out.items.len()
+            // A node that several functions passed on has a number of each. The outermost is around the others.
+            let site: Option<u32> = if sites.is_empty() { .None } else { .Some(sites[count - 1 - i]) }
+            out.items.push(veintap.native.Item {
+                id: if is_last { node.id } else { sp.id_nth(node.id, VEINTAP_LAYER, i) }
+                parent: around, rect: turned(ui, n, ui.kept[k].shown), clip: .Some(turned(ui, n, ui.kept[k].visible))
+                is_painted: is_last && is_drawn(ui, n), is_part: site is .None, is_control: node.style.pressable || node.style.role.is_active()
+                tag: v.tag(site, node.style.role), label: label.clone(), sites: if site is .Some(number) { [number] } else { [] }
+            })
+            around = .Some(place)
+        }
+        places[n] = out.items.len() - 1
+    }
+    out
+}
+const VEINTAP_LAYER: u64 = 0x7665696e
+
+/// A component of the library is called what its method is called, and a part of one what spectrin tells a screen reader.
+fn Veintap.tag(v: Veintap, site: Option<u32>, role: sp.Role) -> str {
+    let .Some(number) = site else { return role.name() }
+    if number.to_u64() >= v.picker.source.index.sites.len() { return role.name() }
+    last_name(v.picker.source.index.sites[number.to_u64()].call)
+}
+
+/// Points at everything that `ui` shows, and says what of it can be picked.
+pub fn Veintap.survey(v: Veintap, ui: sp.Ui) -> veintap.native.Survey {
+    let frame = v.shot(ui)
+    // As the picker does, it takes the label of a control for the control.
+    frame.survey(v.picker.source, { x, y => if frame.pick(x, y) is .Some(at) { .Some(frame.items[frame.control_of(at)].id) } else { .None } })
+}
+
+fn is_shortcut(event: sp.Event) -> bool {
+    match event {
+        .KeyDown { key, mods, repeat } => key == .C && !repeat && !mods.shift && !mods.alt && mods.ctrl != mods.super_key
+        _ => false
+    }
+}
+
+fn Veintap.toggle(mut v: Veintap, ui: sp.Ui) {
+    let _ = v.picker.hear(v.shown, .Toggle, .None)
+    v.held.clear()
+    if !v.picker.is_active { return }
+    v.shown = v.shot(ui)
+    v.pointer = sp.vec2(sp.UNSET, sp.UNSET)
+    for i in 0..ui.input.signals.len() { if ui.input.signals.values_view()[i].hovered { v.held.push(ui.input.signals.keys_view()[i]) } }
+}
+
+/// Call this first in every turn of the loop, before the app draws.
+pub fn Veintap.hear(mut v: Veintap, mut ui: sp.Ui) {
+    let i: u64 = 0
+    while i < ui.answers.len() {
+        if ui.answers[i].key != TOAST { i += 1; continue }
+        if ui.answers.try_remove(i) is .Some(note) && note.answer is .Paths(words) && words.len() == 2 { v.toasts.insert(words[0].clone(), std.num.parse_u32(words[1]) ?? 0) }
+    }
+    if !v.picker.is_active {
+        // A text field with the focus keeps the shortcut for itself, so it doesn't come to `draw`.
+        let found = ui.input.keys.find_index { event => is_shortcut(event) }
+        if found is .Some(at) { let _ = ui.input.keys.try_remove(at); v.toggle(ui) }
+        return
+    }
+    if ui.passes <= 1 { v.shown = v.shot(ui) }
+    for id in v.held {
+        let place = ui.input.signals.ensure(id, sp.Signals {})
+        ui.input.signals.with_value_mut(place) { mut signals => signals.hovered = true }
+    }
+    v.point(ui)
+    for event in std.mem.take(mut ui.input.keys) { v.press(ui, event) }
+    if v.picker.take_copy() is .Some(text) { ui.copy_text(text) }
+}
+
+fn Veintap.point(mut v: Veintap, ui: sp.Ui) {
+    let at = ui.input.pointer
+    let under: Option<u64> = if v.shown.pick(at.x, at.y) is .Some(place) { .Some(v.shown.items[place].id) } else { .None }
+    // An arrow key goes on from the part that it found, until the pointer moves.
+    if at != v.pointer {
+        v.pointer = at
+        let _ = v.picker.hear(v.shown, if at.x < 0.0 { .Leave } else { .Move { x: at.x, y: at.y } }, under)
+    }
+    let signals = ui.input.signals.lookup(v.cover) ?? sp.Signals {}
+    if signals.press_started { let _ = v.picker.hear(v.shown, .Down { x: at.x, y: at.y }, under) }
+}
+
+fn Veintap.press(mut v: Veintap, ui: sp.Ui, event: sp.Event) {
+    if !v.picker.is_active { return }
+    if is_shortcut(event) { v.toggle(ui); return }
+    let what: Option<veintap.native.Input> = match event {
+        .KeyDown { key, .. } => match key {
+            .Up => .Some(.Go { way: .Out })
+            .Down => .Some(.Go { way: .In })
+            .Right => .Some(.Go { way: .Next })
+            .Left => .Some(.Go { way: .Previous })
+            .Enter => .Some(.Take)
+            .Escape => .Some(.Escape)
+            _ => .None
+        }
+        _ => .None
+    }
+    if what is .Some(input) { let _ = v.picker.hear(v.shown, input, .None) }
+}
+
+/// Call this last in every turn of the loop, after the app has drawn.
+pub fn Veintap.draw(mut v: Veintap, mut ui: sp.Ui) {
+    let is_on = v.picker.is_active
+    let style = if is_on {
+        sp.Style { key: KEY, place: .Window, left: 0.0, top: 0.0, right: 0.0, bottom: 0.0, z: FRONT, pressable: true, keep_focus: true, cursor: .Crosshair, motion: .None }
+    } else { sp.Style { key: KEY, place: .Window, left: 0.0, top: 0.0, w: .Px(0.0), h: .Px(0.0), z: FRONT, ghost: true, motion: .None } }
+    let _ = ui.start(move style)
+    v.cover = ui.id()
+    if ui.shortcut("Ctrl+C") { v.toggle(ui) }
+    if is_on && v.picker.is_active {
+        v.scroll(mut ui)
+        if v.picker.mark(v.shown) is .Some(mark) { outline(mut ui, mark) }
+        ui.wake_in(FOLLOW_SECS)
+        // Without a focus, keys only come to what has it.
+        if ui.focus == 0 { ui.focus = v.cover }
+        let n = ui.find_node(ui.focus)
+        if n != sp.NIL { ui.nodes[n].asks = ui.nodes[n].asks | sp.ASK_ALL_KEYS }
+    } else if ui.focus == v.cover { ui.focus = 0 }
+    ui.shut()
+}
+
+fn outline(mut ui: sp.Ui, mark: veintap.native.Mark) {
+    let r = mark.rect
+    ui.block(key: "outline", place: .Absolute, left: r.x, top: r.y, w: .Px(r.w), h: .Px(r.h), bg: RED.alpha(FILL_ALPHA), border: OUTLINE_PX, border_color: RED, ghost: true, motion: .None)
+    let plate = sp.Style {
+        key: "label", place: .Absolute, top: mark.label_y, h: .Px(veintap.native.LABEL_HEIGHT_PX), pad_x: LABEL_PADDING_PX, justify: .Center, bg: RED, radius: LABEL_RADIUS_PX, ghost: true, motion: .None
+    }
+    // At the side where there is more room.
+    if r.x + r.w / 2.0 <= ui.size.x / 2.0 { plate.left = mark.label_x } else { plate.right = (ui.size.x - r.right()).max(0.0) }
+    ui.col(plate) { ui => ui.text(mark.label, size: LABEL_TEXT_PX, fg: sp.WHITE, nowrap: true) }
+}
+
+/// The cover gets the wheel, and passes it on to what the app would have scrolled.
+fn Veintap.scroll(v: Veintap, mut ui: sp.Ui) {
+    let wheel = ui.wheel()
+    let by = wheel.delta
+    if by.x == 0.0 && by.y == 0.0 { return }
+    let next = v.shown.pick(ui.input.pointer.x, ui.input.pointer.y)
+    while next is .Some(at) {
+        let id = v.shown.items[at].id
+        if ui.index.lookup(id) is .Some(k) {
+            let to = ui.kept[k].scroll_to
+            let most = ui.kept[k].scroll_max
+            let goal = sp.vec2((to.x + by.x).min(most.x).max(0.0), (to.y + by.y).min(most.y).max(0.0))
+            if goal != to {
+                // Fingers move the page at once, a wheel that turns in steps does it smoothly.
+                if wheel.phase == .Notch { ui.set_scroll(id, goal) } else { ui.jump_scroll(id, goal) }
+                return
+            }
+        }
+        next = v.shown.items[at].parent
+    }
+}

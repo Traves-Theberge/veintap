@@ -15,7 +15,8 @@ fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, s
         "oxy_webview" => oxy_sites(root)?
         "veinjs" => veinjs_site(root)?
         "zrowui" => zrowui_site(root)?
-        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview, veinjs or zrowui" }
+        "mayil" => mayil_site(root)?
+        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview, veinjs, zrowui or mayil" }
     }
 }
 

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Veintap in Mayil</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; background: #0b1120; color: #cbd5e1; font: 14px system-ui; }
+  canvas { display: block; margin: 12px auto; outline: none; }
+  p, pre { max-width: 720px; margin: 12px auto; padding: 0 20px; white-space: pre-wrap; }
+</style>
+<p>Click the phone, then press Ctrl+C or Cmd+C to pick. Click a part to copy where it comes from.</p>
+<canvas id="surface" tabindex="0" aria-label="The Mayil sample"></canvas>
+<pre id="copy"></pre>
+<script type="module">
+  import { start } from "./page.js";
+  await start("page.wasm");
+</script>
+</html>

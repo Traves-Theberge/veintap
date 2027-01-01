@@ -1,0 +1,268 @@
+namespace veintap.flodd.test
+
+const WIDE: f32 = 420.0
+/// High enough for a whole page, so that nothing has to be scrolled to.
+const TALL: f32 = 3600.0
+const LOW: f32 = 640.0
+const FRAME_MS: f64 = 50.0
+/// Longer than what opens, closes and fades.
+const FRAMES: u64 = 40
+const KEY_RIGHT: f32 = 3.0
+const KEY_ENTER: f32 = 6.0
+const KEY_ESCAPE: f32 = 7.0
+const KEY_UP: f32 = 15.0
+const KEY_DOWN: f32 = 16.0
+
+struct Shown {
+    host: flodd.embed.Host<veintap_sample.State, veintap_sample.Msg>
+    veintap: veintap.flodd.Veintap
+    now: f64 = 1000.0
+    answer: u32 = 0
+}
+
+fn frames(mut s: Shown, count: u64) {
+    let px: Vec<u32> = []
+    let damage: Vec<i32> = [0, 0, 0, 0]
+    for _ in 0..count {
+        s.now += FRAME_MS
+        let _ = s.veintap.frame(mut s.host, s.now, mut px, mut damage, veintap_sample.view, veintap_sample.on)
+    }
+}
+
+fn open(page: u64, high: f32) -> Shown needs { std.sys.Fs } fails { std.sys.IoError, flodd.BadFont } {
+    let host = flodd.embed.Host.open<veintap_sample.State, veintap_sample.Msg>(veintap_sample.State { page }, WIDE, high, 1.0, std.sys.Fs.read("assets/WorkSans.fonts")?)?
+    let s = Shown { host: move host, veintap: veintap.flodd.Veintap.of(veintap_sample.veintap_files()) }
+    frames(mut s, FRAMES)
+    s
+}
+
+fn send(mut s: Shown, move msg: veintap_sample.Msg) { s.host.app.send(move msg, veintap_sample.on); frames(mut s, FRAMES) }
+
+/// As a page passes an event on, through the picker.
+fn event(mut s: Shown, kind: u32, a: f32, b: f32, c: f32 = 0.0) {
+    s.now += 1.0
+    s.answer = s.veintap.event(mut s.host, kind, 0, a, b, c, s.now, veintap_sample.view, veintap_sample.on)
+    frames(mut s, 2)
+}
+
+fn pick(mut s: Shown) { event(mut s, veintap.flodd.PICK, 0.0, 0.0) }
+fn is_picking(mut s: Shown) -> bool { s.veintap.event(mut s.host, veintap.flodd.PICK, 1, 0.0, 0.0, 0.0, s.now, veintap_sample.view, veintap_sample.on) == flodd.embed.USED }
+
+fn shown(s: Shown) -> veintap.flodd.Shown { veintap.flodd.read(s.host.app, s.veintap.picker.source, flodd.Parts { }) }
+
+/// Where the frontmost part with this text shows.
+fn place_of(s: Shown, label: str) -> veintap.native.Rect needs { std.test.Asserts } {
+    let shot = shown(s).shot
+    let found = veintap.native.Rect.zero()
+    for i in 0..shot.items.len() { if shot.items[i].label == label && shot.visible(i) is .Some(rect) { found = rect } }
+    std.test.assert_eq("$label shows", found.w > 0.0, true)
+    found
+}
+
+fn click_on(mut s: Shown, label: str) needs { std.test.Asserts } {
+    let rect = place_of(s, label)
+    event(mut s, flodd.embed.DOWN, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)
+}
+fn release(mut s: Shown, label: str) needs { std.test.Asserts } {
+    let rect = place_of(s, label)
+    event(mut s, flodd.embed.UP, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)
+}
+
+fn copied(s: Shown) -> str { if s.answer & flodd.embed.COPY != 0 { s.host.app.copied.clone() ?? "" } else { "" } }
+
+/// `FILE:LINE:` of the only line of the sample that has these words.
+fn line_of(words: str) -> str needs { std.test.Asserts } {
+    let out: Vec<str> = []
+    for file in veintap_sample.veintap_files() {
+        let lines = file.text.lines()
+        for i in 0..lines.len() { if lines[i].contains(words) { out.push("${file.name}:${i + 1}:") } }
+    }
+    std.test.assert_eq("lines with $words", out.len(), 1)
+    out[0].clone()
+}
+
+/// Every call that a part on the screen comes from.
+fn calls(s: Shown, mut into: Set<str>) {
+    for item in shown(s).shot.items { for site in item.sites { let _ = into.insert(s.veintap.picker.source.index.sites[site.to_u64()].call.clone()) } }
+}
+
+fn check(s: Shown, name: str) -> u64 needs { std.test.Asserts } {
+    let survey = veintap.flodd.survey(s.host.app, s.veintap.picker.source, flodd.Parts { })
+    std.test.assert_eq("$name: missed\n  ${std.text.join(survey.missed, "\n  ")}", survey.missed.len(), 0)
+    std.test.assert_eq("$name: without a place", survey.picked - survey.known, 0)
+    std.test.assert_eq("$name shows something", survey.seen > 0, true)
+    survey.picked
+}
+
+const KIT: [str; 28] = [
+    "answer", "app_bar", "button", "card", "checkbox", "chip", "choice", "dialog", "disabled_button", "divider", "fab", "group", "heading", "nav_bar", "outlined_button", "page", "progress"
+    "segments", "sheet", "slider", "spinner", "switch", "switch_row", "tabs", "text_button", "text_field", "tile", "tonal_button"
+]
+
+test "every component can be picked, on each page and over it" {
+    provide { std.sys.Host } {
+        let seen: Set<str> = Set.new()
+        let picked: u64 = 0
+        for i in 0..veintap_sample.PAGES.len() {
+            let s = open(i, TALL)?
+            picked += check(s, veintap_sample.PAGES[i])
+            calls(s, mut seen)
+        }
+        for over in [veintap_sample.Over.Dialog, .Sheet, .Drawer, .Menu, .Message, .Day, .Time, .HalfTime, .KitDialog, .KitSheet] {
+            let s = open(4, TALL)?
+            send(mut s, .Over(over))
+            picked += check(s, "over the page")
+            calls(s, mut seen)
+        }
+        let s = open(5, TALL)?
+        s.host.app.send(.Open, veintap_sample.on)
+        for _ in 0..8u64 { frames(mut s, 1); calls(s, mut seen) }
+        frames(mut s, FRAMES)
+        picked += check(s, "the page behind")
+        calls(s, mut seen)
+        let touch = open(6, TALL)?
+        touch.host.app.send(.Drag(flodd.Drag { item: 1, on: true, x: 100.0, y: 400.0, w: 200.0 }), veintap_sample.on)
+        frames(mut touch, 1)
+        calls(touch, mut seen)
+        let absent: Vec<str> = []
+        for name in veintap.flodd.mark.words(veintap.flodd.mark.BLOCKS) { if !seen.contains("ui.$name") { absent.push(name.clone()) } }
+        for name in KIT { if !seen.contains("look.$name") { absent.push("look.$name") } }
+        std.test.assert_eq("not on the screen: ${std.text.join(absent, " ")}", absent.len(), 0)
+        std.test.assert_eq("picked $picked", picked > 500, true)
+    }
+}
+
+test "a click copies the line that made a part, and the app doesn't hear it" {
+    provide { std.sys.Host } {
+        for (page, label) in [(0u64, "Save"), (0, "Copy"), (0, "Send"), (0, "Fire"), (1, "Bare"), (2, "Row 1"), (2, "Section 0"), (2, "Leaf 0"), (3, "In a card"), (3, "Kept"), (3, "Wide"), (4, "In a box"), (4, "One paragraph"), (5, "Turned"), (5, "On water"), (6, "Drag along"), (7, "Continue")] {
+            let s = open(page, TALL)?
+            pick(mut s)
+            click_on(mut s, label)
+            let words = match label { "Row 1" => "\"Row $$i\"", "Section 0" => "\"Section $$", "Leaf 0" => "\"Leaf $$i\"", "Bare" => "\"Bare\",", "Send" => "\"Send\", th)", _ => "\"$label\"" }
+            let copy = copied(s)
+            std.test.assert_eq("$label should be at ${line_of(words)}\n$copy", copy.contains(line_of(words)), true)
+            assert s.host.app.state.taps == 0
+            assert !is_picking(mut s)
+        }
+        let s = open(0, TALL)?
+        pick(mut s)
+        click_on(mut s, "Save")
+        release(mut s, "Save")
+        assert s.host.app.state.taps == 0
+        // Without the picker, the same click is the app's.
+        click_on(mut s, "Save")
+        release(mut s, "Save")
+        assert s.host.app.state.taps == 1
+    }
+}
+
+test "a component of the app's own leads to both places" {
+    provide { std.sys.Host } {
+        let s = open(6, TALL)?
+        pick(mut s)
+        click_on(mut s, "Carry me")
+        let copy = copied(s)
+        std.test.assert_eq(copy, copy.contains(line_of("ui.row(flodd.Style { bg: th.surface")), true)
+        std.test.assert_eq(copy, copy.contains(line_of("\"Carry me\"")), true)
+    }
+}
+
+/// The outline that Flodd drew with the last frame.
+fn outline(s: Shown) -> Option<flodd.Rect> {
+    let found: Option<flodd.Rect> = .None
+    for each in s.host.app.list.cmds { if each is .Fill { rect, border, border_color, .. } { if border == 1.0 && border_color.r == 211 && border_color.g == 19 { found = .Some(rect) } } }
+    found
+}
+
+fn check_outline(mut s: Shown, label: str) needs { std.test.Asserts } {
+    let rect = place_of(s, label)
+    event(mut s, flodd.embed.HOVER, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)
+    // The part itself, or the control that has the label.
+    let drawn = outline(s) ?? flodd.Rect { }
+    std.test.assert_eq("$label at ${rect.x} ${rect.y}, outline at ${drawn.x} ${drawn.y}, ${drawn.w} by ${drawn.h}, for ${rect.w} by ${rect.h}", drawn.x <= rect.x && drawn.y <= rect.y && drawn.x + drawn.w >= rect.right() - 0.1 && drawn.y + drawn.h >= rect.bottom() - 0.1, true)
+    std.test.assert_eq("$label is ${rect.h} high, the outline ${drawn.h}", drawn.h <= rect.h + 48.0, true)
+}
+
+test "the outline is around its part, also after scrolling, over the page and where it is turned" {
+    provide { std.sys.Host } {
+        let s = open(3, LOW)?
+        pick(mut s)
+        assert outline(s) is .None
+        let places: Vec<f32> = []
+        for dy in [0.0f32, 60.0, 30.0] {
+            event(mut s, flodd.embed.WHEEL, 200.0, 400.0, dy)
+            frames(mut s, FRAMES)
+            places.push(place_of(s, "Four to one").y)
+            check_outline(mut s, "Four to one")
+        }
+        assert places[1] < places[0] && places[2] < places[1]
+        event(mut s, flodd.embed.KEY, KEY_ESCAPE, 0.0)
+        assert outline(s) is .None && !is_picking(mut s)
+
+        let page = open(4, TALL)?
+        send(mut page, .Over(.Dialog))
+        pick(mut page)
+        check_outline(mut page, "Delete it?")
+
+        let turned = open(5, TALL)?
+        let label = place_of(turned, "Turned")
+        assert label.h > label.w
+        // The app itself hits its button there as well.
+        click_on(mut turned, "Turned")
+        release(mut turned, "Turned")
+        assert turned.host.app.state.taps == 1
+        pick(mut turned)
+        check_outline(mut turned, "Turned")
+
+        let above = open(0, TALL)?
+        pick(mut above)
+        check_outline(mut above, "Born in 1815")
+    }
+}
+
+test "the arrow keys go to other parts, and Enter copies" {
+    provide { std.sys.Host } {
+        let s = open(3, TALL)?
+        pick(mut s)
+        let rect = place_of(s, "Kept")
+        event(mut s, flodd.embed.HOVER, rect.x + 2.0, rect.y + 2.0)
+        event(mut s, flodd.embed.KEY, KEY_UP, 0.0)
+        // As Flodd's page does after a frame that changed.
+        event(mut s, flodd.embed.HOVER, rect.x + 2.0, rect.y + 2.0)
+        event(mut s, flodd.embed.KEY, KEY_ENTER, 0.0)
+        std.test.assert_eq(copied(s), copied(s).contains(line_of("ui.memo(1")), true)
+        pick(mut s)
+        event(mut s, flodd.embed.HOVER, rect.x + 2.0, rect.y + 2.0)
+        event(mut s, flodd.embed.KEY, KEY_UP, 0.0)
+        event(mut s, flodd.embed.KEY, KEY_DOWN, 0.0)
+        event(mut s, flodd.embed.KEY, KEY_ENTER, 0.0)
+        std.test.assert_eq(copied(s), copied(s).contains(line_of("\"Kept\"")), true)
+        // A key that the picker has no use for doesn't lose the part.
+        pick(mut s)
+        event(mut s, flodd.embed.HOVER, rect.x + 2.0, rect.y + 2.0)
+        event(mut s, flodd.embed.KEY, KEY_RIGHT, 0.0)
+        event(mut s, flodd.embed.KEY, KEY_END, 0.0)
+        assert outline(s) is .Some(_)
+    }
+}
+const KEY_END: f32 = 5.0
+
+test "a password isn't copied" {
+    provide { std.sys.Host } {
+        let s = open(1, TALL)?
+        pick(mut s)
+        click_on(mut s, "Password")
+        let copy = copied(s)
+        std.test.assert_eq(copy, copy.contains(line_of("\"hunter2\"")) && copy.contains("Password") && !copy.contains("hunter2"), true)
+    }
+}
+
+test "a row can be picked beside its words" {
+    provide { std.sys.Host } {
+        let s = open(2, TALL)?
+        pick(mut s)
+        let rect = place_of(s, "Invoice")
+        event(mut s, flodd.embed.DOWN, WIDE / 2.0, rect.y + rect.h)
+        std.test.assert_eq(copied(s), copied(s).contains(line_of("\"Invoice\"")), true)
+    }
+}

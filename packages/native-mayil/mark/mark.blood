@@ -1,0 +1,165 @@
+/// Gives every call of a Mayil app that draws a number.
+///
+/// Mayil paints on a canvas and notes what it painted in a list beside the pixels. The copy that this makes notes there, too, which
+/// call is at work. A call that notes nothing itself, such as `c.fill_rect`, goes through a function of Veintap that notes its place.
+namespace veintap.mayil.mark
+
+pub struct File { pub name: str, pub text: str }
+
+const LIBRARY: str = "mayil"
+const CANVAS: str = "mayil.Canvas"
+/// What a canvas paints with.
+const PAINTS: [str; 9] = ["blend_pixel", "blit_rgba", "draw_text", "fill_circle", "fill_gradient_v", "fill_rect", "fill_rounded_rect", "stroke_ring", "stroke_rounded_rect"]
+/// Functions of the library that note nothing, or make a canvas of their own.
+const PLACED: [str; 5] = ["blit_media_fit", "draw_ai_glyph", "draw_glass_surface", "draw_unicode_text", "render_figma_json"]
+
+/// The source from byte `at` to `end` becomes `text`.
+struct Change { at: u64, end: u64, text: str }
+
+/// What the whole app says of canvases.
+struct Known {
+    /// Fields that hold one.
+    fields: Vec<str> = []
+    /// Functions that return one.
+    makers: Vec<str> = ["mayil.Canvas.new", "mayil.render_figma_json"]
+}
+
+fn has(words: [str], word: view str) -> bool { veintap.native.has(words, word) }
+
+/// Whether the type at `at` is a canvas.
+fn is_canvas_type(t: veintap.native.Tokens, at: u64) -> bool {
+    let from = at
+    while has(["mut", "move"], t.word(from)) { from += 1 }
+    !t.word(from).is_empty() && t.spelled(from, t.path_end(from)) == CANVAS
+}
+
+fn known(files: [File]) -> Known {
+    let out = Known {}
+    for file in files {
+        let t = veintap.native.Tokens.of(file.text)
+        for i in 1..t.len() {
+            if t.mark(i) == ':' && !t.word(i - 1).is_empty() && is_canvas_type(t, i + 1) { out.fields.push(t.word(i - 1).to_owned()) }
+            if t.word(i - 1) != "fn" || t.word(i).is_empty() { continue }
+            let last = t.path_end(i)
+            let open = t.after_generics(last + 1)
+            if t.opens(open, '(') && t.mark(t.pairs[open] + 1) == veintap.index.ARROW && is_canvas_type(t, t.pairs[open] + 2) { out.makers.push(t.spelled(i, last)) }
+        }
+    }
+    out
+}
+
+fn makes_canvas(known: Known, call: str) -> bool {
+    for maker in known.makers { if call == maker || call.ends_with(".$maker") { return true } }
+    false
+}
+
+/// The canvases between the brackets at `open`, by name.
+fn params(t: veintap.native.Tokens, open: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in open + 1..t.pairs[open] { if t.mark(i) == ':' && is_canvas_type(t, i + 1) { out.push(t.word(i - 1).to_owned()) } }
+    out
+}
+
+/// Whether the path from `from` to `last` is a canvas: `c`, or `screen.canvas`.
+fn is_canvas(t: veintap.native.Tokens, known: Known, names: [str], from: u64, last: u64) -> bool { if from == last { has(names, t.word(last)) } else { has(known.fields, t.word(last)) } }
+
+/// The canvas that a call gets to draw on.
+fn canvas_in(t: veintap.native.Tokens, known: Known, names: [str], open: u64, is_library: bool) -> Option<str> {
+    for at in open + 1..t.pairs[open] {
+        if t.word(at) != "mut" || t.word(at + 1).is_empty() || !t.is_own(open, at) { continue }
+        let last = t.path_end(at + 1)
+        if t.mark(last + 1) != ',' && last + 1 != t.pairs[open] { continue }
+        if is_library || is_canvas(t, known, names, at + 1, last) { return .Some(t.spelled(at + 1, last)) }
+    }
+    .None
+}
+
+/// The token after a call whose `)` is at `close`, with all that belongs to it: `?`, `.deeper_glass()`, `catch { .. }`. `.None` where a
+/// block can't take its place.
+fn end_of(t: veintap.native.Tokens, from: u64, close: u64) -> Option<u64> {
+    if from > 0 && t.word(from - 1) == "try" { return .None }
+    let at = close + 1
+    loop {
+        if t.mark(at) == '?' {
+            if t.mark(at + 1) == '?' { return .None }
+            at += 1
+        } else if t.mark(at) == '.' && t.opens(t.after_generics(at + 2), '(') { at = t.pairs[t.after_generics(at + 2)] + 1 }
+        else if t.word(at) == "catch" && t.opens(at + 1, '{') { at = t.pairs[at + 1] + 1 }
+        else { return .Some(at) }
+    }
+}
+
+/// Reads the app's files into `source` and returns them with a number for each call that draws. No line moves.
+pub fn mark(mut source: veintap.native.Source, files: [File]) -> Vec<str> {
+    let known = known(files)
+    [mark_file(mut source, file, known) for file in files]
+}
+
+fn mark_file(mut source: veintap.native.Source, file: File, known: Known) -> str {
+    let t = veintap.native.Tokens.of(file.text)
+    let changes: Vec<Change> = []
+    let names: Vec<str> = []
+    let space = ""
+    let owner = ""
+    let i: u64 = 0
+    while i < t.len() {
+        let word = t.word(i).to_owned()
+        if word == "namespace" {
+            let last = t.path_end(i + 1)
+            space = t.spelled(i + 1, last)
+            i = last + 1
+            continue
+        }
+        if word == "fn" && !t.word(i + 1).is_empty() {
+            let last = t.path_end(i + 1)
+            owner = "$space.${t.spelled(i + 1, last)}"
+            let open = t.after_generics(last + 1)
+            let has_params = t.opens(open, '(')
+            names = if has_params { params(t, open) } else { [] }
+            i = if has_params { t.pairs[open] + 1 } else { last + 1 }
+            continue
+        }
+        if word == "let" && !t.word(i + 1).is_empty() {
+            let is_made = t.mark(i + 2) == '=' && !t.word(i + 3).is_empty() && makes_canvas(known, t.spelled(i + 3, t.path_end(i + 3)))
+            if is_made || t.mark(i + 2) == ':' && is_canvas_type(t, i + 3) { names.push(t.word(i + 1).to_owned()) }
+        }
+        if word.is_empty() || i > 0 && t.mark(i - 1) == '.' { i += 1; continue }
+        let last = t.path_end(i)
+        let open = t.after_generics(last + 1)
+        if !t.opens(open, '(') { i = last + 1; continue }
+        let call = t.spelled(i, last)
+        let name = t.word(last).to_owned()
+        let is_library = call == "$LIBRARY.$name"
+        let number = source.index.sites.len()
+        let is_method = last >= i + 2 && has(PAINTS, name) && is_canvas(t, known, names, i, last - 2)
+        let is_painter = is_method || call == "$CANVAS.$name" && has(PAINTS, name)
+        if is_painter || is_library && has(PLACED, name) {
+            let canvas = if is_method { "mut ${t.spelled(i, last - 2)}, " } else { "" }
+            changes.push(Change { at: t.all[i].lo, end: t.all[open].hi, text: "veintap.mayil.$name(${number}u32, $canvas" })
+        } else {
+            let .Some(canvas) = canvas_in(t, known, names, open, is_library) else { i = open + 1; continue }
+            let .Some(end) = end_of(t, i, t.pairs[open]) else { i = open + 1; continue }
+            changes.push(Change { at: t.all[i].lo, end: t.all[i].lo, text: "{ veintap.mayil.begin(mut $canvas, ${number}u32); let veintap_drawn = " })
+            changes.push(Change { at: t.all[end - 1].hi, end: t.all[end - 1].hi, text: "; veintap.mayil.end(mut $canvas, ${number}u32); veintap_drawn }" })
+        }
+        let (line, col) = veintap.native.line_col(t.text, t.all[i].lo)
+        source.index.sites.push(veintap.index.Site {
+            file: file.name.clone(), line, col, call, key: "", kind: .Named, component: !is_painter, texts: t.texts_in(open), owner: owner.clone(), parent: .None
+        })
+        i = open + 1
+    }
+    changed(file.text, mut changes)
+}
+
+fn changed(text: str, mut changes: Vec<Change>) -> str {
+    changes.sort_by { a, b => a.at.cmp(b.at) }
+    let out = ""
+    let at: u64 = 0
+    for change in changes {
+        out.push(text[at..change.at])
+        out.push(change.text)
+        at = change.end
+    }
+    out.push(text[at..text.len()])
+    out
+}

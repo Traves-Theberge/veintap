@@ -1,0 +1,108 @@
+/// Shows the sample in a page: Mayil's pixels go on the page's canvas, and the page's events to Veintap first and then to the app.
+namespace veintap.mayil.web
+
+@derive(Copy, Eq)
+enum Msg { Move, Down, Up, Leave, Key, Parts, Target }
+
+struct Shown {
+    calls: veintap.page.Callbacks<Msg>
+    app: veintap.mayil.sample.State
+    veintap: veintap.mayil.Veintap
+    surface: veintap.page.Value
+    pen: veintap.page.Value
+}
+
+fn start() -> Shown needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let calls: veintap.page.Callbacks<Msg> = veintap.page.callbacks()
+    let surface = veintap.page.must_find("#surface")?
+    surface.set("width", veintap.page.number(veintap.mayil.sample.WIDTH.to_f64()))?
+    surface.set("height", veintap.page.number(veintap.mayil.sample.HEIGHT.to_f64()))?
+    for (event, msg) in [("pointermove", Msg.Move), ("pointerdown", .Down), ("pointerup", .Up), ("pointerleave", .Leave), ("keydown", .Key)] { surface.on(event, calls.add(msg))? }
+    // For whoever checks the page.
+    veintap.page.WINDOW.set("veintapPage", veintap.page.object([("parts", calls.add(.Parts)), ("target", calls.add(.Target))])?)?
+    let s = Shown {
+        calls, app: veintap.mayil.sample.State {}, veintap: .of([veintap.mayil.mark.File { name: PATH, text: SOURCE }])
+        surface: surface.keep(), pen: surface.call("getContext", [veintap.page.text("2d")])?.keep()
+    }
+    s.show()?
+    s
+}
+
+fn Shown.show(mut s: Shown) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let c = veintap.mayil.sample.frame(s.app) catch { e => fail veintap.page.Thrown { message: e.message() } }
+    s.veintap.draw(mut c)
+    let pixels = veintap.page.WINDOW.get("Uint8ClampedArray")?.make([veintap.page.bytes(c.pixels)])?
+    let picture = veintap.page.WINDOW.get("ImageData")?.make([pixels, veintap.page.number(c.width.to_f64())])?
+    let _ = s.pen.call("putImageData", [picture, veintap.page.number(0.0), veintap.page.number(0.0)])?
+}
+
+/// Shows and copies what a click has picked.
+fn Shown.collect(mut s: Shown) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let .Some(copy) = s.veintap.take_copy() else { return }
+    let text = veintap.page.text(copy)
+    veintap.page.must_find("#copy")?.set("textContent", text)?
+    let clipboard = veintap.page.WINDOW.get("navigator")?.get("clipboard")?
+    // Without the right to copy, the page still shows it.
+    if clipboard.is_there() { let _ = clipboard.call("writeText", [text])?.call("catch", [veintap.page.WINDOW.get("Boolean")?])? }
+}
+
+fn Shown.on(mut s: Shown, msg: Msg, event: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let (x, y) = (event.number_of("offsetX").to_f32(), event.number_of("offsetY").to_f32())
+    let is_kept = match msg {
+        .Move => s.veintap.hear(.Move { x, y })
+        .Down => {
+            let _ = s.surface.call("focus", [])?
+            s.veintap.hear(.Down { x, y })
+        }
+        .Up => s.veintap.hear(.Up)
+        .Leave => s.veintap.hear(.Leave)
+        .Key => s.veintap.key(event.get("key")?.text()?, event.get("ctrlKey")?.flag() || event.get("metaKey")?.flag())
+        .Parts => return veintap.page.text(s.parts())
+        .Target => return veintap.page.text(s.target())
+    }
+    if is_kept && msg == .Key { let _ = event.call("preventDefault", [])? }
+    if !is_kept && msg == .Down { veintap.mayil.sample.press(mut s.app, x.to_i32(), y.to_i32()) }
+    if is_kept || msg == .Down { s.show()? }
+    s.collect()?
+    veintap.page.NONE
+}
+
+/// Everything that shows, a line each: the middle of it, its line and call, and its text.
+fn Shown.parts(s: Shown) -> str {
+    let out = ""
+    for i in 0..s.veintap.shot.items.len() {
+        if !s.veintap.shot.items[i].is_painted { continue }
+        let .Some(seen) = s.veintap.shot.visible(i) else { continue }
+        let place = ""
+        if !s.veintap.shot.items[i].sites.is_empty() {
+            let site = s.veintap.picker.source.index.sites[s.veintap.shot.items[i].sites[0].to_u64()]
+            place = "${site.line}"
+        }
+        out.push("${(seen.x + seen.w / 2.0).to_i32()}\t${(seen.y + seen.h / 2.0).to_i32()}\t$place\t${s.veintap.shot.items[i].tag}\t${s.veintap.shot.items[i].label}\n")
+    }
+    out
+}
+
+/// What the outline is around.
+fn Shown.target(s: Shown) -> str { if s.veintap.picker.mark(s.veintap.shot) is .Some(mark) { mark.label } else { "" } }
+
+@export("page_start")
+pub fn page_start() -> u64 needs { veintap.page.Page } {
+    let shown = start() catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); return 0 } }
+    std.hot.box_new(shown)
+}
+
+@export("page_called")
+pub fn page_called(state: u64, id: u32, args: u32) -> u32 needs { veintap.page.Page } {
+    let .Some(shown) = std.hot.try_box_take<Shown>(state) else { return 0 }
+    let answer = try {
+        let event = veintap.page.arguments(args).get("0")?
+        shown.on(shown.calls.message(id), event)?
+    } catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); veintap.page.NONE } }
+    let _ = std.hot.try_box_put<Shown>(state, move shown)
+    answer.answer()
+}
+
+/// The package's entry. Blood exports the functions above without a call from here.
+@export("page_root")
+pub fn root(_flag: u32) -> u32 { 1 }

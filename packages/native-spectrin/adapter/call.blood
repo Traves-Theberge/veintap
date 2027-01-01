@@ -1,0 +1,38 @@
+/// What a call of the marked copy goes through, so that the nodes it makes keep its number.
+///
+/// Nothing in a node of spectrin says which call made it. But a frame has a list of text spans, and only those
+/// that a text points to are ever read. One more at its end is a note that nobody else sees, and it
+/// goes with the frame that it belongs to.
+namespace veintap.spectrin
+
+/// In `Span.features`, for a span that is a note.
+const NOTE: str = "veintap"
+const TOAST: str = "veintap toast"
+const HALF: u64 = 32
+const LOW: u64 = 0xffff_ffff
+
+/// Runs `body` and notes `site` for every node that it adds to the open one.
+pub fn call<T>(mut ui: sp.Ui, site: u32, body: (mut sp.Ui) -> T fails E) -> T fails E {
+    let around = ui.open[ui.open.len() - 1].to_u64()
+    let before = ui.nodes[around].last
+    let out = body(mut ui)?
+    let next = if before == sp.NIL { ui.nodes[around].first } else { ui.nodes[before].next }
+    while next != sp.NIL {
+        let id = ui.nodes[next].id
+        ui.spans.push(sp.Span { from: (id & LOW).to_u32(), to: (id >> HALF).to_u32(), link: site, features: NOTE })
+        next = ui.nodes[next].next
+    }
+    out
+}
+
+/// A toast is drawn later and by itself, so its number waits with the answers until `Veintap.hear` takes it.
+pub fn toast(mut ui: sp.Ui, site: u32, words: str, key: str) {
+    ui.answers.push(sp.Answered { key: TOAST, answer: .Paths([if key.is_empty() { words.clone() } else { key.clone() }, "$site"]) })
+}
+
+/// The numbers of each node of the last whole frame, the innermost call first.
+fn notes(ui: sp.Ui) -> Map<u64, Vec<u32>> {
+    let out: Map<u64, Vec<u32>> = Map.new()
+    for span in ui.old_spans { if span.features == NOTE { out.push_entry(span.from.to_u64() | (span.to.to_u64() << HALF), span.link) } }
+    out
+}

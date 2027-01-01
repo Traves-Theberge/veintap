@@ -1,0 +1,201 @@
+/// What a development copy of Flodd needs so that its boxes keep the numbers of `mark`, and so that something can be drawn over a page.
+namespace veintap.flodd.mark
+
+/// A change in one of Flodd's files: what stands there once, and what comes after it.
+pub struct Change { pub file: str, pub after: str, pub more: str }
+
+pub fn changes() -> Vec<Change> {
+    [
+        Change { file: "tree.blood", after: "    priv epoch: u32 = 0\n", more: "    veintap: u32 = 0\n" }
+        Change { file: "build.blood", after: "    priv epoch: u32 = 0\n", more: "    veintap: Trail = Trail { }\n" }
+        Change { file: "build.blood", after: "].epoch = ui.epoch\n", more: "    ui.tree.nodes[n.to_u64()].veintap = ui.veintap.here\n" }
+        Change { file: "app.blood", after: "        if parts.checks { app.paint_overflows() }\n", more: "        app.paint_pointed()\n" }
+    ]
+}
+
+/// `text` with `change`, or `.None` when Flodd's file isn't as it was.
+pub fn changed(text: str, change: Change) -> Option<str> {
+    if text.count(change.after) != 1 { return .None }
+    .Some(text.replace(change.after, "${change.after}${change.more}"))
+}
+
+/// The file that is added to `packages/flodd`.
+pub const TRAIL: str = r#"/// Which call of the app made each box, and what Veintap draws over the page. Only a development copy has this file.
+namespace flodd
+
+/// A call: its number, and the step of the call around it. Steps count from 1, so 0 is none.
+@derive(Copy)
+pub struct Made { site: u32, around: u32 }
+
+pub struct Trail {
+    steps: Vec<Made> = []
+    priv known: Map<u64, u32> = Map.new()
+    /// The step that boxes get now, and the function of the app that is running.
+    here: u32 = 0
+    priv within: u32 = 0
+    priv pointed: Option<Pointed> = .None
+    priv has_moved: bool = false
+}
+
+@derive(Copy)
+pub struct Earlier { priv here: u32, priv within: u32 }
+
+/// A part to outline, with a label at a place of its own.
+pub struct Pointed { rect: Rect, label: str, x: f32, y: f32, high: f32 }
+
+fn Trail.step(mut t: Trail, site: u32) -> u32 {
+    let key = t.within.to_u64() << 32 | site.to_u64()
+    if t.known.get_cloned(key) is .Some(step) { return step }
+    t.steps.push(Made { site, around: t.within })
+    let step = t.steps.len().to_u32()
+    let _ = t.known.insert(key, step)
+    step
+}
+
+/// The boxes from here on come from the call `site`.
+pub fn Ui.veintap_at<Msg>(mut ui: Ui<Msg>, site: u32) -> Earlier {
+    let before = Earlier { here: ui.veintap.here, within: ui.veintap.within }
+    ui.veintap.here = ui.veintap.step(site)
+    before
+}
+
+/// The same for a function of the app, so what it calls comes from it as well.
+pub fn Ui.veintap_into<Msg>(mut ui: Ui<Msg>, site: u32) -> Earlier {
+    let before = ui.veintap_at(site)
+    ui.veintap.within = ui.veintap.here
+    before
+}
+
+pub fn Ui.veintap_back<Msg>(mut ui: Ui<Msg>, before: Earlier) {
+    ui.veintap.here = before.here
+    ui.veintap.within = before.within
+}
+
+/// The calls that made a box, the outermost first.
+pub fn Ui.veintap_calls<Msg>(ui: Ui<Msg>, n: u32) -> Vec<Made> {
+    let out: Vec<Made> = []
+    let at = ui.tree.nodes[n.to_u64()].veintap
+    while at != 0 {
+        let step = ui.veintap.steps[at.to_u64() - 1]
+        out.push(Made { site: step.site, around: at })
+        at = step.around
+    }
+    out.reverse()
+    out
+}
+
+/// The step `at` and those around it.
+pub fn Ui.veintap_around<Msg>(ui: Ui<Msg>, at: u32) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let next = at
+    while next != 0 { out.push(next); next = ui.veintap.steps[next.to_u64() - 1].around }
+    out
+}
+
+pub fn Tree.veintap_hidden(t: Tree, n: u32) -> bool { t.nodes[n.to_u64()].layer.hidden }
+
+/// What floats over the screen that is the box `n`, the lowest first.
+pub fn Tree.veintap_afloat(t: Tree, n: u32) -> Vec<u32> {
+    let id = t.nodes[n.to_u64()].id
+    [t.find(each.id) for each in t.floats if each.over == id]
+}
+
+/// Whether a box shows something itself, and does not only hold others.
+pub fn Tree.veintap_paints(t: Tree, n: u32) -> bool {
+    let i = n.to_u64()
+    let s = t.nodes[i].style
+    if s.bg.a > 0 || s.border > 0.0 || s.grain.a > 0 || t.nodes[i].shadow() > 0.0 || t.nodes[i].is_shaded() { return true }
+    match t.nodes[i].kind {
+        .Text => return !t.nodes[i].text.is_empty()
+        .Field | .Area | .Icon | .Image => return true
+        _ => {}
+    }
+    let id = t.nodes[i].id
+    if t.looks.get(id) is .Some(_) || t.outside.contains(n) { return true }
+    for each in t.spaces { if each.id == id { return true } }
+    for each in t.reels { if each.id == id { return true } }
+    for each in t.effects { if each.id == id { return true } }
+    for each in t.flurries { if each.id == id { return true } }
+    false
+}
+
+pub fn Ui.veintap_is_control<Msg>(ui: Ui<Msg>, n: u32) -> bool {
+    let i = n.to_u64()
+    ui.taps[i] is .Some(_) || ui.tree.nodes[i].drags || ui.tree.nodes[i].kind.edits()
+}
+
+/// What a box says, but not a password.
+pub fn Tree.veintap_text(t: Tree, n: u32) -> str {
+    let i = n.to_u64()
+    if t.nodes[i].secret() || t.nodes[i].meaning.value == 6.0 && t.nodes[i].kind is .Field { return t.nodes[i].hint.clone() }
+    if !(t.nodes[i].kind is .Icon) && !t.nodes[i].text.is_empty() { return t.nodes[i].text.clone() }
+    if !t.nodes[i].label.is_empty() { return t.nodes[i].label.clone() }
+    if t.nodes[i].kind.edits() { t.nodes[i].hint.clone() } else { "" }
+}
+
+priv fn own_rect(t: Tree, n: u32) -> Rect {
+    let (x, y) = t.origin(n)
+    let size = t.nodes[n.to_u64()].size
+    let own = Rect { x, y, w: size.w, h: size.h }
+    // A shape of `ui.draw` is a square around the drawing, of which only the drawing can be seen.
+    let up = t.nodes[n.to_u64()].parent
+    if t.nodes[n.to_u64()].kind is .Icon && up != NIL && t.nodes[up.to_u64()].kind is .Spot && t.nodes[up.to_u64()].parent != NIL { return own.intersect(own_rect(t, t.nodes[up.to_u64()].parent)) }
+    own
+}
+
+/// Where a box is in the window after the last frame, and the part of that which can be seen.
+pub fn Tree.veintap_rects(t: Tree, n: u32, parts: Parts) -> (Rect, Rect) {
+    let own = own_rect(t, n)
+    (t.outward(n, own, parts), t.outward(n, own.intersect(t.shown(n)), parts))
+}
+
+/// Whether a point of the window lies on what can be seen of a box, also where it is turned.
+pub fn Tree.veintap_meets(t: Tree, n: u32, x: f32, y: f32, parts: Parts) -> bool {
+    let (ix, iy) = t.local(n, x, y, parts)
+    own_rect(t, n).intersect(t.shown(n)).contains(ix, iy)
+}
+
+/// Draws an outline with the next frame, or takes it away.
+pub fn App.veintap_point<S, Msg>(mut app: App<S, Msg>, move pointed: Option<Pointed>) {
+    app.ui.veintap.pointed = move pointed
+    app.ui.veintap.has_moved = true
+    app.ui.repaint = true
+}
+
+priv const POINTED: Color = Color { r: 211, g: 19, b: 44, a: 255 }
+priv const POINTED_FONT: TextStyle = TextStyle { size: 12.0, color: Color { r: 255, g: 255, b: 255, a: 255 } }
+priv const POINTED_PAD: f32 = 6.0
+
+fn App.paint_pointed<S, Msg>(mut app: App<S, Msg>) {
+    let window = Rect { w: app.ui.window.w, h: app.ui.window.h }
+    if app.ui.veintap.has_moved { app.list.damage = window; app.ui.veintap.has_moved = false }
+    let .Some(pointed) = app.ui.veintap.pointed else { return }
+    app.list.cmds.push(.Clip { rect: window })
+    app.list.cmds.push(.Fill { rect: pointed.rect, color: POINTED.alpha(20), radius: 0.0, border: 1.0, border_color: POINTED })
+    let face = app.fonts.pick(POINTED_FONT)
+    let plate = Rect { x: pointed.x, y: pointed.y, w: face.width(pointed.label, POINTED_FONT.size) + POINTED_PAD * 2.0, h: pointed.high }
+    app.list.fill(plate, POINTED, 4.0)
+    let base = plate.y + std.f32.round((plate.h - face.line_height(POINTED_FONT.size)) * 0.5 + face.ascent * POINTED_FONT.size)
+    push_text(mut app.list, app.fonts, pointed.label, plate.x + POINTED_PAD, base, POINTED_FONT, POINTED_FONT.color)
+}
+"#
+
+/// An app's exports with the picker in them, or `.None` when they aren't as Flodd writes them.
+pub fn hooked(exports: str) -> Option<str> {
+    let text = exports.clone()
+    for (old, new) in [
+        ("struct Handle { host: flodd.embed.Host<State, Msg> }", "struct Handle { host: flodd.embed.Host<State, Msg>, veintap: veintap.flodd.Veintap }")
+        ("try_box_new(Handle { host })", "try_box_new(Handle { host, veintap: veintap.flodd.Veintap.of(veintap_files()) })")
+        ("h.host.event(kind,", "h.veintap.event(mut h.host, kind,")
+        ("h.host.frame(now,", "h.veintap.frame(mut h.host, now,")
+    ] {
+        if text.count(old) != 1 { return .None }
+        text = text.replace(old, new)
+    }
+    .Some(text)
+}
+
+/// The exports of Flodd's smallest app for another one, which can show everything.
+pub fn exports_for(hello: str, app: str) -> str {
+    hello.replace("namespace hello", "namespace $app").replace("flodd.Parts { ..flodd.Parts.none() }", "flodd.Parts { }")
+}

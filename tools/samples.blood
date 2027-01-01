@@ -28,6 +28,16 @@ fn sample(root: str, name: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process
         b.hemoui_sample()?
         return
     }
+    if name == "mayil" {
+        let b = Bench.new(root, name)?
+        b.mayil_sample(std.path.join(variable("VEINTAP_EXAMPLES_OUT", std.path.join(root, "dist/examples")), "mayil"))?
+        return
+    }
+    if name == "flodd" {
+        let b = Bench.new(root, name)?
+        b.flodd_sample()?
+        return
+    }
     build_sample(root, name, work_folder("examples")?, variable("VEINTAP_EXAMPLES_OUT", std.path.join(root, "dist/examples")))?
 }
 

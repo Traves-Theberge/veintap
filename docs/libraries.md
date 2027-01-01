@@ -70,10 +70,10 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [Vein](https://github.com/atresnjo/vein), by atresnjo | In progress | Picking works in [a real Mac app](../packages/native-vein/README.md). [What it lacks](https://github.com/Traves-Theberge/veintap/issues/27): a try on a phone, first of all. Written for Blood 0.0.26 |
 | [bone-native](https://github.com/tuancookiez-hub/bone-native) | Planned | |
 | [ZrowUI](https://github.com/StringNick/zrowui) | Tested | [How to add it](../packages/native-zrowui/README.md) to an app with a frame loop of its own. Every component but `camera_view`, which needs a camera. Apps that start with its `run` need [more](https://github.com/Traves-Theberge/veintap/issues/75). ZrowUI needs Blood 0.0.28 |
-| [Flodd](https://github.com/herox215/flodd) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/54) |
-| [Spectrin](https://github.com/emmachase/spectrin) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/55) |
+| [Flodd](https://github.com/herox215/flodd) | Tested | [How to add it](../packages/native-flodd/README.md). Every component, in our sample and without a window; the sample also in Chrome, by hand. Not yet tried in its desktop windows or on a phone. From Blood 0.0.26, because Flodd doesn't build with 0.0.25 |
+| [Spectrin](https://github.com/emmachase/spectrin) | Tested | [How to add it](../packages/native-spectrin/README.md). Every component, in our sample and in Spectrin's own gallery, without a window. Not tried in a real window yet. From Blood 0.0.26, Spectrin itself needs a small change, which the page names |
 | [HemoUI](https://github.com/bloodworksdev/hemoui) | Tested | [How to add it](../packages/native-hemoui/README.md). Every component, in our sample and in HemoUI's own demo. In the browser, as HemoUI has no window of its own yet. From Blood 0.0.26, because HemoUI doesn't build with 0.0.25 |
-| [Mayil](https://github.com/ChargingTrex/mayil) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/57) |
+| [Mayil](https://github.com/ChargingTrex/mayil) | Tested | [How to add it](../packages/native-mayil/README.md) to your loop, as Mayil has no windows or events of its own. Every function that draws, without a window and in the browser. An item of a bar, and most blocks of the island, lead to the whole bar or island |
 | [BloodKit](https://github.com/copey02/bloodkit) | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/58) |
 | [Serum](https://github.com/VM451/serum), by VM451 | Planned | [What it takes](https://github.com/Traves-Theberge/veintap/issues/59) |
 | [Hematite](https://github.com/Morphexe/hematite) | Planned | HTML and CSS for games |

@@ -1,0 +1,9 @@
+/// A small app with every component of Flodd. The tools put it among Flodd's examples as `veintap_sample`.
+Package {
+    name: "veintap_sample"
+    version: "0.4.0"
+    caps: []
+    test_caps: [.Fs]
+    deps: [Dep { name: "flodd" }]
+    ffi: Ffi { symbols: ["fl_*"] }
+}

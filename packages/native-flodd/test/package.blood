@@ -1,0 +1,13 @@
+/// Tests of the adapter with the sample, in Flodd's own host without a window.
+Package {
+    name: "veintap.flodd.test"
+    version: "0.4.0"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "flodd" }
+        Dep { name: "veintap.native" }
+        Dep { name: "veintap.flodd" }
+        Dep { name: "veintap.flodd.mark" }
+        Dep { name: "veintap_sample", allow_ffi: true }
+    ]
+}
