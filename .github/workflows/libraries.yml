@@ -38,11 +38,6 @@ jobs:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
         library: [ui_kit, serum, hero, bloodline, bloodmagic, hemocharts, bloodcn, totem, harmo, material, dracula, bloody, cosmospan, pulse, plasma, buk, ichor, nako, vein_ui, vein, oxy, bloodshad, bugs, shapes]
         exclude:
-          # Its own copy of `ui` doesn't build there: `ui.authority` and `ui` need each other.
-          - { blood: 0.0.26, library: vein }
-          - { blood: 0.0.27, library: vein }
-          - { blood: 0.0.28, library: vein }
-          - { blood: 0.0.29, library: vein }
           # They need `ui.InputMask` or `View.describe_label`, which came in 0.0.26.
           - { blood: 0.0.25, library: material }
           - { blood: 0.0.25, library: dracula }

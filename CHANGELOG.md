@@ -14,6 +14,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Changed
 
+- [Vein](https://github.com/jersco/vein), by jersco, is tested at its newest commit, which builds on Blood 0.0.25 to 0.0.29: 182 components, with those of `vein.bare`. The picker itself doesn't run in a Vein app yet.
 - VeinJs is tested at 0.15.4, on Blood 0.0.26, 0.0.27 and 0.0.28. On Blood 0.0.25 it is tested at 0.14.2, because 0.15.4 doesn't build there. Nor does it on 0.0.29.
 - `veintap`, `veintap.cli`, `veintap.index` and `veintap.term` have a README of their own.
 - The samples fit a phone: their columns, tables and labels follow the width of the window. The pages of HemoUI and ZrowUI do too.
@@ -24,6 +25,8 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 ### Fixed
 
 - What a dialog dims the page with leads to the dialog's call, in libraries that draw it beside the dialog under its key and `-dim`, as ichor does.
+- Everything that a component without a key draws leads to its call when Veintap has the library's source, also a second box without text and the hidden buttons for screen readers, as in jersco's Vein.
+- A component whose result is kept, as in `let s = hold(mut v, e, "go", ..)`, is found when a theme comes before its key.
 - On web pages, the toolbar can be clicked while a modal dialog of the page is open.
 - The outline of a round button is round when the button itself only holds the part that is painted.
 

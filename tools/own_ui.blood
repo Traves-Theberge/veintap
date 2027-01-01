@@ -28,7 +28,7 @@ fn OwnUi.fit(u: OwnUi, work: str) needs { std.sys.Fs } fails { Failed, std.sys.I
     for role in ["RadioButton", "Image", "Dialog", "Heading"] {
         if !u.has_line(" *$role,?$$")? { picker.push((" \\| \\.$role\\b", "")); picker.push(("(?m)^ *\\.$role => .*\\n", "")) }
     }
-    if !u.has("enum Glass") { picker.push((" \\|\\| !\\(s\\.glass is ui\\.Glass\\.Flat\\)", "")) }
+    if !u.has_line("(?:pub )?enum Glass\\b")? { picker.push((" \\|\\| !\\(s\\.glass is ui\\.Glass\\.Flat\\)", "")) }
     if !u.has("const MARK_CLICK_LABEL") { picker.push(("mark\\.extra != ui\\.engine\\.MARK_CLICK_LABEL", "true")) }
     if !u.has("    vibrancy: bool") { picker.push(("\\|\\| s\\.vibrancy ", "")) }
     if !u.has("    frost: f32") { picker.push(("\\|\\| s\\.frost > 0\\.0 ", "")) }

@@ -36,21 +36,28 @@ fn is_keyed_elsewhere(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> b
 }
 
 fn without_keyed(r: Resolver, d: ui.engine.Decl, node: u64, move sites: Vec<u32>) -> Vec<u32> {
-    let left: Vec<u32> = [site for site in sites if !is_keyed_elsewhere(r, d, node, site)]
+    let left: Vec<u32> = [site for site in sites if !is_keyed_elsewhere(r, d, node, site) || is_drawn_by(r, d, node, site)]
     if left.is_empty() { sites } else { left }
 }
 
-/// Whether the function `call` of a library draws, outside any block, a node with the key of `node`.
+/// Whether the function `call` of a library draws, outside any block, a node with the key of `node`, or one that is only numbered, as `node` is.
 fn surely_draws(library: Resolver, d: ui.engine.Decl, node: u64, call: str, depth: u64) -> bool {
     let hash = local_hash(parent_id(d, node), d.id[node])
+    let is_numbered = ordinal_of(hash) is .Some(_)
     for i in 0..library.index.sites.len() {
         let site = library.index.sites[i]
         if !site.library || !is_call_of(call, site.owner) || site.parent is .Some(_) { continue }
         if site.component {
             if depth < NESTING_MAX && surely_draws(library, d, node, site.call, depth + 1) { return true }
-        } else if site.kind is .Named && !site.key.is_empty() && key_hash(site.key) == hash && could_declare(site, d.kind[node]) { return true }
+        } else if (if site.kind is .Auto { is_numbered } else { site.kind is .Named && !site.key.is_empty() && key_hash(site.key) == hash }) && could_declare(site, d.kind[node]) { return true }
     }
     false
+}
+
+/// Whether the library's source shows that the component of `site` draws `node`.
+fn is_drawn_by(r: Resolver, d: ui.engine.Decl, node: u64, site: u32) -> bool {
+    let s = r.index.sites[site.to_u64()]
+    !r.library.is_empty() && s.component && surely_draws(r.library[0], d, node, s.call, 0)
 }
 
 fn is_written_in(library: Resolver, call: str) -> bool {
@@ -67,7 +74,7 @@ fn by_library(r: Resolver, d: ui.engine.Decl, node: u64, move sites: Vec<u32>) -
     let is_any = false
     for site in sites {
         let s = r.index.sites[site.to_u64()]
-        if s.component && surely_draws(r.library[0], d, node, s.call, 0) { is_any = true; left.push(site) } else if !s.component || !is_written_in(r.library[0], s.call) { left.push(site) }
+        if is_drawn_by(r, d, node, site) { is_any = true; left.push(site) } else if !s.component || !is_written_in(r.library[0], s.call) { left.push(site) }
     }
     if is_any { left } else { sites }
 }
@@ -248,7 +255,8 @@ fn guess(r: Resolver, d: ui.engine.Decl, at: u64, site: u32, node: u64) -> Optio
         let s = r.index.sites[one.site.to_u64()]
         if !could_declare(s, d.kind[child]) { continue }
         if shows_any(r, d, child, one.site) || holds_block(r, d, child, one.site) { likely.push(one.site); continue }
-        if elsewhere.contains(one.site) || (s.component && !s.key.is_empty() && is_seen_by_key(r, d, s.call)) { continue }
+        // A component may draw more than one node here, and its source tells.
+        if (elsewhere.contains(one.site) || (s.component && !s.key.is_empty() && is_seen_by_key(r, d, s.call))) && !is_drawn_by(r, d, child, one.site) { continue }
         possible.push(one.site)
     }
     likely = by_library(r, d, child, without_keyed(r, d, child, move likely))

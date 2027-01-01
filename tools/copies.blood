@@ -40,7 +40,7 @@ fn copied(name: str, is_newer: bool, version: str) -> Option<Copied> fails { Fai
         "oxy" => .Some(Copied { url: "https://github.com/mysbryce/oxy", revision: "99cca4ea03a394a5c1cd25d42b9535db0156aeac", members: ["pkg/oxy", "pkg/oxy/style", "pkg/oxy/native"], is_boxed: true, does_declare: is_newer })
         "totem" => .Some(Copied { url: "https://github.com/Traves-Theberge/blood-totem", revision: "ab1b8e6057cbd0cb7a63a5d65065c7c667940d3c", members: ["."] })
         "vein" => .Some(Copied {
-            url: "https://github.com/jersco/vein", revision: "35647d455bd61bfa4c6519c9ccde95b8cea2c347", members: ["pkg/**"], own_ui: "pkg/ui", is_boxed: true, is_core: true, does_declare: is_newer
+            url: "https://github.com/jersco/vein", revision: "7a1fb887340940219a6d4662147ea3f03fc6226d", members: ["pkg/**"], own_ui: "pkg/ui", is_boxed: true, is_core: true
             slow: "veintap.compat.vein.pages.tests.every component of Vein is named, wherever it is picked"
         })
         "vein_ui" => .Some(Copied {

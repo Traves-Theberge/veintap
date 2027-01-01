@@ -355,7 +355,9 @@ priv fn Walk.call(mut w: Walk, i: u64, from: u64) -> u64 {
         // One whose result is used, such as `measure(mut v, "text")`, need not draw at all.
         let next = given + 1
         let is_keyed = next < args.len() && (w.is_text(args[next]) || w.is_key_name(args[next]))
-        if is_keyed || w.draws(blocks) || w.is_statement(from) {
+        // A theme may come before the key: `let s = hold(mut v, e, "go", ..)`.
+        let is_themed = next + 1 < args.len() && args[next].to == args[next].from + 1 && w.is_word(args[next].from) && w.is_text(args[next + 1])
+        if is_keyed || is_themed || w.draws(blocks) || w.is_statement(from) {
             let texts = w.strings(args)
             let key: str = ""
             if is_keyed { key = w.literal(args[next]) ?? "" } else if !texts.is_empty() { key = texts[0].clone() }

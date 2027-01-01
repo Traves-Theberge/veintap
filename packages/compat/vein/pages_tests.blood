@@ -12,9 +12,11 @@ test "every component of Vein is named, wherever it is picked" {
                 if !entry.name.ends_with(".blood") { continue }
                 let text = std.sys.Fs.read_text("vendor/pkg/vein/${folder.name}/${entry.name}")?
                 // Only the files of those components, because all of Vein takes over a minute.
-                if text.contains("fn page_dots<") || text.contains("fn card_head<") || text.contains("fn move_buttons<") { library.push(("${folder.name}/${entry.name}", move text)) }
+                if text.contains("fn page_dots<") || text.contains("fn card_head<") || text.contains("fn move_buttons<") || text.contains("fn sheet_bar<") || text.contains("pub fn wheel<") || text.contains("pub fn hold<") { library.push(("${folder.name}/${entry.name}", move text)) }
             }
         }
+        // The actions for screen readers that `move_buttons` adds have only numbers.
+        library.push(("ui/spoken.blood", std.sys.Fs.read_text("vendor/pkg/ui/ext/spoken.blood")?))
         let j = veintap.compat.Judge.with_library(FILE, std.sys.Fs.read_text(FILE)?, library)
         let report = veintap.compat.Report {}
         for page in 0..veintap.compat.vein.pages.CALLS.len() {
@@ -22,7 +24,6 @@ test "every component of Vein is named, wherever it is picked" {
             let call = veintap.compat.vein.pages.CALLS[page]
             j.audit_call(w, mut report, call, "$call(mut v, ", "page_$page", 0)
         }
-        // The boxes of the first are drawn right on the page, with keys that Veintap can't read; the second draws in another tree.
-        std.test.assert_eq(report.text(), report.wrong_calls(), "vein.move_buttons")
+        std.test.assert_eq(report.text(), report.wrong_calls(), "")
     }
 }

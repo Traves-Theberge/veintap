@@ -45,7 +45,9 @@ priv fn ui_shape(method: view str) -> Option<Shape> {
     } else if one_of(method, ["item", "item_styled"]) {
         kind = .Indexed
         body = .Closed
-    } else if one_of(method, ["label", "label_styled", "action", "action_styled", "space"]) {
+    } else if one_of(method, ["label", "label_styled", "action", "action_styled", "space",
+        // An action for screen readers, in the `ui` of jersco's Vein.
+        "spoken_action"]) {
         kind = .Auto
         body = .Closed
     } else if one_of(method, [
