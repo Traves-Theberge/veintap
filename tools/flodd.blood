@@ -1,0 +1,51 @@
+/// Flodd is pure Blood. A development copy of it gives each box the number of its call, so the adapter comes with a program that changes one.
+namespace tools
+
+const FLODD: str = "packages/native-flodd"
+/// Where Flodd's tools expect an app, and what its package is called.
+const FLODD_SAMPLE: str = "examples/veintap_sample"
+
+/// Makes a workspace as Flodd's own, with a changed copy of its core and the sample as one of its examples.
+fn Bench.prepare_flodd(mut b: Bench) -> str needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library("https://github.com/herox215/flodd", "6d9960897057526ff34ab08edc7bc6511d6e4b7f")?
+    b.packages(["veintap", "index", "term", "native-core"])?
+    let _ = sync(std.path.join(b.root, FLODD), b.at(FLODD), ["package.lock", "/app"])?
+    let _ = sync(std.path.join(from, "packages/flodd"), b.at("packages/flodd"), ["*_tests.blood", "package.lock"], .All)?
+    let _ = sync(std.path.join(b.root, "$FLODD/app"), b.at(FLODD_SAMPLE), ["package.lock"], .All)?
+    for folder in ["examples/hello", "assets"] { std.sys.Fs.make_dir_all(b.at(folder))? }
+    for file in ["examples/hello/embed.blood", "assets/WorkSans.fonts", "assets/valley.jpg"] { let _ = std.sys.Fs.copy_file(std.path.join(from, file), b.at(file))? }
+    // An effect is a program that Flodd's tools make, so the sample borrows those of an example.
+    for name in ["glow", "water", "heart"] { write(b.at("$FLODD_SAMPLE/$name.blood"), first(std.sys.Fs.read_text(std.path.join(from, "examples/effects/$name.blood"))?, "namespace effects", "namespace veintap_sample") ?? fail Failed { message: "$name.blood has changed" })? }
+    for part in ["mark", "marker"] { b.members.push("$FLODD/$part") }
+    b.start()?
+    b.blood(["run", "$FLODD/marker", "--", ".", "veintap_sample", "$FLODD/app/"])?
+    // The rest doesn't build before that.
+    for more in ["$FLODD/adapter", "$FLODD/test", "packages/flodd", FLODD_SAMPLE] { b.members.push(more.clone()) }
+    b.start()?
+    from
+}
+
+fn Bench.flodd(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let _ = b.prepare_flodd()?
+    b.blood(["test", "$FLODD/mark"])?
+    b.blood(["test", FLODD_SAMPLE])?
+    b.test(["$FLODD/mark", "$FLODD/marker", "$FLODD/adapter", "$FLODD/test"], options)?
+}
+
+/// What the page of the sample asks of a browser, in the words of Flodd's tools. Without a word it would have all, and need C for its scanner.
+const FLODD_DEVICE: str = "fetch view own call clip back space surfaces shade effect samples looks behind sets tables states contrast"
+
+/// Builds the sample as a page, with Flodd's own tool for that. The tool can load native code, so it runs in a sandbox.
+fn Bench.flodd_sample(mut b: Bench) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.prepare_flodd()?
+    let _ = sync(std.path.join(from, "packages/command"), b.at("packages/command"), ["*_tests.blood", "package.lock"], .All)?
+    for folder in ["platform/web", "platform/gpu"] { let _ = sync(std.path.join(from, folder), b.at(folder), ["*.c", "*.m", "*.h", "*.sh", "tests"], .All)? }
+    b.members.push("packages/command")
+    b.start()?
+    b.boxed_blood(["build", FLODD_SAMPLE.clone(), "--dev", "--symbols", "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "-o", "page.wasm"])?
+    step(boxed(b.work, std.path.join(variable("HOME", ""), ".cache/blood"), ["env", "DEV=1", "DEVICE=$FLODD_DEVICE", "blood", "run", "packages/command", "--", "tool", "page", "veintap_sample", "page.wasm", "page/"])?, b.work)?
+    let page = std.sys.Fs.read_text(b.at("page/index.html"))?
+    write(b.at("page/index.html"), first(page, "</body>", "<script src=\"keys.js\"></script>\n</body>") ?? fail Failed { message: "the page has no </body>" })?
+    let _ = std.sys.Fs.copy_file(b.at("$FLODD/web/keys.js"), b.at("page/keys.js"))?
+    let _ = sync(b.at("page"), std.path.join(variable("VEINTAP_EXAMPLES_OUT", std.path.join(b.root, "dist/examples")), "flodd"), [])?
+}

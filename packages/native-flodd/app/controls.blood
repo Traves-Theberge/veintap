@@ -1,0 +1,63 @@
+/// The pages with buttons and fields.
+namespace veintap_sample
+
+fn buttons(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    taps(s, th, mut ui)
+    ui.wrap(flodd.Style { w: .Fill, gap: 8.0 }) { mut ui =>
+        ui.button("Save", th, .Tap)
+        ui.tonal_button("Copy", th, .Tap)
+        ui.outlined_button("Share", th, .Tap)
+        ui.text_button("Cancel", th, .Tap)
+        ui.disabled_button("Send", th)
+    }
+    ui.row(flodd.Style { w: .Fill, gap: 12.0, cross: .Center }) { mut ui =>
+        ui.label("Settings")
+        ui.icon_button(flodd.icons.SETTINGS, th.text, .Tap)
+        ui.label("Bold")
+        ui.radio(s.on, th, .On)
+        ui.radio_mark(!s.on, th)
+        ui.label("Dark")
+        ui.switch(s.on, th, .On)
+        ui.label("Bread")
+        ui.checkbox(s.on, th, .On)
+        ui.badge(3, th)
+        ui.label("Loading")
+        ui.spinner(th)
+        ui.mark(24.0, th)
+    }
+    ui.chip("Fresh", s.on, th, .On)
+    ui.row(flodd.Style { w: .Fill, gap: 4.0 }) { mut ui =>
+        ui.segment("Day", s.on, th, .On)
+        ui.segment("Week", !s.on, th, .On)
+    }
+    ui.label("Volume")
+    ui.slider(s.level, th) { v => Msg.Level(v) }
+    ui.range_slider(s.low, s.level, ("From", "To"), th) { low, high => Msg.Range(low, high) }
+    ui.progress(s.level, th)
+    ui.steps(["Cart", "Address", "Pay"], s.at, th) { i => Msg.At(i) }
+    ui.dots(3, s.at, th)
+    ui.label("Steer")
+    ui.stick(s.lean, 96.0, th) { lean => Msg.Lean(lean) }
+    ui.trigger(flodd.Style { bg: th.accent, radius: 8.0, pad: flodd.Insets.all(12.0) }, .Tap) { mut ui => ui.text("Fire", flodd.TextStyle { color: th.on_accent }) }
+    ui.tip("About this", th) { mut ui => ui.text("Rest the mouse here", th.body()) }
+    ui.hoverable(flodd.Style { }, { _ => .Nothing }) { mut ui =>
+        ui.text("Ada", th.body())
+        ui.float(s.on, flodd.Style { bg: th.surface, border: 1.0, border_color: th.line, pad: flodd.Insets.all(8.0) }) { mut ui => ui.text("Born in 1815", th.note()) }
+    }
+    ui.box(flodd.Style { h: .Px(60.0) })
+    ui.stack(flodd.Style { w: .Fill, h: .Px(90.0) }) { mut ui =>
+        ui.corner(8.0) { mut ui => ui.fab(flodd.icons.ADD, "New", th, .Tap) }
+    }
+}
+
+fn fields(th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    ui.field("Bare", "Bare hint", th.body(), flodd.Style { w: .Fill }) { _ => .Name }
+    ui.text_field("Ada", "Name", th) { _ => .Name }
+    ui.entry(.Password)
+    ui.text_field("hunter2", "Password", th) { _ => .Name }
+    ui.checked_field("ada", "Mail", "The @ is missing.", th) { _ => .Name }
+    ui.search_field("land", "Country", "Clear", th) { _ => .Name }
+    ui.suggestions(["Finland", "Iceland"], th) { i => Msg.At(i) }
+    ui.area("One line", "Bare area", th.body(), flodd.Style { w: .Fill }, 2, 4) { _ => .Name }
+    ui.text_area("A longer text", "Note", th, 3, 6) { _ => .Name }
+}

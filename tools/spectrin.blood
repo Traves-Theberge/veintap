@@ -1,0 +1,72 @@
+/// spectrin draws with the system's own graphics. Its core is pure Blood and runs without a window, so that is what the tests use.
+namespace tools
+
+const SPECTRIN: str = "packages/native-spectrin"
+const SPECTRIN_SAMPLE: str = "packages/native-spectrin/app/app.blood"
+/// Every package that a window needs, only to check that an app with one takes the picker.
+const SPECTRIN_REST: [str; 13] = ["bus", "cocoa", "com", "coretext", "d3d12", "drive", "dwrite", "freetype", "metal", "run", "vulkan", "wayland", "win"]
+/// Lets the tests of the gallery turn to a page and open what floats there, which its own fields don't let them do.
+const SPECTRIN_GALLERY: str = """
+namespace gallery
+
+pub fn app_at(page: u64, open: str) -> App {
+    let app = App { page }
+    app.floating.popover = open == "popover"
+    app.floating.dialog = open == "dialog"
+    app.floating.sheet = open == "sheet"
+    app.floating.asking = open == "confirm"
+    app
+}
+"""
+
+fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library("https://github.com/emmachase/spectrin", "82580b07bd9f134d8cc1717c155604e79dd97305")?
+    b.packages(["index", "term", "native-core"])?
+    let _ = sync(std.path.join(b.root, SPECTRIN), b.at(SPECTRIN), ["package.lock"])?
+    let _ = sync(std.path.join(from, "core"), b.at("library/core"), ["*_tests.blood"], .All)?
+    for part in SPECTRIN_REST { let _ = sync(std.path.join(from, part), b.at("library/$part"), ["*_tests.blood", "/sample", "/pictures", "/pretend"], .All)? }
+    let _ = sync(std.path.join(from, "examples/gallery"), b.at("library/gallery"), ["/dev"], .All)?
+    // Blood 0.0.26 lends a value on as `mut` only when its type says that it can be stored.
+    edit(b.at("library/core/src/ui.blood"), [("(?m)^pub fn Ui\\.state<T: bind\\.Pack>", "pub fn Ui.state<T: bind.Pack + std.Storable>")])?
+    // Newer versions copy a number without this.
+    if variable("BLOOD_VERSION", "") != "0.0.25" {
+        edit(b.at("library/dwrite/src/choose.blood"), [("return number\\.to_owned\\(\\)", "return number.clone()")])?
+        edit(b.at("library/dwrite/src/shape.blood"), [("font\\.to_owned\\(\\)", "font.clone()")])?
+    }
+    // The gallery without its window.
+    edit(b.at("library/gallery/package.blood"), [("(?m)^    entry:.*\\n", ""), (", Dep \\{ name: \"spectrin\\.run\", allow_ffi: true \\}", ", Dep { name: \"veintap.spectrin\" }"), ("(?m)^    ffi:.*\\n", "")])?
+    edit(b.at("library/gallery/src/main.blood"), [("(?m)^pub fn main\\(\\)[\\s\\S]*", "")])?
+    write(b.at("library/gallery/src/app_at.blood"), "$SPECTRIN_GALLERY\n")?
+    for part in ["adapter", "marker", "app", "window"] { b.members.push("$SPECTRIN/$part") }
+    for part in ["core", "gallery"] { b.members.push("library/$part") }
+    for part in SPECTRIN_REST { b.members.push("library/$part") }
+    // Locations are looked up in the files as they were written, so the tests have those.
+    let app = "$SPECTRIN/app"
+    let written = std.path.join(b.root, SPECTRIN_SAMPLE)
+    write(b.at("$app/source.blood"), "namespace veintap.spectrin.app\npub const PATH: str = \"$SPECTRIN_SAMPLE\"\npub const SOURCE: str = r########\"${std.sys.Fs.read_text(written)?}\"########\n")?
+    let pages: Vec<str> = []
+    for entry in std.sys.Fs.list(std.path.join(from, "examples/gallery/src"))? { if entry.name.ends_with(".blood") && std.sys.Fs.read_text(std.path.join(from, "examples/gallery/src/${entry.name}"))?.contains("sp.Ui") { pages.push(entry.name.clone()) } }
+    pages.sort()
+    write(b.at("$app/gallery_sources.blood"), embedded("veintap.spectrin.gallery.sources", b.at("library/gallery/src"), pages)?)?
+    b.start()?
+    b.blood(["pkg", "fetch"])?
+    b.blood(["check", "$SPECTRIN/adapter", "$SPECTRIN/marker"])?
+    b.blood(["lint", "$SPECTRIN/adapter", "$SPECTRIN/marker"])?
+    b.blood(["test", "$SPECTRIN/adapter"])?
+    b.number_spectrin([(SPECTRIN_SAMPLE, SPECTRIN_SAMPLE)])?
+    let gallery: Vec<(str, str)> = []
+    for page in pages { gallery.push((page.clone(), "library/gallery/src/$page")) }
+    b.number_spectrin(gallery)?
+    b.blood(["check", app.clone(), "$SPECTRIN/window"])?
+    let command: Vec<str> = ["test", app]
+    for option in options { command.push(option.clone()) }
+    b.blood(command)?
+}
+
+/// Puts the numbered copy of these files in their place: the name to show, and the file.
+fn Bench.number_spectrin(b: Bench, files: [(str, str)]) needs { std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let command: Vec<str> = ["run", "$SPECTRIN/marker", "--"]
+    for file in files { command.push(file.0.clone()); command.push(file.1.clone()); command.push("${file.1}.new") }
+    b.blood(command)?
+    for file in files { std.sys.Fs.rename(b.at("${file.1}.new"), b.at(file.1))? }
+}

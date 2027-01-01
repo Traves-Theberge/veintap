@@ -24,7 +24,10 @@ fn native(root: str, name: str, options: [str]) needs { std.sys.Clock, std.sys.E
         "zrowui-check" => b.zrowui_check()?
         "zrowui-window" => b.zrowui_window()?
         "hemoui" => b.hemoui(options)?
-        _ => fail Failed { message: "no adapter named $name: hemlock, bloodcell, ichor, blood-native, vein, zrowui or hemoui" }
+        "spectrin" => b.spectrin(options)?
+        "mayil" => b.mayil(options)?
+        "flodd" => b.flodd(options)?
+        _ => fail Failed { message: "no adapter named $name: hemlock, bloodcell, ichor, blood-native, vein, zrowui, hemoui, spectrin, mayil or flodd" }
     }
 }
 

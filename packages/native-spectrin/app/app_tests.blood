@@ -1,0 +1,213 @@
+namespace veintap.spectrin.app.tests
+
+const WIDE_PX: f32 = 1000.0
+/// High enough for the whole page, so that nothing has to be scrolled to.
+const TALL_PX: f32 = 4200.0
+const LOW_PX: f32 = 500.0
+const TIP_SECS: f64 = 1.0
+/// A part is covered when others lie on all of it: a row by what is in it, or the page by the shade of a dialog. The up arrow leads to the first kind.
+const COUNTS: str = "4448 shown, 3407 picked, 1041 covered"
+
+fn page(mut s: veintap.spectrin.app.State, mut ui: sp.Ui) { veintap.spectrin.app.view(mut s, mut ui) }
+
+fn open(height: f32, mut s: veintap.spectrin.app.State) -> veintap.spectrin.desk.Desk {
+    s = veintap.spectrin.app.State {}
+    let d = veintap.spectrin.desk.Desk.open([veintap.spectrin.File { name: veintap.spectrin.app.PATH, text: veintap.spectrin.app.SOURCE }], WIDE_PX, height)
+    s.photo = d.ui.images.add(1, 1, [255u8, 0, 0, 255])
+    run(mut d, mut s)
+    d
+}
+
+fn click(mut d: veintap.spectrin.desk.Desk, mut s: veintap.spectrin.app.State, label: str, button: sp.MouseButton = .Left) needs { std.test.Asserts } {
+    let at = d.at(label)
+    std.test.assert_eq("$label shows", at.x > 0.0, true)
+    d.click(at, button) { ui => page(mut s, mut ui) }
+}
+
+fn point(mut d: veintap.spectrin.desk.Desk, mut s: veintap.spectrin.app.State, label: str) { let at = d.at(label); d.move_to(at) { ui => page(mut s, mut ui) } }
+fn toggle(mut d: veintap.spectrin.desk.Desk, mut s: veintap.spectrin.app.State) { d.toggle() { ui => page(mut s, mut ui) } }
+fn key(mut d: veintap.spectrin.desk.Desk, mut s: veintap.spectrin.app.State, key: sp.Key) { d.key(key, sp.Mods {}) { ui => page(mut s, mut ui) } }
+fn run(mut d: veintap.spectrin.desk.Desk, mut s: veintap.spectrin.app.State) { d.send([]) { ui => page(mut s, mut ui) } }
+fn wait(mut d: veintap.spectrin.desk.Desk, mut s: veintap.spectrin.app.State) { d.wait(TIP_SECS) { ui => page(mut s, mut ui) } }
+
+/// Where the sample has these words, found without Veintap.
+fn line_of(words: str) -> str {
+    let lines = veintap.spectrin.app.SOURCE.lines()
+    for i in 0..lines.len() { if lines[i].contains(words) { return "${veintap.spectrin.app.PATH}:${i + 1}:" } }
+    "no line has $words"
+}
+
+/// Opens what the page doesn't show by itself.
+fn uncover(mut d: veintap.spectrin.desk.Desk, mut s: veintap.spectrin.app.State, name: str) needs { std.test.Asserts } {
+    match name {
+        "popover" | "menu" | "dialog" | "sheet" | "confirm" => { s.open = name.clone(); run(mut d, mut s) }
+        "toast" => click(mut d, mut s, "Archive")
+        "tip" => { point(mut d, mut s, "Point at me"); wait(mut d, mut s) }
+        "actions" => { click(mut d, mut s, "Actions"); point(mut d, mut s, "Recent"); wait(mut d, mut s) }
+        "bar" => click(mut d, mut s, "File")
+        "right" => click(mut d, mut s, "Right-click here", .Right)
+        "combo" => click(mut d, mut s, veintap.spectrin.app.KINDS[2])
+        "combo_search" => click(mut d, mut s, veintap.spectrin.app.KINDS[1])
+        "suggest" => { click(mut d, mut s, "Type a city"); d.send([sp.Event.KeyDown { key: .B, mods: sp.Mods {}, repeat: false }, sp.Event.Text("B")]) { ui => page(mut s, mut ui) } }
+        "fold" => click(mut d, mut s, "More")
+        _ => {}
+    }
+}
+
+const STATES: [str; 15] = ["the page", "popover", "menu", "dialog", "sheet", "confirm", "toast", "tip", "actions", "bar", "right", "combo", "combo_search", "suggest", "fold"]
+
+test "every component can be picked, on the page and over it" {
+    let seen: Set<str> = Set.new()
+    let shown: u64 = 0
+    let picked: u64 = 0
+    let covered: u64 = 0
+    for name in STATES {
+        let s = veintap.spectrin.app.State {}
+        let d = open(TALL_PX, mut s)
+        uncover(mut d, mut s, name)
+        let before = d.shot()
+        toggle(mut d, mut s)
+        std.test.assert_eq("$name: on", d.veintap.picker.is_active, true)
+        // What is open stays open.
+        let shot = d.shot()
+        std.test.assert_eq("$name: parts", shot.items.len(), before.items.len())
+        let survey = d.survey()
+        std.test.assert_eq("$name: missed", survey.missed, [])
+        std.test.assert_eq("$name: without a place", survey.picked - survey.known, 0)
+        shown += survey.seen
+        picked += survey.picked
+        covered += survey.covered.len()
+        for i in 0..shot.items.len() {
+            if shot.visible(i) is .None { continue }
+            for site in shot.items[i].sites { let _ = seen.insert(d.veintap.picker.source.index.sites[site.to_u64()].call.clone()) }
+        }
+    }
+    let absent: Vec<str> = []
+    for name in veintap.spectrin.DRAWS { if name != "each" && !seen.contains("ui.$name") { absent.push(name.clone()) } }
+    for name in ["bar", "panel", "basics", "buttons", "choices", "amounts", "fields", "lists", "trees", "pages", "floating", "above"] { if !seen.contains(name) { absent.push(name.clone()) } }
+    std.test.assert_eq("not on the screen", absent, [])
+    let counts = "$shown shown, $picked picked, $covered covered"
+    std.test.assert_eq(counts, counts == COUNTS, true)
+}
+
+test "a click copies the line that made a part, and the app doesn't hear it" {
+    let s = veintap.spectrin.app.State {}
+    let d = open(TALL_PX, mut s)
+    for (label, words) in [
+        ("Blood bank", "\"Blood bank\""), ("Donate", "\"Donate\""), ("With a text", "\"With a text\""), ("Send me news", "\"Send me news\""), ("On a card", "\"On a card\"")
+        ("Unit 2", "\"Unit $$i\""), ("Room 1", "\"Room 1\""), ("Lucy", "mut s.name, titled"), ("Drink water", "\"Drink water\""), ("Archive", "\"Archive\"")
+    ] {
+        toggle(mut d, mut s)
+        click(mut d, mut s, label)
+        std.test.assert_eq("$label should be at ${line_of(words)}\n${d.copied}", d.copied.lines()[0].contains(line_of(words)), true)
+        std.test.assert_eq("off after $label", d.veintap.picker.is_active, false)
+    }
+    std.test.assert_eq("presses", s.presses, 0)
+    // Without the picker, the same click is the app's.
+    click(mut d, mut s, "Donate")
+    std.test.assert_eq("presses", s.presses, 1)
+}
+
+/// These draw other parts over all of themselves, so a click finds one of those.
+test "a click on a component that its own parts cover still leads to its line" {
+    for tag in ["button_group", "stepper", "progress", "progress_busy", "splitter", "tabs", "tabs_of"] {
+        let s = veintap.spectrin.app.State {}
+        let d = open(TALL_PX, mut s)
+        let shot = d.shot()
+        let place: Option<veintap.native.Rect> = .None
+        for i in 0..shot.items.len() { if shot.items[i].tag == tag && place is .None { place = shot.visible(i) } }
+        let r = place ?? veintap.native.Rect.zero()
+        std.test.assert_eq("$tag shows", r.w > 0.0, true)
+        toggle(mut d, mut s)
+        d.click(sp.vec2(r.x + r.w / 2.0, r.y + r.h / 2.0), .Left) { ui => page(mut s, mut ui) }
+        let line = line_of("ui.$tag")
+        std.test.assert_eq("$tag should be at $line\n${d.copied}", d.copied.contains(line), true)
+    }
+}
+
+test "what floats is picked while it is open" {
+    for (name, label, words) in [
+        ("actions", "Discard", "\"Discard\""), ("actions", "Unit 7", "\"Unit 7\""), ("bar", "New unit", "\"New unit\""), ("right", "Paste", "\"Paste\""), ("popover", "Only fresh ones", "\"Only fresh ones\"")
+        ("dialog", "Who is it?", "\"Who is it?\""), ("sheet", "From the side", "\"From the side\""), ("confirm", "This can't be undone.", "ui.confirm("), ("toast", "Archived", "ui.toast(")
+        ("tip", "A tip, after a moment", "ui.tip("), ("combo", "O negative", "ui.combo("), ("suggest", "Berlin", "ui.suggest(")
+    ] {
+        let s = veintap.spectrin.app.State {}
+        let d = open(TALL_PX, mut s)
+        uncover(mut d, mut s, name)
+        let presses = s.presses
+        toggle(mut d, mut s)
+        click(mut d, mut s, label)
+        std.test.assert_eq("$label should be at ${line_of(words)}\n${d.copied}", d.copied.lines()[0].contains(line_of(words)), true)
+        std.test.assert_eq("$label: presses", s.presses, presses)
+    }
+}
+
+test "a password isn't copied" {
+    let s = veintap.spectrin.app.State {}
+    let d = open(TALL_PX, mut s)
+    let shot = d.shot()
+    for item in shot.items { std.test.assert_eq(item.tag, item.label.contains("garlic"), false) }
+}
+
+test "keys go from part to part, and the app doesn't hear them" {
+    let s = veintap.spectrin.app.State {}
+    let d = open(TALL_PX, mut s)
+    click(mut d, mut s, "Lucy")
+    toggle(mut d, mut s)
+    point(mut d, mut s, "On a card")
+    key(mut d, mut s, .Up)
+    d.send([sp.Event.KeyDown { key: .X, mods: sp.Mods {}, repeat: false }, sp.Event.Text("x")]) { ui => page(mut s, mut ui) }
+    key(mut d, mut s, .Enter)
+    std.test.assert_eq("around the text\n${d.copied}", d.copied.starts_with("[<card") && d.copied.contains(line_of("ui.card {")), true)
+    toggle(mut d, mut s)
+    std.test.assert_eq("on", d.veintap.picker.is_active, true)
+    key(mut d, mut s, .Escape)
+    std.test.assert_eq("off", d.veintap.picker.is_active, false)
+    // The field has kept the focus.
+    d.send([sp.Event.Text("y")]) { ui => page(mut s, mut ui) }
+    std.test.assert_eq("no x", d.place_of("Lucyx") is .None && d.shot().items.len() > 0, true)
+    let is_typed = false
+    for item in d.shot().items { if item.label.contains("y") && item.label.len() == 5 && item.label.contains("Luc") { is_typed = true } }
+    std.test.assert_eq("y is typed", is_typed, true)
+}
+
+/// Where the outline is, from the window's own tree.
+fn outline(d: veintap.spectrin.desk.Desk) -> Option<sp.Rect> {
+    for node in d.ui.nodes { if node.style.key == "outline" { return .Some(d.ui.kept[node.kept].shown) } }
+    .None
+}
+
+test "the outline has the place of its part, also after scrolling" {
+    let s = veintap.spectrin.app.State {}
+    let d = open(LOW_PX, mut s)
+    toggle(mut d, mut s)
+    let places: Set<i64> = Set.new()
+    for dy in [0.0f32, 60.0, 90.0, -40.0] {
+        let at = sp.vec2(500.0, 300.0)
+        if dy != 0.0 { d.send([sp.Event.Wheel { at, dx: 0.0, dy, precise: false, mods: sp.Mods {} }]) { ui => page(mut s, mut ui) }; wait(mut d, mut s) }
+        point(mut d, mut s, "On a card")
+        let want = d.place_of("On a card") ?? veintap.native.Rect.zero()
+        let got = outline(d) ?? sp.Rect {}
+        let _ = places.insert(want.y.to_i64())
+        std.test.assert_eq("the outline after $dy at ${got.y} for ${want.y}", veintap.native.Rect { x: got.x, y: got.y, w: got.w, h: got.h }, want)
+    }
+    std.test.assert_eq("the page scrolls", places.len(), 4)
+}
+
+fn askew(mut ui: sp.Ui) {
+    ui.block(label: "small", place: .Absolute, left: 100.0, top: 100.0, w: .Px(100.0), h: .Px(100.0), scale: 0.5, bg: sp.WHITE)
+    ui.stack(place: .Absolute, left: 300.0, top: 100.0, w: .Px(100.0), h: .Px(20.0), rotate: 0.25, bg: sp.WHITE) { ui => ui.block(label: "turned", w: .Px(40.0), h: .Px(20.0), bg: sp.BLACK) }
+}
+
+fn is_near(got: Option<veintap.native.Rect>, want: veintap.native.Rect) -> bool {
+    let .Some(r) = got else { return false }
+    (r.x - want.x).abs() < 0.5 && (r.y - want.y).abs() < 0.5 && (r.w - want.w).abs() < 0.5 && (r.h - want.h).abs() < 0.5
+}
+
+test "what is scaled or turned has the place that it is painted at" {
+    let d = veintap.spectrin.desk.Desk.open([], 600.0, 400.0)
+    d.send([]) { ui => askew(mut ui) }
+    std.test.assert_eq("half as big", is_near(d.place_of("small"), veintap.native.Rect { x: 125.0, y: 125.0, w: 50.0, h: 50.0 }), true)
+    // A quarter of a turn around the middle of what it is in, 350 and 110.
+    std.test.assert_eq("on its side", is_near(d.place_of("turned"), veintap.native.Rect { x: 340.0, y: 60.0, w: 20.0, h: 40.0 }), true)
+}

@@ -1,0 +1,59 @@
+/// What lies over a page, and the page with the look of a phone.
+namespace veintap_sample
+
+fn over(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    ui.dialog(s.over is .Dialog, th, .Over(.Nothing)) { mut ui =>
+        ui.heading("Delete it?", th.heading())
+        ui.button("Delete", th, .Over(.Nothing))
+    }
+    ui.sheet(s.over is .Sheet, th, .Over(.Nothing)) { mut ui => ui.text("From below", th.body()) }
+    ui.drawer(s.over is .Drawer, th, .Over(.Nothing)) { mut ui => ui.text("From the side", th.body()) }
+    ui.menu(s.over is .Menu, th, .Over(.Nothing)) { mut ui =>
+        ui.menu_choice("By name", true, th, .Over(.Nothing))
+        ui.menu_item("Archive", .Some(flodd.icons.DOWNLOAD), th, .Over(.Nothing))
+    }
+    ui.snackbar(s.over is .Message, "Archived", 0.0, th) { mut ui => ui.snackbar_action("Undo", th, .Over(.Nothing)) }
+    ui.dialog(s.over is .Day, th, .Over(.Nothing)) { mut ui => ui.date_picker(s.dates, flodd.DateWords.english(), th) { step => Msg.Day(step) } }
+    ui.dialog(s.over is .Time, th, .Over(.Nothing)) { mut ui => ui.time_picker(s.time, 5, "Hour", "Minute", th) { time => Msg.Time(time) } }
+    ui.dialog(s.over is .HalfTime, th, .Over(.Nothing)) { mut ui => ui.time_picker_12(s.time, 5, "Hour", "Minute", th) { time => Msg.Time(time) } }
+    let look = flodd.Kit.apple(false)
+    look.dialog(mut ui, s.over is .KitDialog, "Leave the group?", "The others see it.", .Over(.Nothing)) { mut ui => look.answer(mut ui, "Leave", true, .Over(.Nothing)) }
+    look.sheet(mut ui, s.over is .KitSheet, .Over(.Nothing)) { mut ui => ui.text("A sheet with a look", th.body()) }
+}
+
+fn kit(s: State, mut ui: flodd.Ui<Msg>) {
+    let look = flodd.Kit.material(false)
+    look.app_bar(mut ui, "Kit bar", .Some(.Nothing)) { mut ui => ui.text("Edit", look.th.body()) }
+    look.heading(mut ui, "Messages")
+    look.group(mut ui) { mut ui =>
+        look.tile(mut ui, flodd.Tile { title: "Account", detail: "Name and picture", icon: .Some(flodd.icons.EDIT) }, .Tap) { mut ui => ui.icon(flodd.icons.CHEVRON_RIGHT, 22.0, look.th.muted) }
+        look.divider(mut ui)
+        look.switch_row(mut ui, "Sounds", s.on, .On)
+        look.choice(mut ui, "Large", s.on, .On)
+    }
+    look.card(mut ui) { mut ui =>
+        look.button(mut ui, "Continue", .Tap)
+        look.tonal_button(mut ui, "Text size", .Tap)
+        look.outlined_button(mut ui, "Leave", .Tap)
+        look.text_button(mut ui, "Not now", .Tap)
+        look.disabled_button(mut ui, "Send")
+        look.fab(mut ui, flodd.icons.ADD, "New", .Tap)
+    }
+    ui.row(flodd.Style { gap: 12.0, cross: .Center }) { mut ui =>
+        ui.label("Alarm")
+        look.switch(mut ui, s.on, .On)
+        ui.label("Bought")
+        look.checkbox(mut ui, s.on, .On)
+        ui.label("Loading")
+        look.spinner(mut ui)
+        look.chip(mut ui, "Fresh", s.on, .On)
+    }
+    look.segments(mut ui, ["Day", "Week"], s.at % 2) { i => Msg.At(i) }
+    look.tabs(mut ui, ["Files", "People"], s.at % 2) { i => Msg.At(i) }
+    ui.label("Volume")
+    look.slider(mut ui, s.level) { v => Msg.Level(v) }
+    look.progress(mut ui, s.level)
+    look.text_field(mut ui, "Ada", "Name") { _ => .Name }
+    look.nav_bar(mut ui, stops(), s.at % 2) { i => Msg.At(i) }
+    ui.stack(flodd.Style { w: .Fill, h: .Px(200.0) }) { mut ui => look.page(mut ui, "Kit page", .None) { mut ui => ui.text("On the page", look.th.body()) } }
+}

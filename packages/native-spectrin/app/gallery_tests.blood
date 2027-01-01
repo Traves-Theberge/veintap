@@ -1,0 +1,56 @@
+/// The library's own gallery, without its window.
+namespace veintap.spectrin.gallery.tests
+
+const WIDE_PX: f32 = 1080.0
+const TALL_PX: f32 = 3000.0
+const OVERLAYS: u64 = 3
+const PAGES: u64 = 8
+const COUNTS: str = "1086 shown, 873 picked, 213 covered, 38 texts at their line"
+
+fn files() -> Vec<veintap.spectrin.File> { [veintap.spectrin.File { name: file.0.clone(), text: file.1.clone() } for file in veintap.spectrin.gallery.sources.FILES] }
+
+/// Every line of the gallery that has this text, found without Veintap.
+fn written_at(words: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for file in veintap.spectrin.gallery.sources.FILES {
+        let lines = file.1.lines()
+        for i in 0..lines.len() { if lines[i].contains(words) { out.push("${file.0}:${i + 1}") } }
+    }
+    out
+}
+
+test "every part that shows in the gallery is picked, or lies under another" {
+    let seen: u64 = 0
+    let picked: u64 = 0
+    let covered: u64 = 0
+    let checked: u64 = 0
+    let missed: Vec<str> = []
+    let wrong: Vec<str> = []
+    let states: Vec<(u64, str)> = [(page, "") for page in 0..PAGES]
+    for open in ["popover", "dialog", "sheet", "confirm"] { states.push((OVERLAYS, open.clone())) }
+    for (page, open) in states {
+        let app = gallery.app_at(page, open)
+        let d = veintap.spectrin.desk.Desk.open(files(), WIDE_PX, TALL_PX)
+        d.send([]) { ui => gallery.view(mut app, mut ui) }
+        d.toggle() { ui => gallery.view(mut app, mut ui) }
+        let survey = d.survey()
+        seen += survey.seen
+        picked += survey.picked
+        covered += survey.covered.len()
+        for each in survey.missed { missed.push("page $page $open: $each") }
+        std.test.assert_eq("page $page $open: without a place", survey.picked - survey.known, 0)
+        let shot = d.shot()
+        for i in 0..shot.items.len() {
+            if shot.visible(i) is .None || shot.items[i].tag != "text" || shot.items[i].sites.is_empty() { continue }
+            let written = written_at("ui.text(\"${shot.items[i].label}\"")
+            if written.len() != 1 { continue }
+            checked += 1
+            let site = d.veintap.picker.source.index.sites[shot.items[i].sites[0].to_u64()]
+            if "${site.file}:${site.line}" != written[0] { wrong.push("${shot.items[i].label}: ${site.file}:${site.line}, not ${written[0]}") }
+        }
+    }
+    std.test.assert_eq("missed", missed, [])
+    std.test.assert_eq("wrong lines", wrong, [])
+    let counts = "$seen shown, $picked picked, $covered covered, $checked texts at their line"
+    std.test.assert_eq(counts, counts == COUNTS, true)
+}

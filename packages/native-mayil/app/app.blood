@@ -1,0 +1,181 @@
+/// The app of a blood bank, on a phone that Mayil draws. Mayil has no windows and no events, so the app finds out itself what is pressed.
+namespace veintap.mayil.sample
+
+pub const WIDTH: u32 = 390
+pub const HEIGHT: u32 = 844
+
+@derive(Copy, Eq, Show)
+pub enum Screen { Material, Cupertino, Shared, Paint, Figma }
+
+@derive(Copy, Eq)
+pub enum Over { Nothing, Dialog, Alert, Island }
+
+@derive(Copy)
+pub struct State {
+    pub screen: Screen = .Material
+    pub over: Over = .Nothing
+    pub presses: u32 = 0
+    pub reminds: bool = true
+}
+
+const TABS: mayil.Rect = mayil.Rect { x: 12, y: 768, w: 366u32, h: 64u32 }
+const TAB_NAMES: [str; 5] = ["Donate", "Clinics", "Agent", "Charts", "Design"]
+const SCREENS: [Screen; 5] = [.Material, .Cupertino, .Shared, .Paint, .Figma]
+const BOOK: mayil.Rect = mayil.Rect { x: 36, y: 158, w: 150u32, h: 40u32 }
+const OPEN: mayil.Rect = mayil.Rect { x: 202, y: 158, w: 150u32, h: 40u32 }
+const REMIND: mayil.Rect = mayil.Rect { x: 20, y: 236, w: 350u32, h: 36u32 }
+const ISLAND: mayil.Rect = mayil.Rect { x: 20, y: 690, w: 350u32, h: 40u32 }
+
+const DROP: str = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2 C12 2 5 11 5 15 A7 7 0 0 0 19 15 C19 11 12 2 12 2 Z" fill="#ffffff"/></svg>
+"""
+const DESIGN: str = """
+{"type": "FRAME", "id": "1:1", "name": "Donor card", "absoluteBoundingBox": {"x": 0, "y": 0, "width": 390, "height": 844}, "children": [
+  {"type": "TEXT", "id": "1:2", "name": "Heading", "characters": "Your donor card", "absoluteBoundingBox": {"x": 20, "y": 70, "width": 200, "height": 16}, "style": {"fontSize": 24}},
+  {"type": "FRAME", "id": "1:3", "name": "Donor card panel", "absoluteBoundingBox": {"x": 20, "y": 110, "width": 350, "height": 200}, "children": [
+    {"type": "FRAME", "id": "1:4", "name": "Renew button", "absoluteBoundingBox": {"x": 40, "y": 240, "width": 140, "height": 40}, "children": [
+      {"type": "TEXT", "id": "1:5", "name": "Label", "characters": "Renew card", "absoluteBoundingBox": {"x": 60, "y": 250, "width": 90, "height": 14}}
+    ]}
+  ]},
+  {"type": "FRAME", "id": "1:6", "name": "Share toggle", "absoluteBoundingBox": {"x": 20, "y": 340, "width": 350, "height": 36}, "children": []}
+]}
+"""
+
+fn context(s: State) -> mayil.MayilContext {
+    mayil.MayilContext {
+        platform: if s.screen is .Cupertino { .Cupertino } else { .Material }, seed: mayil.Rgba.rgb(200u8, 40u8, 60u8), clock_ms: 420
+    }
+}
+
+fn is_in(r: mayil.Rect, x: i32, y: i32) -> bool { x >= r.x && y >= r.y && x < r.x + r.w.to_i32() && y < r.y + r.h.to_i32() }
+
+/// What a press does to the app.
+pub fn press(mut s: State, x: i32, y: i32) {
+    if !(s.over is .Nothing) { s.over = .Nothing; return }
+    if is_in(TABS, x, y) {
+        let at = (x - TABS.x).to_u64() * SCREENS.len() / TABS.w.to_u64()
+        s.screen = SCREENS[at]
+        return
+    }
+    match s.screen {
+        .Material | .Cupertino => {
+            if is_in(BOOK, x, y) { s.presses += 1 }
+            if is_in(OPEN, x, y) { s.over = if s.screen is .Material { .Dialog } else { .Alert } }
+            if is_in(REMIND, x, y) { s.reminds = !s.reminds }
+        }
+        .Shared => if is_in(ISLAND, x, y) { s.over = .Island }
+        _ => {}
+    }
+}
+
+/// The whole phone.
+pub fn frame(s: State) -> mayil.Canvas fails { mayil.Error } {
+    let ctx = context(s)
+    if s.screen is .Figma {
+        let c = mayil.render_figma_json(DESIGN, ctx)?
+        tabs(mut c, ctx, s)
+        return c
+    }
+    let c = mayil.Canvas.new(WIDTH, HEIGHT, mayil.BLACK)?
+    c.fill_gradient_v(mayil.Rect { x: 0, y: 0, w: WIDTH, h: HEIGHT }, mayil.Rgba.rgb(44u8, 12u8, 24u8), mayil.Rgba.rgb(14u8, 18u8, 40u8))
+    match s.screen {
+        .Material => material(mut c, ctx, s)
+        .Cupertino => cupertino(mut c, ctx, s)
+        .Shared => shared(mut c, ctx, s)?
+        _ => paint(mut c, ctx)?
+    }
+    tabs(mut c, ctx, s)
+    match s.over {
+        .Dialog => mayil.draw_m3_dialog(mut c, ctx, mayil.Rect { x: 35, y: 330, w: 320u32, h: 150u32 }, "Give blood?", "It takes about ten minutes.", "Yes", "Later")
+        .Alert => mayil.draw_cupertino_alert(mut c, ctx, mayil.Rect { x: 35, y: 330, w: 320u32, h: 150u32 }, "Leave the queue?", "Your place will be lost.", "Leave", "Stay")
+        _ => {}
+    }
+    c
+}
+
+fn tabs(mut c: mayil.Canvas, ctx: mayil.MayilContext, s: State) {
+    let active: u64 = 0
+    for i in 0..SCREENS.len() { if SCREENS[i] == s.screen { active = i } }
+    mayil.draw_adaptive_nav_bar(mut c, ctx, TABS, "Blood bank", TAB_NAMES, active)
+}
+
+fn material(mut c: mayil.Canvas, ctx: mayil.MayilContext, s: State) {
+    let inner = mayil.draw_m3_card(mut c, ctx, mayil.Rect { x: 20, y: 60, w: 350u32, h: 156u32 }, "Next visit", "Booked ${s.presses} times", .Elevated)
+    mayil.draw_m3_button(mut c, inner, BOOK, "Book a visit", .Filled)
+    mayil.draw_m3_button(mut c, inner, OPEN, "Give blood", .Outlined)
+    mayil.draw_m3_switch(mut c, ctx, REMIND, s.reminds, "Remind me")
+    mayil.draw_m3_slider(mut c, ctx, mayil.Rect { x: 20, y: 290, w: 350u32, h: 36u32 }, 0.4f32, "Distance")
+    let x = 20
+    for group in ["O negative", "A positive", "B positive"] {
+        mayil.draw_m3_chip(mut c, ctx, mayil.Rect { x, y: 346, w: 108u32, h: 34u32 }, group, x == 20)
+        x += 121
+    }
+    mayil.draw_m3_text_field(mut c, ctx, mayil.Rect { x: 20, y: 400, w: 350u32, h: 48u32 }, "Your name", "Ada", true)
+    mayil.draw_m3_progress_linear(mut c, ctx, mayil.Rect { x: 20, y: 470, w: 350u32, h: 8u32 }, 0.6f32)
+    mayil.draw_m3_progress_circular(mut c, ctx, 60.0f32, 540.0f32, 28.0f32, 0.7f32)
+    mayil.draw_m3_fab(mut c, ctx, mayil.Rect { x: 314, y: 512, w: 56u32, h: 56u32 }, "+", "Add a donor")
+    mayil.draw_m3_nav_bar(mut c, ctx, mayil.Rect { x: 20, y: 610, w: 350u32, h: 60u32 }, ["Whole", "Plasma", "Platelets"], 1u64)
+}
+
+fn cupertino(mut c: mayil.Canvas, ctx: mayil.MayilContext, s: State) {
+    mayil.draw_cupertino_nav_bar(mut c, ctx, mayil.Rect { x: 0, y: 8, w: WIDTH, h: 40u32 }, "Clinics")
+    let inner = mayil.draw_cupertino_card(mut c, ctx, mayil.Rect { x: 20, y: 60, w: 350u32, h: 156u32 }, "York", "${s.presses} in the queue")
+    mayil.draw_cupertino_button(mut c, inner, BOOK, "Join", .Filled)
+    mayil.draw_cupertino_button(mut c, inner, OPEN, "Leave it", .Tinted)
+    mayil.draw_cupertino_switch(mut c, ctx, REMIND, s.reminds, "Tell me when")
+    mayil.draw_cupertino_slider(mut c, ctx, mayil.Rect { x: 20, y: 290, w: 350u32, h: 36u32 }, 0.7f32, "Minutes")
+    mayil.draw_cupertino_segmented(mut c, ctx, mayil.Rect { x: 20, y: 346, w: 350u32, h: 36u32 }, ["Near", "Open", "All"], 1u64)
+    mayil.draw_cupertino_text_field(mut c, ctx, mayil.Rect { x: 20, y: 400, w: 350u32, h: 44u32 }, "Find a clinic", "", false)
+    mayil.draw_cupertino_tab_bar(mut c, ctx, mayil.Rect { x: 20, y: 610, w: 350u32, h: 60u32 }, ["Map", "List"], 0u64)
+}
+
+fn shared(mut c: mayil.Canvas, ctx: mayil.MayilContext, s: State) fails { mayil.Error } {
+    let inner = mayil.draw_adaptive_card(mut c, ctx, mayil.Rect { x: 20, y: 250, w: 350u32, h: 170u32 }, "Agent", "Finds a free bed")
+    mayil.draw_ai_indicator(mut c, inner, mayil.Rect { x: 36, y: 306, w: 318u32, h: 42u32 }, .Searching, "Searching", .None, true)
+    mayil.draw_adaptive_button(mut c, inner, mayil.Rect { x: 36, y: 364, w: 150u32, h: 36u32 }, "Stop it", false)
+    mayil.draw_adaptive_text_field(mut c, ctx, mayil.Rect { x: 20, y: 440, w: 350u32, h: 48u32 }, "Ask", "Who has O negative", false)
+    mayil.draw_adaptive_switch(mut c, ctx, mayil.Rect { x: 20, y: 506, w: 350u32, h: 36u32 }, false, "Speak")
+    mayil.draw_adaptive_slider(mut c, ctx, mayil.Rect { x: 20, y: 560, w: 350u32, h: 36u32 }, 0.5f32, "Pace")
+    mayil.draw_ai_glyph(mut c, ctx, 60.0f32, 640.0f32, 36.0f32, .Done)
+    mayil.draw_adaptive_button(mut c, ctx, ISLAND, "Open the island", true)
+    let state: mayil.IslandState = if s.over is .Island { .Expanded } else { .Compact }
+    mayil.draw_dynamic_island(mut c, ctx, WIDTH, mayil.CutoutConfig { x: 145, y: 14, w: 100u32, h: 30u32, style: .Pill }, .OledBlack, state, 1.0f32, activity()?)
+}
+
+fn activity() -> mayil.IslandActivity fails { mayil.Error } {
+    let accent = mayil.Rgba.rgb(120u8, 220u8, 255u8)
+    mayil.IslandActivity {
+        id: "delivery"
+        priority: 1u32
+        leading: .Some(.Media { frame: drop(24u32)? })
+        trailing: .Some(.Timer { start_ms: 0, countdown_ms: .None, accent })
+        minimal: .None
+        expanded_title: "Bag 2 is on its way"
+        expanded_body: [.AiStatus { state: .ToolRunning, label: "Bus to York", custom_media: .None }, .ProgressBar { progress: 0.5f32, accent }]
+        expanded_actions: [.ActionButton { label: "Call", bg: accent, fg: mayil.BLACK }, .ActionButton { label: "Hide", bg: mayil.WHITE, fg: mayil.BLACK }]
+        bottom_progress: .None
+    }
+}
+
+fn drop(size: u32) -> mayil.MediaFrame fails { mayil.Error } { mayil.render_svg(std.bytes.of_str(DROP), size, size, .Some(mayil.Rgba.rgb(230u8, 60u8, 80u8)))? }
+
+fn paint(mut c: mayil.Canvas, ctx: mayil.MayilContext) fails { mayil.Error } {
+    mayil.draw_unicode_text(mut c, 20, 60, "Кровь 血 இரத்தம்", 2u32, mayil.WHITE)
+    mayil.draw_glass_surface(mut c, ctx, mayil.Rect { x: 20, y: 100, w: 350u32, h: 180u32 }, 20.0f32, true, mayil.GlassSpec.from_preset(.Regular, ctx.brightness, ctx.seed), mayil.BLACK)
+    c.draw_text(36, 116, "Bags this week", 1u32, mayil.WHITE)
+    let heights: [u32; 5] = [60, 90, 40, 110, 75]
+    for i in 0..heights.len() { bar(mut c, 40 + i.to_i32() * 64, heights[i]) }
+    c.stroke_rounded_rect(mayil.Rect { x: 20, y: 300, w: 350u32, h: 100u32 }, 16.0f32, false, 2.0f32, mayil.WHITE)
+    c.stroke_ring(75.0f32, 350.0f32, 30.0f32, 8.0f32, 0.6f32, mayil.Rgba.rgb(60u8, 60u8, 80u8), ctx.seed)
+    c.fill_circle(170.0f32, 350.0f32, 24.0f32, ctx.seed)
+    c.fill_rounded_rect(mayil.Rect { x: 230, y: 326, w: 100u32, h: 48u32 }, 12.0f32, true, mayil.Rgba.rgb(40u8, 90u8, 160u8))
+    mayil.blit_media_fit(mut c, mayil.Rect { x: 20, y: 430, w: 160u32, h: 80u32 }, drop(48u32)?)
+    let bell = mayil.render_icon("bell", 48u32, .Some(mayil.WHITE))?
+    c.blit_rgba(230, 440, bell.width, bell.height, bell.pixels)
+    for i in 0..8 { c.blend_pixel(20 + i.to_i32() * 6, 540, mayil.WHITE) }
+}
+
+fn bar(mut c: mayil.Canvas, x: i32, height: u32) {
+    c.fill_rect(mayil.Rect { x, y: 260 - height.to_i32(), w: 40u32, h: height }, mayil.Rgba.rgb(220u8, 70u8, 90u8))
+    c.draw_text(x, 266, "$height", 1u32, mayil.WHITE)
+}

@@ -1,0 +1,135 @@
+/// Numbers the calls of a spectrin app, in a development copy of its source.
+namespace veintap.spectrin
+
+pub struct File { pub name: str, pub text: str }
+
+/// The methods of `sp.Ui` that add nodes, and `each`, whose block draws.
+pub const DRAWS: [str; 100] = [
+    "each", "col", "row", "stack", "grid", "block", "text", "rich", "canvas", "icon", "icon_in", "image", "scroll", "edit_area", "edit_line"
+    "text_area", "window_buttons", "button", "button_with", "toggle_button", "icon_button", "icon_toggle", "link", "button_group"
+    "choices", "choice", "choice_mark", "color_picker", "color_field", "combo", "combo_search", "suggest", "calendar", "date_field"
+    "dialog", "dialog_buttons", "confirm", "sheet", "text_field", "text_field_with", "search_field", "list", "menu", "menu_button"
+    "context_menu", "menu_item", "menu_check", "menu_line", "menu_title", "submenu", "menu_bar", "bar_menu", "badge", "chip", "tag"
+    "cross", "avatar", "separator", "separator_up", "card", "card_button", "rating", "key_hint", "number_field", "pager", "popover"
+    "progress", "progress_busy", "progress_ring", "spinner", "skeleton", "shortcut_field", "slider", "slider_up", "range_slider"
+    "stepper", "knob", "splitter", "table", "cell", "cell_text", "tabs", "tabs_of", "pages", "tiles", "toast", "checkbox"
+    "checkbox_mixed", "radio_group", "switch", "segmented", "tip", "reveal", "section", "section_of", "fold", "tree", "branch", "leaf", "twist"
+]
+/// Methods that take a text first and add nothing.
+const QUIET: [str; 28] = [
+    "shortcut", "ask", "answer", "open_url", "set_title", "copy_text", "field_id", "id_inside", "animate", "animate_from", "animate_color", "drive", "drive_with", "play", "play_on"
+    "carry", "drop_over", "dropped", "copy_rows", "show_row", "reordered", "activated", "sorted", "column_widths", "closed", "pager_at", "toast_pressed", "close_toast"
+]
+const NONE: u64 = veintap.index.NONE
+
+pub fn dialect() -> veintap.native.Dialect {
+    veintap.native.Dialect {
+        views: ["sp.Ui"], plain: [name.clone() for name in DRAWS], ignored: [name.clone() for name in QUIET]
+        takes_view_late: true, apart: ["canvas", "rich"]
+    }
+}
+
+/// The token that starts at this byte, or the one after it.
+fn token_at(t: veintap.native.Tokens, byte: u64) -> u64 {
+    let low: u64 = 0
+    let high = t.all.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if t.all[middle].lo < byte { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+/// Whether the brace at `open` starts a block with parameters.
+fn takes(t: veintap.native.Tokens, open: u64) -> bool {
+    if t.mark(open) != '{' || t.pairs[open] == NONE { return false }
+    let at = open + 1
+    while at < t.pairs[open] && (!t.word(at).is_empty() || t.mark(at) == ',') { at += 1 }
+    t.mark(at) == veintap.index.FAT_ARROW
+}
+
+/// The last token of the call that starts at `from` and whose arguments, or block when it has none, end at `end`.
+fn last_of(t: veintap.native.Tokens, from: u64, end: u64) -> u64 {
+    if t.mark(end) == '{' { return t.pairs[end] }
+    // The braces after what is matched on hold its arms.
+    let is_matched = from > 0 && t.word(from - 1) == "match"
+    if !is_matched && takes(t, end + 1) { t.pairs[end + 1] } else { end }
+}
+
+/// The names of parameters that are functions, such as the `body` of a component, and of functions that need a service: what
+/// a block without services may not call.
+fn find_unmarked(t: veintap.native.Tokens, mut out: Vec<str>) {
+    for i in 0..t.all.len() {
+        if t.mark(i) == ':' && i > 0 && !t.word(i - 1).is_empty() && t.mark(i + 1) == '(' && t.pairs[i + 1] != NONE && t.mark(t.pairs[i + 1] + 1) == veintap.index.ARROW { out.push(t.word(i - 1).to_owned()) }
+        if t.word(i) != "fn" { continue }
+        let at = i + 1
+        let name = t.word(at).to_owned()
+        while at < t.all.len() && t.mark(at) != '(' { at += 1 }
+        if at >= t.all.len() || t.pairs[at] == NONE { continue }
+        at = t.pairs[at] + 1
+        while at < t.all.len() && t.mark(at) != '{' && t.word(at) != "fn" {
+            if t.word(at) == "needs" { out.push(name.clone()); break }
+            at += 1
+        }
+    }
+}
+
+/// What is written from the token at `from` up to the next comma or the end of the brackets around it, on one line.
+fn argument(t: veintap.native.Tokens, from: u64, end: u64) -> Option<str> {
+    let first = if t.word(from) == "move" { from + 1 } else { from }
+    let at = first
+    while at < end && t.mark(at) != ',' && t.mark(at) != '}' { at = if t.pairs[at] != NONE && t.pairs[at] > at { t.pairs[at] + 1 } else { at + 1 } }
+    if at == first { return .None }
+    let text = t.text[t.all[first].lo..t.all[at - 1].hi].clone()
+    if !text.contains("\n") { return .Some(move text) }
+    // The rest of the line would become part of a comment.
+    if text.contains("//") { .None } else { .Some(text.replace("\n", " ")) }
+}
+
+/// The words and the key of the toast whose arguments are in the brackets that end at `end`.
+fn toast_args(t: veintap.native.Tokens, end: u64) -> Option<(str, str)> {
+    let open = t.pairs[end]
+    let words = argument(t, open + 1, end)?
+    let key = "\"\""
+    for i in open + 1..end { if t.word(i) == "key" && t.mark(i + 1) == ':' { key = argument(t, i + 2, end)?; break } }
+    .Some((words, key))
+}
+
+/// Reads the app's files into `source` and returns them with each call that draws passed through `veintap.spectrin.call`, with its
+/// number. No line moves.
+pub fn mark(mut source: veintap.native.Source, files: [File]) -> Vec<str> {
+    let unmarked: Vec<str> = []
+    for file in files { find_unmarked(veintap.native.Tokens.of(file.text), mut unmarked) }
+    let out: Vec<str> = []
+    for file in files {
+        let from = source.index.sites.len()
+        source.scan(file.name, file.text, dialect())
+        out.push(marked(source, from, file.text, unmarked))
+    }
+    out
+}
+
+fn marked(source: veintap.native.Source, from: u64, text: str, unmarked: [str]) -> str {
+    let t = veintap.native.Tokens.of(text)
+    let edits: Vec<veintap.native.Edit> = []
+    for i in from..source.index.sites.len() {
+        let call = source.index.sites[i].call.clone()
+        if source.index.sites[i].component && veintap.native.has(unmarked, last_name(call)) || !source.index.sites[i].component && call.ends_with(".each") { continue }
+        let start = source.calls_at[i]
+        let end = token_at(t, source.args_end[i])
+        let name = source.views[i].clone()
+        let first = "veintap.spectrin.call(mut $name, $i, { $name => "
+        if !source.index.sites[i].component && call.ends_with(".toast") {
+            if toast_args(t, end) is .Some(said) { first.push("veintap.spectrin.toast(mut $name, $i, ${said.0}, ${said.1}); ") }
+        }
+        edits.push(veintap.native.Edit { at: start, text: move first })
+        edits.push(veintap.native.Edit { at: t.all[last_of(t, token_at(t, start), end)].hi, text: " })" })
+    }
+    veintap.native.edited(text, mut edits)
+}
+
+/// `button` of `ui.button`.
+fn last_name(call: str) -> str {
+    let at = call.rfind(".") ?? return call.clone()
+    call[at + 1..call.len()].clone()
+}

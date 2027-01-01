@@ -1,0 +1,53 @@
+namespace veintap.spectrin
+
+const APP: str = """
+namespace shop
+
+fn view(mut s: State, mut ui: sp.Ui) {
+    ui.col(gap: 8.0) { ui =>
+        ui.text("Cart")
+        if ui.button("Pay") { s.paid = true }
+        for item in s.items { ui.each(item.id) { u => u.text(item.name) } }
+        if (ui.popover(s.is_open) { ui => ui.text("Later") }) is .Some(_) { s.is_open = false }
+        ui.canvas(w: .Px(8.0)) { p => p.text("Drawn", at) }
+        ui.toast(s.said, key: "said", action: "Undo")
+        if ui.shortcut("Ctrl+S") { save(mut s) }
+        total(mut s, mut ui)
+        match ui.combo("Kind", mut s.kind, KINDS) { true => {}, _ => {} }
+    }
+}
+
+fn total(mut s: State, mut ui: sp.Ui) { framed(mut ui) { ui => ui.text("3") } }
+
+fn framed(mut ui: sp.Ui, body: (mut sp.Ui) -> ()) { ui.card { ui => body(mut ui) } }
+
+fn asked(mut ui: sp.Ui) needs { sp.Asking } { ui.block() }
+
+fn all(mut ui: sp.Ui) { asked(mut ui) }
+"""
+
+fn line_of(text: str, words: str) -> str {
+    for line in text.split("\n") { if line.contains(words) { return line.trim().clone() } }
+    ""
+}
+
+test "numbers each call that draws, and moves no line" {
+    let source = veintap.native.Source {}
+    let out = mark(mut source, [File { name: "src/shop.blood", text: APP }])[0].clone()
+    let calls: Vec<str> = []
+    for site in source.index.sites { calls.push("${site.line} ${site.call}") }
+    std.test.assert_eq("calls", calls, [
+        "4 ui.col", "5 ui.text", "6 ui.button", "7 ui.each", "7 u.text", "8 ui.popover", "8 ui.text", "9 ui.canvas", "10 ui.toast", "12 total", "13 ui.combo"
+        "17 framed", "17 ui.text", "19 ui.card", "19 body", "21 ui.block", "23 asked"
+    ])
+    std.test.assert_eq("lines", out.split("\n").len(), APP.split("\n").len())
+    std.test.assert_eq("a button", line_of(out, "\"Pay\""), "if veintap.spectrin.call(mut ui, 2, { ui => ui.button(\"Pay\") }) { s.paid = true }")
+    std.test.assert_eq("in each", line_of(out, "item.name"), "for item in s.items { ui.each(item.id) { u => veintap.spectrin.call(mut u, 4, { u => u.text(item.name) }) } }")
+    std.test.assert_eq("a block after the brackets", line_of(out, "\"Later\""), "if (veintap.spectrin.call(mut ui, 5, { ui => ui.popover(s.is_open) { ui => veintap.spectrin.call(mut ui, 6, { ui => ui.text(\"Later\") }) } })) is .Some(_) { s.is_open = false }")
+    std.test.assert_eq("a canvas", line_of(out, "Drawn"), "veintap.spectrin.call(mut ui, 7, { ui => ui.canvas(w: .Px(8.0)) { p => p.text(\"Drawn\", at) } })")
+    std.test.assert_eq("a toast", line_of(out, "Undo"), "veintap.spectrin.call(mut ui, 8, { ui => veintap.spectrin.toast(mut ui, 8, s.said, \"said\"); ui.toast(s.said, key: \"said\", action: \"Undo\") })")
+    std.test.assert_eq("no node", line_of(out, "Ctrl+S"), "if ui.shortcut(\"Ctrl+S\") { save(mut s) }")
+    std.test.assert_eq("a match", line_of(out, "\"Kind\""), "match veintap.spectrin.call(mut ui, 10, { ui => ui.combo(\"Kind\", mut s.kind, KINDS) }) { true => {}, _ => {} }")
+    std.test.assert_eq("a function that is passed in", line_of(out, "fn framed"), "fn framed(mut ui: sp.Ui, body: (mut sp.Ui) -> ()) { veintap.spectrin.call(mut ui, 13, { ui => ui.card { ui => body(mut ui) } }) }")
+    std.test.assert_eq("a function with a service", line_of(out, "fn all"), "fn all(mut ui: sp.Ui) { asked(mut ui) }")
+}

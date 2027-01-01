@@ -1,0 +1,242 @@
+/// Shows Veintap what a Flodd app has on the screen, passes it the host's events and has its outline drawn.
+namespace veintap.flodd
+
+/// A kind of event that Flodd doesn't have. It turns picking on or off, or with 1 as its `id` only asks: `USED` is yes.
+pub const PICK: u32 = 0x5645
+/// Places in Flodd's list of keys, `flodd.embed.KEYS`.
+const LEFT: u32 = 2
+const RIGHT: u32 = 3
+const ENTER: u32 = 6
+const ESCAPE: u32 = 7
+const BACK: u32 = 8
+const UP: u32 = 15
+const DOWN: u32 = 16
+
+/// Veintap in one app.
+pub struct Veintap {
+    pub picker: veintap.native.Picker
+    /// What the last frame shows around a part.
+    shown: Option<veintap.native.Mark> = .None
+    /// Where the pointer was last. Flodd's page says it again after each frame that changed, which must not undo a step with the arrow keys.
+    rests: Option<(f32, f32)> = .None
+}
+
+pub fn Veintap.new(move source: veintap.native.Source) -> Veintap { Veintap { picker: .new(move source) } }
+
+/// Numbers the app's files as `marker` did for the build, so give them in the same order.
+pub fn Veintap.of(files: [veintap.flodd.mark.File]) -> Veintap {
+    let source = veintap.native.Source {}
+    let _ = veintap.flodd.mark.mark(mut source, files)
+    Veintap.new(move source)
+}
+
+fn rect_of(r: flodd.Rect) -> veintap.native.Rect { veintap.native.Rect { x: r.x, y: r.y, w: r.w, h: r.h } }
+
+fn union(a: veintap.native.Rect, b: veintap.native.Rect) -> veintap.native.Rect {
+    if a.w <= 0.0 || a.h <= 0.0 { return b }
+    if b.w <= 0.0 || b.h <= 0.0 { return a }
+    let x = std.num.min(a.x, b.x)
+    let y = std.num.min(a.y, b.y)
+    veintap.native.Rect { x, y, w: std.num.max(a.right(), b.right()) - x, h: std.num.max(a.bottom(), b.bottom()) - y }
+}
+
+/// A frame, and the box of Flodd's tree that each item is, or `flodd.NIL` for a function of the app, which has several.
+pub struct Shown { pub shot: veintap.native.Shot, nodes: Vec<u32> = [] }
+
+/// A function of the app whose boxes are being added.
+@derive(Copy)
+struct Group { step: u32, item: u64 }
+
+/// What floats is painted over the screen it belongs to, but is a part of where it was written.
+@derive(Copy)
+struct Afloat { node: u32, parent: Option<u64>, around: u32 }
+
+struct Reader { out: Shown, floats: Vec<Afloat> = [], parts: flodd.Parts }
+
+/// Adds the item for a box, and items for the functions between it and the box around it. `around` is the step of that box.
+fn Reader.add<Msg>(mut r: Reader, source: veintap.native.Source, ui: flodd.Ui<Msg>, n: u32, parent: Option<u64>, around: u32, mut groups: Vec<Group>) {
+    if ui.tree.veintap_hidden(n) { return }
+    let (whole, seen) = ui.tree.veintap_rects(n, r.parts)
+    let calls = ui.veintap_calls(n)
+    let outer = ui.veintap_around(around)
+    let depth: u64 = 0
+    let inner = parent
+    // Functions that are around the outer box as well have no item here.
+    for i in 0..calls.len() {
+        if i + 1 == calls.len() || outer.contains(calls[i].around) { continue }
+        if depth < groups.len() && groups[depth].step != calls[i].around { groups.truncate(depth) }
+        if depth == groups.len() {
+            groups.push(Group { step: calls[i].around, item: r.out.shot.items.len() })
+            let site = calls[i].site
+            r.push(veintap.native.Item {
+                id: ui.tree.nodes[n.to_u64()].id ^ (calls[i].around.to_u64() + 1) << GROUP_SHIFT, parent: inner, rect: rect_of(whole), clip: .Some(rect_of(seen))
+                tag: source.index.sites[site.to_u64()].call.clone(), sites: [site]
+            }, flodd.NIL)
+        } else {
+            let at = groups[depth].item
+            r.out.shot.items[at].rect = union(r.out.shot.items[at].rect, rect_of(whole))
+            r.out.shot.items[at].clip = .Some(union(r.out.shot.items[at].clip ?? veintap.native.Rect.zero(), rect_of(seen)))
+        }
+        inner = .Some(groups[depth].item)
+        depth += 1
+    }
+    groups.truncate(depth)
+    let step = ui.tree.nodes[n.to_u64()].veintap
+    // What a component adds to itself has the step of the box around it.
+    let is_part = step == around && parent is .Some(_)
+    let site: Option<u32> = if calls.is_empty() || is_part { .None } else { .Some(calls[calls.len() - 1].site) }
+    let item = r.out.shot.items.len()
+    r.push(veintap.native.Item {
+        id: ui.tree.nodes[n.to_u64()].id, parent: inner, rect: rect_of(whole), clip: .Some(rect_of(seen)), is_painted: ui.tree.veintap_paints(n), is_part
+        is_control: ui.veintap_is_control(n), tag: if site is .Some(at) { veintap.flodd.mark.method(source.index.sites[at.to_u64()].call) } else { veintap.flodd.mark.method("${ui.tree.nodes[n.to_u64()].kind}").lower() }
+        label: ui.tree.veintap_text(n), sites: if site is .Some(at) { [at] } else { [] }
+    }, n)
+    let own: Vec<Group> = []
+    let is_covered = false
+    let child = ui.tree.nodes[n.to_u64()].first
+    while child != flodd.NIL {
+        let i = child.to_u64()
+        if ui.tree.nodes[i].floats() { r.floats.push(Afloat { node: ui.tree.nodes[i].first, parent: .Some(item), around: step }) }
+        else {
+            // A dialog covers what floats on the page below it.
+            if ui.tree.nodes[i].kind is .Layer && !is_covered { is_covered = true; r.land(source, ui, n) }
+            r.add(source, ui, child, .Some(item), step, mut own)
+        }
+        child = ui.tree.nodes[i].next
+    }
+    r.land(source, ui, n)
+}
+/// Moves the number of a step away from where the ids of a tree differ least.
+const GROUP_SHIFT: u64 = 32
+
+fn Reader.push(mut r: Reader, move item: veintap.native.Item, node: u32) { r.out.shot.items.push(item); r.out.nodes.push(node) }
+
+/// Adds what floats over the screen `n`.
+fn Reader.land<Msg>(mut r: Reader, source: veintap.native.Source, ui: flodd.Ui<Msg>, n: u32) {
+    for node in ui.tree.veintap_afloat(n) {
+        for i in 0..r.floats.len() {
+            if r.floats[i].node != node || node == flodd.NIL { continue }
+            let afloat = r.floats[i]
+            r.floats[i].node = flodd.NIL
+            let own: Vec<Group> = []
+            r.add(source, ui, node, afloat.parent, afloat.around, mut own)
+        }
+    }
+}
+
+/// What the last frame of `app` put where. The number of each box is certain, so there is nothing to match.
+pub fn read<S, Msg>(app: flodd.App<S, Msg>, source: veintap.native.Source, parts: flodd.Parts) -> Shown {
+    let size = app.ui.window()
+    let shot = veintap.native.Shot { window: veintap.native.Rect { x: 0.0, y: 0.0, w: size.w, h: size.h } }
+    let r = Reader { out: Shown { shot: move shot }, parts }
+    let groups: Vec<Group> = []
+    if app.ui.tree.root != flodd.NIL { r.add(source, app.ui, app.ui.tree.root, .None, 0, mut groups) }
+    r.out
+}
+
+/// The frontmost part at a point. An empty container over something visible doesn't hide it.
+pub fn under<S, Msg>(app: flodd.App<S, Msg>, s: Shown, x: f32, y: f32, parts: flodd.Parts) -> Option<u64> {
+    let empty: Vec<u64> = []
+    let i = s.nodes.len()
+    while i > 0 {
+        i -= 1
+        if s.nodes[i] == flodd.NIL || !app.ui.tree.veintap_meets(s.nodes[i], x, y, parts) { continue }
+        if !s.shot.items[i].is_painted { empty.push(i); continue }
+        // An empty container counts only when it is in what is painted here. One that waits for a dialog lies over the whole page.
+        for front in empty { if is_within(s.shot, front, i) { return .Some(s.shot.items[front].id) } }
+        return .Some(s.shot.items[i].id)
+    }
+    if empty.is_empty() { .None } else { .Some(s.shot.items[empty[0]].id) }
+}
+
+fn is_within(s: veintap.native.Shot, at: u64, root: u64) -> bool {
+    let next: Option<u64> = .Some(at)
+    while next is .Some(i) {
+        if i == root { return true }
+        next = s.items[i].parent
+    }
+    false
+}
+
+/// Points at everything that `app` shows, and says what of it can be picked.
+pub fn survey<S, Msg>(app: flodd.App<S, Msg>, source: veintap.native.Source, parts: flodd.Parts) -> veintap.native.Survey {
+    let shown = read(app, source, parts)
+    // As the picker does, it takes the label of a control for the control.
+    shown.shot.survey(source, { x, y => if under(app, shown, x, y, parts) is .Some(id) && shown.shot.find(id) is .Some(at) { .Some(shown.shot.items[shown.shot.control_of(at)].id) } else { .None } })
+}
+
+/// Takes in an event of the picker's own words. Returns whether it is kept from the app.
+pub fn Veintap.hear<S, Msg>(mut v: Veintap, app: flodd.App<S, Msg>, what: veintap.native.Input, parts: flodd.Parts) -> bool {
+    if !v.picker.is_active && !(what is .Toggle) { return v.picker.hear(veintap.native.Shot { window: .zero() }, what, .None) }
+    let shown = read(app, v.picker.source, parts)
+    let at: Option<u64> = match what {
+        .Move { x, y } => under(app, shown, x, y, parts)
+        .Down { x, y } => under(app, shown, x, y, parts)
+        _ => .None
+    }
+    v.picker.hear(shown.shot, what, at)
+}
+
+/// Takes the place of `flodd.embed.Host.event`. After a pick the answer has `COPY`, and `App.copied` the text, as when a person copies in the app.
+pub fn Veintap.event<S, Msg: std.Storable + std.Clone>(mut v: Veintap, mut host: flodd.embed.Host<S, Msg>, kind: u32, id: u32, a: f32, b: f32, c: f32, t: f64, view: (S, mut flodd.Ui<Msg>) -> (), on: (mut S, move Msg, mut flodd.Work<Msg>) -> (), parts: flodd.Parts = flodd.Parts { }) -> u32 {
+    if kind == PICK && id == 1 { return if v.picker.is_active { flodd.embed.USED } else { 0 } }
+    if kind == flodd.embed.HOVER && v.picker.is_active {
+        if v.rests is .Some((x, y)) { if x == a && y == b { return 0 } }
+        v.rests = .Some((a, b))
+    } else if kind != flodd.embed.KEY { v.rests = .None }
+    let what: Option<veintap.native.Input> = match kind {
+        PICK => .Some(.Toggle)
+        flodd.embed.HOVER => .Some(if a < 0.0 { .Leave } else { .Move { x: a, y: b } })
+        flodd.embed.MOVE => .Some(.Move { x: a, y: b })
+        flodd.embed.DOWN => .Some(.Down { x: a, y: b })
+        flodd.embed.UP => .Some(.Up)
+        flodd.embed.CANCEL => .Some(.Leave)
+        flodd.embed.KEY => .Some(match a.to_u32() {
+            LEFT => .Go { way: .Previous }
+            RIGHT => .Go { way: .Next }
+            UP => .Go { way: .Out }
+            DOWN => .Go { way: .In }
+            ENTER => .Take
+            ESCAPE | BACK => .Escape
+            // Other keys do nothing while someone picks.
+            _ => return if v.picker.is_active { flodd.embed.USED } else { host.event(kind, id, a, b, c, t, view, on, parts) }
+        })
+        // Scrolling still works, to reach what is further down.
+        _ => .None
+    }
+    if what is .Some(input) && v.hear(host.app, input, parts) {
+        // What was pressed or lit up before that must not stay so.
+        if kind == PICK { let _ = host.event(flodd.embed.CANCEL, 0, 0.0, 0.0, 0.0, t, view, on, parts); let _ = host.event(flodd.embed.HOVER, 0, -1.0, -1.0, 0.0, t, view, on, parts) }
+        if v.picker.take_copy() is .Some(text) { host.app.copied = .Some(text); return flodd.embed.USED | flodd.embed.COPY }
+        return flodd.embed.USED
+    }
+    host.event(kind, id, a, b, c, t, view, on, parts)
+}
+
+fn is_same(a: Option<veintap.native.Mark>, b: Option<veintap.native.Mark>) -> bool {
+    match (a, b) {
+        (.Some(one), .Some(other)) => one.rect == other.rect && one.label == other.label && one.label_x == other.label_x && one.label_y == other.label_y
+        (.None, .None) => true
+        _ => false
+    }
+}
+
+/// Call this after a frame of `app`. `true` means that the outline belongs somewhere else than it is, so ask for the same frame again.
+pub fn Veintap.settle<S, Msg>(mut v: Veintap, mut app: flodd.App<S, Msg>, parts: flodd.Parts) -> bool {
+    let next: Option<veintap.native.Mark> = if v.picker.is_active { v.picker.mark(read(app, v.picker.source, parts).shot) } else { .None }
+    if is_same(v.shown, next) { return false }
+    app.veintap_point(if next is .Some(mark) {
+        .Some(flodd.Pointed { rect: flodd.Rect { x: mark.rect.x, y: mark.rect.y, w: mark.rect.w, h: mark.rect.h }, label: mark.label.clone(), x: mark.label_x, y: mark.label_y, high: veintap.native.LABEL_HEIGHT_PX })
+    } else { .None })
+    v.shown = move next
+    true
+}
+
+/// Takes the place of `flodd.embed.Host.frame`. The outline is in the same frame as the part that it is around.
+pub fn Veintap.frame<S, Msg: std.Storable + std.Clone>(mut v: Veintap, mut host: flodd.embed.Host<S, Msg>, now: f64, mut px: [u32], mut damage: [i32], view: (S, mut flodd.Ui<Msg>) -> (), on: (mut S, move Msg, mut flodd.Work<Msg>) -> (), parts: flodd.Parts = flodd.Parts { }) -> u32 {
+    let bits = host.frame(now, mut px, mut damage, view, on, parts)
+    if bits & flodd.embed.AGAIN != 0 || !v.settle(mut host.app, parts) { return bits }
+    // The second one draws the whole window, so its damage has that of the first.
+    let more = host.frame(now, mut px, mut damage, view, on, parts)
+    more | (bits & (flodd.embed.CHANGED | flodd.embed.EDITED | flodd.embed.REWORDED))
+}

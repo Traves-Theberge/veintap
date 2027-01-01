@@ -1,0 +1,48 @@
+/// Mayil is Blood alone and draws on a canvas in memory, so its tests need neither a sandbox nor a window.
+namespace tools
+
+const MAYIL: str = "packages/native-mayil"
+const MAYIL_SAMPLE: str = "packages/native-mayil/app/app.blood"
+
+/// Makes a workspace with Mayil, as published, and the marked copy of the sample.
+fn Bench.prepare_mayil(mut b: Bench) -> str needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library("https://github.com/ChargingTrex/mayil", "1171bfcae61f1d01ad8f6a001a40f0e51ef74608")?
+    b.packages(["index", "term", "native-core", "page"])?
+    let _ = sync(std.path.join(b.root, MAYIL), b.at(MAYIL), ["package.lock"])?
+    let _ = sync(std.path.join(from, "pkg/mayil"), b.at("library"), ["*_tests.blood"], .All)?
+    b.members.push("library")
+    for part in ["mark", "marker", "adapter", "app", "web", "test"] { b.members.push("$MAYIL/$part") }
+    // Locations are looked up in the file as it was written.
+    let written = std.path.join(b.root, MAYIL_SAMPLE)
+    for part in ["web", "test"] { write(b.at("$MAYIL/$part/source.blood"), "namespace veintap.mayil.$part\nconst PATH: str = \"$MAYIL_SAMPLE\"\nconst SOURCE: str = \"${as_text(std.sys.Fs.read_text(written)?)}\"\n")? }
+    b.start()?
+    b.blood(["run", "$MAYIL/marker", "--", MAYIL_SAMPLE, written, "$MAYIL_SAMPLE.new"])?
+    std.sys.Fs.rename(b.at("$MAYIL_SAMPLE.new"), b.at(MAYIL_SAMPLE))?
+    from
+}
+
+fn Bench.mayil(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let _ = b.prepare_mayil()?
+    b.blood(["lint", "packages/native-core", "$MAYIL/mark", "$MAYIL/marker", "$MAYIL/adapter", "$MAYIL/web", "$MAYIL/test"])?
+    b.blood(["test", "$MAYIL/mark"])?
+    b.test(["$MAYIL/app", "$MAYIL/web", "$MAYIL/test"], options)?
+}
+
+/// Builds the sample as a page in `out`. It is all Blood but the page's loader.
+fn Bench.mayil_sample(mut b: Bench, out: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.prepare_mayil()?
+    step(island("$MAYIL/web", "page.wasm"), b.work)?
+    std.sys.Fs.make_dir_all(out)?
+    for (from, name) in [("page.wasm", "page.wasm"), ("$MAYIL/web/index.html", "index.html"), ("packages/page/js/page.js", "page.js")] { let _ = std.sys.Fs.copy_file(b.at(from), std.path.join(out, name))? }
+    let _ = std.sys.Fs.copy_file(std.path.join(from, "LICENSE"), std.path.join(out, "LICENSE"))?
+}
+
+/// Builds the page and picks in it in Chrome.
+fn mayil_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("mayil-site")?
+    let out = std.path.join(work, "sites")
+    remove_if_there(out)?
+    let b = Bench.new(root, "mayil")?
+    b.mayil_sample(std.path.join(out, "mayil/copy"))?
+    try_sites(root, work, out, "mayil")?
+}

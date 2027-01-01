@@ -1,0 +1,12 @@
+/// A blood bank's page with every component of spectrin, picked by Veintap without a window.
+Package {
+    name: "veintap.spectrin.app"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "gallery" }
+        Dep { name: "spectrin" }
+        Dep { name: "veintap.native" }
+        Dep { name: "veintap.spectrin" }
+    ]
+}

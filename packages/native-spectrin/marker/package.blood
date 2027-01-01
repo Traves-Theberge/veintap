@@ -1,0 +1,11 @@
+/// Writes the development copy of a spectrin app, in which every call that draws knows its number.
+Package {
+    name: "veintap.spectrin.marker"
+    version: "0.4.0"
+    entry: "veintap.spectrin.marker.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "veintap.native", caps: [] }
+        Dep { name: "veintap.spectrin", caps: [] }
+    ]
+}
