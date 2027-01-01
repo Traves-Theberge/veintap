@@ -1,0 +1,1 @@
+fn NotFound() -> Node { <main><p class="lost">No such page</p></main> }

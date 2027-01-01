@@ -1,0 +1,6 @@
+fn Card(title: str, children: Node) -> Node {
+    <section class="card">
+        <h2>{title}</h2>
+        {children}
+    </section>
+}

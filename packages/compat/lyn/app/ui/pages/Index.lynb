@@ -1,0 +1,32 @@
+struct Port { name: str, ships: u64 }
+
+// A comment with <p> and "quotes".
+fn ports() -> Vec<Port> { [Port { name: "Oslo", ships: 4 }, Port { name: "Porto", ships: 12 }, Port { name: "Kobe", ships: 7 }] }
+
+fn total() -> u64 {
+    let ships: u64 = 0
+    for port in ports() { ships += port.ships }
+    ships
+}
+
+fn Index() -> Node {
+    Page.title("Harbor")
+    let all = total()
+    return (
+        <main>
+            <h1>Harbor <b>today</b></h1>
+            {/* <p>not here</p> */}
+            <ul class="ports">
+                {for port in ports() { <li class={if port.ships <10 { "calm" } else { "busy" }}>{port.name}: <span>{port.ships}</span></li> }}
+            </ul>
+            {if all <20 { <p class="few">Few ships</p> } else { <p class="many">Many ships: {all}</p> }}
+            <ui.components.Card title="Weather">
+                <p
+                    class="wind"
+                    title="a > b, { c }"
+                >Wind from the west</p>
+            </ui.components.Card>
+            <svg class="flag" width="60" height="40" viewBox="0 0 60 40"><rect class="cloth" width="60" height="40" fill="crimson" /></svg>
+        </main>
+    )
+}

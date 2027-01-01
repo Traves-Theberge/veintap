@@ -1,0 +1,142 @@
+/// A small app of Lyn on its own server, `lynb serve`, which a pipe reaches in its sandbox.
+namespace checks
+
+const LYN_FILES: [str; 5] = ["ui/pages/Layout", "ui/pages/Index", "ui/pages/NotFound", "ui/pages/tasks/Index", "ui/components/Card"]
+const HARBOR: str = "ui/pages/Index"
+const TASKS: str = "ui/pages/tasks/Index"
+const IN_HARBOR: str = "in ui.pages.Index"
+const IN_TASKS: str = "in ui.pages.tasks.Index"
+/// The first page, and each new build, take a while.
+const LYN_ATTEMPTS: u64 = 15
+
+fn lyn_sources(sites: Sites) -> Vec<Source> needs { std.sys.Fs } fails { veintap.chrome.Failed } {
+    let out: Vec<Source> = []
+    for name in LYN_FILES {
+        let file = "$name.lynb"
+        let text = std.sys.Fs.read_text(std.path.join(sites.folder, "app/$file")) catch { _ => fail bad("can't read $file") }
+        out.push(Source { file, text })
+    }
+    out
+}
+
+/// The place where `NAME.lynb` has this.
+fn lyn_place(sources: [Source], name: str, written: str) -> str fails { veintap.chrome.Failed } {
+    for source in sources { if source.file == "$name.lynb" { return source.place(written)? } }
+    fail bad("the app has no $name")
+}
+
+/// A copy of this element says `wanted` and leads to where `name` has `written`.
+fn Hand.picks_lyn(mut h: Hand, sources: [Source], selector: str, name: str, written: str, wanted: str, aim: Aim = Aim {}) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let copy = h.picks(selector, aim)?
+    same("the copy of $selector", first_line(copy), "[$wanted (at ${lyn_place(sources, name, written)?})]")?
+    are_places_right(sources, copy)?
+    h.clean()?
+    copy
+}
+
+fn lyn(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    h.origin = "http://localhost${sites.port}"
+    h.scripts = [SEEK]
+    for _ in 0..LYN_ATTEMPTS { if (try h.fresh("")) is .Ok(_) { break } }
+    if h.begins("a page: loops, conditions, a component's content and an SVG") { h.ends(try lyn_page(sites, mut h)) }
+    if h.begins("the layout, and every mark on the first page") { h.ends(try lyn_layout(sites, mut h)) }
+    if h.begins("after a navigation without a reload") { h.ends(try lyn_navigation(sites, mut h)) }
+    if h.begins_at("what the browser draws after a change of state", "tasks") { h.ends(try lyn_state(sites, mut h)) }
+    if h.begins_at("what a function of the server answered", "tasks") { h.ends(try lyn_answer(sites, mut h)) }
+    if h.begins("back to the first page, and a page that isn't there") { h.ends(try lyn_back(sites, mut h)) }
+    // The last, because it changes the source.
+    if h.begins("an edit: `veintap dev` again, and the open page follows with the new lines and its state") { h.ends(try lyn_edit(sites, mut h)) }
+}
+
+fn lyn_page(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = lyn_sources(sites)?
+    let _ = h.picks_lyn(app, "h1", HARBOR, "<h1>", "<h1>Harbor</h1> $IN_HARBOR", Aim { x: -40 })?
+    let _ = h.picks_lyn(app, "h1 b", HARBOR, "<b>", "<b>today</b> $IN_HARBOR")?
+    let _ = h.picks_lyn(app, ".busy", HARBOR, "<li class", "<li class=\"busy\">Porto:</li> $IN_HARBOR", Aim { x: 100 })?
+    let _ = h.picks_lyn(app, ".calm span", HARBOR, "<span>", "<span>7</span> $IN_HARBOR", Aim { at: 1 })?
+    let _ = h.picks_lyn(app, ".many", HARBOR, "<p class=\"many\"", "<p class=\"many\">Many ships: 23</p> $IN_HARBOR")?
+    let _ = h.picks_lyn(app, ".wind", HARBOR, "<p\n                    class", "<p class=\"wind\" title=\"a &gt; b, { c }\">Wind from the west</p> $IN_HARBOR")?
+    let _ = h.picks_lyn(app, ".card h2", "ui/components/Card", "<h2>", "<h2>Weather</h2> in ui.components.Card")?
+    let _ = h.picks_lyn(app, ".cloth", HARBOR, "<rect class=\"cloth\"", "<rect class=\"cloth\" /> $IN_HARBOR")?
+}
+
+fn lyn_layout(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = lyn_sources(sites)?
+    let _ = h.picks_lyn(app, "footer em", "ui/pages/Layout", "<em>", "<em>Lyn</em> in ui.pages.Layout")?
+    let _ = h.picks_lyn(app, ".to-tasks", "ui/pages/Layout", "<a class=\"to-tasks\"", "<a class=\"to-tasks\" href=\"/tasks\">Tasks</a> in ui.pages.Layout")?
+    let (marked, unmarked) = are_marks_right(mut h, app)?
+    same("how many are marked, 6 in the layout, 2 in the card and 14 in the page", "$marked", "22")?
+    same("what has no mark", seen_ones(unmarked), "lyn-slot lyn-slot")?
+}
+
+/// Goes to the tasks by the page's link. `window.isSame` is gone if the page is loaded again.
+fn Hand.goes_to_lyn_tasks(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("window.isSame = true")?
+    h.uses(".to-tasks")?
+    h.wait("document.querySelector('.tasks h1')")?
+    h.is("window.isSame", "true")?
+}
+
+fn lyn_navigation(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = lyn_sources(sites)?
+    h.goes_to_lyn_tasks()?
+    let _ = h.picks_lyn(app, ".tasks h1", TASKS, "<h1>", "<h1>2 tasks</h1> $IN_TASKS")?
+    let copy = h.picks_lyn(app, "ol strong", TASKS, "<strong>", "<strong>Test</strong> $IN_TASKS")?
+    same("what is around it", context(copy), "$IN_TASKS <li>\n$IN_TASKS <ol>\n$IN_TASKS <main>")?
+    let _ = are_marks_right(mut h, app)?
+}
+
+fn lyn_state(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = lyn_sources(sites)?
+    let _ = h.picks_lyn(app, "ol del", TASKS, "<del>", "<del>Write</del> $IN_TASKS")?
+    let _ = h.picks_lyn(app, ".low", TASKS, "<p class=\"low\"", "<p class=\"low\">Go on</p> $IN_TASKS")?
+    // The first is done, and isn't any more.
+    h.uses(".done")?
+    h.wait("document.querySelectorAll('ol strong').length === 2")?
+    let _ = h.picks_lyn(app, "ol strong", TASKS, "<strong>", "<strong>Write</strong> $IN_TASKS")?
+    h.uses(".add input")?
+    h.page.type_text("Ship")?
+    h.uses(".add button")?
+    h.wait("document.querySelector('.high')")?
+    let _ = h.picks_lyn(app, ".high", TASKS, "<p class=\"high\"", "<p class=\"high\">That is a lot</p> $IN_TASKS")?
+    let _ = h.picks_lyn(app, "ol strong", TASKS, "<strong>", "<strong>Ship</strong> $IN_TASKS", Aim { at: 2 })?
+    let _ = h.picks_lyn(app, "ol i", TASKS, "<i>", "<i>wish</i> $IN_TASKS", Aim { at: 1 })?
+    let _ = h.picks_lyn(app, ".tasks h1", TASKS, "<h1>", "<h1>3 tasks</h1> $IN_TASKS")?
+    let (_, unmarked) = are_marks_right(mut h, app)?
+    same("what has no mark", seen_ones(unmarked), "lyn-slot lyn-slot")?
+}
+
+fn lyn_answer(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.uses(".save")?
+    h.wait("document.querySelector('.said')")?
+    let _ = h.picks_lyn(lyn_sources(sites)?, ".said", TASKS, "<p class=\"said\"", "<p class=\"said\">2 saved</p> $IN_TASKS")?
+}
+
+fn lyn_back(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let app = lyn_sources(sites)?
+    h.goes_to_lyn_tasks()?
+    h.run("history.back()")?
+    h.wait("document.querySelector('.ports')")?
+    let _ = h.picks_lyn(app, ".calm span", HARBOR, "<span>", "<span>4</span> $IN_HARBOR")?
+    h.visit("nope")?
+    // Chrome says that the page wasn't found.
+    h.run("")?
+    h.page.problems.clear()
+    let _ = h.picks_lyn(app, ".lost", "ui/pages/NotFound", "<p class=\"lost\"", "<p class=\"lost\">No such page</p> in ui.pages.NotFound")?
+}
+
+fn lyn_edit(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Process } fails { veintap.chrome.Failed } {
+    h.goes_to_lyn_tasks()?
+    h.uses(".done")?
+    h.wait("document.querySelectorAll('ol strong').length === 2")?
+    let was = lyn_place(lyn_sources(sites)?, TASKS, "<h1>")?
+    edited(sites, "$TASKS.lynb")?
+    let app = lyn_sources(sites)?
+    let now = lyn_place(app, TASKS, "<h1>")?
+    if now == was { fail bad("the edit moved nothing") }
+    h.follows(now)?
+    h.wait("hand.ui('.say')")?
+    let _ = h.picks_lyn(app, ".tasks h1", TASKS, "<h1>", "<h1>2 tasks</h1> $IN_TASKS")?
+    let _ = h.picks_lyn(app, "ol strong", TASKS, "<strong>", "<strong>Test</strong> $IN_TASKS", Aim { at: 1 })?
+    h.is("window.isSame", "true")?
+}
