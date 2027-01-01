@@ -6,6 +6,17 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+
+- The samples fit a phone: their columns, tables and labels follow the width of the window. The pages of HemoUI and ZrowUI do too.
+- Flodd's sample has a page with a button for each of its dialogs, sheets, drawers and menus.
+- bloodcn's sample has a field for notes again, built from another part of bloodcn with the Blood versions that refuse its own.
+
+### Fixed
+
+- On web pages, the toolbar can be clicked while a modal dialog of the page is open.
+- The outline of a round button is round when the button itself only holds the part that is painted.
+
 ## [0.5.0] - 2026-12-31
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.5.0)
