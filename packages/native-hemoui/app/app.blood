@@ -3,7 +3,10 @@ namespace veintap.hemoui.sample
 pub const WIDTH: f32 = 760.0
 pub const HEIGHT: f32 = 640.0
 const HALF: f32 = 352.0
-const INNER: f32 = 328.0
+/// On both sides of the page together.
+const MARGINS: f32 = 40.0
+/// On both sides of a card together.
+const CARD_ROOM: f32 = 24.0
 
 @derive(Copy)
 pub struct Look {
@@ -61,59 +64,75 @@ pub fn start(mut rt: hemoui_core.UiRuntime) -> Look {
 }
 const PICTURE_PX: u64 = 32
 
-/// Draws a frame, between `begin_frame` and `end_frame`.
-pub fn draw(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State) fails { hemoui_core.UiError } {
-    let page = hemoui_core.LayoutSpec.fixed(WIDTH, HEIGHT).with_pad(.all(20.0)).with_gap(16.0)
+/// Draws a frame, between `begin_frame` and `end_frame`. A window that is less wide than the page, like a phone's, has one column.
+pub fn draw(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State, window: hemoui_core.Size) fails { hemoui_core.UiError } {
+    let room = (if window.w < WIDTH { window.w } else { WIDTH }) - MARGINS
+    let width = if room < HALF { room } else { HALF }
+    let parts = hemoui_core.LayoutSpec.auto().with_gap(16.0)
+    let page = hemoui_core.LayoutSpec.fixed(room + MARGINS, if window.w < WIDTH { window.h } else { HEIGHT }).with_pad(.all(20.0)).with_gap(16.0)
     let _ = hemoui_core.UiRuntime.column(mut rt, 1, look.page, page) { mut p =>
-        header(mut p, look, mut s)?
-        let _ = hemoui_core.UiRuntime.row(mut p, 3, .default_id(), hemoui_core.LayoutSpec.auto().with_gap(16.0)) { mut r =>
-            let _ = hemoui_core.UiRuntime.column(mut r, 1, .default_id(), hemoui_core.LayoutSpec.auto().with_gap(16.0)) { mut c =>
-                actions(mut c, look, mut s)?
-                pictures(mut c, look)?
+        header(mut p, look, mut s, room)?
+        if window.w < WIDTH {
+            let _ = hemoui_core.UiRuntime.column(mut p, 3, .default_id(), parts) { mut c =>
+                left(mut c, look, mut s, width)?
+                right(mut c, look, mut s, width)?
             }?
-            let _ = hemoui_core.UiRuntime.column(mut r, 2, .default_id(), hemoui_core.LayoutSpec.auto().with_gap(16.0)) { mut c =>
-                donors(mut c, look, mut s)?
-                layers(mut c, look)?
+        } else {
+            let _ = hemoui_core.UiRuntime.row(mut p, 3, .default_id(), parts) { mut r =>
+                let _ = hemoui_core.UiRuntime.column(mut r, 1, .default_id(), parts) { mut c => left(mut c, look, mut s, width)? }?
+                let _ = hemoui_core.UiRuntime.column(mut r, 2, .default_id(), parts) { mut c => right(mut c, look, mut s, width)? }?
             }?
-        }?
+        }
         if s.has_dialog { dialog(mut p, look, mut s)? }
         if s.has_menu { menu(mut p, look, mut s)? }
     }?
 }
 
-fn header(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State) fails { hemoui_core.UiError } {
-    let _ = hemoui_core.UiRuntime.row(mut rt, 2, .default_id(), padded(720.0, 40.0, 0.0, 0.0)) { mut h =>
+fn left(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State, width: f32) fails { hemoui_core.UiError } {
+    actions(mut rt, look, mut s, width)?
+    pictures(mut rt, look, width)?
+}
+
+fn right(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State, width: f32) fails { hemoui_core.UiError } {
+    donors(mut rt, look, mut s, width)?
+    layers(mut rt, look, width)?
+}
+
+fn header(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State, room: f32) fails { hemoui_core.UiError } {
+    let _ = hemoui_core.UiRuntime.row(mut rt, 2, .default_id(), padded(room, 40.0, 0.0, 0.0)) { mut h =>
         let _ = hemoui_core.UiRuntime.icon(mut h, 1, .Info, look.title, .fixed(22.0, 22.0))
-        let _ = hemoui_core.UiRuntime.label(mut h, 2, "Blood bank", look.title, .fixed(120.0, 22.0))
+        let _ = hemoui_core.UiRuntime.label(mut h, 2, "Blood bank", look.title, .fixed(100.0, 22.0))
         // Two calls with one key: HemoUI has one node for both.
         if s.is_open {
-            let _ = hemoui_core.UiRuntime.label(mut h, 3, "Open until six", look.text, .fixed(110.0, 20.0))
+            let _ = hemoui_core.UiRuntime.label(mut h, 3, "Open until six", look.text, .fixed(96.0, 20.0))
         } else {
-            let _ = hemoui_core.UiRuntime.label(mut h, 3, "Closed today", look.text, .fixed(110.0, 20.0))
+            let _ = hemoui_core.UiRuntime.label(mut h, 3, "Closed today", look.text, .fixed(96.0, 20.0))
         }
         let _ = hemoui_core.UiRuntime.spacer(mut h, 4, 1.0)
-        badge(mut h, 5, "Urgent", look)?
-        badge(mut h, 6, "New", look)?
-        if hemoui_core.UiRuntime.button(mut h, 7, "Open or close", look.button, padded(110.0, 30.0, 10.0, 5.0), false).clicked { s.is_open = !s.is_open }
+        if room + MARGINS >= WIDTH {
+            badge(mut h, 5, "Urgent", look)?
+            badge(mut h, 6, "New", look)?
+        }
+        if hemoui_core.UiRuntime.button(mut h, 7, "Open or close", look.button, padded(106.0, 30.0, 8.0, 5.0), false).clicked { s.is_open = !s.is_open }
     }?
 }
 
-fn actions(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State) fails { hemoui_core.UiError } {
-    card(mut rt, 10, "Give blood", look, HALF) { mut c =>
+fn actions(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State, width: f32) fails { hemoui_core.UiError } {
+    card(mut rt, 10, "Give blood", look, width) { mut c =>
         let _ = hemoui_core.UiRuntime.row(mut c, 1, .default_id(), hemoui_core.LayoutSpec.auto().with_gap(12.0)) { mut r =>
             if action(mut r, 1, "Book a visit", "Takes ten minutes", look)? { s.presses += 1 }
             if action(mut r, 2, "Ask a nurse", "Opens a dialog", look)? { s.has_dialog = true }
         }?
-        let _ = hemoui_core.UiRuntime.surface(mut c, 2, look.accent, .fixed(INNER, 2.0))
-        let _ = hemoui_core.UiRuntime.text_input(mut c, 3, "Your name", look.field, padded(INNER, 32.0, 10.0, 6.0), false)
-        if hemoui_core.UiRuntime.button(mut c, 4, "Show the menu", look.button, padded(INNER, 30.0, 12.0, 5.0), false).clicked { s.has_menu = true }
-        let _ = hemoui_core.UiRuntime.button(mut c, 5, "Not today", look.button, padded(INNER, 30.0, 12.0, 5.0), true)
+        let _ = hemoui_core.UiRuntime.surface(mut c, 2, look.accent, .fixed(width - CARD_ROOM, 2.0))
+        let _ = hemoui_core.UiRuntime.text_input(mut c, 3, "Your name", look.field, padded(width - CARD_ROOM, 32.0, 10.0, 6.0), false)
+        if hemoui_core.UiRuntime.button(mut c, 4, "Show the menu", look.button, padded(width - CARD_ROOM, 30.0, 12.0, 5.0), false).clicked { s.has_menu = true }
+        let _ = hemoui_core.UiRuntime.button(mut c, 5, "Not today", look.button, padded(width - CARD_ROOM, 30.0, 12.0, 5.0), true)
     }?
 }
 
-fn pictures(mut rt: hemoui_core.UiRuntime, look: Look) fails { hemoui_core.UiError } {
-    let spec = hemoui_core.LayoutSpec { align: hemoui_core.ALIGN_STRETCH, ..hemoui_core.LayoutSpec.fixed(INNER, 48.0).with_gap(20.0) }
-    card(mut rt, 20, "Pictures", look, HALF) { mut c =>
+fn pictures(mut rt: hemoui_core.UiRuntime, look: Look, width: f32) fails { hemoui_core.UiError } {
+    let spec = hemoui_core.LayoutSpec { align: hemoui_core.ALIGN_STRETCH, ..hemoui_core.LayoutSpec.fixed(width - CARD_ROOM, 48.0).with_gap(20.0) }
+    card(mut rt, 20, "Pictures", look, width) { mut c =>
         let _ = hemoui_core.UiRuntime.row(mut c, 1, .default_id(), spec) { mut r =>
             let _ = hemoui_core.UiRuntime.image(mut r, 1, look.picture, .default_id(), .fixed(48.0, 48.0), 1.0)
             let _ = hemoui_core.UiRuntime.image_labeled(mut r, 2, look.picture, "A drop", .default_id(), .fixed(48.0, 48.0), 0.6)
@@ -125,19 +144,19 @@ fn pictures(mut rt: hemoui_core.UiRuntime, look: Look) fails { hemoui_core.UiErr
     }?
 }
 
-fn donors(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State) fails { hemoui_core.UiError } {
-    card(mut rt, 30, "Donors", look, HALF) { mut c =>
-        let _ = hemoui_core.UiRuntime.scroll_view(mut c, 1, look.field, hemoui_core.LayoutSpec.fixed(INNER, 150.0).with_pad(.all(8.0)).with_gap(6.0)) { mut v =>
+fn donors(mut rt: hemoui_core.UiRuntime, look: Look, mut s: State, width: f32) fails { hemoui_core.UiError } {
+    card(mut rt, 30, "Donors", look, width) { mut c =>
+        let _ = hemoui_core.UiRuntime.scroll_view(mut c, 1, look.field, hemoui_core.LayoutSpec.fixed(width - CARD_ROOM, 150.0).with_pad(.all(8.0)).with_gap(6.0)) { mut v =>
             for i in 0..DONORS.len() {
-                if hemoui_core.UiRuntime.button(mut v, 100 + i, DONORS[i], look.button, padded(290.0, 28.0, 10.0, 4.0), false).clicked { s.presses += 1 }
+                if hemoui_core.UiRuntime.button(mut v, 100 + i, DONORS[i], look.button, padded(width - 62.0, 28.0, 10.0, 4.0), false).clicked { s.presses += 1 }
             }
         }?
     }?
 }
 const DONORS: [str; 8] = ["Ada", "Bram", "Cleo", "Dov", "Esme", "Finn", "Gus", "Hana"]
 
-fn layers(mut rt: hemoui_core.UiRuntime, look: Look) fails { hemoui_core.UiError } {
-    let _ = hemoui_core.UiRuntime.push_container(mut rt, 40, hemoui_core.KIND_STACK, look.card, .fixed(HALF, 60.0), .none(), hemoui_core.A11Y_ROLE_GROUP)
+fn layers(mut rt: hemoui_core.UiRuntime, look: Look, width: f32) fails { hemoui_core.UiError } {
+    let _ = hemoui_core.UiRuntime.push_container(mut rt, 40, hemoui_core.KIND_STACK, look.card, .fixed(width, 60.0), .none(), hemoui_core.A11Y_ROLE_GROUP)
     let _ = hemoui_core.UiRuntime.label(mut rt, 1, "In a stack", look.text, hemoui_core.LayoutSpec.auto().with_pad(.all(20.0)))
     hemoui_core.UiRuntime.pop_container(mut rt)?
 }

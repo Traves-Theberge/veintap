@@ -1,7 +1,7 @@
 /// Runs the app: opens it, steps it, and passes the page's events on.
 namespace veintap.zrowui.host
 
-const WIDTH: f64 = 760.0
+const MOST_WIDTH: f64 = 760.0
 const HEIGHT: f64 = 640.0
 /// The alignment of memory for a call. Without one, the call traps.
 const ALIGN: f64 = 16.0
@@ -40,16 +40,17 @@ fn Running.new(shared: veintap.page.Value, mut calls: veintap.page.Callbacks<Msg
     }
 }
 
-/// Fits the canvas to the screen, and returns its size and how many pixels each px has.
+/// Fits the canvas to the window and the screen, and returns its size and how many pixels each px has.
 fn Running.size(mut r: Running) -> [veintap.page.Value; 3] needs { veintap.page.Page } fails { veintap.page.Thrown } {
     let density = veintap.page.WINDOW.number_of("devicePixelRatio")
     r.density = density
+    let width = std.f64.min(MOST_WIDTH, veintap.page.WINDOW.get("document")?.get("documentElement")?.number_of("clientWidth"))
     let style = r.surface.get("style")?
-    for (name, length) in [("width", WIDTH), ("height", HEIGHT)] {
+    for (name, length) in [("width", width), ("height", HEIGHT)] {
         style.set(name, veintap.page.text("${length}px"))?
         r.surface.set(name, px((length * density).round()))?
     }
-    [px(WIDTH), px(HEIGHT), px(density)]
+    [px(width), px(HEIGHT), px(density)]
 }
 
 /// A text of the app: first how long it is, then the text once there is room.

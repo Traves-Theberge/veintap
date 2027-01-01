@@ -29,7 +29,7 @@ struct Page {
 fn step(mut session: hemoui_web.WebSession, look: veintap.hemoui.sample.Look, mut state: veintap.hemoui.sample.State, mut v: veintap.hemoui.Veintap) -> u32 needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } {
     session.step() { mut s =>
         let _ = s.runtime.begin_frame(s.window, s.viewport)
-        veintap.hemoui.sample.draw(mut s.runtime, look, mut state)?
+        veintap.hemoui.sample.draw(mut s.runtime, look, mut state, s.viewport)?
         s.runtime.end_frame()?
         v.over(mut s.runtime)
         // What a click changes shows in the same frame.
