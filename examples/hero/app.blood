@@ -23,10 +23,10 @@ struct Model {
     volume: f32 = 40.0
     tab: u64 = 0
     invoices: poraui.Collection = poraui.Collection.new([
-        poraui.Item { key: "INV-001", label: "INV-001", cells: ["INV-001", "Ada Lovelace", "$$250.00", "Paid"], status: .Some(.Success) }
-        poraui.Item { key: "INV-002", label: "INV-002", cells: ["INV-002", "Charles Drew", "$$150.00", "Pending"], status: .Some(.Warning) }
-        poraui.Item { key: "INV-003", label: "INV-003", cells: ["INV-003", "Mary Seacole", "$$350.00", "Unpaid"], status: .Some(.Danger) }
-        poraui.Item { key: "INV-004", label: "INV-004", cells: ["INV-004", "Karl Landsteiner", "$$450.00", "Paid"], status: .Some(.Success) }
+        poraui.Item { key: "INV-001", label: "INV-001", cells: ["Ada Lovelace", "$$250.00", "Paid"], status: .Some(.Success) }
+        poraui.Item { key: "INV-002", label: "INV-002", cells: ["Charles Drew", "$$150.00", "Pending"], status: .Some(.Warning) }
+        poraui.Item { key: "INV-003", label: "INV-003", cells: ["Mary Seacole", "$$350.00", "Unpaid"], status: .Some(.Danger) }
+        poraui.Item { key: "INV-004", label: "INV-004", cells: ["Karl Landsteiner", "$$450.00", "Paid"], status: .Some(.Success) }
     ], .Single)
     is_dialog_open: bool = false
     menu: poraui.PickerState = poraui.PickerState.new([poraui.Item { key: "copy", label: "Duplicate" }, poraui.Item { key: "archive", label: "Archive" }, poraui.Item { key: "delete", label: "Delete", danger: true }])
@@ -80,7 +80,7 @@ fn buttons(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
 }
 
 fn badges(t: poraui.theme.Theme, mut v: ui.View<Msg>) {
-    line("looks", mut v) { mut v =>
+    line("badge_looks", mut v) { mut v =>
         poraui.chip(mut v, "new", "New", t, poraui.Chip { color: .Accent, variant: .Primary })
         poraui.chip(mut v, "draft", "Draft", t, poraui.Chip { variant: .Secondary })
         poraui.chip(mut v, "failed", "Failed", t, poraui.Chip { color: .Danger })
@@ -164,7 +164,7 @@ fn loading(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
             poraui.skeleton(mut v, "detail", t, 120.0, 12.0)
         }
     }
-    poraui.progress_bar(mut v, "upload", "Upload", .Some((m.ticks % 101).to_f32()), t, poraui.Progress { width: 320.0 })
+    poraui.progress_bar(mut v, "upload", "Upload", .Some((m.ticks % 101).to_f32() / 100.0), t, poraui.Progress { width: 320.0 })
     line("wait", mut v) { mut v =>
         poraui.spinner(mut v, "spinner", "Loading", t, .Default, 18.0)
         poraui.text(mut v, "words", "Loading invoices", t, poraui.Text { muted: true })
