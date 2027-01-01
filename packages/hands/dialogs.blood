@@ -41,9 +41,11 @@ fn Picker.on_dialogs(mut p: Picker, records: veintap.page.Value) needs { veintap
 /// Into a dialog, or back to the page when there is none.
 fn Picker.move_into(mut p: Picker, dialog: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
     if dialog.is(p.dialog) && p.host.get("isConnected")?.flag() { return }
-    p.dialog.forget()
+    // `dialog` can be the one that we have, so that one goes last.
+    let old = p.dialog
     p.dialog = if dialog.is_there() { dialog.keep() } else { veintap.page.NONE }
-    let _ = (if dialog.is_there() { dialog } else { veintap.page.WINDOW.get("document")?.get("documentElement")? }).call("append", [p.host])?
+    old.forget()
+    let _ = (if p.dialog.is_there() { p.dialog } else { veintap.page.WINDOW.get("document")?.get("documentElement")? }).call("append", [p.host])?
     p.look_for_dialogs()?
     p.raise()?
 }

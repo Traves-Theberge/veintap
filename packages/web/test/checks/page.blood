@@ -60,6 +60,13 @@ fn reaches_toolbar_over_dialogs(mut h: Hand) needs { veintap.chrome.Driven } fai
     h.is_picking(true)?
     h.click_ui("#toggle")?
     h.is_picking(false)?
+    // The page replaces all that the dialog holds, and the picker with it.
+    h.run("second.replaceChildren('Another text')")?
+    h.is(IN, "second")?
+    h.click_ui("#toggle")?
+    h.is_picking(true)?
+    h.click_ui("#toggle")?
+    h.is_picking(false)?
     // One closes, and the page takes the other away.
     h.run("second.close()")?
     h.is(IN, "first")?
