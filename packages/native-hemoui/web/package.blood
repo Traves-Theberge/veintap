@@ -1,7 +1,7 @@
 /// The sample as a page in the browser. HemoUI's own files for the page call it.
 Package {
     name: "veintap.hemoui.web"
-    version: "0.6.0"
+    version: "0.7.0"
     caps: []
     deps: [
         Dep { name: "hemoui_core", caps: [] }

@@ -1,6 +1,6 @@
 /// Fits the picker's packages to a library that brings its own `ui`, as `veintap dev` and the tests do.
 Package {
     name: "veintap.fit"
-    version: "0.6.0"
+    version: "0.7.0"
     caps: []
 }

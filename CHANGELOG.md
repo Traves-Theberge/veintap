@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.7.0)
+
 ### Added
 
 - Apps with [nako-ui](https://github.com/QuillDev/nako-ui), which brings its own `ui`: `veintap dev` builds the picker with that `ui` and adds it to the windows of Nako Native. [How](docs/guide.md#an-app-with-nako-ui).
@@ -315,7 +319,8 @@ The first public version.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.6.0...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.7.0...main
+[0.7.0]: https://github.com/Traves-Theberge/veintap/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Traves-Theberge/veintap/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Traves-Theberge/veintap/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Traves-Theberge/veintap/compare/v0.3.1...v0.4.0

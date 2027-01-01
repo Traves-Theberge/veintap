@@ -1,7 +1,7 @@
 /// The page's half of the sample: draws its frames, measures and draws its letters, and passes events on.
 Package {
     name: "veintap.zrowui.host"
-    version: "0.6.0"
+    version: "0.7.0"
     entry: "veintap.zrowui.host.root"
     caps: []
     test_caps: []
