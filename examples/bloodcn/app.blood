@@ -80,7 +80,7 @@ fn buttons(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
 
 fn badges(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
     let dot = v.style(ui.Style { bg: .Some(t.primary), radius: 4.0, animate: true, opacity: if m.ticks / 2 % 2 == 1 { 0.3 } else { 1.0 } })
-    line("looks", mut v) { mut v =>
+    line("badge_looks", mut v) { mut v =>
         shadcn.badge(mut v, "new", "New", .Default, t)
         shadcn.badge(mut v, "draft", "Draft", .Secondary, t)
         shadcn.badge(mut v, "failed", "Failed", .Destructive, t)

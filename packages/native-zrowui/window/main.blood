@@ -1,0 +1,18 @@
+namespace veintap.zrowui.window
+
+/// The sample as an app that ZrowUI runs.
+struct Sample { page: veintap.zrowui.sample.State = veintap.zrowui.sample.State {} }
+
+impl zrowui_ui.App<veintap.zrowui.sample.Msg> for Sample {
+    fn view(mut s: Sample, _screen: zrowui_host.Screen) -> zrowui_ui.View<veintap.zrowui.sample.Msg> { veintap.zrowui.sample.page(mut s.page) }
+    fn update(mut s: Sample, move msg: veintap.zrowui.sample.Msg, move ev: zrowui_ui.UiEvent, mut _desk: zrowui_host.Desk) { veintap.zrowui.sample.update(mut s.page, move msg, move ev) }
+    fn system(mut _s: Sample, move _e: zrowui_host.SystemEvent, mut _desk: zrowui_host.Desk) {}
+    fn settle(mut s: Sample, mut session: zrowui_ui.AppSession<veintap.zrowui.sample.Msg>) -> bool { veintap.zrowui.sample.settle(mut s.page, mut session) }
+}
+
+pub fn main() -> u8 {
+    let picker = veintap.zrowui.Veintap.of([veintap.zrowui.mark.File { name: PATH, text: SOURCE }])
+    provide { zrowui_ui.Native, std.sys.Host } {
+        veintap.zrowui.run_of<Sample, veintap.zrowui.sample.Msg>(zrowui_ui.AppConfig.default_with("Blood bank", 760, 800), Sample {}, move picker, .Press).to_u8()
+    }
+}

@@ -26,7 +26,7 @@ Some libraries are built from a changed copy. The build fetches the library and 
 
 ichor, Oxy and jersco's Vein aren't here. They have C code of their own, or a fork of `ui`, so they run only in a sandbox.
 
-ZrowUI and HemoUI have engines of their own, so the samples of [ZrowUI](../packages/native-zrowui/README.md#try-it) and [HemoUI](../packages/native-hemoui/README.md#try-it) are built apart from these.
+ZrowUI, HemoUI, Mayil and Flodd don't draw with `ui`. Each has a sample page too, and its own page says how to build it: [ZrowUI](../packages/native-zrowui/README.md#try-it), [HemoUI](../packages/native-hemoui/README.md#try-it), [Mayil](../packages/native-mayil/README.md#try-it) and [Flodd](../packages/native-flodd/README.md#try-it).
 
 ## Build one
 
@@ -62,7 +62,7 @@ They first point at every part on every screen and in every popup, and check its
 
 ## Results
 
-The run on GitHub of 31 December 2026: everything passes on Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29. Blood Material, Dracula, Bloody UI and Vein need 0.0.26 or newer. The numbers are from 0.0.28. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. bloodmagic has one check less, because it has no tabs.
+The run on GitHub of 31 December 2026: everything passes on Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29. Blood Material, Dracula, Bloody UI and Vein need 0.0.26 or newer. The numbers are from 0.0.28. A run can find a few parts more or less, because some parts move. A part is a text, an icon or a filled shape. A known limit is something that the library doesn't give, so Veintap can't read it. It isn't counted as passed. On 0.0.29, bloodcn's sample is built without its `textarea`, which that version refuses. bloodmagic has one check less, because it has no tabs.
 
 | Library | Parts picked | Outlines within 0.5 px | Live checks | Known limits |
 |---|---|---|---|---|

@@ -120,7 +120,7 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 | [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell), [Vein by atresnjo](https://github.com/atresnjo/vein) | Phones and native views | In progress |
 
 - **Works**: you can use it today.
-- **Tested**: it passes our tests, but something is still missing. For most of them that is an update for newer Blood that their authors haven't merged yet. nako-ui and Vein UI bring their own `ui`, which `veintap dev` can't set up yet. [ZrowUI](packages/native-zrowui/README.md) works in apps with a frame loop of their own, [HemoUI](packages/native-hemoui/README.md) in the browser, and [Mayil](packages/native-mayil/README.md) in your own loop. [Spectrin](packages/native-spectrin/README.md) was only tried without a window, and [Flodd](packages/native-flodd/README.md) without one and in the browser. You add these five by hand.
+- **Tested**: it passes our tests, but something is still missing. bloodcn, TOTEMui and Pulse need an update for newer Blood that their authors haven't merged yet. nako-ui and Vein UI bring their own `ui`, which `veintap dev` can't set up yet. [ZrowUI](packages/native-zrowui/README.md) works in apps that start with `run_of` or have a frame loop of their own, [HemoUI](packages/native-hemoui/README.md) in the browser, and [Mayil](packages/native-mayil/README.md) in your own loop. [Spectrin](packages/native-spectrin/README.md) was only tried without a window, and [Flodd](packages/native-flodd/README.md) without one and in the browser. You add these five by hand.
 
 Picking in `ui` apps is tested in Chrome, in windows without a screen, and in a window on a screen of Linux (X11 and Wayland), macOS and Windows. [Fifteen sample apps](examples/README.md) show it, one for each library.
 
@@ -133,9 +133,10 @@ Picking in `ui` apps is tested in Chrome, in windows without a screen, and in a 
 | Hold **⌘C** / **Ctrl+C** | Start picking; press again to copy the current element |
 | Click | Copy the element |
 | **Shift** + click | Select several; release **Shift** to copy them |
-| Drag | Copy everything in the rectangle |
+| Drag | Copy what is in the rectangle |
 | Arrow keys | Move to the parent, child or neighbour |
-| **Enter** | Add a comment for your agent, above the source |
+| **Enter**, or **Space** on web pages | Add a comment for your agent, above the source |
+| Click the number on the toolbar | On web pages, see your comments, and copy or remove them |
 | Right-click | Copy, copy the path, or comment |
 | **⌘O** / **Ctrl+O** | Open the source in your editor, on web pages and in `ui` apps in a browser, once you [set its address](docs/guide.md#options) |
 | **Esc** | Go back, then stop |

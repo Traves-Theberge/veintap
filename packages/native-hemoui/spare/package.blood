@@ -1,0 +1,10 @@
+/// Only for the tests: an app that goes on after failures.
+Package {
+    name: "veintap.hemoui.spare"
+    version: "0.5.0"
+    caps: []
+    deps: [
+        Dep { name: "hemoui_core", caps: [] }
+        Dep { name: "veintap.hemoui.mark", caps: [] }
+    ]
+}

@@ -14,6 +14,14 @@ fn layout(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
     ui.room(flodd.Style { w: .Fill }) { mut ui, w, _h => ui.text(if w > 300.0 { "Wide" } else { "Narrow" }, th.body()) }
     ui.ratio(4.0, flodd.Style { w: .Fill, bg: th.line }) { mut ui => ui.text("Four to one", th.body()) }
     ui.at_most(200.0) { mut ui => ui.text("No wider than 200", th.body()) }
+    try {
+        ui.text("Before it", th.body())
+        unfinished(s, th, mut ui)?
+    } catch {
+        Unfinished { .. } => ui.text("Not finished", th.body())
+        Missing { .. } => ui.text("Missing", th.body())
+    }
+    ui.text("After it", th.body())
     ui.grid(4, 2, 8.0) { mut ui, i => note("Square $i", th, mut ui) }
     ui.nav_bar(stops(), s.at % 2, th) { i => Msg.At(i) }
     ui.row(flodd.Style { w: .Fill, h: .Px(200.0) }) { mut ui =>
@@ -46,4 +54,27 @@ fn words(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
     ui.chart(chart, .None, th, flodd.Style { w: .Fill, h: .Px(160.0) }) { i => Msg.At(i) }
     ui.ring_chart([(3.0, th.accent), (1.0, th.muted)], 140.0) { mut ui => ui.text("75 %", th.body()) }
     taps(s, th, mut ui)
+}
+
+@derive(Copy)
+struct Unfinished { at: u64 }
+@derive(Copy)
+struct Missing { at: u64 }
+
+/// A component that fails halfway, and another reason why it could.
+fn unfinished(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) fails { Unfinished, Missing } {
+    ui.text("Half of it", th.body())
+    let high = measured(s, mut ui)?
+    ui.box(flodd.Style { h: .Px(high) })
+}
+
+fn measured(s: State, mut ui: flodd.Ui<Msg>) -> f32 fails { Unfinished, Missing } {
+    ui.box(flodd.Style { h: .Px(4.0) })
+    if s.page > 90 { fail Missing { at: s.page } }
+    fail Unfinished { at: s.page }
+}
+
+/// Fails outside of every box, and again with each build.
+fn checked(s: State, mut ui: flodd.Ui<Msg>) fails { Unfinished, Missing } {
+    if s.page == 3 && ui.window().w > 0.0 { fail Unfinished { at: s.page } }
 }

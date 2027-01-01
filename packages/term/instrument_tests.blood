@@ -103,3 +103,13 @@ test "half-typed code never breaks it" {
     }
     assert tried > source.len()
 }
+
+test "half-typed source keeps its lines" {
+    let whole = "namespace shop.cart\nfn draw(n: u64, mut v: tui.View<Msg>) {\n    v.col(tui.Box {}) { mut v =>\n        tui.kit.panel(mut v, \"p\", \"Title\") { mut v => v.text(\"a\\\"b\") }\n    }\n}"
+    for at in 0..whole.len() + 1 {
+        for more in ["", "(", "{", "}", "\"", "."] {
+            let text = "${whole[0..at]}$more"
+            std.test.assert_eq("lines at $at", instrument("a.blood", text, [.Tui]).split("\n").len(), text.split("\n").len())
+        }
+    }
+}

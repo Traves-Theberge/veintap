@@ -92,7 +92,21 @@ jobs:
         with:
           version: ${{ matrix.blood }}
       - uses: ./.github/actions/libraries
+      - name: Install what ZrowUI draws with, and a screen
+        if: matrix.adapter == 'zrowui'
+        run: |
+          sudo apt-get install --yes --no-install-recommends libvulkan1 mesa-vulkan-drivers libwayland-dev libxkbcommon-dev fonts-dejavu-core \
+            sway wtype wl-clipboard grim imagemagick
       - run: ./scripts/blood.sh native ${{ matrix.adapter }}
+      - name: Pick in ZrowUI's own window
+        if: matrix.adapter == 'zrowui' && !cancelled()
+        run: ./scripts/blood.sh native zrowui-window
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.adapter == 'zrowui' && !cancelled()
+        with:
+          name: zrowui-window-${{ matrix.blood }}
+          path: shots-wayland/
+          if-no-files-found: ignore
 
   terminal:
     if: inputs.only == '' || inputs.only == 'terminal'

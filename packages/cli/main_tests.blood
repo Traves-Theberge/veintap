@@ -101,6 +101,14 @@ test "instrument refuses to write where it could do harm" {
         std.sys.Fs.symlink("/app/src", "/old/src")?
         assert run(["instrument", "/app", "-o", "/old"]) == 1
         assert std.sys.Fs.read_text("/app/src/page.blood")? == PAGE
+        // Nor through a link to anywhere else, of a folder or of a file.
+        for (link, to) in [("src", "/mine"), ("style.css", "/mine/notes.txt")] {
+            put("/out/.veintap-copy", "")?
+            std.sys.Fs.symlink(to, "/out/$link")?
+            assert refused(["instrument", "/app", "-o", "/out"], "leads out of the copy")?
+            std.sys.Fs.remove_tree("/out")?
+        }
+        assert files("/mine")? == "/mine/notes.txt" && std.sys.Fs.read_text("/mine/notes.txt")? == "keep"
     }
 }
 

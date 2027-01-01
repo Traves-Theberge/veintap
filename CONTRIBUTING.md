@@ -16,9 +16,10 @@ blood check
 blood lint
 ```
 
-Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scripts/blood.sh`, which works on a copy on the Linux disk. That script is for Linux and WSL; on macOS and Windows itself, run `blood` as above. It looks for Blood in `~/toolchains/blood-0.0.29`, the version that `workspace.blood` is pinned to, or for the one in `BLOOD_VERSION`. The copy is pinned to that version. Both scripts only build and start the program in `tools/`, which does the work, so change it there:
+Blood can't build on a Windows disk. If your clone is under `/mnt/c`, use `scripts/blood.sh`, which works on a copy on the Linux disk. That script is for Linux and WSL; on macOS and Windows itself, run `blood` as above. It looks for Blood in `~/toolchains/blood-0.0.29`, the version that `workspace.blood` is pinned to, or for the one in `BLOOD_VERSION`. The copy is pinned to that version. `blood.sh`, and `tools.sh` below, only build and start the program in `tools/`, which does the work, so change it there:
 
 ```bash
+./scripts/blood.sh pkg lock    # the first time, and after a change of the dependencies
 ./scripts/blood.sh test
 ./scripts/blood.sh check
 ./scripts/blood.sh lint
@@ -42,7 +43,7 @@ The setup of web sites is tested as [the guide](docs/guide.md) says it, and with
 
 ```bash
 CHROME=/path/to/chrome ./scripts/blood.sh sites guide
-CHROME=/path/to/chrome ./scripts/blood.sh sites blood_clot
+CHROME=/path/to/chrome ./scripts/blood.sh sites blood_clot    # or: oxy_webview, veinjs, zrowui, mayil
 ```
 
 The setup of apps made with `ui` is tested with Blood's own browser example, which is downloaded:
@@ -50,6 +51,14 @@ The setup of apps made with `ui` is tested with Blood's own browser example, whi
 ```bash
 ./scripts/blood.sh ui page
 CHROME=/path/to/chrome ./scripts/blood.sh ui chrome
+```
+
+The picker for `ui` apps is also tested in a page of its own, and in [the samples](examples/README.md):
+
+```bash
+CHROME=/path/to/chrome ./scripts/blood.sh overlay
+./scripts/blood.sh sample ui_kit
+CHROME=/path/to/chrome ./scripts/blood.sh try-sample ui_kit
 ```
 
 [`veintap.page`](packages/page) is tested in Chrome too:

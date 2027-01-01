@@ -1,0 +1,32 @@
+namespace veintap.native
+
+fn nothing() -> Shot { Shot { window: .zero() } }
+
+const DOWN: Input = .Down { x: 1.0, y: 1.0 }
+
+/// Starts picking, presses, and stops picking before the release.
+fn pressed() -> Picker {
+    let p = Picker.new(Source {})
+    let _ = p.hear(nothing(), .Toggle, .None)
+    let _ = p.hear(nothing(), DOWN, .None)
+    let _ = p.hear(nothing(), .Escape, .None)
+    move p
+}
+
+test "the release of the press that picked is kept from the app" {
+    let p = pressed()
+    assert p.hear(nothing(), .Up, .None)
+    assert !p.hear(nothing(), .Up, .None)
+}
+
+test "after a release outside the window, the app gets its next click whole" {
+    let p = pressed()
+    assert !p.hear(nothing(), DOWN, .None)
+    assert !p.hear(nothing(), .Up, .None)
+}
+
+test "a press that only left the window still has one" {
+    let p = pressed()
+    assert !p.hear(nothing(), .Leave, .None)
+    assert p.hear(nothing(), .Up, .None)
+}

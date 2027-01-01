@@ -78,3 +78,14 @@ test "a second run writes only what changed" {
 test "gen and out are only left out beside a VeinJs app" {
     std.test.assert_eq("kept", std.text.join(without_generated(["app/web/app/a.bloodx", "app/web/gen/x", "app/web/package.blood", "gen/x", "out/x", "ui/a.bloodx"]), " "), "app/web/app/a.bloodx app/web/package.blood gen/x out/x ui/a.bloodx")
 }
+
+test "a VeinJs app's own public/veintap is not written over" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/web/package.blood", "")?
+        put("/web/app/layout.bloodx", VEIN_LAYOUT)?
+        put("/web/public/veintap/page.js", "mine")?
+        assert refused(["dev", "/web"], "the app has its own public/veintap/page.js")?
+        assert std.sys.Fs.read_text("/web-dev/public/veintap/page.js")? == "mine"
+    }
+}

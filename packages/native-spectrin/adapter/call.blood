@@ -11,23 +11,33 @@ const TOAST: str = "veintap toast"
 const HALF: u64 = 32
 const LOW: u64 = 0xffff_ffff
 
-/// Runs `body` and notes `site` for every node that it adds to the open one.
-pub fn call<T>(mut ui: sp.Ui, site: u32, body: (mut sp.Ui) -> T fails E) -> T fails E {
+/// Where the next node goes: the open one, and its last child so far.
+@derive(Copy)
+pub struct Spot { around: u64, before: u32 }
+
+pub fn spot(ui: sp.Ui) -> Spot {
     let around = ui.open[ui.open.len() - 1].to_u64()
-    let before = ui.nodes[around].last
-    let out = body(mut ui)?
-    let next = if before == sp.NIL { ui.nodes[around].first } else { ui.nodes[before].next }
+    Spot { around, before: ui.nodes[around].last }
+}
+
+/// Notes `site` for every node added since `from`.
+pub fn note(mut ui: sp.Ui, from: Spot, site: u32) {
+    let next = if from.before == sp.NIL { ui.nodes[from.around].first } else { ui.nodes[from.before].next }
     while next != sp.NIL {
         let id = ui.nodes[next].id
         ui.spans.push(sp.Span { from: (id & LOW).to_u32(), to: (id >> HALF).to_u32(), link: site, features: NOTE })
         next = ui.nodes[next].next
     }
-    out
 }
 
-/// A toast is drawn later and by itself, so its number waits with the answers until `Veintap.hear` takes it.
-pub fn toast(mut ui: sp.Ui, site: u32, words: str, key: str) {
-    ui.answers.push(sp.Answered { key: TOAST, answer: .Paths([if key.is_empty() { words.clone() } else { key.clone() }, "$site"]) })
+/// Gives back what it is given. A line that starts with a bracket could be read as part of the one above it.
+pub fn same<T>(move value: T) -> T { value }
+
+/// Takes the place of `ui.toast`. A toast is drawn later and by itself, so its number waits with the answers until `Veintap.hear` takes it.
+pub fn toast(mut ui: sp.Ui, site: u32, text: str, move options: sp.ToastOptions = .{}) {
+    let key = if options.key.is_empty() { text.clone() } else { options.key.clone() }
+    ui.answers.push(sp.Answered { key: TOAST, answer: .Paths([key, "$site"]) })
+    ui.toast(text, move options)
 }
 
 /// The numbers of each node of the last whole frame, the innermost call first.

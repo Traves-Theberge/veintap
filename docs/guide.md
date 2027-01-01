@@ -147,7 +147,7 @@ vein dev
 
 Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app` again: `vein dev` sees the new files, and the open page changes in place.
 
-- **Blood:** VeinJs 0.12.11 pins Blood 0.0.24, and Veintap needs 0.0.25 or newer. Set `toolchain` in your `workspace.blood` to the version that you have, and run `blood pkg lock`. VeinJs itself needs no change for it, except its package `auth` on 0.0.26 and newer: [the update](https://github.com/tsiresymila1/vein/pull/5) is merged, but came after VeinJs 0.14.1.
+- **Blood:** we test VeinJs with Blood 0.0.25 and 0.0.26. Before 0.15.0, VeinJs pins Blood 0.0.24, and Veintap needs 0.0.25 or newer. So set `toolchain` in your `workspace.blood` to 0.0.25 or 0.0.26, and run `blood pkg lock`. On 0.0.26, VeinJs's package `auth` needs VeinJs 0.14.2 or newer. VeinJs 0.15.0 and newer are made for Blood 0.0.28, and we haven't tried them yet.
 - **Security policy:** if `config.blood` has `security()`, leave it as it is. It allows the picker, which comes from your own site.
 - **Proxy:** if `proxy.blood` answers requests, let those for `/veintap/` through.
 - **No line of their own:** `<vein.Image>`, `<vein.Field>`, pages in Markdown, React components in `.tsx` files, and `html"..."` in `.blood` files. You get the element around them.
@@ -189,6 +189,8 @@ The keys and the menu are those of the web picker. What you copy names your own 
 For that, Veintap reads the libraries in your `package.lock` from Blood's package cache. If it says that a source is missing, run `blood pkg lock` in your app, and then `veintap dev` again.
 
 **A library with its own copy of `ui`,** such as nako-ui, or an engine of its own around it, such as pyro-swift's Vein UI, can't be set up with this command yet. [Vein UI's addition](../packages/compat/vein_ui/embed/README.md) is made by hand.
+
+**Libraries that draw with an engine of their own,** such as HemoUI, Mayil and Flodd, aren't set up by this command either. [The list](libraries.md) links the page that says how to add Veintap to each.
 
 **Windows opened with `ui.app.Runner`, and loops of your own,** are left as they are. The command prints what to call instead, and [veintap.overlay](../packages/overlay/README.md) shows how.
 
@@ -362,6 +364,8 @@ grep -ril veintap my-site/dist
 **The console says that the picker did not start.** A file could not be loaded. Check in the Network tab that `veintap.js`, `page.js`, `veintap.wasm`, `hands.wasm` and a `blood-dom` file are found, and check your content security policy. Open the page through a server, not as a `file://` address.
 
 **Blood 0.0.26 refuses an island with `service_wiring`.** It no longer lets the island's `root` call its other exports, such as `bw_open`, once a page uses the package. Blood has [fixed this](https://github.com/anomalyco/blood/pull/11148) in 0.0.27. On 0.0.26, take those calls out of `root`: the exports stay in the `.wasm` without them.
+
+**`blood pkg` answers `FfiEscalation`.** Blood 0.0.29 wants a permission for each library that draws with `ui`. Add `allow_ffi: true` to that library in the `deps` of your app's `package.blood`, and run `blood pkg lock`.
 
 **The line is wrong after an edit.** The page is from before the edit. Run `veintap dev` again, build the copy again, and reload.
 

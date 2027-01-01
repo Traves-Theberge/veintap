@@ -73,7 +73,7 @@ fn Reader.path_end(r: Reader, at: u64) -> u64 {
 
 fn Reader.spelled(r: Reader, from: u64, last: u64) -> str {
     let out = ""
-    for i in from..last + 1 { out.push(r.text[r.tokens[i].lo..r.tokens[i].hi]) }
+    for i in from..std.num.min(last + 1, r.tokens.len()) { out.push(r.text[r.tokens[i].lo..r.tokens[i].hi]) }
     out
 }
 

@@ -57,6 +57,8 @@ pub fn Picker.hear(mut p: Picker, shot: Shot, what: Input, under: Option<u64>) -
         }
         // The release belongs to the press that copied, though the picker is off by now.
         .Up => { let was = p.is_pressed; p.is_pressed = false; return was || p.is_active }
+        // A release outside the window may never be heard, so a new press ends the old one.
+        .Down { .. } => p.is_pressed = false
         _ => {}
     }
     if what is .TakeAround {

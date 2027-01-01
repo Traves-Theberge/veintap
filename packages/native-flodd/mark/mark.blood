@@ -91,8 +91,8 @@ fn place(r: veintap.native.Tokens, at: u64) -> Place {
     if before == '{' || before == ';' { return .Statement }
     if !r.has_break(at) { return .Within }
     for word in ["else", "return", "in", "is"] { if r.word(at - 1) == word { return .Within } }
-    // After a word, a text, a number or a closing bracket the statement before is over.
-    if before == 0 || before == '}' || before == ')' || before == ']' { .Statement } else { .Within }
+    // After a word, a text, a number, a closing bracket or a `?` the statement before is over.
+    if before == 0 || before == '}' || before == ')' || before == ']' || before == '?' { .Statement } else { .Within }
 }
 
 /// Whether nothing goes on with the value of a call that ends before `end`.
@@ -116,12 +116,25 @@ fn offset(r: veintap.native.Tokens, mut from: u64, line: u32, col: u32, mut at: 
     i
 }
 
-/// Reads the app's files into `source` and returns them with a number on each call. No line moves.
+/// The line of a bracket without its partner, a text without an end or a `namespace` without a name, as in half-typed code.
+pub fn unfinished(text: str) -> Option<u64> {
+    // A text that isn't closed takes in what is added here.
+    let r = veintap.native.Tokens.of("$text\n;")
+    let last = r.len() - 1
+    let at = if r.mark(last) != ';' { last } else if last > 0 && r.word(last - 1) == "namespace" { last - 1 } else { NONE }
+    for i in 0..last {
+        let is_bracket = match r.mark(i) { '(' | ')' | '[' | ']' | '{' | '}' => true, _ => false }
+        if is_bracket && r.pairs[i] >= last { at = i; break }
+    }
+    if at == NONE { .None } else { .Some(text[0..r.all[at].lo].count("\n") + 1) }
+}
+
+/// Reads the app's files into `source` and returns them with a number on each call. No line moves. A file with something `unfinished` stays as it is.
 pub fn mark(mut source: veintap.native.Source, files: [File]) -> Vec<str> {
     let gives = givers(files)
     let dialect = dialect()
     let out: Vec<str> = []
-    for file in files { out.push(mark_file(mut source, file, dialect, gives)) }
+    for file in files { out.push(if unfinished(file.text) is .Some(_) { file.text.clone() } else { mark_file(mut source, file, dialect, gives) }) }
     out
 }
 
@@ -167,7 +180,8 @@ fn mark_file(mut source: veintap.native.Source, file: File, dialect: veintap.nat
         let view = if is_call { passed(r, open, views) ?? "" } else { r.word(token).to_owned() }
         if view.is_empty() || !is_call && !dialect.plain.contains(name) || is_drawn(source, number, views.contains(view)) { continue }
         let end = r.pairs[open] + 1
-        if r.mark(end) == '?' { end += 1 }
+        let may_fail = r.mark(end) == '?'
+        if may_fail { end += 1 }
         if !is_block && r.mark(end) == '{' && !r.has_break(end) && r.pairs[end] != NONE { end = r.pairs[end] + 1 }
         let from = token
         let is_kept = from >= 3 && r.mark(from - 1) == '=' && r.word(from - 3) == "let" && !r.word(from - 2).is_empty()
@@ -176,7 +190,9 @@ fn mark_file(mut source: veintap.native.Source, file: File, dialect: veintap.nat
         if stands is .Within || !is_over(r, end, stands) || is_call && !is_kept && gives.contains(name) { continue }
         let step = if is_call { "veintap_into" } else { "veintap_at" }
         let is_arm = stands is .Arm
-        edits.push(veintap.native.Edit { at: r.all[from].lo, text: "${if is_arm { "{ " } else { "" }}let veintap_$number = $view.$step($number); " })
+        // A failure leaves before the last edit, and whoever catches it goes on with the same view.
+        let late = if may_fail { "errdefer $view.veintap_back(veintap_$number); " } else { "" }
+        edits.push(veintap.native.Edit { at: r.all[from].lo, text: "${if is_arm { "{ " } else { "" }}let veintap_$number = $view.$step($number); $late" })
         edits.push(veintap.native.Edit { at: r.all[end - 1].hi, text: "; $view.veintap_back(veintap_$number)${if is_arm { " }" } else { "" }}" })
     }
     veintap.native.edited(file.text, mut edits)

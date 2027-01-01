@@ -185,3 +185,66 @@ test "the folder of Blood's package cache" {
     provide { std.sys.Env.Fixed(std.sys.EnvMap.from([("BLOOD_PKG_CACHE", "/cache")])?) } { std.test.assert_eq("own", package_cache(.Windows), "/cache") }
     provide { std.sys.Env.Empty } { std.test.assert_eq("none", package_cache(.Posix), "") }
 }
+
+fn put_page(script: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put("/work/app/package.blood", "Package { name: \"app\" }\n")?
+    put("/work/app/frame.blood", FRAME)?
+    put("/work/app/site/index.html", "<!doctype html>\n<script type=\"module\" src=\"$script\"></script>\n")?
+}
+
+test "a page that loads host.js from outside the app gets the picker's files in the copy" {
+    for script in ["../../shared/host.js", "../site/../../shared/host.js", "%2e%2e/%2e%2e/shared/host.js", "..\\..\\shared/host.js"] {
+        provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+            install_ui()?
+            put_page(script)?
+            for name in ["host.js", "page.js", "overlay.js"] { put("/work/shared/$name", "mine")? }
+            let before = files("/work/shared")?
+            assert run(["dev", "/work/app"]) == 0
+            std.test.assert_eq("shared", files("/work/shared")?, before)
+            for name in ["host.js", "page.js", "overlay.js"] { assert read("/work/shared/$name")? == "mine" }
+            for name in OVERLAY_FILES { std.test.assert_eq(script, read("/work/app-dev/site/veintap/$name")?, name) }
+            assert read("/work/app-dev/site/index.html")?.contains("src=\"veintap/overlay.js\"></script><script type=\"module\" src=\"$script\">")
+        }
+    }
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_ui()?
+        put_page("/work/shared/host.js")?
+        assert run(["dev", "/work/app"]) == 0
+        assert !std.sys.Fs.exists("/work/shared")?
+    }
+}
+
+test "the app's own files keep their place in the copy" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_ui()?
+        put_page("js/host.js")?
+        put("/work/app/site/js/Page.js", "mine")?
+        assert run(["dev", "/work/app"]) == 0
+        assert read("/work/app-dev/site/js/Page.js")? == "mine"
+        assert !std.sys.Fs.exists("/work/app-dev/site/js/overlay.js")?
+        assert read("/work/app-dev/site/veintap/page.js")? == "page.js"
+        put("/work/app/site/veintap/page.js", "mine too")?
+        assert refused(["dev", "/work/app"], "the app has its own site/veintap/page.js")?
+        assert read("/work/app-dev/site/veintap/page.js")? == "mine too"
+        std.sys.Fs.remove_tree("/work/app/site/veintap")?
+        put("/work/app/veintap/setup/setup.blood", "namespace mine\n")?
+        assert refused(["dev", "/work/app"], "the app has its own veintap/setup/setup.blood")?
+    }
+}
+
+test "a link in an old copy leads nothing out of it" {
+    for link in ["site/js", "site/js/overlay.js", "veintap"] {
+        provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+            install_ui()?
+            put_page("js/host.js")?
+            put("/work/app-dev/.veintap-copy", "")?
+            put("/work/app-dev/site/index.html", "")?
+            put("/else/overlay.js", "mine")?
+            if link.ends_with(".js") { std.sys.Fs.make_dir_all("/work/app-dev/site/js")? }
+            std.sys.Fs.symlink(if link.ends_with(".js") { "/else/overlay.js" } else { "/else" }, "/work/app-dev/$link")?
+            assert refused(["dev", "/work/app"], "leads out of the copy")?
+            std.test.assert_eq(link, files("/else")?, "/else/overlay.js")
+            assert read("/else/overlay.js")? == "mine"
+        }
+    }
+}

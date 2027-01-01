@@ -26,4 +26,6 @@ All times are in the `Cues` of each clip, near the top of the source. If the wid
 
 Before you render, run step 3 for both themes. It must say `CLEAN`.
 
+The libraries at the end of the film, and in `stills/09-libraries.png`, are those of 29 December 2026. [The list](../docs/libraries.md) has what came after.
+
 The fonts are Geist and Geist Mono, and the letters of the name are Anton: SIL Open Font License, see `source/fonts/OFL.txt`.

@@ -3,6 +3,7 @@ namespace tools
 
 const MAYIL: str = "packages/native-mayil"
 const MAYIL_SAMPLE: str = "packages/native-mayil/app/app.blood"
+const MAYIL_SHAPES: str = "packages/native-mayil/test/shapes.blood"
 
 /// Makes a workspace with Mayil, as published, and the marked copy of the sample.
 fn Bench.prepare_mayil(mut b: Bench) -> str needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
@@ -12,12 +13,16 @@ fn Bench.prepare_mayil(mut b: Bench) -> str needs { std.sys.Fs, std.sys.Process 
     let _ = sync(std.path.join(from, "pkg/mayil"), b.at("library"), ["*_tests.blood"], .All)?
     b.members.push("library")
     for part in ["mark", "marker", "adapter", "app", "web", "test"] { b.members.push("$MAYIL/$part") }
-    // Locations are looked up in the file as it was written.
-    let written = std.path.join(b.root, MAYIL_SAMPLE)
-    for part in ["web", "test"] { write(b.at("$MAYIL/$part/source.blood"), "namespace veintap.mayil.$part\nconst PATH: str = \"$MAYIL_SAMPLE\"\nconst SOURCE: str = \"${as_text(std.sys.Fs.read_text(written)?)}\"\n")? }
+    // Locations are looked up in the files as they were written.
+    let sample = as_text(std.sys.Fs.read_text(std.path.join(b.root, MAYIL_SAMPLE))?)
+    let shapes = as_text(std.sys.Fs.read_text(std.path.join(b.root, MAYIL_SHAPES))?)
+    for part in ["web", "test"] { write(b.at("$MAYIL/$part/source.blood"), "namespace veintap.mayil.$part\nconst PATH: str = \"$MAYIL_SAMPLE\"\nconst SOURCE: str = \"$sample\"\n")? }
+    write(b.at("$MAYIL/test/shapes_source.blood"), "namespace veintap.mayil.test\nconst SHAPES_PATH: str = \"$MAYIL_SHAPES\"\nconst SHAPES: str = \"$shapes\"\n")?
     b.start()?
-    b.blood(["run", "$MAYIL/marker", "--", MAYIL_SAMPLE, written, "$MAYIL_SAMPLE.new"])?
-    std.sys.Fs.rename(b.at("$MAYIL_SAMPLE.new"), b.at(MAYIL_SAMPLE))?
+    for file in [MAYIL_SAMPLE, MAYIL_SHAPES] {
+        b.blood(["run", "$MAYIL/marker", "--", file.clone(), std.path.join(b.root, file), "$file.new"])?
+        std.sys.Fs.rename(b.at("$file.new"), b.at(file))?
+    }
     from
 }
 

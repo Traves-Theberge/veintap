@@ -61,6 +61,8 @@ spectrin's core builds with Blood 0.0.25 as it is published. From 0.0.26 on it n
 - With text selected that isn't in a field, Ctrl+C copies that text, as spectrin does. In a field, Ctrl+C turns Veintap on instead of copying.
 - Tab still moves the focus of the app while Veintap is on.
 - Calls to a function of yours that `needs` a service aren't numbered. What is drawn in it is.
+- A call isn't numbered if its arguments hold `?`, `return`, `break`, `continue`, `fail` or `move`, if it is written `try call(..)`, or if it is a function of another package with `?` or `??` after it. What is drawn in it is.
+- A file in which a bracket or a text isn't closed is left without numbers, and `marker` names it.
 - The view must be a parameter of type `sp.Ui`, or that of a block. `win.ui.text(..)` isn't numbered.
 - Menus and file dialogs of the system.
 - Selecting several parts, dragging and comments, which Veintap has on web pages and in `ui` apps.
