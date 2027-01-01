@@ -145,7 +145,7 @@ fn pick_more(h: Hands, at: Point, to: Point, mode: str) needs { Screen, Foundati
         h.key(KEY_SHIFT, false, 0, false)
         // The next event says that Shift is down until macOS has heard that it isn't.
         pause(MOMENT_MS)
-        for by in [2.0, 4.0] { h.mouse(MOVED, Point { x: to.x + by, y: to.y }) }
+        for by in [2.0f64, 4.0] { h.mouse(MOVED, Point { x: to.x + by, y: to.y }) }
     }
     pause(MOMENT_MS)
     shoot("copied")?
