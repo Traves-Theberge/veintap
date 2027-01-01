@@ -21,7 +21,7 @@ fn try_command(root: str, veintap: str) needs { std.sys.Clock, std.sys.Env, std.
     let version = output(["blood", "--version"], work)?.text.split(" ")
     if version.len() < 2 { fail Failed { message: "blood --version names no version" } }
     edit(std.path.join(manual, "package.blood"), [("toolchain: \"[^\"]*\"", "toolchain: \"${version[1].trim()}\"")])?
-    let before = sums(manual)?
+    let before = contents(manual)?
 
     step([veintap.clone(), "index", "manual", "-o", "index.txt"], work)?
     must_have(std.path.join(work, "index.txt"), "pages.blood")?
@@ -29,7 +29,7 @@ fn try_command(root: str, veintap: str) needs { std.sys.Clock, std.sys.Env, std.
     must_have(std.path.join(work, "plain-dev/about/index.html"), "src=\"veintap/veintap.js\"")?
     if std.sys.Fs.read(std.path.join(work, "plain-dev/about/veintap/veintap.wasm"))?.is_empty() { fail Failed { message: "the plain copy has no picker" } }
     step([veintap.clone(), "dev", "manual"], work)?
-    if sums(manual)? != before { fail Failed { message: "veintap dev changed the source" } }
+    if contents(manual)? != before { fail Failed { message: "veintap dev changed the source" } }
     let copy = std.path.join(work, "manual-dev")
     step(["blood", "pkg", "lock"], copy)?
     step(["blood", "run"], copy)?
@@ -50,7 +50,7 @@ fn served(work: str, port: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Proce
     for words in ["/manual/veintap/veintap.js\"", "data-veintap=\"pages.blood:"] { must_have(page, words)? }
     let picker = std.path.join(work, "served.wasm")
     let got = output(["curl", "-fs", "-o", picker.clone(), "http://localhost:$port/manual/veintap/veintap.wasm"], work)?
-    if got.code != 0 || sum_of(picker)? != sum_of(std.path.join(work, "plain-dev/veintap/veintap.wasm"))? { fail Failed { message: "the server gives another picker" } }
+    if got.code != 0 || std.sys.Fs.read(picker)? != std.sys.Fs.read(std.path.join(work, "plain-dev/veintap/veintap.wasm"))? { fail Failed { message: "the server gives another picker" } }
 }
 
 /// Starts a command that goes on beside this one.
@@ -60,10 +60,10 @@ fn started(argv: [str], cwd: str) -> std.sys.IoChild needs { std.sys.Process } f
     std.sys.spawn_io(command, std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: true, reset_sigpipe: true })?
 }
 
-/// Each file below a folder with its SHA-256.
-fn sums(folder: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+/// Each file below a folder with what is in it.
+fn contents(folder: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let out = ""
-    for path in files(folder, [])? { out.push("${sum_of(path)?}  $path\n") }
+    for path in files(folder, [])? { out.push("$path\n${std.text.from_utf8_lossy(std.sys.Fs.read(path)?)}\n") }
     out
 }
 

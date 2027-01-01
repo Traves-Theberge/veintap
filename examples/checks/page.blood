@@ -140,7 +140,7 @@ fn Frame.find(frame: Frame, text: str) -> Option<Part> {
 }
 
 /// Opens the sample `name`. An emulated scale blurs canvases when it is uneven, so for that one Chrome itself was started with it.
-fn Site.open(site: Site, name: str, scale: f64) -> Sample needs { veintap.chrome.Driven, std.sys.TlsRoots } fails { veintap.chrome.Failed } {
+fn Site.open(site: Site, name: str, scale: f64) -> Sample needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
     let page = veintap.chrome.Page.blank(if scale == REAL_SCALE { site.scaled_browser } else { site.browser })?
     let box = site.load(mut page, name, scale) catch { veintap.chrome.Failed { message } => {
         page.end()

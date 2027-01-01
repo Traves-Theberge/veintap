@@ -10,11 +10,11 @@ fn own_veintap(root: str, work: str) -> str needs { std.sys.Clock, std.sys.Env, 
 /// `veintap dev`, which must not change what it copies.
 fn dev(veintap: str, folder: str, name: str, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     let source = std.path.join(folder, name)
-    let before = sums(source)?
+    let before = contents(source)?
     let command: Vec<str> = [veintap.clone(), "dev", name.clone()]
     for word in options { command.push(word.clone()) }
     step(command, folder)?
-    if sums(source)? != before { fail Failed { message: "veintap dev changed $source" } }
+    if contents(source)? != before { fail Failed { message: "veintap dev changed $source" } }
 }
 
 /// Copies five sites as docs/guide.md says, builds both the copy and the original of each into target/guide, picks elements of the

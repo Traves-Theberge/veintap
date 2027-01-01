@@ -28,7 +28,7 @@ const WRITTEN: [(str, str); 22] = [
 
 pub fn main() -> u8 {
     // Only for its type: the browser is on this computer, and is reached without TLS.
-    provide { std.sys.Host, tls.Unaudited } {
+    provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() != 2 {
             std.sys.Stdio.eprintln("give the address of the browser and of the page")
@@ -47,7 +47,7 @@ pub fn main() -> u8 {
     }
 }
 
-fn checks(mut page: veintap.chrome.Page) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { veintap.chrome.Failed } {
+fn checks(mut page: veintap.chrome.Page) needs { std.sys.Clock, std.sys.Net } fails { veintap.chrome.Failed } {
     for (name, wanted) in WRITTEN { line(mut page, name, wanted)? }
     let sorted = page.text("[3, 1, 2].sort(compare).join()")?
     if sorted != "1,2,3" { fail veintap.chrome.Failed { message: "a callback's answers sorted a list to $sorted" } }
@@ -71,11 +71,11 @@ fn checks(mut page: veintap.chrome.Page) needs { std.sys.Clock, std.sys.Net, std
     if after != "1" { fail veintap.chrome.Failed { message: "the program went on after its crash" } }
 }
 
-fn click(mut page: veintap.chrome.Page, selector: str) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { veintap.chrome.Failed } {
+fn click(mut page: veintap.chrome.Page, selector: str) needs { std.sys.Clock, std.sys.Net } fails { veintap.chrome.Failed } {
     let _ = page.text("(document.querySelector('$selector').click(), '')")?
 }
 
-fn line(mut page: veintap.chrome.Page, name: str, wanted: str) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls } fails { veintap.chrome.Failed } {
+fn line(mut page: veintap.chrome.Page, name: str, wanted: str) needs { std.sys.Clock, std.sys.Net } fails { veintap.chrome.Failed } {
     let text = page.wait_text("document.getElementById('$name')?.textContent ?? ''")?
     if text != wanted { fail veintap.chrome.Failed { message: "$name says $text, not $wanted" } }
 }
