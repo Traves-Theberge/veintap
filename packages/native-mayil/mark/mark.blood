@@ -135,7 +135,9 @@ fn mark_file(mut source: veintap.native.Source, file: File, known: Known) -> str
         let is_painter = is_method || call == "$CANVAS.$name" && has(PAINTS, name)
         if is_painter || is_library && has(PLACED, name) {
             let canvas = if is_method { "mut ${t.spelled(i, last - 2)}, " } else { "" }
-            changes.push(Change { at: t.all[i].lo, end: t.all[open].hi, text: "veintap.mayil.$name(${number}u32, $canvas" })
+            let (from, end) = (t.all[i].lo, t.all[open].hi)
+            let breaks = "\n".repeat(file.text[from..end].clone().split("\n").len() - 1)
+            changes.push(Change { at: from, end, text: "veintap.mayil.$name(${number}u32, $canvas$breaks" })
         } else {
             let .Some(canvas) = canvas_in(t, known, names, open, is_library) else { i = open + 1; continue }
             let .Some(end) = end_of(t, i, t.pairs[open]) else { i = open + 1; continue }

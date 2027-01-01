@@ -57,7 +57,7 @@ fn Shown.on(mut s: Shown, msg: Msg, event: veintap.page.Value) -> veintap.page.V
         .Up => s.veintap.hear(.Up)
         .Leave => s.veintap.hear(.Leave)
         .Key => s.veintap.key(event.get("key")?.text()?, event.get("ctrlKey")?.flag() || event.get("metaKey")?.flag())
-        .Parts => return veintap.page.text(s.parts())
+        .Parts => return veintap.page.text(s.parts()?)
         .Target => return veintap.page.text(s.target())
     }
     if is_kept && msg == .Key { let _ = event.call("preventDefault", [])? }
@@ -67,18 +67,21 @@ fn Shown.on(mut s: Shown, msg: Msg, event: veintap.page.Value) -> veintap.page.V
     veintap.page.NONE
 }
 
-/// Everything that shows, a line each: the middle of it, its line and call, and its text.
-fn Shown.parts(s: Shown) -> str {
+/// Everything that shows, a line each: the middle of it, its line and call, and its text. Also while the picker is off, when
+/// `draw` doesn't read the frame.
+fn Shown.parts(s: Shown) -> str fails { veintap.page.Thrown } {
+    let c = veintap.mayil.sample.frame(s.app) catch { e => fail veintap.page.Thrown { message: e.message() } }
+    let shot = veintap.mayil.shot(c, s.veintap.picker.source)
     let out = ""
-    for i in 0..s.veintap.shot.items.len() {
-        if !s.veintap.shot.items[i].is_painted { continue }
-        let .Some(seen) = s.veintap.shot.visible(i) else { continue }
+    for i in 0..shot.items.len() {
+        if !shot.items[i].is_painted { continue }
+        let .Some(seen) = shot.visible(i) else { continue }
         let place = ""
-        if !s.veintap.shot.items[i].sites.is_empty() {
-            let site = s.veintap.picker.source.index.sites[s.veintap.shot.items[i].sites[0].to_u64()]
+        if !shot.items[i].sites.is_empty() {
+            let site = s.veintap.picker.source.index.sites[shot.items[i].sites[0].to_u64()]
             place = "${site.line}"
         }
-        out.push("${(seen.x + seen.w / 2.0).to_i32()}\t${(seen.y + seen.h / 2.0).to_i32()}\t$place\t${s.veintap.shot.items[i].tag}\t${s.veintap.shot.items[i].label}\n")
+        out.push("${(seen.x + seen.w / 2.0).to_i32()}\t${(seen.y + seen.h / 2.0).to_i32()}\t$place\t${shot.items[i].tag}\t${shot.items[i].label}\n")
     }
     out
 }
