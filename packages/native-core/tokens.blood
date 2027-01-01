@@ -34,7 +34,7 @@ pub fn Tokens.path_end(t: Tokens, at: u64) -> u64 {
 
 pub fn Tokens.spelled(t: Tokens, from: u64, last: u64) -> str {
     let out = ""
-    for i in from..last + 1 { out.push(t.text[t.all[i].lo..t.all[i].hi]) }
+    for i in from..std.num.min(last + 1, t.all.len()) { out.push(t.text[t.all[i].lo..t.all[i].hi]) }
     out
 }
 
@@ -67,6 +67,28 @@ pub fn Tokens.has_break(t: Tokens, at: u64) -> bool {
 pub fn Tokens.is_own(t: Tokens, open: u64, at: u64) -> bool {
     for i in open + 1..at { if (t.mark(i) == '(' || t.mark(i) == '{') && t.pairs[i] != NONE && t.pairs[i] > at { return false } }
     true
+}
+
+/// What is done about the failure of a call.
+@derive(Copy, Eq, Show)
+pub enum Care { None, Asked, Tried, Caught, Replaced }
+
+/// Reads it around the call from `at` to its last bracket, `close`: `?`, `try`, `catch { .. }` or `??`.
+pub fn Tokens.care(t: Tokens, at: u64, close: u64) -> Care {
+    if t.mark(close + 1) == '?' { return if t.mark(close + 2) == '?' && t.mark(close + 3) != '?' { .Replaced } else { .Asked } }
+    if t.word(close + 1) == "catch" && t.opens(close + 2, '{') && t.pairs[close + 2] < t.len() { return .Caught }
+    if at > 0 && t.word(at - 1) == "try" { .Tried } else { .None }
+}
+
+/// What goes around a call with something added to it, so that its failure is handled as before. Unless it is empty, the call
+/// needs a `?` in there.
+pub fn Care.around(care: Care) -> (str, str) {
+    match care {
+        .None | .Asked => ("", "")
+        .Tried => ("{ ", " }")
+        .Caught => ("try { ", " }")
+        .Replaced => ("try { std.Option.Some(", ") } catch { _ => .None }")
+    }
 }
 
 /// The first texts in the brackets at `open`. What is in a call within them is that call's.

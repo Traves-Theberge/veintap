@@ -5,6 +5,8 @@ const HEMOUI: str = "packages/native-hemoui"
 const HEMOUI_SAMPLE: [str; 2] = ["app", "parts"]
 /// The app that HemoUI itself comes with.
 const HEMOUI_DEMO: str = "examples/web_demo/src/app.blood"
+/// Isn't linted: in a marked copy, `??` is a `catch` of everything.
+const HEMOUI_SPARE: str = "packages/native-hemoui/spare/spare.blood"
 
 /// Makes a workspace with HemoUI, as published, and marked copies of the sample and of HemoUI's own demo.
 fn Bench.prepare_hemoui(mut b: Bench) -> str needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
@@ -26,13 +28,16 @@ fn Bench.prepare_hemoui(mut b: Bench) -> str needs { std.sys.Fs, std.sys.Process
     let names: Vec<str> = ["$HEMOUI/app/$name.blood" for name in HEMOUI_SAMPLE]
     for part in ["web", "test"] { write(b.at("$HEMOUI/$part/source.blood"), embedded("veintap.hemoui.$part", b.root, names)?)? }
     write(b.at("$HEMOUI/test/demo_source.blood"), embedded("veintap.hemoui.test.demo", from, [HEMOUI_DEMO.clone()])?)?
+    write(b.at("$HEMOUI/test/spare_source.blood"), embedded("veintap.hemoui.test.spare", b.root, [HEMOUI_SPARE.clone()])?)?
     b.start()?
     let command: Vec<str> = ["run", "$HEMOUI/marker", "--"]
     for name in names { for part in [name.clone(), std.path.join(b.root, name), "$name.new"] { command.push(part.clone()) } }
     b.blood(command)?
     b.blood(["run", "$HEMOUI/marker", "--", HEMOUI_DEMO, std.path.join(from, HEMOUI_DEMO), "library/$HEMOUI_DEMO.new"])?
+    b.blood(["run", "$HEMOUI/marker", "--", HEMOUI_SPARE, std.path.join(b.root, HEMOUI_SPARE), "$HEMOUI_SPARE.new"])?
     for name in names { std.sys.Fs.rename(b.at("$name.new"), b.at(name))? }
     std.sys.Fs.rename(b.at("library/$HEMOUI_DEMO.new"), b.at("library/$HEMOUI_DEMO"))?
+    std.sys.Fs.rename(b.at("$HEMOUI_SPARE.new"), b.at(HEMOUI_SPARE))?
     from
 }
 

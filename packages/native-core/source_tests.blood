@@ -1,0 +1,42 @@
+namespace veintap.native
+
+const SAMPLE: str = """
+fn first() {}
+namespace shop.cart
+
+pub fn view<Msg>(s: State, mut v: kit.View<Msg>, body: (mut kit.View<Msg>) -> ()) {
+    v.label("Cart $$n", size: 3, colour: RED)
+    v.row(item.key, [1, 2]) { mut r, i => r.label("a\\"b") }
+    v.column { c =>
+        c.button("pay", "Pay", { => on(s) })
+        part(mut c, "total")
+        late(s, mut c)
+    }
+    kit.space<Msg>(mut v)
+}
+"""
+
+fn sample_dialect() -> Dialect { Dialect { views: ["kit.View"], plain: ["label", "column"], ignored: ["space"], keyed: ["row"], takes_view_late: true } }
+
+test "the sample is read whole" {
+    let source = Source {}
+    source.scan("a.blood", SAMPLE, sample_dialect())
+    let calls = ""
+    for site in source.index.sites { calls.push("${site.line} ${site.call}, ") }
+    std.test.assert_eq("calls", calls, "5 v.label, 6 v.row, 6 r.label, 7 v.column, 8 c.button, 9 part, 10 late, 12 kit.space, ")
+}
+
+test "half-typed source gives what can be read" {
+    for at in 0..SAMPLE.len() + 1 {
+        for more in ["", "(", "{", "}", "\"", "\"\"\""] {
+            let source = Source {}
+            source.scan("a.blood", "${SAMPLE[0..at]}$more", sample_dialect())
+            assert source.index.sites.len() <= 8 && source.said.len() == source.index.sites.len()
+        }
+    }
+    for text in ["namespace", "namespace a.", "fn", "fn a.", "fn a<"] {
+        let source = Source {}
+        source.scan("a.blood", text, sample_dialect())
+        assert source.index.sites.is_empty()
+    }
+}
