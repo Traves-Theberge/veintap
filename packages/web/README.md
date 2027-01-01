@@ -39,7 +39,9 @@ Serve `js/veintap.js`, `page.js` of [`veintap.page`](../page), `veintap.wasm` an
 
 With `web.Document`, add `"/veintap/veintap.js"` to `Head.module_scripts` in the development copy only.
 
-**Never ship it.** There is no production switch inside, on purpose: nothing of Veintap may reach a production build. Build production from the original source, not from the development copy, then check it; this must print nothing:
+The picker starts only on your own computer: at `localhost`, a name that ends in `.localhost`, `127.x.x.x`, `[::1]`, `0.0.0.0` or a `file:` address. Anywhere else it writes one line to the console and loads nothing more. `data-hosts` allows other names, such as your computer's on your network, for a phone.
+
+**Still don't ship it.** That is a safety net: the marks in the page would stay. Build production from the original source, not from the development copy, then check it; this must print nothing:
 
 ```sh
 grep -rl "veintap" dist/
@@ -55,6 +57,7 @@ Options are attributes of the script tag:
 | `data-allow-activation-inside-input="false"` | Ignore the keys in text fields |
 | `data-context-lines="3"` | Enclosing elements to list, 0 to 20 |
 | `data-freezes="false"` | The page goes on moving while you pick. See below |
+| `data-hosts="my-computer.local"` | Other names where the picker may start, with commas between them. In place of the attribute, `veintap.js?hosts=…` works too |
 | `data-editor-url` | The address that opens a source, with `{file}`, `{line}` and `{col}` in it. See below |
 | `data-runtime` | URL of the page's `blood-dom` file. Found by itself when a module script's name contains `blood-dom`; otherwise the file `blood-dom.min.js` beside `veintap.js` is used |
 | `data-wasm` | URL of `veintap.wasm`, if it is not beside `veintap.js` |

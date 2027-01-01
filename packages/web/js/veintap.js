@@ -1,6 +1,6 @@
 // Starts Veintap's web picker, which is written in Blood: ../picker.blood decides, and ../../hands uses the page.
 // Development only: do not ship it.
-import { start as startProgram } from "./page.js";
+import { isHere, start as startProgram } from "./page.js";
 
 const base = import.meta.url;
 const url = new URL("hands.wasm", base);
@@ -32,5 +32,8 @@ const run = async (options) => {
  */
 export const start = (options = {}) => run(options);
 
+const { searchParams } = new URL(base);
+const hosts = () => [...document.scripts].find(({ src }) => src === base)?.dataset.hosts ?? searchParams.get("hosts");
+
 // Loaded for a demo, the module waits for `start`.
-export const ready = new URL(base).searchParams.has("demo") || window.__VEINTAP_DISABLED__ ? null : run();
+export const ready = searchParams.has("demo") || window.__VEINTAP_DISABLED__ || !isHere(hosts()) ? null : run();

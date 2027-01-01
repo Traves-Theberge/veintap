@@ -8,6 +8,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- On a web page, the picker starts only on your own computer. A development copy that is published by mistake shows visitors no picker. `--option hosts=NAME` allows another address, such as your computer's for a phone.
 - Blood 0.0.30 is supported. Veintap is tested on 0.0.25 to 0.0.30, and its downloads and site are built with 0.0.30. VeinJs 0.15.4, which doesn't build on 0.0.29, doesn't on 0.0.30 either.
 
 ## [0.7.0] - 2027-01-01

@@ -148,6 +148,17 @@ test "the browser file learns which keys to forward" {
     assert r.call(2, 0, 0, "") == "1" && r.call(3, 0, 0, "") == "1"
 }
 
+test "in a browser, nothing shows or is heard until the page has called" {
+    let r = rig_with(sites(), veintap.overlay.Options { waits_for_page: true }, false)
+    r.wait(2000)
+    assert !r.g.has_toolbar() && !r.g.is_enabled()
+    r.send(ui.engine.EV_KEY, CMD, 99, 0)
+    r.wait(200)
+    assert !r.g.is_active()
+    let _ = r.call(3, 0, 0, "")
+    assert r.g.has_toolbar() && r.g.is_enabled()
+}
+
 test "the browser file takes a copy once, and only into enough room" {
     let r = active()
     r.hover(add())

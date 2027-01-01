@@ -4,17 +4,20 @@
 // Loaded by its own script tag before host.js, it connects by itself. A page that steps the surface itself imports `connect`, and
 // gives it `surface`, the element that shows the app; `exports`, the wasm instance's, with `overlay_call`; the surface's `handle`;
 // and `step(kind, mods, a, b)`, which steps the surface with an event and draws it.
-import { start } from "./page.js";
+import { isHere, start } from "./page.js";
 
-const shared = {};
+const tag = [...document.scripts].find((script) => script.src === import.meta.url);
+// Elsewhere the app runs as it is, and its overlay waits for a page that never calls. `connect` then does nothing.
+const isOn = isHere(tag?.dataset.hosts);
+const shared = isOn ? {} : { connect: () => ({ mods: () => 0, after() {}, close() {} }) };
 // Without the picker, the app still works.
 const crash = (error) => {
   Object.assign(shared.exports ?? {}, shared.real);
   console.error("veintap: the picker stopped", error);
 };
-const starting = start(new URL("overlay.wasm", import.meta.url), crash, shared);
+const starting = isOn ? start(new URL("overlay.wasm", import.meta.url), crash, shared) : Promise.resolve();
 
-if ([...document.scripts].some((script) => script.src === import.meta.url)) {
+if (isOn && tag) {
   const { instantiate } = WebAssembly;
   WebAssembly.instantiate = async (source, imports) => {
     const [result] = await Promise.all([instantiate.call(WebAssembly, source, imports), starting.catch(() => {})]);

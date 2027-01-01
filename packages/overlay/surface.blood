@@ -64,6 +64,7 @@ const CALL_OPEN_FAILED: u32 = 12
 /// `data` and out through `out`, whose length is the result; when `out` is too short, the result
 /// is the length that it needs and nothing is taken.
 pub fn Grab.host_call(mut g: Grab, call: u32, mods: u32, code: i32, data: [u8], mut out: [u8]) -> u32 {
+    if g.options.waits_for_page { g.options.waits_for_page = false; g.is_dirty = true }
     match call {
         CALL_WANTS_KEY => g.wants_key(mods, code)
         CALL_WANTS_POINTER => if g.is_active() || g.has_open_menu() || g.is_over_bar(g.room) { 1 } else { 0 }

@@ -23,6 +23,8 @@ fn api(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
     if h.begins("the toolbar's state is read, set, kept and told") { h.ends(try toolbar_state(mut h)) }
     if h.begins("one picker to a page: a second start gives the first, and an ended one can't end the next") { h.ends(try one_picker(mut h)) }
     if h.begins("a page that says so gets no picker") { h.ends(try no_picker(mut h)) }
+    if h.begins("at an address that isn't this computer there is no picker, and nothing of it is loaded") { h.ends(try not_published(mut h)) }
+    if h.begins("an address that is allowed by name has the picker") { h.ends(try allowed_by_name(mut h)) }
     if h.begins("one script can't change the object for the others, and a failing getContent copies nothing") { h.ends(try cannot_change(mut h)) }
 }
 
@@ -209,6 +211,31 @@ fn no_picker(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome
     h.wait("document.readyState === 'complete' && document.querySelector('#page')")?
     h.is("import('/veintap/veintap.js').then(({ ready }) => ready)", "null")?
     h.is("document.querySelectorAll('veintap-picker').length", "0")?
+}
+
+/// The test page as another computer's: Chrome takes names that end in `.test` to this one.
+fn Hand.go_outside(mut h: Hand, query: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.again()?
+    h.page.start_with(HELPERS)?
+    let port = h.origin[h.origin.rfind(":") ?? 0..h.origin.len()].clone()
+    h.page.go("http://shop.test$port/$query")?
+    h.wait("location.hostname === 'shop.test' && document.readyState === 'complete' && document.querySelector('#page')")?
+}
+
+fn not_published(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    // A name that only looks like one of this computer's, or only holds the page's, allows nothing.
+    for query in ["", "?data-hosts=other.test", "?data-hosts=my.shop.test,localhost", "?data-hosts=*"] {
+        h.go_outside(query)?
+        h.is("import(document.querySelector('script[src$$=\"veintap.js\"]').src).then(({ ready }) => ready)", "null")?
+        h.is("[window.__VEINTAP__ === undefined, document.querySelectorAll('veintap-picker').length, performance.getEntriesByType('resource').filter(({ name }) => name.endsWith('.wasm') && name.includes('/veintap/')).length]", "[true,0,0]")?
+    }
+}
+
+fn allowed_by_name(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.go_outside("?data-hosts=other.test,shop.test")?
+    h.wait("hand.ui('.say')")?
+    h.does("activate()")?
+    h.gives("isActive()", "true")?
 }
 
 fn cannot_change(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {

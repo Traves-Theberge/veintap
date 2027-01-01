@@ -108,7 +108,7 @@ fn joined(first: [str], second: [str], third: [str]) -> Vec<str> {
 }
 
 fn chrome_command(chrome: str, profile: str, options: [str], more: [str]) -> Vec<str> {
-    let command: Vec<str> = [chrome.clone(), "--headless", "--remote-debugging-port=0", "--user-data-dir=$profile", "--no-first-run", "--enable-unsafe-swiftshader"]
+    let command: Vec<str> = [chrome.clone(), "--headless", "--remote-debugging-port=0", "--user-data-dir=$profile", "--no-first-run", "--enable-unsafe-swiftshader", "--host-resolver-rules=MAP *.test 127.0.0.1"]
     for option in options { command.push(option.clone()) }
     for option in more { command.push(option.clone()) }
     command.push("about:blank")
