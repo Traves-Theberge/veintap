@@ -47,7 +47,7 @@ fn try_command(root: str, veintap: str) needs { std.sys.Clock, std.sys.Env, std.
 }
 
 /// Sets a site up once, and sees an edit and a mistake in it on the page. The site's own build has nothing of Veintap.
-fn starts(veintap: str, work: str, port: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn starts(veintap: str, work: str, port: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     let site = std.path.join(work, "manual")
     remove_if_there(std.path.join(work, "manual-dev"))?
     step([veintap.clone(), "init", "manual", "--build", "blood run", "--serve", "dist/manual", "--base", "manual", "--port", port.clone()], work)?
@@ -59,7 +59,7 @@ fn starts(veintap: str, work: str, port: str) needs { std.sys.Clock, std.sys.Env
     }
     // Windows has no polite way to stop a program from here.
     if !std.os.windows() { std.sys.Process.kill(running.pid().to_u64(), 15) ?? () }
-    let ended: Option<std.sys.Exit> = if std.os.windows() { .Some(.Code { code: 0 }) } else { running.wait_within(STOP_NS) catch { _ => .None } }
+    let ended: Option<std.sys.Exit> = if std.os.windows() { .Some(.Code { code: 0 }) } else { running.wait_within(STOP_NS) catch { std.sys.IoError { .. } => .None } }
     (move running).abort()
     if !wrong.is_empty() { fail Failed { message: wrong } }
     if ended != .Some(.Code { code: 0 }) { fail Failed { message: "veintap start doesn't stop when it is told to" } }
