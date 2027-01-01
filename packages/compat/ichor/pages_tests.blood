@@ -73,6 +73,12 @@ fn audit(from: u64, to: u64) needs { std.sys.Fs, std.test.Asserts } fails { std.
     std.test.assert_eq(report.text(), report.wrong_calls(), "")
 }
 
+/// These two have the most parts, so this test may take longer: see `slow` in tools/copies.blood.
+test "every icon and every day of the calendar on their pages" { provide { std.sys.Host } {
+    audit(114, 115)?
+    audit(29, 30)?
+} }
+
 test "every component is named, wherever it is picked: from about_panel to account_menu" { provide { std.sys.Host } { audit(0, 4)? } }
 
 test "every component is named, wherever it is picked: from account_row to agent_pointer" { provide { std.sys.Host } { audit(4, 8)? } }
@@ -87,51 +93,49 @@ test "every component is named, wherever it is picked: from badge to bar_menu" {
 
 test "every component is named, wherever it is picked: from breadcrumb to button_group" { provide { std.sys.Host } { audit(24, 28)? } }
 
-test "every component is named, wherever it is picked: from button_keys to card" { provide { std.sys.Host } { audit(28, 32)? } }
+test "every component is named, wherever it is picked: button_keys" { provide { std.sys.Host } { audit(28, 29)? } }
 
-test "every component is named, wherever it is picked: from card_off to carousel_dots" { provide { std.sys.Host } { audit(32, 36)? } }
+test "every component is named, wherever it is picked: from candle_chart to card_row" { provide { std.sys.Host } { audit(30, 34)? } }
 
-test "every component is named, wherever it is picked: from changed_files to chat_message" { provide { std.sys.Host } { audit(36, 40)? } }
+test "every component is named, wherever it is picked: from carousel to changelog" { provide { std.sys.Host } { audit(34, 38)? } }
 
-test "every component is named, wherever it is picked: from check_list to chip" { provide { std.sys.Host } { audit(40, 44)? } }
+test "every component is named, wherever it is picked: from changes_review to checkbox" { provide { std.sys.Host } { audit(38, 42)? } }
 
-test "every component is named, wherever it is picked: from chip_link to code_block" { provide { std.sys.Host } { audit(44, 48)? } }
+test "every component is named, wherever it is picked: from checkbox_group to chips" { provide { std.sys.Host } { audit(42, 46)? } }
 
-test "every component is named, wherever it is picked: from code_editor to color_picker" { provide { std.sys.Host } { audit(48, 52)? } }
+test "every component is named, wherever it is picked: from choice_card to code_entry" { provide { std.sys.Host } { audit(46, 50)? } }
 
-test "every component is named, wherever it is picked: from column to combobox" { provide { std.sys.Host } { audit(52, 56)? } }
+test "every component is named, wherever it is picked: from color_panel to column_chart" { provide { std.sys.Host } { audit(50, 54)? } }
 
-test "every component is named, wherever it is picked: from command_dialog to composer" { provide { std.sys.Host } { audit(56, 60)? } }
+test "every component is named, wherever it is picked: from columns to command_menu" { provide { std.sys.Host } { audit(54, 58)? } }
 
-test "every component is named, wherever it is picked: from confirm_delete to connector_catalogue" { provide { std.sys.Host } { audit(60, 64)? } }
+test "every component is named, wherever it is picked: from commit_list to confirmation" { provide { std.sys.Host } { audit(58, 62)? } }
 
-test "every component is named, wherever it is picked: from connector_page to context_meter" { provide { std.sys.Host } { audit(64, 68)? } }
+test "every component is named, wherever it is picked: from conflict_view to connector_row" { provide { std.sys.Host } { audit(62, 66)? } }
 
-test "every component is named, wherever it is picked: from conversation to data_table" { provide { std.sys.Host } { audit(68, 72)? } }
+test "every component is named, wherever it is picked: from context_area to corner_specimen" { provide { std.sys.Host } { audit(66, 70)? } }
 
-test "every component is named, wherever it is picked: from date_picker to dictation" { provide { std.sys.Host } { audit(72, 76)? } }
+test "every component is named, wherever it is picked: from cross to details_panel" { provide { std.sys.Host } { audit(70, 74)? } }
 
-test "every component is named, wherever it is picked: from dictations to donut_chart" { provide { std.sys.Host } { audit(76, 80)? } }
+test "every component is named, wherever it is picked: from dialog to dismiss_layer" { provide { std.sys.Host } { audit(74, 78)? } }
 
-test "every component is named, wherever it is picked: from download_row to emblem" { provide { std.sys.Host } { audit(80, 84)? } }
+test "every component is named, wherever it is picked: from dock to drop_target" { provide { std.sys.Host } { audit(78, 82)? } }
 
-test "every component is named, wherever it is picked: from empty_page to facts" { provide { std.sys.Host } { audit(84, 88)? } }
+test "every component is named, wherever it is picked: from dropdown to empty_state" { provide { std.sys.Host } { audit(82, 86)? } }
 
-test "every component is named, wherever it is picked: from failure to file_diff" { provide { std.sys.Host } { audit(88, 92)? } }
+test "every component is named, wherever it is picked: from exact to feedback" { provide { std.sys.Host } { audit(86, 90)? } }
 
-test "every component is named, wherever it is picked: from file_page to filter_bar" { provide { std.sys.Host } { audit(92, 96)? } }
+test "every component is named, wherever it is picked: from field to file_tabs" { provide { std.sys.Host } { audit(90, 94)? } }
 
-test "every component is named, wherever it is picked: from first_run to foot_tabs" { provide { std.sys.Host } { audit(96, 100)? } }
+test "every component is named, wherever it is picked: from file_tree to flow_chart" { provide { std.sys.Host } { audit(94, 98)? } }
 
-test "every component is named, wherever it is picked: from formatted to framework_specimen" { provide { std.sys.Host } { audit(100, 104)? } }
+test "every component is named, wherever it is picked: from folded_run to formatted_pick" { provide { std.sys.Host } { audit(98, 102)? } }
 
-test "every component is named, wherever it is picked: from gathering to group_head" { provide { std.sys.Host } { audit(104, 108)? } }
+test "every component is named, wherever it is picked: from frame to goal_card" { provide { std.sys.Host } { audit(102, 106)? } }
 
-test "every component is named, wherever it is picked: from heading to icon" { provide { std.sys.Host } { audit(108, 112)? } }
+test "every component is named, wherever it is picked: from group_box to helpers" { provide { std.sys.Host } { audit(106, 110)? } }
 
-test "every component is named, wherever it is picked: from icon_button to icon_row" { provide { std.sys.Host } { audit(112, 114)? } }
-
-test "every icon on its page" { provide { std.sys.Host } { audit(114, 115)? } }
+test "every component is named, wherever it is picked: from hover_card to icon_row" { provide { std.sys.Host } { audit(110, 114)? } }
 
 test "every component is named, wherever it is picked: from icon_tabs to input" { provide { std.sys.Host } { audit(115, 119)? } }
 

@@ -29,7 +29,7 @@ fn copied(name: str, is_newer: bool, version: str) -> Option<Copied> fails { Fai
         "bloody" => .Some(Copied { url: "https://github.com/hackrlabsinc/bloody-ui", revision: "6e3c4cf4d4d8f5dd2d22c388d48aae439732d8d2", members: ["lib"] })
         "buk" => .Some(Copied { url: "https://github.com/NoxLoveYa/blood-ui-kit", revision: "04e93ffa46e459d35316af36ac104e5e0c6fbcba", members: ["kit"], is_boxed: true, does_declare: is_newer })
         "cosmospan" => .Some(Copied { url: "https://github.com/cosmospan/vein", revision: "8faace1d04fc8ca39e1b8612f278a78dae5e0fd3", members: ["cosmospan"] })
-        "ichor" => .Some(Copied { url: "https://github.com/flazouh/ichor", revision: "8f6be54cb6130252dc6e45cf6756153bfd97622e", members: ["ichor"], is_boxed: true, does_declare: is_newer, slow: "veintap.compat.ichor.pages.tests.every icon on its page" })
+        "ichor" => .Some(Copied { url: "https://github.com/flazouh/ichor", revision: "8f6be54cb6130252dc6e45cf6756153bfd97622e", members: ["ichor"], is_boxed: true, does_declare: is_newer, slow: "veintap.compat.ichor.pages.tests.every icon and every day of the calendar on their pages" })
         "nako" => .Some(Copied {
             url: "https://github.com/QuillDev/nako-ui"
             // Its newest code, which Nako Native has too, is for Blood 0.0.27. For older ones, the commit of our update.
