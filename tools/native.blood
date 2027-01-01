@@ -222,7 +222,7 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
 
 /// Writes a marked copy of a Vein app's files into `to`, with the namespace `space`. Paths are from `folder`. The marker is built in a
 /// workspace of its own, because the one of the app may not load before the copy is there.
-fn mark_vein(root: str, folder: str, space: str, to: str, names: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn mark_vein(root: str, folder: str, space: str, to: str, names: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     let b = Bench { root: std.sys.Fs.resolve(root)?, work: std.path.join(work_folder("marker")?, "vein"), cache: "", version: output(["blood", "-V"], ".")?.text.trim().split(" ")[1].clone() }
     b.packages(["index", "term", "native-core"])?
     for part in ["mark", "marker"] {
