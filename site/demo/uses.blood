@@ -16,6 +16,7 @@ pub struct Use {
     priv at: u64 = 0
     priv ms: f64 = 0.0
     priv has_frame: bool = false
+    priv has_written: bool = false
     /// With less motion the story is told once, at a stroke, and its end stays.
     priv is_told: bool = false
 }
@@ -27,6 +28,10 @@ priv struct Step { act: str, ms: f64 }
 priv const USE_FRAME: u32 = 95
 priv const USE_VIEW: u32 = 96
 priv const TYPE_MS: f64 = 45.0
+/// The hand says this when its last letter is in. On a slow computer that is later than planned.
+pub const WRITTEN: str = "written"
+/// How long a demo waits for that.
+pub const WRITTEN_MS: f64 = 8000.0
 
 pub fn Case.id(c: Case) -> str { match c { .Point => "point", .Comment => "comment", .Several => "several" } }
 
@@ -77,6 +82,10 @@ pub fn Use.told(mut u: Use, text: str, mut cmds: web.Cmds<Msg>) -> bool {
         u.copied = text[7..text.len()].clone()
         return false
     }
+    if text == WRITTEN {
+        u.has_written = true
+        return false
+    }
     match u.cue.told(text, mut cmds) {
         .Play => u.play(mut cmds),
         .Stop => cmds.port(u.cue.id, "stop"),
@@ -105,6 +114,7 @@ priv fn Use.wake(mut u: Use, mut cmds: web.Cmds<Msg>) {
 priv fn Use.enter(mut u: Use, at: u64, mut cmds: web.Cmds<Msg>) {
     u.at = at
     u.ms = 0.0
+    u.has_written = false
     let act = u.case.steps()[at].act.clone()
     match act {
         "paste" => {
@@ -120,6 +130,9 @@ priv fn Use.enter(mut u: Use, at: u64, mut cmds: web.Cmds<Msg>) {
         _ => cmds.port(u.cue.id, if u.cue.is_still { "$act now" } else { act }),
     }
 }
+
+/// The step it is at, as the hand is told it.
+pub fn Use.doing(u: Use) -> str { u.case.steps()[u.at].act.clone() }
 
 priv fn Use.end(mut u: Use, mut cmds: web.Cmds<Msg>) {
     cmds.port(u.cue.id, "stop")
@@ -162,7 +175,8 @@ pub fn Use.advance(mut u: Use, ms: f64, mut cmds: web.Cmds<Msg>) -> bool {
         is_changed = typed != u.typed
         u.typed = typed
     }
-    if u.ms < lasts { return is_changed }
+    let is_writing = step.act.starts_with("write") && !u.has_written && u.ms < WRITTEN_MS
+    if u.ms < lasts || is_writing { return is_changed }
     if u.at + 1 < steps.len() {
         u.enter(u.at + 1, mut cmds)
         return true

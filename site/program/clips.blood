@@ -75,7 +75,8 @@ fn Clip.on(mut c: Clip, what: ClipMsg, args: veintap.page.Value) needs { veintap
     }
 }
 
-fn is_seen(args: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { args.get("0")?.get("0")?.get("isIntersecting")?.flag() }
+/// The last entry says how it is now: a browser that was busy hands over several at once.
+fn is_seen(args: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { args.get("0")?.call("at", [veintap.page.number(-1.0)])?.get("isIntersecting")?.flag() }
 
 fn Clip.is_paused(c: Clip) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } { c.element.get("classList")?.call("contains", [veintap.page.text("is-paused")])?.flag() }
 

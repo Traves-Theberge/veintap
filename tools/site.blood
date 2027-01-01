@@ -5,6 +5,9 @@ namespace tools
 
 const GPU_SUM: str = "b748dca7bf14ebfdc94b0f1a5dcd48620bf8e5bafc77f46ccae50b85e45f8a29"
 
+/// Drawn from the site itself.
+const IMAGES: [str; 2] = ["site/public/social.png", "site/public/apple-touch-icon.png"]
+
 /// `root` is the mirror of the repository, and `lock` the lock file of the repository itself, which is left out of the mirror.
 fn site(root: str, lock: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     // Outside the repository, so that its workspace is not taken for part of this one.
@@ -46,6 +49,7 @@ fn site(root: str, lock: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process }
     let _ = std.sys.Fs.copy_file(lock, std.path.join(source, "package.lock"))?
     step(["blood", "pkg", "lock"], source)?
     step(["blood", "test", "site/page"], source)?
+    step(["blood", "test", "site/demo"], source)?
     step([veintap.clone(), "instrument", source.clone(), "-o", copy.clone(), "--no-picker"], work)? // the demo page loads it by itself
     step(["blood", "pkg", "lock"], copy)?
     step(island("veintap.demo.root", std.path.join(gathered, "demo.wasm")), copy)?
@@ -59,4 +63,29 @@ fn island(package: str, to: str) -> Vec<str> {
     let command: Vec<str> = ["blood", "build", package.clone(), "-o", to.clone()]
     for word in WASM { command.push(word.clone()) }
     command
+}
+
+/// Uses the built site under /veintap/, where GitHub Pages has it. With names of files in site/test/checks, it runs only those. SITE is
+/// another folder than dist/site, and with SHOTS=FOLDER it also writes pictures there.
+fn site_tests(root: str, only: [str]) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let groups: Vec<Vec<str>> = [["home"], ["demo"], ["guide"], ["fit"]]
+    if !only.is_empty() { groups = [rest(only, 0)] }
+    in_site(root, groups)?
+}
+
+/// Draws IMAGES again.
+fn site_images(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } { in_site(root, [["images"]])? }
+
+fn in_site(root: str, move groups: Vec<Vec<str>>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let built = variable("SITE", std.path.join(root, "dist/site"))
+    if !std.sys.Fs.exists(std.path.join(built, "index.html"))? { fail Failed { message: "build the site first: ./scripts/blood.sh site" } }
+    let page = std.sys.Fs.resolve(built)?
+    let work = work_folder("sitetests")?
+    std.sys.Fs.make_dir_all(work)?
+    in_chrome(root, work, page, "site/test/checks", Trial {
+        // The scenes need WebGL2, and the checks ask Chrome for the names that it gives to a screen reader.
+        options: ["--enable-gpu", "--enable-blink-features=ComputedAccessibilityInfo"]
+        server: .Some("site/test/server"), shared: ["packages/web/test/checks/hand.blood", "tests/sites/checks/sites.blood"]
+        given: [std.sys.Fs.resolve(root)?, page.clone()], groups: move groups
+    })?
 }

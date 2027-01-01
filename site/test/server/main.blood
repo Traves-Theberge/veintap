@@ -1,0 +1,52 @@
+/// Serves the built site under /veintap/, and its 404.html for every address that it doesn't have.
+namespace server
+
+const FILE_MAX_BYTES: u64 = 67_108_864
+
+const HOME: str = "/veintap/"
+
+layer Site(folder: str): http.App needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/*path", 1)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        let asked = std.text.from_utf8_lossy(req.path())
+        let path = if asked.starts_with(HOME) { asked[HOME.len() - 1..asked.len()].clone() } else { "" }
+        if path.ends_with("/") { path.push("index.html") }
+        let is_there = !path.is_empty() && !path.contains("..") && (std.sys.Fs.exists("$folder$path") ?? false)
+        if is_there {
+            return http.serve_file(std.path.OsPath.from_str(folder), path, req, http.FileOptions { cache_control: .Some("no-store"), max_buffered_bytes: FILE_MAX_BYTES })
+        }
+        let own = std.sys.Fs.read(std.path.join(folder, "404.html")) ?? return http.Response.status(404)
+        http.Response.bytes(404, own).with_header("content-type", "text/html; charset=utf-8")
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        if args.len() != 2 { return refuse("give a folder and a port") }
+        let port = std.num.parse_u16(args[1]) ?? return refuse("${args[1]} is no port")
+        try {
+            provide { Site(std.sys.Fs.resolve(args[0])?) } {
+                let listener = http.listen(port)?
+                defer { std.sys.Net.close(move listener) ?? () }
+                let signals = std.sys.Signals.open([.Int, .Term])?
+                defer signals.close() ?? ()
+                http.serve_on_signals(listener, signals, http.ServeOptions { drain_ms: 100 }, { _ => .Continue })?
+            }
+            0
+        } catch {
+            std.sys.IoError { path, kind } => refuse("$path: ${kind.message()}")
+            _ => refuse("the server couldn't start")
+        }
+    }
+}
+
+fn refuse(message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("server: $message")
+    1
+}

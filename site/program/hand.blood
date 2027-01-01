@@ -9,7 +9,7 @@ const CORNER_PX: f64 = 7.0
 const NEARER_PX: f64 = 40.0
 
 @derive(Copy)
-enum HandMsg { Said(u64), Came, Gone, Made(u64), Failed(u64), Copied(u64), RowReached, RowPressed, Scrolled }
+enum HandMsg { Said(u64), Came, Gone, Made(u64), Failed(u64), Copied(u64), Written(u64), RowReached, RowPressed, Scrolled }
 
 struct Stage {
     element: veintap.page.Value
@@ -22,6 +22,7 @@ struct Stage {
     made: veintap.page.Value
     failed: veintap.page.Value
     copied: veintap.page.Value
+    written: veintap.page.Value
 }
 
 @derive(Copy, Eq)
@@ -55,7 +56,7 @@ fn Hand.start(mut h: Hand, mut calls: veintap.page.Callbacks<Msg>) needs { veint
         let i = h.stages.len()
         h.stages.push(Stage {
             element: found.keep(), inbox: inbox.clone()
-            made: calls.add(.Hand(.Made(i))), failed: calls.add(.Hand(.Failed(i))), copied: calls.add(.Hand(.Copied(i)))
+            made: calls.add(.Hand(.Made(i))), failed: calls.add(.Hand(.Failed(i))), copied: calls.add(.Hand(.Copied(i))), written: calls.add(.Hand(.Written(i)))
         })
         found.on("bw-port", calls.add(.Hand(.Said(i))))?
     }
@@ -91,6 +92,7 @@ fn Hand.on(mut h: Hand, what: HandMsg, args: veintap.page.Value) needs { veintap
             h.go_on()?
         }
         .Copied(i) => tell(h.stages[i].inbox, "copied\n${args.get("0")?.text()?}")?
+        .Written(i) => tell(h.stages[i].inbox, "written")?
         .RowReached => if h.row is .Some(row) {
             let event = veintap.page.WINDOW.get("PointerEvent")?.make([veintap.page.text("pointermove"), veintap.page.object([("bubbles", veintap.page.flag(true)), ("composed", veintap.page.flag(true))])?])?
             let _ = row.call("dispatchEvent", [event])?
@@ -252,7 +254,7 @@ fn Hand.step(mut h: Hand, i: u64, words: [str]) needs { veintap.page.Page } fail
             if !input.is_there() { return }
             let line = ""
             for k in 1..(if is_now { words.len() - 1 } else { words.len() }) { line.push(if k == 1 { "${words[k]}" } else { " ${words[k]}" }) }
-            let _ = demo.call("typeText", [veintap.page.text(line), input, if is_now { veintap.page.number(0.0) } else { veintap.page.NONE }])?
+            let _ = demo.call("typeText", [veintap.page.text(line), input, if is_now { veintap.page.number(0.0) } else { veintap.page.NONE }])?.call("then", [h.stages[i].written])?
         }
         "key" => {
             let input = demo.call("getInput", [])?

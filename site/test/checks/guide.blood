@@ -1,0 +1,309 @@
+/// The guide with its clips, and what every page has in common.
+namespace checks
+
+const CLIPS: [str; 4] = ["pick-one", "pick-several", "add-comment", "open-menu"]
+/// The calls that write an element whose tag is called otherwise.
+const CALLS: [(str, str); 4] = [("main", "main_el"), ("svg", "svg"), ("path", "svg_path"), ("text", "svg_text")]
+/// Of each address, the ones that answer wrongly or lack the element after `#`.
+const DEAD_LINKS: str = "(async (links) => {
+    const dead = []
+    for (const link of links) {
+        const url = new URL(link)
+        if (url.origin !== location.origin) continue
+        const answer = await fetch(link, { cache: 'no-store' })
+        if (answer.status !== 200) dead.push(answer.status + ' ' + link)
+        if (url.hash && !(await answer.text()).includes('id=\"' + url.hash.slice(1) + '\"')) dead.push('no place for ' + link)
+    }
+    return dead
+})"
+const LINKS: str = "[...document.querySelectorAll('a[href], link[href], script[src], img[src]')].map((el) => el.href || el.src)"
+const GROUND: str = "getComputedStyle(document.body).backgroundColor"
+/// The size of a file, and with gzip.
+const WEIGH: str = "(async (address) => {
+    const answer = await fetch(address, { cache: 'no-store' })
+    if (answer.status !== 200) throw Error(answer.status + ' ' + address)
+    const body = await answer.blob()
+    const zipped = await new Response(body.stream().pipeThrough(new CompressionStream('gzip'))).blob()
+    return body.size + ' ' + (address.endsWith('.woff2') ? body.size : zipped.size)
+})"
+/// How long a section stays in the window, so that what it loads is asked for.
+const LOOK_MS: i64 = 250
+const QUIET_MS: i64 = 500
+const LOADED_MS: i64 = 30000
+
+fn guide(project: Project, mut h: Hand) needs { Used } {
+    h.takes("every marked element names the line that opens it")
+    h.ends(try marks_are_right(project, mut h))
+    h.takes("the command copies, and the theme button switches from what is shown")
+    h.ends(try theme_switches(mut h))
+    h.takes("without JavaScript, or if a part does not load, both pages still read")
+    h.ends(try reads_without_parts(mut h))
+    h.takes("every link inside the site leads somewhere, and only the demo page has the picker, once")
+    h.ends(try links_lead_somewhere(mut h))
+    h.takes("every library is there under its status, and a missing one can be asked for by keyboard")
+    h.ends(try libraries_are_there(project, mut h))
+    h.takes("the guide has its contents, and its commands copy")
+    h.ends(try guide_has_contents(project, mut h))
+    h.takes("the guide's clips stand by their steps, say what they show, and load only near the window")
+    h.ends(try clips_load_late(mut h))
+    h.takes("a clip plays without sound, again and again, only while it is seen, and its button stops it")
+    h.ends(try clip_plays(mut h))
+    h.takes("with less motion, without JavaScript, or if its video fails, a clip is its still")
+    h.ends(try clip_is_still(mut h))
+    h.takes("an unknown address gets the site's own page")
+    h.ends(try unknown_address(mut h))
+    h.takes("the images exist, and each page's weight is known")
+    h.ends(try pages_are_weighed(project, mut h))
+}
+
+fn marks_are_right(project: Project, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    // A file is named by many marks, and is read once.
+    let known: Vec<(str, Vec<str>)> = []
+    for path in PAGES {
+        h.opens(View { path: path.clone() })?
+        let marks = h.js("[...document.querySelectorAll('[data-veintap]')].map((el) => el.localName + ' ' + el.getAttribute('data-veintap')).join('\\n')")?.split("\n")
+        if marks.len() <= 15 { fail bad("only ${marks.len()} marks on ${page_name(path)}") }
+        for mark in marks {
+            let .Some(at) = groups("^(\\S+) (site/[\\w/.]+):(\\d+):(\\d+)\\|", mark)? else { fail bad("no place in: $mark") }
+            let tag = at[0].clone()
+            for (one, call) in CALLS { if one == at[0] { tag = call.clone() } }
+            if known.find_index({ one => one.0 == at[1] }).is_none() { known.push((at[1].clone(), project.lines(at[1])?)) }
+            let row = std.num.parse_u64(at[2]) ?? 0
+            for (file, lines) in known {
+                if file != at[1] { continue }
+                if row == 0 || row > lines.len() { fail bad("$file has no line $row") }
+                is_written(file, at[2], at[3], lines[row - 1], "v.$tag")?
+            }
+        }
+    }
+}
+
+fn theme_switches(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.opens()?
+    h.page.prefer("prefers-color-scheme", "light")?
+    h.loads_again()?
+    h.is("matchMedia('(prefers-color-scheme: light)').matches", "true")?
+    h.clicks(button("Copy the commands"))?
+    h.clipboard("git clone https://github.com/Traves-Theberge/veintap\n./veintap/scripts/install.sh")?
+    h.waits("document.querySelector('#copy-status').textContent === 'Copied to clipboard'")?
+    // Dark, unless the visitor has chosen.
+    h.is(GROUND, "rgb(13, 3, 4)")?
+    h.clicks(button("Light mode"))?
+    let light = h.js(GROUND)?
+    if light == "rgb(13, 3, 4)" { fail bad("the page stays dark") }
+    h.loads_again()?
+    h.is(GROUND, light)?
+    h.clicks(button("Dark mode"))?
+    h.is(GROUND, "rgb(13, 3, 4)")?
+    h.is("[...document.querySelectorAll('footer a')].at(-1).textContent", "Written in Blood")?
+    h.is("[...document.querySelectorAll('footer a')].at(-1).getAttribute('href')", "https://github.com/anomalyco/blood")?
+    h.is_tidy()?
+}
+
+fn reads_without_parts(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for (has_scripts, refused) in [(false, ""), (true, "*.wasm"), (true, "*/picker/*.js")] {
+        for path in ["", "demo/"] {
+            h.opens(View { path: path.clone(), has_scripts, refused: refused.clone() })?
+            if path.is_empty() {
+                h.is("site.named('heading', 'WRITTEN IN BLOOD', false).length", "1")?
+                h.is("[...document.querySelectorAll('.round')].filter(site.isSeen).length", "0")?
+                continue
+            }
+            h.is("site.named('heading', 'What agents get', false).length", "1")?
+            h.is("site.saying('Accept terms').length", "1")?
+            if !refused.contains("picker") { h.is("site.saying('It has not started').length", "1")? }
+            if has_scripts && h.page.asked.is_empty() { fail bad("nothing asked for $refused") }
+        }
+    }
+}
+
+fn links_lead_somewhere(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for path in PAGES {
+        h.opens(View { path: path.clone() })?
+        let links = h.js(LINKS)?
+        h.is("$DEAD_LINKS($links)", "[]")?
+        h.is("$links.filter((link) => link.includes('veintap.js')).length", if path == "demo/" { "1" } else { "0" })?
+    }
+}
+
+fn libraries_are_there(project: Project, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.opens()?
+    let wanted: Vec<str> = []
+    for line in project.lines("docs/libraries.md")? {
+        let .Some(row) = groups("^\\| \\[(.+?)\\]\\((.+?)\\).*?\\| \\**(Works|Tested|In progress|Planned)\\** \\|", line)? else { continue }
+        wanted.push("${row[0].replace("`", "")} ${row[1]} ${row[2]}")
+    }
+    if wanted.len() <= 30 { fail bad("docs/libraries.md has only ${wanted.len()} libraries") }
+    let shown = h.js("[...document.querySelectorAll('.status__row dd')].map((el) => {
+        const link = el.querySelector('a')
+        return [link.textContent, link.getAttribute('href'), el.parentElement.querySelector('dt').textContent].join(' ')
+    }).join('\\n')")?.split("\n")
+    wanted.sort()
+    shown.sort()
+    same("the libraries", std.text.join(shown, "\n"), std.text.join(wanted, "\n"))?
+    let ask = "site.one(site.named('link', 'Open an issue', false))"
+    h.is("$ask.getAttribute('href')", "https://github.com/Traves-Theberge/veintap/issues/new?template=library.yml")?
+    h.run("[...document.querySelectorAll('.status__row a')].at(-1).focus()")?
+    h.page.press("Tab")?
+    h.is("((el) => el === document.activeElement && el.matches(':focus-visible'))($ask)", "true")?
+    h.is_tidy()?
+}
+
+fn guide_has_contents(project: Project, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.opens(View { path: "guide/" })?
+    let titles: Vec<str> = []
+    for line in project.lines("docs/guide.md")? { if line.starts_with("## ") { titles.push(line[3..line.len()].trim().replace("`", "")) } }
+    if titles.is_empty() { fail bad("docs/guide.md has no titles") }
+    for selector in [".contents a", ".guide > h2"] { h.is("[...document.querySelectorAll('$selector')].map((el) => el.textContent).join('\\n')", std.text.join(titles, "\n"))? }
+    h.clicks(first_button("Copy the commands"))?
+    is_like(h.js("navigator.clipboard.readText()")?, "^git clone .*\\ncd veintap\\n\\./scripts/install\\.sh$$")?
+    h.is_tidy()?
+}
+
+/// Scrolls to a clip and waits until its video is over the still.
+fn watch_clip(mut h: Hand, name: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.centers("#$name")?
+    h.waits(seen("document.querySelector('#$name.is-loaded')"))?
+}
+
+/// The clips that were asked for until now, each once.
+fn asked_clips(mut h: Hand) -> Vec<str> needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("")?
+    let out: Vec<str> = []
+    for url in h.page.requests {
+        let .Some(found) = groups("([\\w-]+)\\.mp4$$", url)? else { continue }
+        if out.find_index({ one => one == found[0] }).is_none() { out.push(found[0].clone()) }
+    }
+    out.sort()
+    out
+}
+
+fn clips_load_late(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.opens(View { path: "guide/" })?
+    pause(800)
+    same("the clips that are asked for at once", std.text.join(asked_clips(mut h)?, " "), "")?
+    h.is("document.querySelectorAll('video').length", "0")?
+    h.is("[...document.querySelectorAll('.clip')].map((el) => [el.id, el.previousElementSibling.querySelector('strong').textContent, el.querySelector('img').alt.length > 40])", "[[\"pick-one\",\"Pick one element.\",true],[\"pick-several\",\"Pick several.\",true],[\"add-comment\",\"Comment on several things.\",true],[\"open-menu\",\"Open the menu.\",true]]")?
+    watch_clip(mut h, "pick-one")?
+    let first = asked_clips(mut h)?
+    if first.find_index({ one => one == "open-menu" }).is_some() { fail bad("the last clip loads with the first") }
+    for name in CLIPS { watch_clip(mut h, name)? }
+    same("the clips that are asked for", std.text.join(asked_clips(mut h)?, " "), "add-comment open-menu pick-one pick-several")?
+    h.is_tidy()?
+    for path in ["", "demo/"] {
+        h.goes_to(path)?
+        h.is("document.querySelectorAll('.clip').length", "0")?
+    }
+}
+
+/// The video goes on, or doesn't for a while.
+fn clip_moves(mut h: Hand, wanted: bool) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let time = "${only_one("#pick-one video")}.currentTime"
+    // A slow computer shows a frame or two more before it stops.
+    if !wanted { h.waits("${only_one("#pick-one video")}.paused")? }
+    let from = h.js(time)?
+    if wanted { h.waits("$time !== $from")?; return }
+    pause(400)
+    h.is(time, from)?
+}
+
+fn clip_plays(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let pause_button = "site.one([...document.querySelectorAll('#pick-one button')].filter(site.isSeen))"
+    h.opens(View { path: "guide/" })?
+    watch_clip(mut h, "pick-one")?
+    h.is("((el) => [el.muted, el.loop, el.videoWidth, el.videoHeight])(${only_one("#pick-one video")})", "[true,true,1280,720]")?
+    clip_moves(mut h, true)?
+    h.run(TO_TOP)?
+    pause(200)
+    clip_moves(mut h, false)?
+
+    watch_clip(mut h, "pick-one")?
+    clip_moves(mut h, true)?
+    h.is("$pause_button.getAttribute('aria-label')", "Pause the clip")?
+    h.run("$pause_button.focus()")?
+    h.page.press("Enter")?
+    h.is("$pause_button.getAttribute('aria-label')", "Play the clip")?
+    clip_moves(mut h, false)?
+    h.run(TO_TOP)?
+    watch_clip(mut h, "pick-one")?
+    // A stopped clip stays stopped.
+    clip_moves(mut h, false)?
+    h.clicks(pause_button)?
+    clip_moves(mut h, true)?
+    h.is_tidy()?
+}
+
+fn clip_is_still(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for (is_still, has_scripts, refused) in [(true, true, ""), (false, false, ""), (false, true, "*.mp4")] {
+        h.opens(View { path: "guide/", is_still, has_scripts, refused: refused.clone() })?
+        for name in CLIPS {
+            h.scrolls_to(only_one("#$name"))?
+            pause(300)
+            let players = "[...document.querySelectorAll('#$name video'), ...[...document.querySelectorAll('#$name button')].filter(site.isSeen)].length"
+            // A video that is refused is there until the browser says so.
+            for _ in 0..30 {
+                if refused.is_empty() || h.js(players)? == "0" { break }
+                pause(100)
+            }
+            h.is(players, "0")?
+            h.holds("((el) => el.naturalWidth === 1280 && Math.abs(el.clientWidth / el.clientHeight - 16 / 9) < 0.02)(${only_one("#$name img")})", "'$name is not its still'")?
+        }
+        if !refused.is_empty() && h.page.asked.is_empty() { fail bad("no clip was asked for") }
+        if is_still { h.is_tidy()? }
+    }
+    h.opens(View { path: "guide/" })?
+    watch_clip(mut h, "add-comment")?
+    h.page.prefer("prefers-reduced-motion", "reduce")?
+    h.waits("!document.querySelector('#add-comment video')")?
+}
+
+fn unknown_address(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.opens(View { path: "nowhere/at/all" })?
+    h.is("performance.getEntriesByType('navigation')[0].responseStatus", "404")?
+    h.clicks("site.one(site.named('link', 'Veintap'))")?
+    h.waits("globalThis.site?.named('heading', 'Veintap', false).filter((el) => el.localName === 'h1').length === 1")?
+}
+
+/// Waits until nothing was under way for a while.
+fn rests_online(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let end = std.sys.Clock.now() + LOADED_MS.to_u64() * 1_000_000
+    let quiet: i64 = 0
+    while quiet < QUIET_MS {
+        if std.sys.Clock.now() > end { fail bad("the page doesn't stop loading ${std.text.join(h.page.unanswered(), " ")}") }
+        h.run("")?
+        quiet = if h.page.unanswered().is_empty() { quiet + POLL_MS } else { 0 }
+        pause(POLL_MS)
+    }
+}
+
+fn pages_are_weighed(project: Project, mut h: Hand) needs { Used } fails { veintap.chrome.Failed } {
+    for path in ["", "demo/", "guide/"] {
+        h.opens(View { path: path.clone() })?
+        h.run("")?
+        h.page.answers = []
+        h.loads_again()?
+        h.run("for (const part of document.querySelectorAll('section')) { site.scroll(part); await hand.wait($LOOK_MS) }")?
+        pause(500)
+        rests_online(mut h)?
+        let files: Vec<str> = []
+        for url in h.page.answers {
+            let file = url[0..url.find("?") ?? url.len()].clone()
+            if files.find_index({ one => one == file }).is_none() { files.push(file) }
+        }
+        if files.is_empty() { fail bad("${page_name(path)} loads nothing") }
+        let (raw, zipped) = (0.0f64, 0.0f64)
+        for url in files {
+            let size = h.js("$WEIGH('$url')")?
+            let (own, small) = place(size)?
+            raw += own.to_f64()
+            zipped += small.to_f64()
+            std.sys.Stdio.eprintln("     ${url[h.origin.len()..url.len()]}: $own B, $small B with gzip")
+        }
+        std.sys.Stdio.eprintln("     /$path: ${files.len()} files, ${raw.to_i64()} B, ${zipped.to_i64()} B with gzip")
+        let image = h.js("new URL(${only_one("meta[property=\"og:image\"]")}.content).pathname")?
+        for file in [image, "/veintap/apple-touch-icon.png", "/veintap/favicon.svg"] {
+            let bytes = std.sys.Fs.read(std.path.join(project.site, file["/veintap/".len()..file.len()].clone())) catch { _ => fail bad("the site has no $file") }
+            if bytes.len() <= 200 { fail bad("$file has only ${bytes.len()} bytes") }
+        }
+    }
+}
