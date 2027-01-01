@@ -1,0 +1,63 @@
+namespace veintap.cli
+
+priv const TERMINAL_APP: str = "namespace app\nfn draw(mut v: tui.View<M>) {\n    v.text(\"a\", \"Hi\", st)\n}\npub fn main() -> i32 { tui.run(mut rt, mut s, c, w, ch, d, { mut s, m => .None }, e) }\n"
+priv const TERMINAL_MANIFEST: str = "Package {\n    name: \"app\"\n    toolchain: \"0.0.30\"\n    deps: [Dep { name: \"tui\", source: .Blood, caps: [.Env], allow_ffi: true }]\n}\n"
+
+priv fn install_terminal() needs { std.sys.Fs } fails { std.sys.IoError } {
+    install_ui()?
+    for name in ["term", "tui"] { put("/tools/packages/$name/package.blood", "Package { name: \"veintap.$name\" }\n")? }
+    put("/tools/packages/tui/run.blood", "run")?
+}
+
+test "a terminal app gets the picker in its copy, and its own source names nothing of it" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_terminal()?
+        put("/app/main.blood", TERMINAL_APP)?
+        put("/app/package.blood", TERMINAL_MANIFEST)?
+        assert run(["dev", "/app"]) == 0
+        let copy = read("/app-dev/main.blood")?
+        assert copy.contains("pub fn main() -> i32 { veintap.tui.run(mut rt,") && copy.contains("veintap.tui.enter(mut v, \"3|5|0|app.draw|v.text|main.blood|")
+        assert read("/app-dev/package.blood")?.contains("Dep { name: \"veintap.tui\", caps: [.Env], allow_ffi: true },")
+        let workspace = read("/app-dev/workspace.blood")?
+        assert workspace.contains("members: [\".\", \"veintap/index\", \"veintap/term\", \"veintap/tui\"]") && workspace.contains("toolchain: \"0.0.30\"")
+        assert read("/app-dev/veintap/tui/run.blood")? == "run"
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("terminal app that main.blood runs")
+        assert read("/app/main.blood")? == TERMINAL_APP && read("/app/package.blood")? == TERMINAL_MANIFEST
+        assert run(["dev", "/app"]) == 0
+        assert read("/app-dev/workspace.blood")? == workspace
+    }
+}
+
+test "every package of a workspace that draws gets it, and the members stay" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_terminal()?
+        put("/all/workspace.blood", "Workspace { members: [\"app\", \"kit\", \"data\"] }\n")?
+        put("/all/app/main.blood", TERMINAL_APP)?
+        put("/all/app/package.blood", TERMINAL_MANIFEST)?
+        put("/all/kit/kit.blood", "namespace kit\npub fn card(mut v: tui.View<M>) { v.text(\"a\", \"Hi\", st) }\n")?
+        put("/all/kit/package.blood", TERMINAL_MANIFEST.replace("\"app\"", "\"kit\""))?
+        put("/all/data/data.blood", "namespace data\n")?
+        put("/all/data/package.blood", "Package { name: \"data\" }\n")?
+        assert run(["dev", "/all"]) == 0
+        assert read("/all-dev/workspace.blood")?.contains("[\"veintap/index\", \"veintap/term\", \"veintap/tui\", \"app\", \"kit\", \"data\"]")
+        assert read("/all-dev/kit/kit.blood")?.contains("veintap.tui.enter(")
+        assert read("/all-dev/kit/package.blood")?.contains("veintap.tui")
+        assert read("/all-dev/data/package.blood")? == "Package { name: \"data\" }\n"
+    }
+}
+
+test "without the picker, and where the author has put it in, nothing is added" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_terminal()?
+        put("/app/main.blood", TERMINAL_APP)?
+        put("/app/package.blood", TERMINAL_MANIFEST)?
+        assert run(["dev", "/app", "--no-picker"]) == 0
+        assert read("/app-dev/main.blood")? == TERMINAL_APP && read("/app-dev/package.blood")? == TERMINAL_MANIFEST
+        let own = TERMINAL_APP.replace("{ tui.run", "{ veintap.tui.run")
+        put("/own/main.blood", own)?
+        put("/own/package.blood", TERMINAL_MANIFEST.replace("deps: [", "deps: [Dep { name: \"veintap.tui\" }, "))?
+        assert run(["dev", "/own"]) == 0
+        assert read("/own-dev/main.blood")?.contains("{ veintap.tui.run(mut rt,")
+        assert !std.sys.Fs.exists("/own-dev/veintap")? && !std.sys.Fs.exists("/own-dev/workspace.blood")?
+    }
+}

@@ -228,13 +228,17 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
         own.append_move(veintap.term.own_draws(text))
     }
     let hosts = serum_hosts(root, files, uses_serum)?
+    let terminals: Vec<TerminalApp> = if picker is .Some(_) { terminal_apps(root, files)? } else { [] }
     for file in files {
         let from = std.path.join(root, file)
         if file.ends_with(".blood") {
             let source = read_source(from)?
+            let has_terminal = is_in_terminal(terminals, file, files)
             let text = if is_manifest(file) { without_tests(source) } else { source }
-            let copy = veintap.term.instrument(file, veintap.index.instrument(file, if hosts.is_empty() { text.clone() } else { veintap.serum.instrument(file, text) }), terminal_adapters(root, file, files)?, own)
+            let drawn_with: Vec<veintap.term.Library> = if has_terminal { [.Tui] } else { terminal_adapters(root, file, files)? }
+            let copy = veintap.term.instrument(file, veintap.index.instrument(file, if hosts.is_empty() { text.clone() } else { veintap.serum.instrument(file, text) }), drawn_with, own)
             if copy != text { marked += 1 }
+            if has_terminal { copy = with_terminal_picker(file, copy) }
             write_in(target, file, copy)?
         } else if veintap.html.is_markup(file) || veintap.html.is_lyn(file) {
             let text = read_source(from)?
@@ -256,6 +260,7 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     std.sys.Stdio.eprintln(if marked == 0 { "Copied ${files.len()} files to $out." } else { "Copied ${files.len()} files to $out and marked the elements in $marked of them." })
     for note in layouts.notes { std.sys.Stdio.eprintln(note) }
     if picker is .Some(settings) {
+        add_terminal_picker(root, target, files, terminals)?
         let drawn = add_ui_picker(root, target, files, settings, brought)?
         let has_pages = add_picker(target, files, settings, drawn.pages)?
         note_unused(settings, Targets { has_ui: drawn.is_found, has_pages: has_pages || layouts.is_found })

@@ -38,13 +38,16 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
     let source = std.path.join(work, "source")
     let _ = sync(written, source, ["package.lock", tests.clone()])?
     let _ = sync(std.path.join(root, "tests/tmux"), std.path.join(work, "tmux"), ["package.lock"])?
-    let _ = sync(std.path.join(root, "${b.folder}/test/terminal"), std.path.join(work, "terminal"), ["package.lock"])?
+    let is_plain = name == "harbor"
+    let _ = sync(std.path.join(root, if is_plain { "tests/harbor" } else { "${b.folder}/test/terminal" }), std.path.join(work, "terminal"), ["package.lock"])?
 
     let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
     let grants = grants_of(settings)?
     let members = "\"packages/*\", \"tools/fit\""
     for other_package in b.others { members.push(", \"$other_package\"") }
-    write(std.path.join(work, "workspace.blood"), "Workspace {\n    members: [$members, \"app\", \"tmux\", \"terminal\"]\n    toolchain: \"${pinned(settings)?}\"\n$grants\n}\n")?
+    // Harbor names nothing of Veintap, so its copy is a workspace of its own, as anybody's is.
+    if is_plain { write(std.path.join(source, "workspace.blood"), "Workspace {\n    members: [\".\"]\n    toolchain: \"${pinned(settings)?}\"\n}\n")? } else { members.push(", \"app\"") }
+    write(std.path.join(work, "workspace.blood"), "Workspace {\n    members: [$members, \"tmux\", \"terminal\"]\n    toolchain: \"${pinned(settings)?}\"\n$grants\n}\n")?
 
     // The command has to be built before there is a marked copy, and its workspace has the app in it.
     let app = std.path.join(work, "app")
@@ -54,8 +57,10 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
     step(["blood", "build", "packages/cli", "-o", "veintap-cli"], work)?
     remove_if_there(app)?
     step([std.path.join(work, "veintap-cli"), "dev", "source", "-o", "app"], work)?
-    if name == "harbor" {
-        step(["blood", "build", "app", "-o", b.app.clone()], work)?
+    if is_plain {
+        step(["blood", "pkg", "lock"], app)?
+        step(["blood", "build", "harbor.main", "-o", "../harbor"], app)?
+        if what == "terminal" { in_tmux(work, b.app)? }
         return
     }
     let _ = std.sys.Fs.copy_file(std.path.join(written, tests), std.path.join(app, tests))?
@@ -70,8 +75,7 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
         "terminal" => {
             step(["blood", "test", "tmux"], work)?
             step(["blood", "build", "app", "-o", b.app.clone()], work)?
-            step(["blood", "build", "terminal", "-o", "${b.app}-terminal"], work)?
-            step([std.path.join(work, "${b.app}-terminal"), b.app.clone(), "source/main.blood"], work)?
+            in_tmux(work, b.app)?
         }
         "test" => {
             step(["blood", "check", "app"], work)?
@@ -79,6 +83,12 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
         }
         _ => fail Failed { message: "$what is not test, terminal, build or check" }
     }
+}
+
+/// Uses the built app in a real terminal.
+fn in_tmux(work: str, app: str) needs { std.sys.Process } fails { Stopped, std.sys.IoError } {
+    step(["blood", "build", "terminal", "-o", "$app-terminal"], work)?
+    step([std.path.join(work, "$app-terminal"), app.clone(), "source/main.blood"], work)?
 }
 
 /// Builds a terminal sample with the picker in it, and runs it here. The lock of the build is free again while the app is open.

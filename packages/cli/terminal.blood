@@ -1,0 +1,90 @@
+/// Puts the picker in the copy of a terminal app made with `tui`, whose own source holds nothing of Veintap.
+namespace veintap.cli
+
+/// Put beside the program by the install scripts, and copied into the app's workspace.
+priv const TERMINAL_PACKAGES: [str; 3] = ["index", "term", "tui"]
+
+/// A workspace, or an app without one, that opens a terminal with `tui.run`.
+struct TerminalApp {
+    home: str
+    /// The folders of its packages that draw with `tui`.
+    packages: Vec<str> = []
+    /// The files that call `tui.run`.
+    runs: Vec<str> = []
+}
+
+/// Leaves out an app that names one of the terminal pickers, because its author has put that in.
+fn terminal_apps(root: str, files: Vec<str>) -> Vec<TerminalApp> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let out: Vec<TerminalApp> = []
+    let own: Vec<str> = []
+    for file in files {
+        if !file.ends_with(".blood") { continue }
+        let text = read_source(std.path.join(root, file))?
+        let is_drawn = is_manifest(file) && names_package(text, "tui")
+        let has_own = is_manifest(file) && !veintap.term.adapters_in(text).is_empty()
+        let does_run = !is_manifest(file) && run_calls(text).len() > 0
+        if !is_drawn && !has_own && !does_run { continue }
+        let .Some(package) = folder_with("package.blood", file, files) else { continue }
+        let home = folder_with("workspace.blood", file, files) ?? package.clone()
+        if has_own { own.push(home); continue }
+        let at = out.find_index({ app => app.home == home }) ?? out.len()
+        if at == out.len() { out.push(TerminalApp { home: move home }) }
+        if is_drawn { out[at].packages.push(move package) }
+        if does_run { out[at].runs.push(file.clone()) }
+    }
+    [TerminalApp { home: app.home.clone(), packages: app.packages.clone(), runs: app.runs.clone() } for app in out if !app.packages.is_empty() && !app.runs.is_empty() && !own.contains(app.home)]
+}
+
+priv fn names_package(manifest: str, name: str) -> bool {
+    let tokens = veintap.index.lex(manifest)
+    for i in 2..tokens.len() {
+        if manifest[tokens[i].lo..tokens[i].hi] == "\"$name\"" && word(manifest, tokens, i - 2) == "name" && i >= 4 && word(manifest, tokens, i - 4) == "Dep" { return true }
+    }
+    false
+}
+
+/// Where `text` has the name in a call of `tui.run`.
+priv fn run_calls(text: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if !text.contains("tui") { return out }
+    let tokens = veintap.index.lex(text)
+    for i in 0..tokens.len() {
+        if i > 0 && tokens[i - 1].mark == '.' { continue }
+        if is_path(text, tokens, i, "tui", "run") && opening(text, tokens, i + 3) is .Some(_) { out.push(tokens[i].lo) }
+    }
+    out
+}
+
+/// Whether the file is in a package that draws with `tui`, and gets the picker.
+fn is_in_terminal(apps: [TerminalApp], file: str, files: Vec<str>) -> bool {
+    let .Some(package) = folder_with("package.blood", file, files) else { return false }
+    for app in apps { if app.packages.contains(package) { return true } }
+    false
+}
+
+/// A marked file with the picker's loop in place of the library's, or `package.blood` with what that needs. No line moves in code.
+fn with_terminal_picker(file: str, text: str) -> str {
+    if is_manifest(file) {
+        return add_deps(text, "Dep { name: \"veintap.tui\", caps: [.Env], allow_ffi: true },")
+    }
+    splice(text, [Splice { lo: at, hi: at, text: "veintap." } for at in run_calls(text)])
+}
+
+/// Writes the packages of the picker, and says which files got it.
+fn add_terminal_picker(root: str, target: str, files: Vec<str>, apps: [TerminalApp]) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let from = std.path.join(program_folder(), "packages")
+    for app in apps {
+        for package in TERMINAL_PACKAGES {
+            let source = std.path.join(from, package)
+            if !std.sys.Fs.exists(std.path.join(source, "package.blood"))? { fail Failed { message: "the copy has no picker, because its packages are not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" } }
+            for file in list_files(source)? {
+                if !file.ends_with(".blood") || file.contains("/") { continue }
+                let to = std.path.join(std.path.join(std.path.join(app.home, "veintap"), package), file)
+                check_free(files, to)?
+                write_in(target, to, read_source(std.path.join(source, file))?)?
+            }
+        }
+        join_workspace(target, app.home, files, ["veintap/index", "veintap/term", "veintap/tui"])?
+        std.sys.Stdio.eprintln("Added the picker to the terminal app that ${std.text.join(app.runs, ", ")} runs: Ctrl+G starts it.")
+    }
+}
