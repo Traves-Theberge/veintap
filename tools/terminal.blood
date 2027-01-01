@@ -29,7 +29,7 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
     let work = std.path.join(cache, b.app)
     let skip = ["package.lock", "test"]
     for package in b.packages { let _ = sync(std.path.join(root, "packages/$package"), std.path.join(work, "packages/$package"), skip)? }
-    let _ = sync(std.path.join(root, "packages/cli"), std.path.join(work, "packages/cli"), skip)?
+    for package in ["native-core", "native-serum", "cli"] { let _ = sync(std.path.join(root, "packages/$package"), std.path.join(work, "packages/$package"), skip)? }
     if name == "eddatui" { let _ = sync(std.path.join(eddatui(cache)?, "pkg/eddatui"), std.path.join(work, "eddatui"), ["*_tests.blood"])? }
     if name == "batatui" { let _ = sync(std.path.join(root, b.folder), std.path.join(work, "adapter"), skip)? }
     let tests = "${b.app}_tests.blood"

@@ -1,0 +1,161 @@
+/// Serum, by VM451: our sample with every component, and Serum's own example. Expected lines are looked up in the files as they
+/// were written.
+namespace checks
+
+const SERUM_VIEW: str = "apps/ward/app/view.blood"
+const REFERENCE_VIEW: str = "examples/reference/src/view.blood"
+
+/// What to point at, how often to press the up arrow, and the function and the call that must be copied.
+struct Node { selector: str, at: u64 = 0, ups: u64 = 0, owner: str, call: str }
+
+const TODAY: [Node; 21] = [
+    Node { selector: ".serum-brand", owner: "view", call: "serum.core.root(" }
+    Node { selector: ".serum-toolbar-btn", owner: "tools", call: "serum.core.toolbar_item(serum.core.on_press(\"tool.add\")" }
+    Node { selector: ".serum-toolbar-btn", at: 1, owner: "tools", call: "serum.core.toolbar_item(serum.core.on_press(\"tool.help\")" }
+    Node { selector: ".serum-toolbar-btn", ups: 1, owner: "tools", call: "serum.core.toolbar(\"tools\"" }
+    Node { selector: ".serum-menu summary", owner: "actions", call: "serum.core.menu(\"actions\"" }
+    Node { selector: ".serum-nav-btn", owner: "view", call: "serum.core.navigation(" }
+    Node { selector: "h1", owner: "today", call: "serum.core.text(\"title\"" }
+    Node { selector: "h1", ups: 1, owner: "today", call: "serum.core.stack(\"screen.today\"" }
+    Node { selector: ".serum-image", owner: "today", call: "serum.core.image(" }
+    Node { selector: ".serum-progress", owner: "level", call: "serum.core.progress(" }
+    Node { selector: ".serum-text-caption", owner: "today", call: "serum.core.text(\"none." }
+    Node { selector: ".serum-progress", at: 1, owner: "today", call: "serum.core.progress_indeterminate(" }
+    Node { selector: "output", owner: "today", call: "serum.core.custom(" }
+    Node { selector: "main .serum-role-primary", owner: "today", call: "serum.core.button(" }
+    Node { selector: "main .serum-emphasis-quiet", owner: "today", call: "serum.core.button_shortcut(" }
+    Node { selector: "main .serum-role-primary", ups: 1, owner: "today", call: "serum.core.stack(\"row\"" }
+    Node { selector: "input[type=text]", owner: "form", call: "serum.core.text_field(" }
+    Node { selector: "input[type=password]", owner: "form", call: "serum.core.secure_field(" }
+    Node { selector: ".serum-toggle", owner: "form", call: "serum.core.toggle(" }
+    Node { selector: "main select", owner: "form", call: "serum.core.picker(" }
+    Node { selector: ".serum-toggle", ups: 2, owner: "form", call: "serum.core.stack(\"form\"" }
+]
+const DONORS_PAGE: [Node; 6] = [
+    Node { selector: "h3", owner: "titled", call: "serum.core.text(\"$$key.title\"" }
+    Node { selector: "h3", at: 3, ups: 1, owner: "titled", call: "serum.core.stack(\"$$key.box\"" }
+    Node { selector: ".serum-list-row", at: 1, owner: "donors", call: "serum.core.list(" }
+    Node { selector: ".serum-text-caption", owner: "by_hand", call: "serum.core.Node { id: id.clone()" }
+    Node { selector: ".serum-text-caption", ups: 1, owner: "donors", call: "serum.core.stack(\"all\"" }
+    Node { selector: ".serum-text-caption", ups: 2, owner: "donors", call: "serum.core.scroll(" }
+]
+
+fn serum(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Stdio } {
+    if sites.opens_serum(mut h, "ward", "every component of Serum is picked, and leads to its call") { h.ends(try every_node(sites, mut h)) }
+    if sites.opens_serum(mut h, "ward", "what lies over the page, and an open menu") { h.ends(try over_the_page(sites, mut h)) }
+    if sites.opens_serum(mut h, "ward", "the marked app still does what it did, and hears nothing while picking") { h.ends(try ward_works(mut h)) }
+    if sites.opens_serum(mut h, "reference", "Serum's own example: each part of each screen leads to its call") { h.ends(try own_example(sites, mut h)) }
+}
+
+fn Sites.opens_serum(sites: Sites, mut h: Hand, site: str, name: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
+    if !sites.begins(mut h, "$site: $name", site, "") { return false }
+    let is_drawn = try h.wait("document.querySelector('.serum-nav-shell')")
+    if is_drawn is .Err(problem) { h.ends(.Err(problem)); return false }
+    true
+}
+
+/// Scrolls so that the mouse can get there.
+fn Hand.reveals(mut h: Hand, selector: str, at: u64 = 0) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.run("seek('$selector', $at).scrollIntoView({ block: 'center' }); await hand.drawn()")? }
+
+fn Hand.clicks(mut h: Hand, selector: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.reveals(selector)?; h.uses(selector)? }
+
+/// Points at this, goes up, and compares what Enter or a click copies.
+fn Hand.finds(mut h: Hand, source: Source, node: Node) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.reveals(node.selector, node.at)?
+    let copy = if node.ups == 0 { h.picks(node.selector, Aim { at: node.at })? } else {
+        h.run("await navigator.clipboard.writeText('untouched')")?
+        if h.js("hand.ui('#toggle')?.getAttribute('aria-pressed') ?? ''")? != "true" { h.hold(HOLD_MS)? }
+        h.page.move_to(place(h.js("hand.middle(() => seek('${node.selector}', ${node.at}))")?)?)?
+        h.frame()?
+        for _ in 0..node.ups { h.page.press("ArrowUp")? }
+        h.frame()?
+        h.page.press("Control+c")?
+        h.says_copied()?
+        h.js("navigator.clipboard.readText()")?
+    }
+    // What the host adds within a node, such as a label, names the node around it.
+    let wanted = "at ${source.place(node.call)?})]"
+    let line = first_line(copy)
+    if !line.ends_with("> in ward.${node.owner} ($wanted") && !line.ends_with("> in ward.${node.owner} (ancestor's source, $wanted") { fail bad("${node.selector}, ${node.at}, ${node.ups} up: no $wanted in $copy") }
+    h.clean()?
+}
+
+fn every_node(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let source = sites.source("ward", SERUM_VIEW, SERUM_VIEW)?
+    for node in TODAY { h.finds(source, node)? }
+    // The one that nobody can point at.
+    h.is("document.querySelector('.serum-spacer').getBoundingClientRect().height", "0")?
+    h.clicks(".serum-nav-list li:nth-child(2) button")?
+    h.wait("document.querySelector('.serum-list')")?
+    for node in DONORS_PAGE { h.finds(source, node)? }
+}
+
+fn over_the_page(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let source = sites.source("ward", SERUM_VIEW, SERUM_VIEW)?
+    h.clicks(".serum-menu summary")?
+    h.finds(source, Node { selector: ".serum-menu-item", owner: "actions", call: "serum.core.menu_item(" })?
+    h.clicks("main .serum-role-primary")?
+    h.wait("document.querySelector('dialog')?.open")?
+    for part in ["dialog h2", "dialog button"] { h.finds(source, Node { selector: part.clone(), owner: "over", call: "serum.core.dialog(" })? }
+    h.clicks("dialog button")?
+    h.wait("!document.querySelector('dialog')")?
+    h.clicks("main .serum-emphasis-quiet")?
+    h.wait("document.querySelector('dialog')?.open")?
+    h.finds(source, Node { selector: "dialog h2", owner: "over", call: "serum.core.sheet(" })?
+    h.finds(source, Node { selector: "dialog .serum-text", owner: "over", call: "serum.core.text(\"about.eat\"" })?
+}
+
+fn ward_works(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let said = "document.querySelector('output').textContent"
+    let _ = h.picks(".serum-toolbar-btn")?
+    h.is(said, "State: Nothing booked")?
+    h.clean()?
+    h.clicks(".serum-toolbar-btn")?
+    h.wait("$said === 'State: Added'")?
+    h.clicks("input[type=checkbox]")?
+    h.wait("!document.querySelector('input[type=checkbox]').checked")?
+    // Without a click: when a text field gets the focus, Serum's page draws without end, also without Veintap.
+    h.run("const field = document.querySelector('input[type=text]'); field.value = 'Minaab'; field.dispatchEvent(new Event('input'))")?
+    h.wait("document.querySelector('input[type=text]').value === 'Minaab'")?
+    h.clicks("main .serum-role-primary")?
+    h.clicks("dialog .serum-role-primary")?
+    h.wait("$said === 'State: Booked'")?
+    h.is("document.querySelector('input[type=text]').value", "Minaab")?
+    h.is("document.querySelectorAll('.serum-banner').length", "0")?
+}
+
+/// Each element that a node made, with its place, its id when the page has that, and its text when it is one line of text.
+const DRAWN: str = """
+[...document.querySelectorAll("#app [data-veintap], header [data-veintap], dialog[data-veintap], dialog [data-veintap]")].map((el) => {
+  const id = el.matches(".serum-text") ? "" : (el.dataset.nodeId ?? el.querySelector(":scope > [data-node-id]")?.dataset.nodeId ?? "");
+  const isWhole = !el.matches(".serum-nav-shell, .serum-stack, .serum-scroll, .serum-header-actions");
+  return [el.dataset.veintap, isWhole ? id : "", el.matches(".serum-text") ? el.textContent : ""].join("\\t");
+}).join("\\n")
+"""
+/// What is drawn with `renderNode` and has no place.
+const BARE: str = "document.querySelectorAll('.serum-text, .serum-btn[data-node-id], .serum-field, .serum-toggle, .serum-stack, .serum-nav-shell, .serum-status, .serum-progress').values().filter((el) => !el.dataset.veintap).toArray().length"
+
+fn own_example(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let source = sites.source("reference", REFERENCE_VIEW, REFERENCE_VIEW)?
+    let lines = source.text.split("\n")
+    let counts: [u64; 4] = [20, 9, 9, 200]
+    for screen in 0..counts.len() {
+        h.clicks(".serum-nav-list li:nth-child(${screen + 1}) button")?
+        h.wait("document.querySelector('.serum-nav-list li:nth-child(${screen + 1}) .is-active')")?
+        h.is(BARE, "0")?
+        let count: u64 = 0
+        for line in h.js(DRAWN)?.split("\n") {
+            let cells = line.split("\t")
+            let .Some(at) = groups("^${REFERENCE_VIEW.replace(".", "\\.")}:(\\d+):(\\d+)\\|serum\\.reference\\.", cells[0])? else { continue }
+            let there = lines[(std.num.parse_u64(at[0]) ?? 1) - 1][(std.num.parse_u64(at[1]) ?? 1) - 1..].clone()
+            if !there.starts_with("serum.core.") { fail bad("${cells[0]} is no call: $there") }
+            // The page's own ids and texts say which call it must be.
+            if !cells[1].is_empty() && !there.contains("(\"${cells[1]}\")") { fail bad("${cells[1]} leads to: $there") }
+            if there.contains(", \"") && !there.contains("$$") && !cells[2].is_empty() && !there.contains("\"${cells[2]}\"") { fail bad("the text ${cells[2]} leads to: $there") }
+            count += 1
+        }
+        if count < counts[screen] { fail bad("screen $screen has only $count places") }
+    }
+    let copy = h.picks(".serum-stack .serum-text", Aim { at: 5 })?
+    if !first_line(copy).ends_with("in serum.reference.build_lab (at ${source.place("serum.core.text(\"lab.item.")?})]") { fail bad("a text from a loop gives $copy") }
+}

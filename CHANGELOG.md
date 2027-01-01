@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- [Serum](https://github.com/VM451/serum), by VM451, in the browser: `veintap dev` marks each node of the app and sets up Serum's web host. [How to use it](packages/native-serum/README.md).
+
 ### Changed
 
 - The samples fit a phone: their columns, tables and labels follow the width of the window. The pages of HemoUI and ZrowUI do too.

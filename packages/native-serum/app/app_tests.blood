@@ -1,0 +1,109 @@
+/// Goes through the nodes of the marked app. Lines are looked up in the files as they were written.
+namespace ward
+
+/// Each node's id and its call, as it stands in the source.
+const CALLS: [(str, str); 31] = [
+    ("root", "serum.core.root(\"Blood ward\"")
+    ("tools", "serum.core.toolbar(\"tools\"")
+    ("tool.add", "serum.core.toolbar_item(serum.core.on_press(\"tool.add\")")
+    ("tool.help", "serum.core.toolbar_item(serum.core.on_press(\"tool.help\")")
+    ("actions", "serum.core.menu(\"actions\"")
+    ("menu.book", "serum.core.menu_item(")
+    ("nav", "serum.core.navigation(")
+    ("screen.today", "serum.core.stack(\"screen.today\"")
+    ("title", "serum.core.text(\"title\"")
+    ("logo", "serum.core.image(")
+    ("level.full", "serum.core.progress(")
+    ("none.empty", "serum.core.text(\"none.")
+    ("counting", "serum.core.progress_indeterminate(")
+    ("row", "serum.core.stack(\"row\"")
+    ("state", "serum.core.custom(")
+    ("gap", "serum.core.spacer(")
+    ("book", "serum.core.button(")
+    ("help", "serum.core.button_shortcut(")
+    ("form", "serum.core.stack(\"form\"")
+    ("name", "serum.core.text_field(")
+    ("pin", "serum.core.secure_field(")
+    ("remind", "serum.core.toggle(")
+    ("group", "serum.core.picker(")
+    ("sure", "serum.core.dialog(")
+    ("about", "serum.core.sheet(")
+    ("screen.donors", "serum.core.scroll(")
+    ("all", "serum.core.stack(\"all\"")
+    ("donors", "serum.core.list(")
+    ("who.title", "serum.core.text(\"$$key.title\"")
+    ("card.d3.box", "serum.core.stack(\"$$key.box\"")
+    ("note", "serum.core.Node { id: id.clone()")
+]
+
+fn host() -> serum.core.HostInfo { serum.core.HostInfo.default() }
+
+/// What the host gets, read as it reads it.
+fn shown(s: State) -> serum.core.Node fails { serum.core.Fault } {
+    let out: Vec<u8> = []
+    render(s, 1, [], mut out)
+    serum.core.decode_frame(out)?.root
+}
+
+fn collect(node: serum.core.Node, mut out: Vec<(str, str, str)>) {
+    out.push((node.id.clone(), serum.core.NodeKind.name(node.kind), node.props.str_value("veintap") ?? ""))
+    for child in node.children { collect(child, mut out) }
+}
+
+/// Every node of the app, on both pages and with what can lie over them.
+fn everything() -> Vec<(str, str, str)> fails { serum.core.Fault } {
+    let out: Vec<(str, str, str)> = []
+    for (path, open) in [("home", "dialog"), ("donors", ""), ("home", "sheet")] {
+        let s = start(host())
+        s.path = path.clone()
+        s.open = open.clone()
+        collect(shown(s)?, mut out)
+    }
+    out
+}
+
+/// `file:line:col` of the only place where this is written.
+fn place(written: str) -> str {
+    let found = ""
+    for (file, text) in FILES {
+        let at = text.find(written) ?? continue
+        assert found.is_empty() && !text[at + 1..text.len()].contains(written)
+        let above = text[0..at].clone()
+        let before = above.split("\n")
+        found = "apps/ward/app/$file:${before.len()}:${std.text.char_count(before[before.len() - 1]) + 1}"
+    }
+    found
+}
+
+test "every component says where its call is" {
+    let nodes = everything()?
+    for (id, written) in CALLS {
+        let is_found = false
+        for (name, _, mark) in nodes {
+            if name != id { continue }
+            is_found = true
+            std.test.assert_eq(id, mark[0..mark.find("|")?].clone(), place(written))
+        }
+        std.test.assert_eq("$id is shown", is_found, true)
+    }
+}
+
+test "no node is without a place, and all 21 kinds are there" {
+    let kinds: Set<str> = Set.new()
+    for (id, kind, mark) in everything()? {
+        std.test.assert_eq("$id has a place", mark.is_empty(), false)
+        let _ = kinds.insert(kind.clone())
+    }
+    std.test.assert_eq("kinds", kinds.len(), 21)
+}
+
+test "each function of Serum that gives a node is one that Veintap marks" {
+    let count: u64 = 0
+    for line in COMPONENTS.lines() {
+        if !line.starts_with("pub fn ") || !line.contains("-> Node {") { continue }
+        count += 1
+        let name = line["pub fn ".len()..line.find("(")?].clone()
+        std.test.assert_eq(name, veintap.serum.instrument("a", "fn a() { serum.core.$name(x) }").contains("veintap_node"), true)
+    }
+    std.test.assert_eq("functions", count, veintap.serum.MAKES.len())
+}

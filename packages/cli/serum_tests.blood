@@ -1,0 +1,34 @@
+namespace veintap.cli
+
+const WARD: str = "namespace ward\npub fn view() -> serum.core.Node { serum.core.spacer(\"gap\") }\n"
+const WARD_RENDERER: str = "export class WebRenderer {\n  a = \"serum-btn\";\n  const renderNode = (node) => {\n  };\n  this.syncModal(dialog ?? sheet ?? null, renderNode);\n}\n"
+
+test "dev marks the nodes of a Serum app, and its web host" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        put("/ward/app/view.blood", WARD)?
+        put("/ward/web/src/renderer.js", WARD_RENDERER)?
+        put("/ward/web/src/validate.js", "if (allowed && !allowed.has(key)) {\n}\n")?
+        put("/ward/other/renderer.js", "draw()")?
+        assert run(["dev", "/ward", "--no-picker"]) == 0
+        assert std.sys.Fs.read_text("/ward-dev/app/view.blood")?.contains("\"app/view.blood:2:36|ward.view\"")
+        assert std.sys.Fs.read_text("/ward-dev/web/src/renderer.js")?.contains("veintapFrame(")
+        assert std.sys.Fs.read_text("/ward-dev/web/src/validate.js")?.contains("key !== \"veintap\"")
+        assert std.sys.Fs.read_text("/ward-dev/other/renderer.js")? == "draw()"
+        assert std.sys.Fs.read_text("/ward/web/src/renderer.js")? == WARD_RENDERER
+    }
+}
+
+test "dev leaves a Serum app as it is when its web host can't take the marks" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        put("/ward/app/view.blood", WARD)?
+        assert run(["dev", "/ward", "--no-picker"]) == 0
+        assert std.sys.Fs.read_text("/ward-dev/app/view.blood")? == WARD
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("adapters/web, isn't in this folder")
+        put("/ward/web/src/renderer.js", WARD_RENDERER)?
+        put("/ward/web/src/validate.js", "check()")?
+        assert run(["dev", "/ward", "--no-picker"]) == 0
+        assert std.sys.Fs.read_text("/ward-dev/app/view.blood")? == WARD
+        assert std.sys.Fs.read_text("/ward-dev/web/src/renderer.js")? == WARD_RENDERER
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("web/src/validate.js isn't as Veintap knows it")
+    }
+}
