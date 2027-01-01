@@ -1,0 +1,29 @@
+/// The page with lists and tables.
+namespace veintap_sample
+
+const GOODS: [str; 4] = ["Bread", "Milk", "Apples", "Coffee"]
+const SHARES: [f32; 2] = [2.0, 1.0]
+
+fn lists(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    ui.list(100, 32.0, flodd.Style { w: .Fill, h: .Px(100.0) }) { mut ui, i => ui.text("Row $i", th.body()) }
+    ui.grid_list(40, 2, 32.0, 4.0, flodd.Style { w: .Fill, h: .Px(100.0) }) { mut ui, i => ui.text("Tile $i", th.body()) }
+    ui.feed(30, flodd.Feed { guess: 30.0 }, flodd.Style { w: .Fill, h: .Px(100.0) }) { mut ui, i => ui.text("Post $i", th.body()) }
+    ui.section_feed(30, flodd.Feed { guess: 30.0 }, flodd.Style { w: .Fill, h: .Px(100.0) }, { i => i - i % 5 }) { mut ui, i =>
+        ui.text(if i % 5 == 0 { "Section ${i / 5}" } else { "Line $i" }, th.body())
+    }
+    ui.table(["Good", "Price"], SHARES, 2, th) { mut ui, row, col => ui.text(if col == 0 { GOODS[row].clone() } else { "$row.50" }, th.body()) }
+    ui.sort_heads(["Name", "Size"], SHARES, s.sorted, th) { sorted => Msg.Sort(sorted) }
+    ui.cells(SHARES) { mut ui, col => ui.text("Cell $col", th.body()) }
+    ui.animated_list([1, 2], flodd.Style { w: .Fill, gap: 4.0 }) { mut ui, i => ui.text("Comes and goes $i", th.body()) }
+    ui.reorder(3, 40.0, th, { i => i }, { i => "Move ${GOODS[i]}" }, { _, _ => Msg.Nothing }) { mut ui, i => ui.text_box(GOODS[i], th.body(), flodd.Style { grow: 1.0 }) }
+    ui.swipe_row({ mut ui => ui.tile(flodd.Tile { title: "Invoice", detail: "Swipe me", icon: .Some(flodd.icons.MAIL) }, th, .Tap) { mut ui => ui.badge(2, th) } }) { mut ui =>
+        ui.button("Delete", th, .Tap)
+    }
+    ui.expander("More", s.on, th, .On) { mut ui => ui.text("Only there while it is open", th.note()) }
+    ui.pager(3, s.at, flodd.Style { w: .Fill, h: .Px(80.0) }, { i => Msg.At(i) }) { mut ui, i => ui.text("Leaf $i", th.body()) }
+    ui.stack(flodd.Style { w: .Fill, h: .Px(120.0) }) { mut ui =>
+        ui.refresh(s.over is .Message, th, .Tap) { mut ui =>
+            ui.scroll(flodd.Style { w: .Fill, h: .Fill }) { mut ui => ui.text("Pull me down", th.body()) }
+        }
+    }
+}

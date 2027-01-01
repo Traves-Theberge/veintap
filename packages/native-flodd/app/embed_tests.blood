@@ -1,0 +1,22 @@
+namespace veintap_sample
+
+test "the functions that every host of Flodd calls have the picker in them" {
+    provide { std.sys.Host } {
+        let raw = fl_open(400.0, 3000.0, 1.0, std.sys.Fs.read("assets/WorkSans.fonts")?)
+        assert raw != 0
+        let px: Vec<u32> = []
+        let damage: Vec<i32> = [0, 0, 0, 0]
+        for i in 0..40u64 { let _ = fl_frame(raw, i.to_f64() * 50.0, mut px, mut damage) }
+        assert fl_event(raw, veintap.flodd.PICK, 1, 0.0, 0.0, 0.0, 3000.0) == 0
+        assert fl_event(raw, veintap.flodd.PICK, 0, 0.0, 0.0, 0.0, 3000.0) == flodd.embed.USED
+        assert fl_event(raw, veintap.flodd.PICK, 1, 0.0, 0.0, 0.0, 3000.0) == flodd.embed.USED
+        let _ = fl_event(raw, flodd.embed.HOVER, 0, 60.0, 130.0, 0.0, 3001.0)
+        assert fl_frame(raw, 3010.0, mut px, mut damage) & flodd.embed.CHANGED != 0
+        assert fl_event(raw, flodd.embed.DOWN, 0, 60.0, 130.0, 0.0, 3020.0) & flodd.embed.COPY != 0
+        let out = Vec.filled<u8>(4096, 0)
+        let count = fl_copied(raw, mut out)
+        let copy = flodd.text_from(out[0..count])
+        std.test.assert_eq(copy, copy.contains("packages/native-flodd/app/"), true)
+        fl_close(raw)
+    }
+}

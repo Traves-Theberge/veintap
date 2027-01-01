@@ -115,12 +115,12 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 | [ZrowUI](https://github.com/StringNick/zrowui) | Its own engine | Tested |
 | [HemoUI](https://github.com/bloodworksdev/hemoui) | Its own engine, in the browser | Tested |
 | [Mayil](https://github.com/ChargingTrex/mayil) | A canvas in memory | Tested |
-| [Spectrin](https://github.com/emmachase/spectrin) | Its own engine | Tested |
+| [Spectrin](https://github.com/emmachase/spectrin), [Flodd](https://github.com/herox215/flodd) | Their own engines | Tested |
 | `tui`, [batatui](https://github.com/orhun/batatui), [eddacraft-tui](https://github.com/eddacraft/eddacraft-tui-blood) | Terminals | **Works** |
 | [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell), [Vein by atresnjo](https://github.com/atresnjo/vein) | Phones and native views | In progress |
 
 - **Works**: you can use it today.
-- **Tested**: it passes our tests, but something is still missing. For most of them that is an update for newer Blood that their authors haven't merged yet. nako-ui and Vein UI bring their own `ui`, which `veintap dev` can't set up yet. [ZrowUI](packages/native-zrowui/README.md) works in apps with a frame loop of their own, [HemoUI](packages/native-hemoui/README.md) in the browser, and [Mayil](packages/native-mayil/README.md) in your own loop. [Spectrin](packages/native-spectrin/README.md) was only tried without a window. You add these four by hand.
+- **Tested**: it passes our tests, but something is still missing. For most of them that is an update for newer Blood that their authors haven't merged yet. nako-ui and Vein UI bring their own `ui`, which `veintap dev` can't set up yet. [ZrowUI](packages/native-zrowui/README.md) works in apps with a frame loop of their own, [HemoUI](packages/native-hemoui/README.md) in the browser, and [Mayil](packages/native-mayil/README.md) in your own loop. [Spectrin](packages/native-spectrin/README.md) was only tried without a window, and [Flodd](packages/native-flodd/README.md) without one and in the browser. You add these five by hand.
 
 Picking in `ui` apps is tested in Chrome, in windows without a screen, and in a window on a screen of Linux (X11 and Wayland), macOS and Windows. [Fifteen sample apps](examples/README.md) show it, one for each library.
 

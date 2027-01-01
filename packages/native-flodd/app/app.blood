@@ -1,0 +1,123 @@
+/// A sample with every component of Flodd, to pick in. Each page has one kind.
+namespace veintap_sample
+
+@derive(Copy, Eq, flodd.Keep)
+enum Msg {
+    Start
+    Nothing
+    Page(u64)
+    Tap
+    Back
+    Open
+    Over(Over)
+    On
+    Level(f32)
+    Range(f32, f32)
+    At(u64)
+    Lean(flodd.Lean)
+    Name
+    Day(flodd.DateStep)
+    Time(flodd.Time)
+    Sort(flodd.Sorted)
+    Zoom(flodd.Zoom)
+    Drag(flodd.Drag)
+    Map(flodd.MapView)
+}
+
+/// What lies over the page.
+@derive(Copy, Eq, flodd.Keep)
+enum Over { Nothing, Dialog, Sheet, Drawer, Menu, Message, Day, Time, HalfTime, KitDialog, KitSheet }
+
+@derive(Copy, Eq, flodd.Keep) enum Route { Home, Detail }
+
+@derive(flodd.Keep)
+struct State {
+    page: u64 = 0
+    taps: u64 = 0
+    routes: flodd.Routes<Route> = flodd.Routes.new<Route>(.Home)
+    over: Over = .Nothing
+    on: bool = true
+    level: f32 = 0.6
+    low: f32 = 0.2
+    at: u64 = 0
+    lean: flodd.Lean = flodd.Lean { }
+    dates: flodd.Dates = flodd.Dates { shown: flodd.Day { year: 2027, month: 1, day: 15 } }
+    time: flodd.Time = flodd.Time { hour: 9, minute: 30 }
+    sorted: flodd.Sorted = flodd.Sorted { }
+    zoom: flodd.Zoom = flodd.Zoom { }
+    drag: flodd.Drag = flodd.Drag { }
+    map: flodd.MapView = flodd.MapView.at(52.52, 13.4, 11.0)
+}
+
+const PAGES: [str; 9] = ["Buttons", "Fields", "Lists", "Layout", "Words", "Shapes", "Touch", "Kit", "Map"]
+
+fn on(mut s: State, move m: Msg, mut _w: flodd.Work<Msg>) {
+    match m {
+        .Start | .Nothing | .Name => {}
+        .Page(i) => { s.page = i; s.over = .Nothing }
+        .Tap => s.taps += 1
+        .Back => { let _ = s.routes.pop() }
+        .Open => s.routes.push(.Detail)
+        .Over(over) => s.over = over
+        .On => s.on = !s.on
+        .Level(level) => s.level = level
+        .Range(low, high) => { s.low = low; s.level = high }
+        .At(i) => s.at = i
+        .Lean(lean) => s.lean = lean
+        .Day(step) => s.dates.go(step)
+        .Time(time) => s.time = time
+        .Sort(sorted) => s.sorted = sorted
+        .Zoom(zoom) => s.zoom = zoom
+        .Drag(drag) => s.drag = drag
+        .Map(map) => s.map = map
+    }
+}
+
+fn view(s: State, mut ui: flodd.Ui<Msg>) {
+    let th = flodd.Theme.light()
+    ui.stack(flodd.Style { w: .Fill, h: .Fill, bg: th.page }) { mut ui =>
+        ui.screens(s.routes, th.page, .Back) { mut ui, route =>
+            match route { .Home => home(s, th, mut ui), .Detail => detail(th, mut ui) }
+        }
+        ui.carried(s.drag) { mut ui, i => note("Card $i in the hand", th, mut ui) }
+        ui.flight { mut ui, _i => ui.box(flodd.Style { w: .Fill, h: .Fill, bg: th.accent, radius: 12.0 }) }
+        over(s, th, mut ui)
+    }
+}
+
+priv fn home(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    ui.column(flodd.Style { w: .Fill, h: .Fill }) { mut ui =>
+        ui.side_scroll(flodd.Style { w: .Fill, gap: 4.0, pad: flodd.Insets.all(8.0) }) { mut ui =>
+            for i in 0..PAGES.len() { ui.key(i); ui.chip(PAGES[i], s.page == i, th, .Page(i)) }
+        }
+        ui.key(s.page)
+        ui.scroll(flodd.Style { w: .Fill, h: .Fill, gap: 12.0, pad: flodd.Insets.all(16.0) }) { mut ui =>
+            match s.page {
+                0 => buttons(s, th, mut ui)
+                1 => fields(th, mut ui)
+                2 => lists(s, th, mut ui)
+                3 => layout(s, th, mut ui)
+                4 => words(s, th, mut ui)
+                5 => shapes(s, th, mut ui)
+                6 => touch(s, th, mut ui)
+                7 => kit(s, mut ui)
+                _ => maps(s, th, mut ui)
+            }
+        }
+    }
+}
+
+/// The page behind the first one, where the picture of the page of shapes flies to.
+priv fn detail(th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    ui.page("Detail", .Some(.Back), th) { mut ui =>
+        ui.hero(1, flodd.Style { w: .Fill, h: .Px(200.0), bg: th.accent, radius: 12.0 }) { mut ui => ui.text("Landed", th.body()) }
+    }
+}
+
+/// A component of the app's own, so what is in it has two places in the code.
+fn note(text: str, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    ui.row(flodd.Style { bg: th.surface, radius: 8.0, pad: flodd.Insets.all(8.0) }) { mut ui => ui.text(text, th.body()) }
+}
+
+/// What a page shows after a tap.
+fn taps(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) { ui.text("Taps: ${s.taps}", th.note()) }

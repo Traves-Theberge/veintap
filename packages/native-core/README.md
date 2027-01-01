@@ -30,6 +30,7 @@ An adapter turns each frame into a `Shot`, passes events to `Picker.hear`, draws
 | [native-hemoui](../native-hemoui/README.md) | HemoUI |
 | [native-spectrin](../native-spectrin/README.md) | Spectrin |
 | [native-mayil](../native-mayil/README.md) | Mayil |
+| [native-flodd](../native-flodd/README.md) | Flodd |
 
 ## Tested
 

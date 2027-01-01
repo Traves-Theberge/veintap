@@ -1,0 +1,183 @@
+/// Tells every box of a Flodd app which call made it.
+///
+/// A box in Flodd doesn't know its line. Flodd's own tools have the same need, and give their development copy a number for each line.
+/// This numbers the calls, and keeps those around one as well: `card(mut ui)` and what is called in it.
+/// `ui.text(..)` becomes `let veintap_4 = ui.veintap_at(4); ui.text(..); ui.veintap_back(veintap_4)`, on the same line.
+namespace veintap.flodd.mark
+
+pub struct File { pub name: str, pub text: str }
+
+/// The methods of `flodd.Ui` that make a box.
+pub const BLOCKS: str = """
+animated_list app_bar area at_most badge blend box button card carried cells chart chart_key checkbox checked_field chip clip column corner cross_fade date_picker dialog disabled_button
+divider dots drag_area draggable draw drawer drop_zone effect expander fab feed field flight float grid grid_list heading hero holdable hoverable icon icon_button image list lottie map
+map3d mark markdown memo menu menu_choice menu_item moving_image native_view nav_bar nav_rail outlined_button page pager particles passing picture_effect pin pin3d progress radio radio_mark
+raised range_slider ratio refresh reorder rich ring_chart room row screens scroll search_field section_feed segment selectable selection shaded sheet side_scroll slider snackbar
+snackbar_action sort_heads space spinner stack steps stick stops suggestions swipe_row switch table tabs tall_bar tappable text text_area text_box text_button text_field tile time_picker
+time_picker_12 tip tonal_button touch touch_across touches trigger turn video web_image web_page wrap zoom
+"""
+/// Those that only say or ask something.
+pub const OTHERS: str = """
+animate bounce entry every_frame fitted focus glass has_grains has_mouse is_dark is_still key key_str label language look meaning mouse needed on_back on_enter on_show opens region
+right_to_left safe seconds show swipe_back system_accent system_font test_id text_scale theme url wants_contrast web_state window wrong
+"""
+/// What these give their block is a drawing or a space, not a `flodd.Ui`.
+const DRAWN: [str; 2] = ["draw", "space"]
+/// This one takes both kinds of block.
+const MIXED: str = "map3d"
+const VIEW: str = "flodd.Ui"
+const NONE: u64 = veintap.index.NONE
+const TEXTS_MAX: u64 = 4
+
+pub fn words(list: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in list.lines() { for word in line.split(" ") { if !word.is_empty() { out.push(word.clone()) } } }
+    out
+}
+
+pub fn dialect() -> veintap.native.Dialect { veintap.native.Dialect { views: [VIEW.clone()], plain: words(BLOCKS), ignored: words(OTHERS), takes_view_late: true } }
+
+/// The app's functions that give something back, by their last name. Such a call can be the value of a block, so nothing may follow it.
+fn givers(files: [File]) -> Vec<str> {
+    let out: Vec<str> = []
+    for file in files {
+        let r = veintap.native.Tokens.of(file.text)
+        for i in 0..r.len() {
+            if r.word(i) != "fn" || r.word(i + 1).is_empty() { continue }
+            let last = r.path_end(i + 1)
+            let open = r.after_generics(last + 1)
+            if r.mark(open) == '(' && r.pairs[open] != NONE && r.mark(r.pairs[open] + 1) == veintap.index.ARROW { out.push(r.word(last).to_owned()) }
+        }
+    }
+    out
+}
+
+/// The names that the functions of a file give the view.
+fn views(r: veintap.native.Tokens) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 1..r.len() {
+        if r.mark(i) != ':' || r.word(i - 1).is_empty() { continue }
+        let from = if r.word(i + 1) == "mut" { i + 2 } else { i + 1 }
+        if r.word(from).is_empty() || r.spelled(from, r.path_end(from)) != VIEW { continue }
+        let name = r.word(i - 1).to_owned()
+        if !out.contains(name) { out.push(move name) }
+    }
+    out
+}
+
+/// The view among the arguments between the bracket at `open` and its partner.
+fn passed(r: veintap.native.Tokens, open: u64, views: [str]) -> Option<str> {
+    let first: Option<str> = .None
+    let i = open + 1
+    while i < r.pairs[open] {
+        if r.word(i) == "mut" && !r.word(i + 1).is_empty() && (r.mark(i + 2) == ',' || i + 2 == r.pairs[open]) {
+            let name = r.word(i + 1).to_owned()
+            for view in views { if view == name { return .Some(move name) } }
+            if first is .None { first = .Some(move name) }
+        }
+        i = if (r.mark(i) == '(' || r.mark(i) == '[' || r.mark(i) == '{') && r.pairs[i] != NONE { r.pairs[i] + 1 } else { i + 1 }
+    }
+    first
+}
+
+@derive(Copy, Eq)
+enum Place { Statement, Arm, Within }
+
+/// What a call that starts at `at` is: a statement, all of an arm or of a closure, or a part of something.
+fn place(r: veintap.native.Tokens, at: u64) -> Place {
+    if at == 0 { return .Statement }
+    let before = r.mark(at - 1)
+    if before == veintap.index.FAT_ARROW { return .Arm }
+    if before == '{' || before == ';' { return .Statement }
+    if !r.has_break(at) { return .Within }
+    for word in ["else", "return", "in", "is"] { if r.word(at - 1) == word { return .Within } }
+    // After a word, a text, a number or a closing bracket the statement before is over.
+    if before == 0 || before == '}' || before == ')' || before == ']' { .Statement } else { .Within }
+}
+
+/// Whether nothing goes on with the value of a call that ends before `end`.
+fn is_over(r: veintap.native.Tokens, end: u64, place: Place) -> bool {
+    if end >= r.len() { return true }
+    let next = r.mark(end)
+    if next == '}' || next == ';' || next == ',' && place is .Arm { return true }
+    if !r.has_break(end) { return false }
+    next == 0 || next == '(' || next == '[' || next == '{' || next == '@' || (next == '.' && place is .Arm)
+}
+
+fn offset(r: veintap.native.Tokens, mut from: u64, line: u32, col: u32, mut at: (u32, u32)) -> u64 {
+    // Calls come in the order of the text, so this never goes back.
+    let i = from
+    while i < r.text.len() && (at.0 < line || at.0 == line && at.1 < col || (r.text.byte(i) >= 128u8 && r.text.byte(i) < 192u8)) {
+        let byte = r.text.byte(i)
+        i += 1
+        if byte == '\n' { at = (at.0 + 1, 1) } else if byte < 128u8 || byte >= 192u8 { at = (at.0, at.1 + 1) }
+    }
+    from = i
+    i
+}
+
+/// Reads the app's files into `source` and returns them with a number on each call. No line moves.
+pub fn mark(mut source: veintap.native.Source, files: [File]) -> Vec<str> {
+    let gives = givers(files)
+    let dialect = dialect()
+    let out: Vec<str> = []
+    for file in files { out.push(mark_file(mut source, file, dialect, gives)) }
+    out
+}
+
+/// The last name of a call.
+pub fn method(call: str) -> str { if (try call.rfind(".")) is .Ok(dot) { call[dot + 1..call.len()].clone() } else { call.clone() } }
+
+/// Whether the site `at` is called on what a drawing or a space gave its block. `is_view` says that its name is one that views have.
+fn is_drawn(source: veintap.native.Source, at: u64, is_view: bool) -> bool {
+    let next = source.index.sites[at].parent
+    while next is .Some(outer) {
+        let name = method(source.index.sites[outer.to_u64()].call)
+        for drawn in DRAWN { if name == drawn { return true } }
+        if name == MIXED && !is_view { return true }
+        next = source.index.sites[outer.to_u64()].parent
+    }
+    false
+}
+
+fn mark_file(mut source: veintap.native.Source, file: File, dialect: veintap.native.Dialect, gives: Vec<str>) -> str {
+    let first = source.index.sites.len()
+    source.scan(file.name, file.text, dialect)
+    let r = veintap.native.Tokens.of(file.text)
+    let views = views(r)
+    let edits: Vec<veintap.native.Edit> = []
+    let so_far: u64 = 0
+    let line_col: (u32, u32) = (1, 1)
+    let token: u64 = 0
+    for number in first..source.index.sites.len() {
+        // A label that is passed to a component isn't a key.
+        source.index.sites[number].key = ""
+        let texts: Vec<str> = []
+        for text in source.said[number] { if texts.len() < TEXTS_MAX && !text.is_empty() { texts.push(text.clone()) } }
+        source.index.sites[number].texts = move texts
+        let lo = offset(r, mut so_far, source.index.sites[number].line, source.index.sites[number].col, mut line_col)
+        while token < r.len() && r.all[token].lo < lo { token += 1 }
+        let last = r.path_end(token)
+        let open = r.after_generics(last + 1)
+        // Such as `ui.flight { mut ui, i => .. }`, which has only a block.
+        let is_block = r.mark(open) == '{'
+        if r.mark(open) != '(' && !is_block || r.pairs[open] == NONE { continue }
+        let name = r.word(last).to_owned()
+        let is_call = source.index.sites[number].component
+        let view = if is_call { passed(r, open, views) ?? "" } else { r.word(token).to_owned() }
+        if view.is_empty() || !is_call && !dialect.plain.contains(name) || is_drawn(source, number, views.contains(view)) { continue }
+        let end = r.pairs[open] + 1
+        if r.mark(end) == '?' { end += 1 }
+        if !is_block && r.mark(end) == '{' && !r.has_break(end) && r.pairs[end] != NONE { end = r.pairs[end] + 1 }
+        let from = token
+        let is_kept = from >= 3 && r.mark(from - 1) == '=' && r.word(from - 3) == "let" && !r.word(from - 2).is_empty()
+        if is_kept { from -= 3 }
+        let stands = place(r, from)
+        if stands is .Within || !is_over(r, end, stands) || is_call && !is_kept && gives.contains(name) { continue }
+        let step = if is_call { "veintap_into" } else { "veintap_at" }
+        let is_arm = stands is .Arm
+        edits.push(veintap.native.Edit { at: r.all[from].lo, text: "${if is_arm { "{ " } else { "" }}let veintap_$number = $view.$step($number); " })
+        edits.push(veintap.native.Edit { at: r.all[end - 1].hi, text: "; $view.veintap_back(veintap_$number)${if is_arm { " }" } else { "" }}" })
+    }
+    veintap.native.edited(file.text, mut edits)
+}

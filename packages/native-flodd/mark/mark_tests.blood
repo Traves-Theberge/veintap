@@ -1,0 +1,54 @@
+namespace veintap.flodd.mark
+
+const APP: str = """
+namespace shop
+
+fn view(s: State, mut ui: flodd.Ui<Msg>) {
+    let look = flodd.Kit.material(false)
+    ui.column(flodd.Style { gap: 4.0 }) { mut ui =>
+        ui.key(3)
+        ui.text("Cart", FONT)
+        row(s, mut ui)
+        look.button(mut ui, "Pay", .Pay)
+        match s.page { 0 => ui.icon(STAR, 3.0, RED), _ => empty(mut ui) }
+        ui.list(9, 2.0, STYLE) { mut ui, i => ui.text("Row $$i", FONT) }
+        ui.draw(9.0, 9.0) { mut ui => ui.text("Drawn", FONT) }
+        let high = tall(mut ui)
+    }
+}
+
+fn row(s: State, mut ui: flodd.Ui<Msg>) { ui.text(s.name, FONT) }
+fn tall(mut ui: flodd.Ui<Msg>) -> f32 { ui.box(STYLE); 3.0 }
+fn total(s: State) -> u32 { s.count(3) }
+"""
+
+fn line_of(text: str, words: str) -> str {
+    for line in text.split("\n") { if line.contains(words) { return line.clone() } }
+    ""
+}
+
+test "numbers each call where it stands, and moves no line" {
+    let source = veintap.native.Source {}
+    let out = mark(mut source, [File { name: "src/shop.blood", text: APP }])
+    assert out[0].count("\n") == APP.count("\n")
+    assert line_of(out[0], "\"Cart\"") == "        let veintap_1 = ui.veintap_at(1); ui.text(\"Cart\", FONT); ui.veintap_back(veintap_1)"
+    assert line_of(out[0], "row(s, mut ui)") == "        let veintap_2 = ui.veintap_into(2); row(s, mut ui); ui.veintap_back(veintap_2)"
+    assert line_of(out[0], "\"Pay\"").contains("ui.veintap_into(3); look.button(mut ui, \"Pay\", .Pay); ui.veintap_back(veintap_3)")
+    assert line_of(out[0], "STAR").contains("0 => { let veintap_4 = ui.veintap_at(4); ui.icon(STAR, 3.0, RED); ui.veintap_back(veintap_4) }, _ => { let")
+    assert line_of(out[0], "\"Row $$i\"").ends_with("; ui.veintap_back(veintap_7) } }; ui.veintap_back(veintap_6)")
+    assert line_of(out[0], "ui.key(3)") == "        ui.key(3)"
+    assert !line_of(out[0], "Drawn").contains("ui.veintap_at(9)")
+    assert line_of(out[0], "let high").contains("; let high = tall(mut ui); ui.veintap_back(")
+    assert line_of(out[0], "total") == "fn total(s: State) -> u32 { s.count(3) }"
+    for i in 0..source.index.sites.len() {
+        let site = source.index.sites[i]
+        assert APP.split("\n")[site.line.to_u64() - 1].contains(site.call)
+    }
+}
+
+test "a file of Flodd that has changed isn't touched" {
+    assert changed("a\nb\n", Change { file: "", after: "a\n", more: "c\n" }) == .Some("a\nc\nb\n")
+    assert changed("b\n", Change { file: "", after: "a\n", more: "c\n" }) is .None
+    assert changed("a\na\n", Change { file: "", after: "a\n", more: "c\n" }) is .None
+    assert hooked("something else") is .None
+}
