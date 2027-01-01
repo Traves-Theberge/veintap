@@ -133,9 +133,10 @@ Picking in `ui` apps is tested in Chrome, in windows without a screen, and in a 
 | Hold **⌘C** / **Ctrl+C** | Start picking; press again to copy the current element |
 | Click | Copy the element |
 | **Shift** + click | Select several; release **Shift** to copy them |
-| Drag | Copy everything in the rectangle |
+| Drag | Copy what is in the rectangle |
 | Arrow keys | Move to the parent, child or neighbour |
-| **Enter** | Add a comment for your agent, above the source |
+| **Enter**, or **Space** on web pages | Add a comment for your agent, above the source |
+| Click the number on the toolbar | On web pages, see your comments, and copy or remove them |
 | Right-click | Copy, copy the path, or comment |
 | **⌘O** / **Ctrl+O** | Open the source in your editor, on web pages and in `ui` apps in a browser, once you [set its address](docs/guide.md#options) |
 | **Esc** | Go back, then stop |

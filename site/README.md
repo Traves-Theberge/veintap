@@ -45,7 +45,7 @@ The story shows an edit to the line under `v.h2` in `sample_page`. Keep that lin
 
 ## Adding the canvas demo
 
-`canvas_demo` in `page/demo.blood` is the section for a `ui.View` app with the overlay. It is left out until the demo's files exist. In `build.sh`, before the last line, put them in `$parts/canvas/`:
+`canvas_demo` in `page/demo.blood` is the section for a `ui.View` app with the overlay. It is left out until the demo's files exist. In `site` of `tools/site.blood`, before the last step, put them in the folder `canvas` of `gathered`:
 
 - `demo.js`, a module that starts the app inside `<div id="canvas-demo">`. The page loads it only if this file is there.
 - anything `demo.js` loads, such as its wasm. The files are served from `/veintap/canvas/`, without subfolders.

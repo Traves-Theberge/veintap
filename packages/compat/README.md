@@ -28,7 +28,7 @@ Libraries are pinned by revision with `caps: []`. Options of a library in [`tool
 
 ## Results
 
-Measured on 31 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29, with the same results on all unless the table says otherwise. "With our update" means the commit of a pull request that we sent to the library and that its author hasn't merged yet.
+Measured on 31 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29, with the same results on all unless the table says otherwise. Blood 0.0.29 refuses four components, which are left out there: `textarea` of bloodcn and of Plasma, and `markdown_editor` and `text_editor` of SerumUI. "With our update" means the commit of a pull request that we sent to the library and that its author hasn't merged yet.
 
 | Library | Revision | How | Every component | Tests | What fails or isn't tested |
 |---|---|---|---|---|---|
@@ -56,7 +56,7 @@ Measured on 31 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |
 
 A fault of Veintap or a library that a test shows is written down in the test, or in `known.txt` when the whole test
-fails. So a red test is always news. GitHub runs all of this every week, on all four versions of Blood.
+fails. So a red test is always news. GitHub runs all of this every week, on all five versions of Blood.
 
 The changed copies of Blood UI Kit and nako-ui from 0.0.26 follow what that version renamed, and give the message type of a few
 functions the bound `std.Storable`, because of [a fault in Blood 0.0.26](https://github.com/anomalyco/blood/issues/11549).
@@ -70,18 +70,18 @@ HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and
 |---|---|---|---|
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | `afe99ef` | as published | 5 of 5 browser tests. It has no loops or child components |
 | Oxy, webview | `99cca4e` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
-| [VeinJs](https://github.com/tsiresymila1/vein) | `f0f979e` | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. From 0.0.27 this version of VeinJs doesn't build. Its package `react`, which is C, and `.tsx` components are untested |
+| [VeinJs](https://github.com/tsiresymila1/vein) | `f0f979e` | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. From 0.0.27 this version of VeinJs doesn't build. VeinJs 0.15.0 and newer are made for 0.0.28, and aren't tested yet. Its package `react`, which is C, and `.tsx` components are untested |
 
 nako-ui, blood-clot and cosmospan's Vein have no licence file for their own code, so none of it is copied here.
 
 [Lyn](https://github.com/lynjsx/lyn-blood) has no test yet: it is a web framework whose `.lynb` pages
 Veintap doesn't mark yet.
 
-Libraries with native views or a renderer of their own are tested beside their pickers:
+Libraries with native views or a renderer of their own are tested beside their pickers, and [their pages](../native-core/README.md#used-by) have the results. One of them:
 
 | Library | Revision | How | Result |
 |---|---|---|---|
-| [Vein](https://github.com/atresnjo/vein), by atresnjo | `3fee6eb` | as published on 0.0.26, changed copy on 0.0.25, in its own test host | 140 of 142 components, 13 of 13 tests, on all four versions. [What fails or isn't tested](../native-vein/README.md) |
+| [Vein](https://github.com/atresnjo/vein), by atresnjo | `3fee6eb` | as published on 0.0.26, changed copy on 0.0.25, in its own test host | 140 of 142 components, 13 of 13 tests, on all five versions. [What fails or isn't tested](../native-vein/README.md) |
 
 ## Known faults of Veintap
 
