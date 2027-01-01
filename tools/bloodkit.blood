@@ -105,7 +105,7 @@ const PAGE_TOP: i64 = 60
 const PAGE_FOOT: i64 = 120
 const SIDEBAR_WIDE: i64 = 100
 const SIDEBAR_FOOT: i64 = 45
-const MOST_SCROLLS: u64 = 10
+const MOST_SCROLLS: u64 = 12
 const SETTLING_MS: i64 = 900
 /// More than BloodKit has.
 const MOST_KINDS: u64 = 48
@@ -162,10 +162,19 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
         // A chat starts at its end.
         for way in ["scroll", "scroll-up"] {
             let before = ""
+            let is_stuck = false
             for turn in 0..MOST_SCROLLS {
                 let (high, seen, text) = m.settled(first, group[0].page)?
                 write(std.path.join(shots, "$name-$way-$turn.txt"), text)?
+                // macOS loses a turn of the wheel now and then, so a page that stands still gets a second one before it counts as its end.
+                if text == before && !is_stuck {
+                    is_stuck = true
+                    step([program.clone(), GREENHOUSE, "700", if group[0].page == "chat" { "200" } else { "400" }, way.clone()], shots)?
+                    pause(SETTLING_MS)
+                    continue
+                }
                 let is_last = text == before || group[0].over != "Nothing"
+                is_stuck = false
                 before = text.clone()
                 let rest: Vec<u64> = []
                 for i in left {

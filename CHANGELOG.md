@@ -9,6 +9,8 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 ### Added
 
 - Blood 0.0.30 is supported. Veintap is tested on 0.0.25 to 0.0.30, and its downloads and site are built with 0.0.30. VeinJs 0.15.4, which doesn't build on 0.0.29, doesn't on 0.0.30 either.
+- In apps made with [Vein](https://github.com/atresnjo/vein), by atresnjo, on a Mac: Shift and a click choose several parts, a drag copies what it covers, Space writes a comment, and a right-click opens a menu.
+- Those apps now have Veintap's own toolbar, in place of a plain button: drag it to any edge, fold it away, and right-click it to choose what a click does.
 
 ## [0.7.0] - 2027-01-01
 

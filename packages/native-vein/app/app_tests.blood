@@ -47,16 +47,38 @@ fn Window.emit(mut w: Window, at: u64, kind: u32, code: u32, body: [u8]) needs {
 }
 
 fn Window.toggle(mut w: Window) needs { std.test.Asserts } {
-    let key = if w.t.env.touch() { veintap.native_vein.PANEL } else { veintap.native_vein.SHORTCUT }
-    w.emit(w.at(key) ?? 0, vein.EV_TAP, 0, [])
+    if w.t.env.touch() { w.click_bar(15.0) } else { w.emit(w.at(veintap.native_vein.SHORTCUT) ?? 0, vein.EV_TAP, 0, []) }
+}
+
+/// What the host says of the pointer over the toolbar: where it is in it, and how far and how fast it went since the press.
+fn Window.use_bar(mut w: Window, phase: u32, x: f32, y: f32, dx: f32 = 0.0, dy: f32 = 0.0, button: u32 = 0) needs { std.test.Asserts } {
+    let at = w.at(veintap.native_vein.PANEL) ?? 0
+    let body = std.bytes.Bytes.new()
+    body.push_u32_le(phase)
+    for n in [x, y, w.t.app.frame().nodes[at].w, w.t.app.frame().nodes[at].h, dx, dy, 0.0, 0.0] { body.push_u32_le(n.to_bits()) }
+    for n in [button, 0u32, 1] { body.push_u32_le(n) }
+    w.emit(at, vein.EV_CUSTOM, vein.ON_POINTER, body)
+}
+
+/// Clicks this far along the toolbar.
+fn Window.click_bar(mut w: Window, along: f32) needs { std.test.Asserts } {
+    for phase in [vein.POINT_DOWN, vein.POINT_UP] {
+        let node = w.t.app.frame().nodes[w.at(veintap.native_vein.PANEL) ?? 0]
+        if node.w > node.h { w.use_bar(phase, along, node.h / 2.0) } else { w.use_bar(phase, node.w / 2.0, along) }
+    }
+}
+
+fn Window.bar_rect(w: Window) -> veintap.native.Rect {
+    let node = w.t.app.frame().nodes[w.at(veintap.native_vein.PANEL) ?? 0]
+    veintap.native.Rect { x: node.x, y: node.y, w: node.w, h: node.h }
 }
 
 /// What the host says of the pointer: where it is in the view that hears it.
-fn Window.point(mut w: Window, cover: u64, phase: u32, x: f32, y: f32) needs { std.test.Asserts } {
+fn Window.point(mut w: Window, cover: u64, phase: u32, x: f32, y: f32, mods: u32 = 0) needs { std.test.Asserts } {
     let body = std.bytes.Bytes.new()
     body.push_u32_le(phase)
     for n in [x, y, w.t.env.w, w.t.env.h, 0.0f32, 0.0, 0.0, 0.0] { body.push_u32_le(n.to_bits()) }
-    for _ in 0..3 { body.push_u32_le(0) }
+    for n in [0u32, mods, 0] { body.push_u32_le(n) }
     w.emit(cover, vein.EV_CUSTOM, vein.ON_POINTER, body)
 }
 
@@ -191,10 +213,13 @@ test "the app hears no taps while picking, and all of them after" {
     assert w.t.app.state.app.rows.len() == 7
 }
 
-test "without picking, only the shortcut is added to the window" {
+test "without picking, only the shortcut and the toolbar are added to the window" {
     let w = open()
     let plain = vein.Probe.open<veintap.native_vein.app.Shop, veintap.native_vein.app.Msg>(veintap.native_vein.app.Shop {}, w.t.env)
-    std.test.assert_eq("nodes", w.t.app.frame().nodes.len(), plain.app.frame().nodes.len() + 1)
+    let bar = w.at(veintap.native_vein.BAR) ?? 0
+    let in_bar = w.t.app.frame().nodes[bar].end.to_u64() - bar
+    std.test.assert_eq("nodes", w.t.app.frame().nodes.len() - in_bar, plain.app.frame().nodes.len() + 1)
+    std.test.assert_eq("it takes no clicks beside the toolbar", w.t.app.frame().nodes[bar].flags & (vein.F_TAP | vein.F_PRESS), 0)
 }
 
 test "what is in a sheet is picked in the sheet" {
@@ -210,7 +235,7 @@ test "what is in a sheet is picked in the sheet" {
     assert w.t.app.state.app.has_about
 }
 
-test "on a phone a button starts picking, and another copies what is around" {
+test "on a phone the toolbar starts picking, and its tip copies what is around" {
     let w = open(.Ios)
     let text = w.copy_at("Bread")
     assert text.contains(w.line_of("v.text(name"))
@@ -258,8 +283,248 @@ test "the functions that the host calls copy to its clipboard" {
 test "\"Copied\" leaves when the app is used again" {
     let w = open()
     let _ = w.copy_at("About")
-    assert w.at(veintap.native_vein.PANEL) is .Some(_)
+    assert w.at("copied") is .Some(_)
     w.emit(w.at("about") ?? 0, vein.EV_TAP, 0, [])
     assert w.t.app.state.app.has_about
-    assert w.at(veintap.native_vein.PANEL) is .None
+    assert w.at("copied") is .None
+}
+
+/// What the pointer does over the window, where nothing floats.
+fn Window.use_pointer(mut w: Window, phase: u32, x: f32, y: f32, mods: u32 = 0) needs { std.test.Asserts } { w.point(w.at(veintap.native_vein.COVER) ?? 0, phase, x, y, mods) }
+
+/// Clicks the middle of what `label` names, with Shift held down.
+fn Window.choose(mut w: Window, label: str) needs { std.test.Asserts } {
+    let rect = w.rect_of(label)
+    for phase in [vein.POINT_HOVER, vein.POINT_DOWN, vein.POINT_UP] { w.use_pointer(phase, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0, vein.SHIFT) }
+}
+
+/// How many rectangles the cover has with a key like this.
+fn Window.count(w: Window, key: str) -> u64 {
+    let out: u64 = 0
+    for i in 0..9 { if w.at("$key$i") is .Some(_) { out += 1 } }
+    out
+}
+
+test "clicks with Shift choose several, and the first move without it copies them" {
+    let w = open()
+    w.toggle()
+    w.choose("Shopping")
+    assert w.copied.is_empty() && w.t.app.state.picker.is_active
+    w.choose("cart")
+    w.choose("Milk")
+    std.test.assert_eq("outlines beside the one under the pointer", w.count("chosen"), 2)
+    assert w.copied.is_empty()
+    // Another click drops one.
+    w.choose("cart")
+    w.use_pointer(vein.POINT_HOVER, 1.0, 1.0)
+    assert w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+    assert w.copied.contains(w.line_of("v.text(name"))
+    assert !w.copied.contains(w.line_of("v.icon(\"cart\""))
+    assert !w.t.app.state.picker.is_active
+    assert w.at(veintap.native_vein.COVER) is .None
+    assert w.t.app.state.app.rows.len() == 6
+}
+
+test "Return copies what was chosen, and Escape forgets it" {
+    let w = open()
+    w.toggle()
+    w.choose("Shopping")
+    w.choose("cart")
+    w.key("return")
+    assert w.copied.contains(w.line_of("v.icon(\"cart\"")) && w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+    w.copied = ""
+    w.toggle()
+    w.choose("Shopping")
+    w.key("esc")
+    w.toggle()
+    w.use_pointer(vein.POINT_HOVER, 1.0, 1.0)
+    assert w.copied.is_empty() && w.t.app.state.picker.is_active
+}
+
+test "a drag copies what it covers, and inside one element that element" {
+    let w = open()
+    w.toggle()
+    let bread = w.rect_of("Bread")
+    let milk = w.rect_of("Milk")
+    w.use_pointer(vein.POINT_DOWN, 0.0, bread.y - 8.0)
+    w.use_pointer(vein.POINT_MOVE, w.t.env.w, milk.bottom() + 8.0)
+    std.test.assert_eq("rows outlined", w.count("chosen"), 2)
+    assert w.at("band") is .Some(_)
+    assert w.copied.is_empty()
+    w.use_pointer(vein.POINT_UP, w.t.env.w, milk.bottom() + 8.0)
+    std.test.assert_eq("rows copied", w.copied.split(w.line_of("v.row(\"row")).len(), 3)
+    assert !w.t.app.state.picker.is_active
+    assert w.t.app.state.app.rows.len() == 6
+
+    w.copied = ""
+    w.toggle()
+    let title = w.rect_of("Shopping")
+    w.use_pointer(vein.POINT_DOWN, title.x + 2.0, title.y + 2.0)
+    w.use_pointer(vein.POINT_MOVE, title.x + 9.0, title.y + 9.0)
+    w.use_pointer(vein.POINT_UP, title.x + 9.0, title.y + 9.0)
+    assert w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+}
+
+test "a finger that slides takes the one that it ends on" {
+    let w = open(.Ios)
+    w.toggle()
+    let from = w.rect_of("Shopping")
+    let to = w.rect_of("cart")
+    w.use_pointer(vein.POINT_DOWN, from.x + 2.0, from.y + 2.0)
+    w.use_pointer(vein.POINT_MOVE, to.x + 2.0, to.y + 2.0)
+    assert w.at("band") is .None
+    w.use_pointer(vein.POINT_UP, to.x + 2.0, to.y + 2.0)
+    std.test.assert_eq("only that one", w.copied.lines()[0].contains(w.line_of("v.icon(\"cart\"")), true)
+}
+
+/// Points at the middle of what `label` names.
+fn Window.aim(mut w: Window, label: str) needs { std.test.Asserts } {
+    let rect = w.rect_of(label)
+    w.use_pointer(vein.POINT_HOVER, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)
+}
+
+test "Space opens a field, and Return copies the comment above the source" {
+    let w = open()
+    w.toggle()
+    w.key("space")
+    assert w.at(veintap.native_vein.COMMENT) is .None
+    w.aim("Shopping")
+    w.key("space")
+    let field = w.at(veintap.native_vein.COMMENT) ?? 0
+    std.test.assert_eq("a field", w.t.app.frame().nodes[field].kind, vein.K_FIELD)
+    // The pointer leaves what the comment is about alone.
+    w.aim("cart")
+    w.emit(field, vein.EV_TEXT, 0, "Make it bigger")
+    assert w.copied.is_empty()
+    w.emit(w.at(veintap.native_vein.COMMENT) ?? 0, vein.EV_SUBMIT, 0, [])
+    std.test.assert_eq("the comment comes first", w.copied.lines()[0].clone(), "Make it bigger")
+    assert w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+    assert !w.copied.contains(w.line_of("v.icon(\"cart\""))
+    assert !w.t.app.state.picker.is_active
+    assert w.t.app.state.app.name.is_empty()
+}
+
+test "Escape closes the field first, and then stops picking" {
+    let w = open()
+    w.toggle()
+    w.choose("Shopping")
+    w.choose("cart")
+    w.key("space")
+    assert w.at(veintap.native_vein.COMMENT) is .Some(_)
+    w.key("esc")
+    assert w.at(veintap.native_vein.COMMENT) is .None
+    std.test.assert_eq("the choice stays", w.t.app.state.picker.chosen.len(), 2)
+    w.key("space")
+    w.emit(w.at(veintap.native_vein.COMMENT) ?? 0, vein.EV_TEXT, 0, "Swap these")
+    w.emit(w.at(veintap.native_vein.COMMENT) ?? 0, vein.EV_SUBMIT, 0, [])
+    assert w.copied.starts_with("Swap these\n")
+    assert w.copied.contains(w.line_of("v.icon(\"cart\"")) && w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+    w.toggle()
+    w.key("esc")
+    assert !w.t.app.state.picker.is_active
+}
+
+/// Opens the menu of the cover and presses this row.
+fn Window.press_row(mut w: Window, title: str) needs { std.test.Asserts } {
+    w.emit(w.at(veintap.native_vein.COVER) ?? 0, vein.EV_MENU, 0, [])
+    let row = w.at(title) ?? 0
+    std.test.assert_eq("$title is in the menu", w.t.app.frame().nodes[row].kind, vein.K_MENU_ITEM)
+    w.emit(row, vein.EV_TAP, 0, [])
+}
+
+test "the menu copies, copies only the path, and starts a comment" {
+    let w = open()
+    w.toggle()
+    w.aim("cart")
+    w.press_row(veintap.native_vein.MENU_COPY)
+    assert w.copied.lines()[0].contains(w.line_of("v.icon(\"cart\"")) && w.copied.contains("\n")
+    w.toggle()
+    w.aim("cart")
+    w.press_row(veintap.native_vein.MENU_PATH)
+    std.test.assert_eq("only the place", w.copied, w.line_of("v.icon(\"cart\""))
+    w.toggle()
+    w.aim("cart")
+    w.press_row(veintap.native_vein.MENU_COMMENT)
+    assert w.at(veintap.native_vein.COMMENT) is .Some(_)
+    assert w.t.app.state.picker.is_active
+}
+
+test "the toolbar starts and stops picking" {
+    let w = open()
+    std.test.assert_eq("in the middle of the bottom edge", w.bar_rect(), veintap.native.Rect { x: 215.0, y: 598.0, w: 50.0, h: 26.0 })
+    w.click_bar(15.0)
+    assert w.t.app.state.picker.is_active
+    assert w.at("drip") is .Some(_)
+    w.click_bar(15.0)
+    assert !w.t.app.state.picker.is_active
+    assert w.at("drip") is .None
+    w.click_bar(15.0)
+    assert w.copy_at("Bread").contains(w.line_of("v.text(name"))
+    assert w.t.app.state.app.rows.len() == 6
+}
+
+test "the toolbar can't be picked" {
+    let w = open()
+    w.toggle()
+    let shot = w.shot(.None)
+    let bar = w.at(veintap.native_vein.BAR) ?? 0
+    for i in bar..w.t.app.frame().nodes[bar].end.to_u64() { assert shot.items[i].is_hidden }
+}
+
+test "folded, the toolbar stops picking and turns the shortcut off" {
+    let w = open()
+    w.toggle()
+    w.click_bar(35.0)
+    assert !w.t.app.state.picker.is_active
+    std.test.assert_eq("flat on the edge", w.bar_rect(), veintap.native.Rect { x: 225.0, y: 624.0, w: 30.0, h: 16.0 })
+    assert w.at(veintap.native_vein.SHORTCUT) is .None
+    w.click_bar(15.0)
+    assert !w.t.app.state.picker.is_active
+    std.test.assert_eq("open again", w.bar_rect().w, 50.0)
+    assert w.at(veintap.native_vein.SHORTCUT) is .Some(_)
+}
+
+test "the toolbar is dragged to another edge, and works there" {
+    let w = open()
+    w.use_bar(vein.POINT_DOWN, 10.0, 10.0)
+    w.use_bar(vein.POINT_MOVE, 10.0, 10.0, 200.0, -300.0)
+    std.test.assert_eq("under the pointer", (w.bar_rect().x, w.bar_rect().y), (415.0, 298.0))
+    w.use_bar(vein.POINT_UP, 10.0, 10.0, 200.0, -300.0)
+    std.test.assert_eq("it stands on the right", (w.bar_rect().x, w.bar_rect().w, w.bar_rect().h), (438.0, 26.0, 50.0))
+    assert !w.t.app.state.picker.is_active
+    w.click_bar(15.0)
+    assert w.t.app.state.picker.is_active
+}
+
+test "its menu makes a click write a comment, and the shortcut still copies" {
+    let w = open()
+    w.use_bar(vein.POINT_DOWN, 15.0, 13.0, 0.0, 0.0, 1)
+    w.use_bar(vein.POINT_UP, 15.0, 13.0, 0.0, 0.0, 1)
+    assert w.at(veintap.native_vein.BAR_MENU) is .Some(_)
+    assert !w.t.app.state.picker.is_active
+    w.emit(w.at("click-comment") ?? 0, vein.EV_TAP, 0, [])
+    assert w.at(veintap.native_vein.BAR_MENU) is .None
+    w.click_bar(15.0)
+    let rect = w.rect_of("Shopping")
+    for phase in [vein.POINT_HOVER, vein.POINT_DOWN, vein.POINT_UP] { w.use_pointer(phase, rect.x + 4.0, rect.y + 4.0) }
+    assert w.copied.is_empty()
+    let field = w.at(veintap.native_vein.COMMENT) ?? 0
+    std.test.assert_eq("a field", w.t.app.frame().nodes[field].kind, vein.K_FIELD)
+    w.emit(field, vein.EV_TEXT, 0, "Too big")
+    w.emit(w.at(veintap.native_vein.COMMENT) ?? 0, vein.EV_SUBMIT, 0, [])
+    assert w.copied.starts_with("Too big\n")
+    w.copied = ""
+    assert w.copy_at("cart").contains(w.line_of("v.icon(\"cart\""))
+}
+
+test "the toolbar stays below the title bar" {
+    let w = open()
+    let env = vein.Env { safe: vein.Insets { l: 78.0, t: 28.0, r: 0.0, b: 0.0 }, ..w.t.env }
+    let events = std.bytes.Bytes.new()
+    vein.event_env(mut events, vein.EV_ENV, env)
+    w.send(events)
+    w.use_bar(vein.POINT_DOWN, 10.0, 10.0)
+    w.use_bar(vein.POINT_MOVE, 10.0, 10.0, 0.0, -590.0)
+    w.use_bar(vein.POINT_UP, 10.0, 10.0, 0.0, -590.0)
+    std.test.assert_eq("under it", w.bar_rect().y, 44.0)
 }

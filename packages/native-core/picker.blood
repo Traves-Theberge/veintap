@@ -16,6 +16,14 @@ pub enum Input {
     Take
     /// For a host without keys: copies what is around the last copied element.
     TakeAround
+    /// Chooses what is under the pointer as one of several, or drops it. Copies nothing yet.
+    Choose
+    /// Copies what was chosen, if anything was.
+    Finish
+    /// The pointer draws a rectangle, from where it was pressed to where it is.
+    Drag { from_x: f32, from_y: f32, x: f32, y: f32 }
+    /// The rectangle is done. What it covers is chosen, and copied unless more will be.
+    Drop { has_more: bool }
 }
 
 /// What to draw over the app.
@@ -37,6 +45,11 @@ pub struct Picker {
     pub target: Option<u64> = .None
     /// The last copied element.
     pub last: Option<u64> = .None
+    /// What was chosen so far, by `Item.id`, and below what it is, for it may leave the screen before it is copied.
+    pub chosen: Vec<u64> = []
+    priv elements: Vec<veintap.term.Element> = []
+    /// What the rectangle that is being drawn covers, by `Item.id`.
+    pub covered: Vec<u64> = []
     priv is_pressed: bool = false
     priv copied: Option<str> = .None
 }
@@ -51,7 +64,7 @@ pub fn Picker.hear(mut p: Picker, shot: Shot, what: Input, under: Option<u64>) -
     match what {
         .Toggle => {
             p.is_active = !p.is_active
-            p.target = .None
+            p.forget()
             p.last = .None
             return true
         }
@@ -69,8 +82,8 @@ pub fn Picker.hear(mut p: Picker, shot: Shot, what: Input, under: Option<u64>) -
     let part: Option<u64> = if under is .Some(id) && shot.find(id) is .Some(at) { .Some(shot.items[shot.control_of(at)].id) } else { .None }
     match what {
         .Move { .. } => p.target = part
-        .Leave => p.target = .None
-        .Escape => { p.is_active = false; p.target = .None }
+        .Leave => { p.target = .None; p.covered.clear() }
+        .Escape => { p.is_active = false; p.forget() }
         .Down { .. } => {
             p.is_pressed = true
             p.target = part
@@ -80,7 +93,21 @@ pub fn Picker.hear(mut p: Picker, shot: Shot, what: Input, under: Option<u64>) -
             let from: Option<u64> = if p.target is .Some(id) { shot.find(id) } else { .None }
             if from is .Some(at) && shot.neighbour(at, way) is .Some(to) { p.target = .Some(shot.items[to].id) }
         }
-        .Take => if p.target is .Some(id) && shot.find(id) is .Some(at) { p.take(shot, at) }
+        .Take => if !p.chosen.is_empty() { p.finish() } else if p.target is .Some(id) && shot.find(id) is .Some(at) { p.take(shot, at) }
+        .Choose => {
+            p.target = part
+            if part is .Some(id) && shot.find(id) is .Some(at) && !p.drop_choice(id) { p.choose(shot, at) }
+        }
+        .Finish => p.finish()
+        .Drag { from_x, from_y, x, y } => {
+            p.target = .None
+            p.covered = [shot.items[at].id for at in shot.pick_rect(Rect.between(from_x, from_y, x, y), x, y)]
+        }
+        .Drop { has_more } => {
+            let covered = std.mem.replace(mut p.covered, [])
+            for id in covered { if !p.chosen.contains(id) && shot.find(id) is .Some(at) { p.choose(shot, at) } }
+            if !has_more { p.finish() }
+        }
         _ => {}
     }
     true
@@ -90,7 +117,60 @@ fn Picker.take(mut p: Picker, shot: Shot, at: u64) {
     p.copied = .Some(p.text(shot, at))
     p.last = .Some(shot.items[at].id)
     p.is_active = false
+    p.forget()
+}
+
+/// Lets go of what is pointed out and of what was chosen, and goes on picking.
+pub fn Picker.forget(mut p: Picker) {
     p.target = .None
+    p.chosen.clear()
+    p.elements.clear()
+    p.covered.clear()
+}
+
+fn Picker.choose(mut p: Picker, shot: Shot, at: u64) {
+    p.elements.push(shot.element(p.source, at))
+    p.chosen.push(shot.items[at].id)
+}
+
+/// Whether it was chosen, and now isn't.
+fn Picker.drop_choice(mut p: Picker, id: u64) -> bool {
+    for i in 0..p.chosen.len() {
+        if p.chosen[i] != id { continue }
+        let _ = p.chosen.remove(i) catch { std.NotFound { .. } => return false }
+        let _ = p.elements.remove(i) catch { std.NotFound { .. } => return true }
+        return true
+    }
+    false
+}
+
+/// Whether there is something to copy or to comment on.
+pub fn Picker.has_subject(p: Picker) -> bool { !p.chosen.is_empty() || p.target is .Some(_) }
+
+/// Without a choice, what is pointed out is the choice.
+fn Picker.choose_target(mut p: Picker, shot: Shot) {
+    if p.chosen.is_empty() && p.target is .Some(id) && shot.find(id) is .Some(at) { p.choose(shot, at) }
+}
+
+/// Copies what was chosen, or else what is pointed out, below a comment.
+pub fn Picker.comment(mut p: Picker, shot: Shot, comment: str) { p.choose_target(shot); p.finish(comment) }
+
+/// Copies only where that is, one place a line. Changes nothing when that isn't known.
+pub fn Picker.take_paths(mut p: Picker, shot: Shot) {
+    let had_choice = !p.chosen.is_empty()
+    p.choose_target(shot)
+    let text = veintap.term.paths(p.source.index, p.elements)
+    if text.is_empty() { if !had_choice { p.chosen.clear(); p.elements.clear() }; return }
+    p.finish()
+    p.copied = .Some(move text)
+}
+
+fn Picker.finish(mut p: Picker, comment: str = "") {
+    if p.chosen.is_empty() { return }
+    p.copied = .Some(veintap.term.format(p.source.index, p.elements, comment, veintap.term.DEFAULT_CONTEXT_LINES))
+    p.last = .Some(p.chosen[p.chosen.len() - 1])
+    p.is_active = false
+    p.forget()
 }
 
 /// The text for one element.
@@ -109,5 +189,6 @@ pub fn Picker.mark(p: Picker, shot: Shot) -> Option<Mark> {
     let element = shot.element(p.source, at)
     let below = rect.bottom() + LABEL_GAP_PX
     let label_y = if below + LABEL_HEIGHT_PX <= shot.window.bottom() { below } else { std.num.max(rect.y - LABEL_GAP_PX - LABEL_HEIGHT_PX, shot.window.y) }
-    .Some(Mark { rect, label_x: std.num.max(rect.x, shot.window.x), label_y, label: element.tag.clone() })
+    let label = if p.chosen.len() > 1 { "${p.chosen.len()} elements" } else { element.tag.clone() }
+    .Some(Mark { rect, label_x: std.num.max(rect.x, shot.window.x), label_y, label: move label })
 }

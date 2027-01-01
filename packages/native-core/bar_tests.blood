@@ -1,0 +1,93 @@
+namespace veintap.native
+
+/// A window of 640 by 480 whose title bar takes 28.
+const ROOM: Rect = Rect { x: 0.0, y: 28.0, w: 640.0, h: 452.0 }
+
+/// Drags the toolbar by this much, and lets it go at this speed.
+fn dragged(dx: f32, dy: f32, speed_x: f32 = 0.0, speed_y: f32 = 0.0) -> Bar needs { std.test.Asserts } {
+    let b = Bar {}
+    b.press(ROOM, 10.0, 10.0)
+    b.pull(dx, dy)
+    std.test.assert_eq("a drag is no click", b.release(ROOM, 10.0, 10.0, speed_x, speed_y), .None)
+    b
+}
+
+test "it starts in the middle of the bottom edge" {
+    std.test.assert_eq("its place", Bar {}.rect(ROOM), Rect { x: 295.0, y: 438.0, w: 50.0, h: 26.0 })
+}
+
+test "a click is on the part under it, and only when it ends there" {
+    let b = Bar {}
+    for (from, to, hit) in [(10.0f32, 12.0f32, Option<BarPart>.Some(.Pick)), (30.0, 32.0, .Some(.Fold)), (24.0, 26.0, .None), (10.0, -3.0, .None)] {
+        b.press(ROOM, from, 10.0)
+        b.pull(to - from, 0.0)
+        // Further than a click may move, it is a drag.
+        if b.phase is .Dragging { b.cancel(); continue }
+        std.test.assert_eq("$from to $to", b.release(ROOM, to, 10.0, 0.0, 0.0), hit)
+        assert b.phase is .Still
+    }
+    assert b.edge is .Bottom
+}
+
+test "while it is dragged it follows the pointer, and then goes to the nearest edge" {
+    let b = Bar {}
+    b.press(ROOM, 10.0, 10.0)
+    b.pull(3.0, 3.0)
+    std.test.assert_eq("a small move", b.rect(ROOM).x, 295.0)
+    b.pull(100.0, -200.0)
+    std.test.assert_eq("under the pointer", b.rect(ROOM), Rect { x: 395.0, y: 238.0, w: 50.0, h: 26.0 })
+    for (dx, dy, edge) in [(300.0f32, -200.0f32, Edge.Right), (-300.0, -200.0, .Left), (40.0, -390.0, .Top), (40.0, -20.0, .Bottom)] {
+        let to = dragged(dx, dy)
+        std.test.assert_eq("$dx, $dy", to.edge, edge)
+        let rect = to.rect(ROOM)
+        assert rect.x >= 16.0 && rect.right() <= 624.0 && rect.y >= 44.0 && rect.bottom() <= 464.0
+    }
+}
+
+test "on a side it stands up, where it was let go" {
+    let rect = dragged(300.0, -200.0).rect(ROOM)
+    std.test.assert_eq("its place", (rect.x, rect.w, rect.h), (598.0, 26.0, 50.0))
+    std.test.assert_eq("its middle", std.f32.round(rect.y + 25.0), 251.0)
+}
+
+test "a fling carries it to the edge that it flies to" {
+    assert dragged(0.0, -150.0).edge is .Bottom
+    assert dragged(0.0, -150.0, 0.0, -2000.0).edge is .Top
+}
+
+test "folded it is flat on its edge, can't be dragged, and a click anywhere opens it" {
+    for (dx, dy, place) in [
+        (0.0f32, 0.0f32, Rect { x: 305.0, y: 464.0, w: 30.0, h: 16.0 }), (0.0, -400.0, Rect { x: 305.0, y: 28.0, w: 30.0, h: 16.0 })
+    ] {
+        let b = if dy == 0.0 { Bar {} } else { dragged(dx, dy) }
+        b.fold(true)
+        std.test.assert_eq("its place", b.rect(ROOM), place)
+        b.press(ROOM, 4.0, 4.0)
+        b.pull(50.0, 50.0)
+        assert b.phase is .Pressed
+        std.test.assert_eq("the click", b.release(ROOM, 4.0, 4.0, 0.0, 0.0), .Some(.Fold))
+    }
+    assert dragged(300.0, -200.0).edge is .Right
+}
+
+test "the arrow points to the edge, and away from it when folded" {
+    let b = Bar {}
+    std.test.assert_eq("open", b.chevron, 90.0)
+    b.fold(true)
+    std.test.assert_eq("half a turn", std.f32.abs(b.chevron - 90.0), 180.0)
+    b.fold(false)
+    std.test.assert_eq("back", std.f32.abs(b.chevron) % 360.0 == 90.0 || std.f32.abs(b.chevron) % 360.0 == 270.0, true)
+}
+
+test "the icon turns to the pointer the short way, and rests upright" {
+    let b = Bar {}
+    // Right of it, and then a little below and above the left side.
+    b.point(ROOM, 600.0, 451.0)
+    std.test.assert_eq("to the right", b.turn, 45.0)
+    b.point(ROOM, 10.0, 455.0)
+    let before = b.turn
+    b.point(ROOM, 10.0, 447.0)
+    assert std.f32.abs(b.turn - before) < 10.0
+    b.rest()
+    std.test.assert_eq("upright", b.turn % 360.0, 0.0)
+}
