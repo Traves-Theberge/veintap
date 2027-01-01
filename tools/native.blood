@@ -220,6 +220,16 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
     b.test(["packages/native-core", "packages/native-vein/mark", "packages/native-vein/marker", "packages/native-vein/adapter", app], more)?
 }
 
+/// Fails when a marked copy in `to` would take the place of one of `files`.
+fn keep_source(to: str, files: [str]) needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    if !std.sys.Fs.exists(to)? { return }
+    for file in files {
+        let folder = std.path.parent(file) ?? "."
+        if folder.is_empty() { folder = "." }
+        if std.sys.Fs.resolve(folder)? == std.sys.Fs.resolve(to)? { fail Failed { message: "$to has your own $file, which the marked copy would replace: name another folder" } }
+    }
+}
+
 /// Writes a marked copy of a Vein app's files into `to`, with the namespace `space`. Paths are from `folder`. The marker is built in a
 /// workspace of its own, because the one of the app may not load before the copy is there.
 fn mark_vein(root: str, folder: str, space: str, to: str, names: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
