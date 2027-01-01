@@ -3,6 +3,10 @@ namespace tools
 
 const ATTEMPTS: u64 = 50
 const PAUSE_MS: i64 = 200
+/// A build on a slow computer takes a while.
+const START_ATTEMPTS: u64 = 600
+const EDIT_LINES: u64 = 1000
+const STOP_NS: u64 = 10_000_000_000
 
 fn must_have(path: str, words: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
     let text = std.sys.Fs.read_text(path)?
@@ -38,7 +42,70 @@ fn try_command(root: str, veintap: str) needs { std.sys.Clock, std.sys.Env, std.
     let server = started([veintap.clone(), "serve", "manual-dev/dist/manual", "--base", "manual", "--port", port.clone()], work)?
     defer { (move server).abort() }
     served(work, port)?
-    std.sys.Stdio.write_out("veintap help, index, dev and serve work\n")?
+    starts(veintap, work, variable("START_PORT", "8124"))?
+    std.sys.Stdio.write_out("veintap help, index, dev, serve, init and start work\n")?
+}
+
+/// Sets a site up once, and sees an edit and a mistake in it on the page. The site's own build has nothing of Veintap.
+fn starts(veintap: str, work: str, port: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let site = std.path.join(work, "manual")
+    remove_if_there(std.path.join(work, "manual-dev"))?
+    step([veintap.clone(), "init", "manual", "--build", "blood run", "--serve", "dist/manual", "--base", "manual", "--port", port.clone()], work)?
+    let running = started([veintap.clone(), "start", "manual"], work)?
+    let wrong = try { follows(site, work, port)?; "" } catch {
+        Failed { message } => message,
+        std.sys.IoError { path, kind } => "$path: ${kind.message()}",
+        std.Malformed { at } => "no text at byte $at",
+    }
+    // Windows has no polite way to stop a program from here.
+    if !std.os.windows() { std.sys.Process.kill(running.pid().to_u64(), 15) ?? () }
+    let ended: Option<std.sys.Exit> = if std.os.windows() { .Some(.Code { code: 0 }) } else { running.wait_within(STOP_NS) catch { _ => .None } }
+    (move running).abort()
+    if !wrong.is_empty() { fail Failed { message: wrong } }
+    if ended != .Some(.Code { code: 0 }) { fail Failed { message: "veintap start doesn't stop when it is told to" } }
+    if !std.os.windows() && page_of(work, port)?.len() > 0 { fail Failed { message: "the server of veintap start goes on after it" } }
+
+    step(["blood", "pkg", "lock"], site)?
+    step(["blood", "run"], site)?
+    for file in files(std.path.join(site, "dist"), [])? {
+        if std.text.from_utf8_lossy(std.sys.Fs.read(file)?).contains("veintap") { fail Failed { message: "$file is made from the site's own source, and has something of Veintap" } }
+    }
+}
+
+fn follows(site: str, work: str, port: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failed, std.sys.IoError, std.Malformed } {
+    shows(work, port, "data-veintap=\"pages.blood:")?
+    let source = std.path.join(site, "pages.blood")
+    let before = std.sys.Fs.read_text(source)?
+    std.sys.Fs.write_atomic(source, "$before\nfn broken( {\n")?
+    std.time.sleep(std.time.seconds(5))
+    shows(work, port, "data-veintap=\"pages.blood:")?
+    // Further down than any line that the file had.
+    let line = first_line(page_of(work, port)?)?
+    std.sys.Fs.write_atomic(source, "${"// An edit.\n".repeat(EDIT_LINES)}$before")?
+    shows(work, port, "data-veintap=\"pages.blood:${line + EDIT_LINES}:")?
+    std.sys.Fs.write_atomic(source, before)?
+}
+
+/// The line that the first marked element of a page names.
+fn first_line(page: str) -> u64 fails { Failed } {
+    let mark = "data-veintap=\"pages.blood:"
+    let at = page.find(mark) catch { NotFound { .. } => fail Failed { message: "the page has no marks" } }
+    let rest_of = page[at + mark.len()..page.len()]
+    let end = rest_of.find(":") catch { NotFound { .. } => fail Failed { message: "a mark has no line" } }
+    std.num.parse_u64(rest_of[0..end]) catch { _ => fail Failed { message: "a mark has no line" } }
+}
+
+fn page_of(work: str, port: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let got = output(["curl", "-fs", "http://localhost:$port/manual/"], work)?
+    if got.code == 0 { got.text.clone() } else { "" }
+}
+
+fn shows(work: str, port: str, words: str) needs { std.sys.Clock, std.sys.Process } fails { Failed, std.sys.IoError } {
+    for _ in 0..START_ATTEMPTS {
+        if page_of(work, port)?.contains(words) { return }
+        std.time.sleep(std.time.millis(PAUSE_MS))
+    }
+    fail Failed { message: "veintap start doesn't show $words" }
 }
 
 fn served(work: str, port: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failed, std.sys.IoError, std.Malformed } {
