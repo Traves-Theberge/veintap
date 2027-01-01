@@ -65,6 +65,8 @@ fn is_in_terminal(apps: [TerminalApp], file: str, files: Vec<str>) -> bool {
 /// A marked file with the picker's loop in place of the library's, or `package.blood` with what that needs. No line moves in code.
 fn with_terminal_picker(file: str, text: str) -> str {
     if is_manifest(file) {
+        // The workspace gets its members later.
+        if std.path.file_name_view(file) != .Some("package.blood") { return text.clone() }
         return add_deps(text, "Dep { name: \"veintap.tui\", caps: [.Env], allow_ffi: true },")
     }
     splice(text, [Splice { lo: at, hi: at, text: "veintap." } for at in run_calls(text)])

@@ -61,3 +61,15 @@ test "without the picker, and where the author has put it in, nothing is added" 
         assert !std.sys.Fs.exists("/own-dev/veintap")? && !std.sys.Fs.exists("/own-dev/workspace.blood")?
     }
 }
+
+test "a workspace in the app's own folder only gets members" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_terminal()?
+        put("/app/main.blood", TERMINAL_APP)?
+        put("/app/package.blood", TERMINAL_MANIFEST.replace("    toolchain: \"0.0.30\"\n", ""))?
+        put("/app/workspace.blood", "Workspace {\n    members: [\".\"]\n}\n")?
+        assert run(["dev", "/app"]) == 0
+        std.test.assert_eq("workspace", read("/app-dev/workspace.blood")?, "Workspace {\n    members: [\"veintap/index\", \"veintap/term\", \"veintap/tui\", \".\"]\n}\n")
+        assert read("/app-dev/package.blood")?.contains("veintap.tui")
+    }
+}
