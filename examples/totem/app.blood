@@ -29,14 +29,14 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
 /// TOTEMui's button has one look and a disabled one.
 fn buttons(m: Model, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             totem.button(mut v, "default", "DEFAULT", totem.Button {}, .Click)
             ui.kit.button(mut v, "secondary", "Secondary", ui.kit.ButtonStyle { kind: .Secondary }, .Dark, .Click)
             outline_button(look, mut v)
             ui.kit.button(mut v, "ghost", "Ghost", ui.kit.ButtonStyle { kind: .Ghost }, .Dark, .Click)
             ui.kit.button(mut v, "danger", "Danger", ui.kit.ButtonStyle { kind: .Danger }, .Dark, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", PAIRS) { mut v =>
             ui.kit.icon_button(mut v, "settings", "Settings", "gearshape", .Md, .Secondary, .Dark, .Click)
             icon_text_button("New project", look, mut v)
             totem.button(mut v, "off", "DISABLED", totem.Button { disabled: true }, .Click)
@@ -47,7 +47,7 @@ fn buttons(m: Model, look: Look, mut v: ui.View<Msg>) {
 
 fn badges(look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Badges", look) { mut v =>
-        line(mut v, "badges") { mut v =>
+        lines(mut v, "badges", PAIRS) { mut v =>
             totem.chip(mut v, "default", "TYPE", "O NEG", .Inverse)
             totem.chip(mut v, "plain", "TYPE", "A POS", .Plain)
             totem.chip(mut v, "accent", "STATE", "OVERDUE", .Accent)
@@ -117,12 +117,13 @@ fn table(look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Table", look) { mut v =>
         totem.panel(mut v, "table", "INVOICES", true) { mut v =>
             let list = invoices()
+            let widths: [f32; 4] = if is_narrow(v) { [66.0, 100.0, 62.0, 80.0] } else { [85.0, 145.0, 80.0, 90.0] }
             for ix in 0..list.len() {
                 v.row(list[ix].number, ui.Box { w: .Fill, h: ui.Sizing.fixed(30.0), align: .Center }) { mut v =>
-                    cell("number", ui.Sizing.fixed(85.0), mut v) { mut v => totem.label(mut v, "text", list[ix].number, totem.Label { tone: .Muted }) }
-                    cell("customer", ui.Sizing.fixed(145.0), mut v) { mut v => totem.label(mut v, "text", list[ix].customer, totem.Label {}) }
-                    cell("status", ui.Sizing.fixed(80.0), mut v) { mut v => totem.label(mut v, "text", list[ix].status, totem.Label { tone: if list[ix].status == "Overdue" { .Red } else { .Muted } }) }
-                    cell("amount", ui.Sizing.fixed(90.0), mut v) { mut v => totem.value(mut v, "text", list[ix].amount, totem.Value { treatment: .Plain }) }
+                    cell("number", ui.Sizing.fixed(widths[0]), mut v) { mut v => totem.label(mut v, "text", list[ix].number, totem.Label { tone: .Muted }) }
+                    cell("customer", ui.Sizing.fixed(widths[1]), mut v) { mut v => totem.label(mut v, "text", list[ix].customer, totem.Label {}) }
+                    cell("status", ui.Sizing.fixed(widths[2]), mut v) { mut v => totem.label(mut v, "text", list[ix].status, totem.Label { tone: if list[ix].status == "Overdue" { .Red } else { .Muted } }) }
+                    cell("amount", ui.Sizing.fixed(widths[3]), mut v) { mut v => totem.value(mut v, "text", list[ix].amount, totem.Value { treatment: .Plain }) }
                 }
             }
         }
@@ -135,7 +136,7 @@ fn cell(key: str, width: ui.Sizing, mut v: ui.View<Msg>, body: |mut ui.View<Msg>
 
 fn openers(look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             totem.button(mut v, "dialog", "DIALOG", totem.Button {}, .Open { layer: .Dialog })
             totem.button(mut v, "menu", "MENU", totem.Button {}, .Open { layer: .Menu })
             totem.button(mut v, "tip", "TIP", totem.Button {}, .Open { layer: .Tip })
@@ -191,7 +192,7 @@ fn texts(look: Look, mut v: ui.View<Msg>) {
 
 fn own(m: Model, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Only in TOTEMui", look) { mut v =>
-        v.row("controls", ui.Box { w: .Fill, h: .Hug, gap: 20.0 }) { mut v =>
+        lines(mut v, "controls", PAIRS) { mut v =>
             totem.encoder(mut v, "gain", "GAIN", totem.Setting.at(m.volume.to_f64() * 100.0), totem.Encoder { label: true, value: true }) { edit => .Volume { value: (edit.value / 100.0).to_f32() } }
             totem.stepper(mut v, "units", "UNITS", m.own.to_f64(), totem.Stepper { label: true, max: 9.0 }) { to => .Own { ix: to.to_u64() } }
             totem.trigger_pad(mut v, "beat", "BEAT", totem.TriggerPad {}) { _strike => .Click }

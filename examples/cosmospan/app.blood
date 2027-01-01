@@ -25,14 +25,14 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
 
 fn buttons(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             cosmospan.vein_button(mut v, "default", t, "Default", .Click)
             cosmospan.vein_button_styled(mut v, "secondary", t, "Secondary", ui.kit.ButtonStyle { kind: .Secondary }, .Click)
             cosmospan.vein_button_outline(mut v, "outline", t, "Outline", .Click)
             cosmospan.vein_button_styled(mut v, "ghost", t, "Ghost", ui.kit.ButtonStyle { kind: .Ghost }, .Click)
             cosmospan.vein_button_styled(mut v, "danger", t, "Danger", ui.kit.ButtonStyle { kind: .Danger }, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", THREES) { mut v =>
             cosmospan.vein_button_icon(mut v, "settings", t, "Settings", "gearshape", .Md, .Secondary, .Click)
             cosmospan.vein_button_link(mut v, "link", t, "Read the guide", .Click)
             cosmospan.vein_button_styled(mut v, "off", t, "Disabled", ui.kit.ButtonStyle { disabled: true }, .Click)
@@ -110,22 +110,19 @@ fn tabs(m: Model, t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
     }
 }
 
-fn cell_text(invoice: Invoice, column: u64) -> str {
-    match column { 0 => invoice.number.clone(), 1 => invoice.customer.clone(), 2 => invoice.status.clone(), _ => invoice.amount.clone() }
-}
-
 fn table(t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
     let list = invoices()
+    let parts = shown(v)
     section(mut v, "Table", look) { mut v =>
-        cosmospan.vein_table_columns(mut v, "invoices", t, ["Invoice", "Customer", "Status", "Amount"], list.len()) { mut v, row, column =>
-            v.text("cell", cell_text(list[row], column), plain(mut v, look))
+        cosmospan.vein_table_columns(mut v, "invoices", t, [TITLES[part].clone() for part in parts], list.len()) { mut v, row, column =>
+            v.text("cell", cell_text(list[row], parts[column]), plain(mut v, look))
         }
     }
 }
 
 fn openers(t: cosmospan.VeinTheme, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             cosmospan.vein_button_outline(mut v, "dialog", t, "Open dialog", .Open { layer: .Dialog })
             cosmospan.vein_button_outline(mut v, "menu", t, "Open menu", .Open { layer: .Menu })
             cosmospan.vein_button_outline(mut v, "tip", t, "Show tip", .Open { layer: .Tip })

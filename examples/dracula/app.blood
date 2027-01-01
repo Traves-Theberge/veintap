@@ -26,14 +26,14 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
 
 fn buttons(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             dracula.action(mut v, p, "default", "Default", .Primary, .Click)
             dracula.action(mut v, p, "secondary", "Secondary", .Plain, .Click)
             outline_button(look, mut v)
             dracula.action(mut v, p, "ghost", "Ghost", .Quiet, .Click)
             dracula.action(mut v, p, "danger", "Danger", .Danger, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", THREES) { mut v =>
             dracula.icon(mut v, "settings", .Gear, 20.0, look.ink)
             icon_text_button("New project", look, mut v)
             dracula.loading_button(mut v, p, "off", "Disabled", "Working", .Disabled, .Plain, .Click)
@@ -55,7 +55,7 @@ fn badges(p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
 
 fn live(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Live data", look) { mut v =>
-        line(mut v, "counters") { mut v =>
+        lines(mut v, "counters", ONE) { mut v =>
             let list = stats(m)
             for ix in 0..list.len() {
                 dracula.stat_card(mut v, p, "counter$ix", dracula.StatSpec { title: list[ix].label.clone(), value: list[ix].value.clone(), change: list[ix].change.clone(), tone: if list[ix].is_good { .Success } else { .Error } })
@@ -107,19 +107,14 @@ fn tabs(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
 fn table(p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Table", look) { mut v =>
         let cells: Vec<str> = []
-        for invoice in invoices() {
-            cells.push(invoice.number.clone())
-            cells.push(invoice.customer.clone())
-            cells.push(invoice.status.clone())
-            cells.push(invoice.amount.clone())
-        }
-        dracula.table(mut v, p, "invoices", [dracula.GridColumn { label: "Invoice" }, dracula.GridColumn { label: "Customer" }, dracula.GridColumn { label: "Status" }, dracula.GridColumn { label: "Amount", numeric: true }], cells)
+        for invoice in invoices() { for ix in shown(v) { cells.push(cell_text(invoice, ix)) } }
+        dracula.table(mut v, p, "invoices", [dracula.GridColumn { label: TITLES[ix].clone(), numeric: ix == 3 } for ix in shown(v)], cells)
     }
 }
 
 fn openers(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             dracula.action(mut v, p, "dialog", "Open dialog", .Plain, .Open { layer: .Dialog })
             dracula.action(mut v, p, "menu", "Open menu", .Plain, .Open { layer: .Menu })
             dracula.tooltip(mut v, p, "hint", "Opens in a new window", if m.layer == .Tip { .Visible } else { .Hidden }, { state => if state is .Visible { .Open { layer: .Tip } } else { .Close } }) { mut v =>
@@ -134,7 +129,7 @@ fn openers(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
 fn layers(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
     match m.layer {
         .Dialog => {
-            let sheet = ui.Box { w: .Fixed(360.0), h: .Hug, gap: 14.0, pad: ui.Insets.all(20.0), style: boxed(mut v, look) }
+            let sheet = ui.Box { w: .Fixed(at_most(v, 360.0)), h: .Hug, gap: 14.0, pad: ui.Insets.all(20.0), style: boxed(mut v, look) }
             dracula.floating_panel(mut v, "ask", "sheet", sheet, dracula.PanelSpec {}, .Dialog) { mut v =>
                 dracula.label(mut v, p, "title", "Discard the sample?", .Heading)
                 dracula.paragraph(mut v, p, "text", "It can't be used after this.", .Body)
@@ -179,15 +174,15 @@ fn texts(p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
 }
 
 fn charts(m: Model, p: dracula.Palette, look: Look, mut v: ui.View<Msg>) {
-    let size = ui.Size { w: 200.0, h: 110.0 }
+    let size = ui.Size { w: if is_narrow(v) { 160.0 } else { 190.0 }, h: 110.0 }
     let units: [u64; 6] = [12, 19, 9, 24, 17, 21]
     section(mut v, "Charts", look) { mut v =>
-        line(mut v, "shapes") { mut v =>
+        lines(mut v, "shapes", HALVES) { mut v =>
             dracula.bar_chart(mut v, p, "bars", size, units)
             dracula.area_chart(mut v, p, "area", size, units)
             dracula.donut_chart(mut v, p, "donut", size, units)
         }
-        line(mut v, "readings") { mut v =>
+        lines(mut v, "readings", HALVES) { mut v =>
             dracula.breakdown_chart(mut v, p, "breakdown", size, units)
             dracula.heatmap(mut v, p, "heat", size, units, 3)
             dracula.gauge(mut v, p, "gauge", size, (m.ticks % 40).to_f32(), 40.0)

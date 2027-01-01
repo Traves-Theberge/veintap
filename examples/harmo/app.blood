@@ -25,14 +25,14 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
 
 fn buttons(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             harmo.button(mut v, "default", "Default", harmo.ButtonSpec {}, t, .Click)
             harmo.button(mut v, "secondary", "Secondary", harmo.ButtonSpec { variant: .Secondary }, t, .Click)
             outline_button(look, mut v)
             harmo.button(mut v, "ghost", "Ghost", harmo.ButtonSpec { variant: .Tertiary }, t, .Click)
             harmo.button(mut v, "danger", "Danger", harmo.ButtonSpec { destructive: true }, t, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", THREES) { mut v =>
             harmo.icon_button(mut v, "settings", harmo.IconButtonSpec { label: "Settings", icon: .Settings }, t, .Click)
             icon_text_button("New project", look, mut v)
             harmo.button(mut v, "off", "Disabled", harmo.ButtonSpec { disabled: true }, t, .Click)
@@ -54,12 +54,15 @@ fn badges(t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
 
 fn live(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Live data", look) { mut v =>
-        harmo.stat_group(mut v, "counters", t) { mut v =>
-            let list = stats(m)
+        let list = stats(m)
+        // A group is one row of tiles. On a phone each tile has its own.
+        let groups = if is_narrow(v) { list.len() } else { 1 }
+        for group in 0..groups { harmo.stat_group(mut v, "counters$group", t) { mut v =>
             for ix in 0..list.len() {
+                if groups > 1 && ix != group { continue }
                 harmo.stat_tile(mut v, "counter$ix", harmo.StatSpec { label: list[ix].label.clone(), value: list[ix].value.clone(), trend: list[ix].change.clone() }, t)
             }
-        }
+        } }
         clock(m, look, mut v)
     }
 }
@@ -111,12 +114,14 @@ fn tabs(m: Model, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
     }
 }
 
-const COLUMNS: [ui.GridTrack; 4] = [.Fr { n: 1.0 }, .Fr { n: 1.6 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }]
+fn tracks(v: ui.View<Msg>) -> Vec<ui.GridTrack> {
+    if is_narrow(v) { [.Fr { n: 1.0 }, .Fr { n: 1.3 }, .Fr { n: 1.1 }] } else { [.Fr { n: 1.0 }, .Fr { n: 1.6 }, .Fr { n: 1.0 }, .Fr { n: 1.0 }] }
+}
 
 fn table(t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Table", look) { mut v =>
         harmo.card(mut v, "table", .Tinted, t) { mut v =>
-            harmo.table_header(mut v, "head", ["Invoice", "Customer", "Status", "Amount"], COLUMNS, t)
+            harmo.table_header(mut v, "head", [TITLES[ix].clone() for ix in shown(v)], tracks(v), t)
             let list = invoices()
             for ix in 0..list.len() { invoice_row(list[ix], t, look, mut v) }
         }
@@ -124,19 +129,19 @@ fn table(t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
 }
 
 fn invoice_row(invoice: Invoice, t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
-    harmo.table_row(mut v, invoice.number, COLUMNS, harmo.TableRowSpec {}, t) { mut v =>
+    harmo.table_row(mut v, invoice.number, tracks(v), harmo.TableRowSpec {}, t) { mut v =>
         harmo.table_cell(mut v, "number") { mut v => v.text("text", invoice.number, words(mut v, 13.0, ui.FACE_MONO, look.ink)) }
         harmo.table_cell(mut v, "customer") { mut v => v.text("text", invoice.customer, plain(mut v, look)) }
-        harmo.table_cell(mut v, "status") { mut v =>
+        if !is_narrow(v) { harmo.table_cell(mut v, "status") { mut v =>
             harmo.status(mut v, "badge", invoice.status, match invoice.status { "Paid" => .Success, "Overdue" => .Error, _ => .Neutral }, true, t)
-        }
+        } }
         harmo.table_cell(mut v, "amount") { mut v => v.text("text", invoice.amount, words(mut v, 13.0, ui.FACE_MONO, look.ink)) }
     }
 }
 
 fn openers(t: harmo.Tokens, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             harmo.button(mut v, "dialog", "Open dialog", harmo.ButtonSpec { variant: .Secondary }, t, .Open { layer: .Dialog })
             harmo.button(mut v, "menu", "Open menu", harmo.ButtonSpec { variant: .Secondary }, t, .Open { layer: .Menu })
             harmo.button(mut v, "tip", "Show tip", harmo.ButtonSpec { variant: .Secondary }, t, .Open { layer: .Tip })

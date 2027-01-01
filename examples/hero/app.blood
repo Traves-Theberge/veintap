@@ -63,15 +63,36 @@ fn line(key: str, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
     v.row(key, ui.Box { h: .Hug, gap: 8.0, align: .Center }) { mut v => body(mut v) }
 }
 
+/// Whether the window is a phone's. `ui` wraps no row and scrolls no page sideways, so there's less on a line there.
+fn is_narrow(v: ui.View<Msg>) -> bool { v.vp().w < 480.0 }
+
+/// The room beside the page.
+fn side(v: ui.View<Msg>) -> f32 { if is_narrow(v) { 16.0 } else { 24.0 } }
+
+/// `width`, or all that the page has.
+fn at_most(v: ui.View<Msg>, width: f32) -> f32 {
+    let room = v.vp().w - 2.0 * side(v)
+    if width < room { width } else { room }
+}
+
+const PAIRS: [ui.GridTrack; 2] = [.Auto, .Auto]
+const THREES: [ui.GridTrack; 3] = [.Auto, .Auto, .Auto]
+const HALVES: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+
+/// A line that is more than one on a phone, in these columns.
+fn lines(key: str, columns: [ui.GridTrack], mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    if is_narrow(v) { v.grid(key, ui.Box { h: .Hug, gap: 10.0 }, columns) { mut v => body(mut v) } } else { line(key, mut v) { mut v => body(mut v) } }
+}
+
 fn buttons(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
-    line("looks", mut v) { mut v =>
+    lines("looks", THREES, mut v) { mut v =>
         poraui.button(mut v, "default", "Default", t, poraui.Button {}, .Press)
         poraui.button(mut v, "secondary", "Secondary", t, poraui.Button { variant: .Secondary }, .Press)
         poraui.button(mut v, "outline", "Outline", t, poraui.Button { variant: .Outline }, .Press)
         poraui.button(mut v, "ghost", "Ghost", t, poraui.Button { variant: .Ghost }, .Press)
         poraui.button(mut v, "danger", "Danger", t, poraui.Button { variant: .Danger }, .Press)
     }
-    line("others", mut v) { mut v =>
+    lines("others", THREES, mut v) { mut v =>
         poraui.button(mut v, "star", "Star", t, poraui.Button { variant: .Secondary, icon: .Some(.Star), icon_only: true }, .Press)
         poraui.button(mut v, "send", "Send", t, poraui.Button { icon: .Some(.Send) }, .Press)
         poraui.button(mut v, "off", "Disabled", t, poraui.Button { disabled: true }, .Press)
@@ -97,7 +118,7 @@ fn counter(key: str, label: str, value: str, change: str, is_good: bool, t: pora
 }
 
 fn live_data(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
-    v.row("counters", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+    lines("counters", HALVES, mut v) { mut v =>
         counter("visitors", "Visitors", "${1204 + m.ticks / 2}", "+12 %", true, t, mut v)
         counter("orders", "Orders", "${86 + m.ticks / 20}", "+3 %", true, t, mut v)
         counter("errors", "Errors", "${m.ticks / 8 % 5}", "-1 %", false, t, mut v)
@@ -121,7 +142,7 @@ fn moving(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
     let ball = v.style(ui.Style { bg: ink, radius: 12.0, animate: true })
     let pulse = v.style(ui.Style { bg: ink, radius: 12.0, animate: true, opacity: if is_second { 0.3 } else { 1.0 } })
     let dot = ui.Sizing.fixed(24.0)
-    v.row("parts", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+    lines("parts", HALVES, mut v) { mut v =>
         motion_part("spin", "Spins", t, mut v) { mut v => poraui.spinner(mut v, "spinner", "Spinning", t, .Accent, 24.0) }
         motion_part("pulse", "Pulses", t, mut v) { mut v => v.rect("dot", ui.Box { w: dot, h: dot, style: pulse }) }
         motion_part("bounce", "Bounces", t, mut v) { mut v =>
@@ -132,7 +153,7 @@ fn moving(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
         }
     }
     let at = m.ticks % NEWS.len()
-    poraui.code(mut v, "ticker", "${NEWS[at..NEWS.len()]}${NEWS[0..at]}"[0..48], t)
+    poraui.code(mut v, "ticker", "${NEWS[at..NEWS.len()]}${NEWS[0..at]}"[0..if is_narrow(v) { 36 } else { 48 }], t)
 }
 
 fn media(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
@@ -186,7 +207,7 @@ fn tabs(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
 }
 
 fn overlays(t: poraui.theme.Theme, m: Model, mut v: ui.View<Msg>) {
-    line("openers", mut v) { mut v =>
+    lines("openers", PAIRS, mut v) { mut v =>
         poraui.button(mut v, "dialog", "Open dialog", t, poraui.Button { variant: .Secondary }, .OpenDialog)
         poraui.dropdown(mut v, "menu", "Actions", m.menu, t, poraui.Picker { width: 120.0, menu_width: 200.0 }) { move e => .Menu(move e) }
         poraui.button_with_target(mut v, "tip", "Hover me", t, poraui.Button { variant: .Outline }, .Press) { mut v => poraui.hover_target(mut v, m.tip is .Some(_)) { e => .Hover(e) } }
@@ -210,7 +231,7 @@ fn nesting(t: poraui.theme.Theme, mut v: ui.View<Msg>) {
         poraui.card_title(mut v, "Outer card", t)
         poraui.card(mut v, "inner", t, poraui.Card { level: .Secondary }) { mut v =>
             poraui.card_title(mut v, "Inner card", t)
-            poraui.text(mut v, "innermost", "Text in the innermost card", t, poraui.Text {})
+            poraui.text(mut v, "innermost", "The innermost text", t, poraui.Text {})
         }
     }
     poraui.scroll_shadow(mut v, "rows", t, ui.Size { w: 320.0, h: 110.0 }, 24.0) { mut v =>
@@ -222,7 +243,7 @@ fn nesting(t: poraui.theme.Theme, mut v: ui.View<Msg>) {
 
 fn words(t: poraui.theme.Theme, mut v: ui.View<Msg>) {
     poraui.heading(mut v, "title", "Blood, in short", t, .H2)
-    poraui.text(mut v, "paragraph", "Blood carries oxygen from the lungs to the rest of the body and brings carbon dioxide back.", t, poraui.Text { width: .Fill })
+    poraui.text(mut v, "paragraph", "Blood carries oxygen to the body.", t, poraui.Text { width: .Fill })
     line("inline", mut v) { mut v =>
         poraui.link(mut v, "link", "Read more", .Accent, false, t, .Press)
         poraui.code(mut v, "code", "blood build", t)
@@ -239,9 +260,9 @@ fn share() -> poraui.ChartData {
 }
 
 fn own(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
-    poraui.area_chart(mut v, "visits", "Visits this week", visits(), m.visits, t, poraui.Chart { width: 520.0, height: 200.0 }) { e => .Chart(e) }
+    poraui.area_chart(mut v, "visits", "Visits this week", visits(), m.visits, t, poraui.Chart { width: at_most(v, 520.0), height: 200.0 }) { e => .Chart(e) }
     poraui.donut_chart(mut v, "share", "Donors by blood type", share(), m.share, t, poraui.Pie { size: 160.0 }) { e => .Share(e) }
-    poraui.accordion(mut v, "questions", [poraui.Item { key: "what", label: "What is plasma?", detail: "The yellow liquid that blood cells float in." }, poraui.Item { key: "who", label: "Who can give blood?", detail: "Most healthy adults." }], m.unfolded, t, poraui.Disclosure {}) { ix => .Fold { ix } }
+    poraui.accordion(mut v, "questions", [poraui.Item { key: "what", label: "What is plasma?", detail: "The yellow liquid in blood." }, poraui.Item { key: "who", label: "Who can give blood?", detail: "Most healthy adults." }], m.unfolded, t, poraui.Disclosure {}) { ix => .Fold { ix } }
     line("team", mut v) { mut v =>
         poraui.avatar_group(mut v, "avatars", ["Ada Lovelace", "Charles Drew", "Mary Seacole", "Karl Landsteiner"], 3, t, 36.0)
         poraui.button(mut v, "palette", "Command palette", t, poraui.Button { variant: .Secondary, icon: .Some(.Command) }, .Palette)
@@ -251,10 +272,11 @@ fn own(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
 fn draw(m: Model, mut v: ui.View<Msg>) {
     if m.ticks == 0 { start(mut v, .Tick) }
     let t = poraui.theme.Theme.dark()
+    let side = side(v)
     v.stack("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         poraui.page(mut v, "ground", t) { mut v =>
             v.scroll("scroll", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-                v.col("page", ui.Box { w: .Fill, h: .Hug, gap: 32.0, pad: ui.Insets.all(24.0) }) { mut v =>
+                v.col("page", ui.Box { w: .Fill, h: .Hug, gap: 32.0, pad: ui.Insets.xy(side, 24.0) }) { mut v =>
                     section("buttons", "Buttons", t, mut v) { mut v => buttons(m, t, mut v) }
                     section("badges", "Badges", t, mut v) { mut v => badges(t, mut v) }
                     section("live", "Live data", t, mut v) { mut v => live_data(m, t, mut v) }
@@ -264,7 +286,9 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
                     section("form", "Form", t, mut v) { mut v => form(m, t, mut v) }
                     section("tabs", "Tabs", t, mut v) { mut v => tabs(m, t, mut v) }
                     section("table", "Table", t, mut v) { mut v =>
-                        let columns = [poraui.TableColumn { title: "Invoice" }, poraui.TableColumn { title: "Customer" }, poraui.TableColumn { title: "Amount" }, poraui.TableColumn { title: "Status" }]
+                        let columns: Vec<poraui.TableColumn> = [poraui.TableColumn { title: "Invoice" }, poraui.TableColumn { title: "Customer" }, poraui.TableColumn { title: "Amount" }, poraui.TableColumn { title: "Status" }]
+                        // A phone has no room for the status. Its colour is on the last column.
+                        if is_narrow(v) { columns = [poraui.TableColumn { title: "Invoice", width: .Fixed(84.0) }, poraui.TableColumn { title: "Customer" }, poraui.TableColumn { title: "Amount", width: .Fixed(90.0) }] }
                         poraui.table(mut v, "invoices", m.invoices, columns, t, poraui.ListBox { rows: 4 }) { e => .Invoice(e) }
                     }
                     section("overlays", "Overlays", t, mut v) { mut v => overlays(t, m, mut v) }
@@ -285,7 +309,7 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
             }
         }
         if m.tip is .Some(anchor) { poraui.tooltip(mut v, "tooltip", "This is a tooltip", t, poraui.Popover { anchor, placement: .Top }, .LeaveTip) }
-        poraui.command_palette(mut v, "commands", m.commands, t, poraui.Picker { width: 420.0 }) { move e => .Command(move e) }
+        poraui.command_palette(mut v, "commands", m.commands, t, poraui.Picker { width: at_most(v, 420.0) }) { move e => .Command(move e) }
         poraui.toast_region(mut v, "toasts", m.notices, t) { key => .Seen { key: key.clone() } }
     }
 }

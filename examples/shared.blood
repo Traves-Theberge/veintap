@@ -72,8 +72,8 @@ fn invoices() -> Vec<Invoice> {
     [
         Invoice { number: "INV-0042", customer: "Acme Corp", status: "Paid", amount: "$$1,250.00" }
         Invoice { number: "INV-0043", customer: "Monsters Inc", status: "Pending", amount: "$$864.00" }
-        Invoice { number: "INV-0044", customer: "Stark Industries", status: "Paid", amount: "$$3,120.00" }
-        Invoice { number: "INV-0045", customer: "Wayne Enterprises", status: "Overdue", amount: "$$540.00" }
+        Invoice { number: "INV-0044", customer: "Stark Ltd", status: "Paid", amount: "$$3,120.00" }
+        Invoice { number: "INV-0045", customer: "Wayne Ltd", status: "Overdue", amount: "$$540.00" }
     ]
 }
 
@@ -128,11 +128,24 @@ fn boxed(mut v: ui.View<Msg>, look: Look) -> ui.StyleId {
     v.style(ui.Style { bg: .Some(look.panel), border: .Some(look.line), border_w: 1.0, radius: 8.0 })
 }
 
+/// Whether the window is a phone's. `ui` wraps no row and scrolls no page sideways, so a sample puts less on a line there.
+fn is_narrow(v: ui.View<Msg>) -> bool { v.vp().w < 480.0 }
+
+/// The room beside the page.
+fn side(v: ui.View<Msg>) -> f32 { if is_narrow(v) { 16.0 } else { 24.0 } }
+
+/// `width`, or all that the page has.
+fn at_most(v: ui.View<Msg>, width: f32) -> f32 {
+    let room = v.vp().w - 2.0 * side(v)
+    if width < room { width } else { room }
+}
+
 /// The scrolling page. What `layers` draws stays in the window.
 fn page(look: Look, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> (), layers: |mut ui.View<Msg>| -> ()) {
     let ground = v.style(ui.Style { bg: .Some(look.page) })
+    let side = side(v)
     v.stack("root", ui.Box { w: .Fill, h: .Fill, style: ground }) { mut v =>
-        v.scroll("page", ui.Box { w: .Fill, h: .Fill, gap: 28.0, pad: ui.Insets { left: 24.0, top: 24.0, right: 24.0, bottom: 90.0 } }) { mut v => body(mut v) }
+        v.scroll("page", ui.Box { w: .Fill, h: .Fill, gap: 28.0, pad: ui.Insets { left: side, top: 24.0, right: side, bottom: 90.0 } }) { mut v => body(mut v) }
         layers(mut v)
     }
 }
@@ -149,16 +162,30 @@ fn line(mut v: ui.View<Msg>, key: str, body: |mut ui.View<Msg>| -> ()) {
     v.row(key, ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center }) { mut v => body(mut v) }
 }
 
+const PAIRS: [ui.GridTrack; 2] = [.Auto, .Auto]
+const THREES: [ui.GridTrack; 3] = [.Auto, .Auto, .Auto]
+const ONE: [ui.GridTrack; 1] = [.Fr { n: 1.0 }]
+const HALVES: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+
+/// A line that is more than one on a phone, in these columns.
+fn lines(mut v: ui.View<Msg>, key: str, columns: [ui.GridTrack], body: |mut ui.View<Msg>| -> ()) {
+    if is_narrow(v) {
+        v.grid(key, ui.Box { w: .Fill, h: .Hug, gap: 10.0 }, columns) { mut v => body(mut v) }
+    } else {
+        line(mut v, key) { mut v => body(mut v) }
+    }
+}
+
 fn kit_buttons(m: Model, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             ui.kit.button(mut v, "default", "Default", ui.kit.ButtonStyle { kind: .Primary }, .Dark, .Click)
             ui.kit.button(mut v, "secondary", "Secondary", ui.kit.ButtonStyle { kind: .Secondary }, .Dark, .Click)
             outline_button(look, mut v)
             ui.kit.button(mut v, "ghost", "Ghost", ui.kit.ButtonStyle { kind: .Ghost }, .Dark, .Click)
             ui.kit.button(mut v, "danger", "Danger", ui.kit.ButtonStyle { kind: .Danger }, .Dark, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", THREES) { mut v =>
             ui.kit.icon_button(mut v, "settings", "Settings", "gearshape", .Md, .Secondary, .Dark, .Click)
             icon_text_button("New project", look, mut v)
             ui.kit.button(mut v, "off", "Disabled", ui.kit.ButtonStyle { disabled: true }, .Dark, .Click)
@@ -230,7 +257,7 @@ fn kit_live(m: Model, look: Look, mut v: ui.View<Msg>) {
 fn moving(m: Model, look: Look, mut v: ui.View<Msg>) {
     let step = m.ticks % 8
     let wave = (if step < 4 { step } else { 8 - step }).to_f32()
-    line(mut v, "shapes") { mut v =>
+    lines(mut v, "shapes", HALVES) { mut v =>
         mover("Spin", look, mut v) { mut v => ui.kit.spinner(mut v, "ring", 26.0, look.accent) }
         mover("Pulse", look, mut v) { mut v =>
             let blob = v.style(ui.Style { bg: .Some(look.accent), radius: 13.0, opacity: 0.4 + 0.15 * wave })
@@ -260,7 +287,7 @@ fn mover(name: str, look: Look, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| ->
 
 fn ticker(m: Model, look: Look, mut v: ui.View<Msg>) {
     let news = ["O negative wanted", "A positive in stock", "Drive on Friday", "Lab open till 8"]
-    v.row("ticker", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v =>
+    lines(mut v, "ticker", HALVES) { mut v =>
         for place in 0..news.len() {
             let ix = (place + m.ticks / 8) % news.len()
             v.item_styled(ix, news[ix], words(mut v, 12.0, ui.FACE_REGULAR, look.faint))
@@ -348,11 +375,20 @@ fn kit_tabs(m: Model, look: Look, mut v: ui.View<Msg>) {
     }
 }
 
+const TITLES: [str; 4] = ["Invoice", "Customer", "Status", "Amount"]
+
+fn cell_text(invoice: Invoice, column: u64) -> str {
+    match column { 0 => invoice.number.clone(), 1 => invoice.customer.clone(), 2 => invoice.status.clone(), _ => invoice.amount.clone() }
+}
+
+/// The columns of a library's own table. On a phone they have no room for the status.
+fn shown(v: ui.View<Msg>) -> Vec<u64> { if is_narrow(v) { [0, 1, 3] } else { [0, 1, 2, 3] } }
+
 fn kit_table(look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Table", look) { mut v =>
         v.col("table", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.all(8.0), style: boxed(mut v, look) }) { mut v =>
             v.row("head", ui.Box { w: .Fill, h: ui.Sizing.fixed(28.0), align: .Center }) { mut v =>
-                for name in ["Invoice", "Customer", "Status", "Amount"] { v.text_box(name, name, .Fill, .Hug, faint(mut v, look)) }
+                for ix in 0..TITLES.len() { v.text_box(TITLES[ix], TITLES[ix], column(v, ix), .Hug, faint(mut v, look)) }
             }
             let list = invoices()
             for ix in 0..list.len() { kit_invoice(list[ix], look, mut v) }
@@ -360,20 +396,26 @@ fn kit_table(look: Look, mut v: ui.View<Msg>) {
     }
 }
 
+/// Four equal columns. On a phone the customer gets what the others leave.
+fn column(v: ui.View<Msg>, ix: u64) -> ui.Sizing {
+    if !is_narrow(v) { return .Fill }
+    match ix { 0 => ui.Sizing.fixed(68.0), 2 => ui.Sizing.fixed(72.0), 3 => ui.Sizing.fixed(74.0), _ => .Fill }
+}
+
 fn kit_invoice(invoice: Invoice, look: Look, mut v: ui.View<Msg>) {
     v.row(invoice.number, ui.Box { w: .Fill, h: ui.Sizing.fixed(32.0), align: .Center }) { mut v =>
-        v.text_box("number", invoice.number, .Fill, .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
-        v.text_box("customer", invoice.customer, .Fill, .Hug, plain(mut v, look))
-        v.row("status", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+        v.text_box("number", invoice.number, column(v, 0), .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
+        v.text_box("customer", invoice.customer, column(v, 1), .Hug, plain(mut v, look))
+        v.row("status", ui.Box { w: column(v, 2), h: .Hug }) { mut v =>
             ui.kit.badge(mut v, "badge", invoice.status, match invoice.status { "Paid" => .Ok, "Overdue" => .Danger, _ => .Neutral }, .Dark)
         }
-        v.text_box("amount", invoice.amount, .Fill, .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
+        v.text_box("amount", invoice.amount, column(v, 3), .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
     }
 }
 
 fn kit_openers(look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             ui.kit.button(mut v, "dialog", "Open dialog", ui.kit.ButtonStyle {}, .Dark, .Open { layer: .Dialog })
             ui.kit.button(mut v, "menu", "Open menu", ui.kit.ButtonStyle {}, .Dark, .Open { layer: .Menu })
             ui.kit.button(mut v, "tip", "Show tip", ui.kit.ButtonStyle {}, .Dark, .Open { layer: .Tip })

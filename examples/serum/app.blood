@@ -30,14 +30,14 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
 
 fn buttons(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             serumui.components.button(mut v, "default", "Default", serumui.components.ButtonSpec { kind: .Primary }, p, .Click)
             serumui.components.button(mut v, "secondary", "Secondary", serumui.components.ButtonSpec {}, p, .Click)
             outline_button(look, mut v)
             serumui.components.button(mut v, "ghost", "Ghost", serumui.components.ButtonSpec { kind: .Ghost }, p, .Click)
             serumui.components.button(mut v, "danger", "Danger", serumui.components.ButtonSpec { kind: .Danger }, p, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", THREES) { mut v =>
             serumui.components.icon_button(mut v, "settings", "Settings", "gearshape", serumui.components.ButtonSpec {}, p, .Click)
             icon_text_button("New project", look, mut v)
             serumui.components.button(mut v, "off", "Disabled", serumui.components.ButtonSpec { disabled: true }, p, .Click)
@@ -74,7 +74,9 @@ fn live(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
 fn motions(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Motion", look) { mut v =>
         moving(m, look, mut v)
-        serumui.components.marquee(mut v, "ticker", ["O negative wanted", "A positive in stock", "Drive on Friday"], (m.ticks % 40).to_f32() / 40.0, 560.0, p)
+        // It spreads its words over the width, whether they fit or not.
+        let news: Vec<str> = if is_narrow(v) { ["O negative wanted", "Drive on Friday"] } else { ["O negative wanted", "A positive in stock", "Drive on Friday"] }
+        serumui.components.marquee(mut v, "ticker", news, (m.ticks % 40).to_f32() / 40.0, at_most(v, 560.0), p)
     }
 }
 
@@ -124,18 +126,19 @@ fn tabs(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     }
 }
 
-/// SerumUI's table holds words only, so the status isn't a badge.
+/// SerumUI's table holds words only, so the status isn't a badge. Its columns are wide: a phone shows two.
 fn table(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Table", look) { mut v =>
         let rows: Vec<Vec<str>> = []
-        for invoice in invoices() { rows.push([invoice.number.clone(), invoice.customer.clone(), invoice.status.clone(), invoice.amount.clone()]) }
-        serumui.components.data_table(mut v, "invoices", ["Invoice", "Customer", "Status", "Amount"], rows, m.own % 4, p, { ix => .Own { ix } })
+        let columns: Vec<u64> = if is_narrow(v) { [1, 3] } else { [0, 1, 2, 3] }
+        for invoice in invoices() { rows.push([cell_text(invoice, ix) for ix in columns]) }
+        serumui.components.data_table(mut v, "invoices", [TITLES[ix].clone() for ix in columns], rows, m.own % 4, p, { ix => .Own { ix } })
     }
 }
 
 fn openers(p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             serumui.components.button(mut v, "dialog", "Open dialog", serumui.components.ButtonSpec {}, p, .Open { layer: .Dialog })
             serumui.components.button(mut v, "menu", "Open menu", serumui.components.ButtonSpec {}, p, .Open { layer: .Menu })
             serumui.components.button(mut v, "tip", "Show tip", serumui.components.ButtonSpec {}, p, .Open { layer: .Tip })
@@ -196,7 +199,7 @@ fn texts(p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
 
 fn own(m: Model, p: serumui.Palette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Only in SerumUI", look) { mut v =>
-        serumui.components.sparkline(mut v, "line", [42.0, 40.0, 44.0, 61.0, 58.0, 47.0, 43.0, 39.0, 52.0], 520.0, 70.0, p)
+        serumui.components.sparkline(mut v, "line", [42.0, 40.0, 44.0, 61.0, 58.0, 47.0, 43.0, 39.0, 52.0], at_most(v, 520.0), 70.0, p)
         serumui.components.stepper(mut v, "steps", ["Built", "Tested", "Shipped"], m.own % 3, p)
         serumui.components.calendar_grid(mut v, "month", "December", 28, 27, p, { ix => .Own { ix } })
         serumui.components.file_tree(mut v, "files", ["src", "src/app.blood", "README.md"], m.own % 3, p, { ix => .Own { ix } })

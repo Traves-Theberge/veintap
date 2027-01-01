@@ -31,14 +31,14 @@ fn choice(mut v: ui.View<Msg>, key: str, label: str, is_on: bool, tint: ui.Color
 
 fn buttons(m: Model, pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             choice(mut v, "default", "Default", true, pal.accent, pal, .Click)
             choice(mut v, "secondary", "Secondary", false, pal.accent, pal, .Click)
             outline_button(look, mut v)
             ui.kit.button(mut v, "ghost", "Ghost", ui.kit.ButtonStyle { kind: .Ghost }, .Dark, .Click)
             choice(mut v, "danger", "Danger", true, ui.Color.srgb(225, 60, 60, 1.0), pal, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", THREES) { mut v =>
             ui.kit.icon_button(mut v, "settings", "Settings", "gearshape", .Md, .Secondary, .Dark, .Click)
             icon_text_button("New project", look, mut v)
             ui.kit.button(mut v, "off", "Disabled", ui.kit.ButtonStyle { disabled: true }, .Dark, .Click)
@@ -92,10 +92,10 @@ fn table(pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
         let list = invoices()
         for ix in 0..list.len() {
             v.row(list[ix].number, ui.Box { w: .Fill, h: ui.Sizing.fixed(34.0), align: .Center }) { mut v =>
-                v.text_box("number", list[ix].number, .Fill, .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
-                v.text_box("customer", list[ix].customer, .Fill, .Hug, plain(mut v, look))
-                v.row("status", ui.Box { w: .Fill, h: .Hug }) { mut v => bm_glass.draw_chip(mut v, "chip", list[ix].status, if list[ix].status == "Paid" { pal.live_dot } else { pal.idle_dot }) }
-                v.text_box("amount", list[ix].amount, .Fill, .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
+                v.text_box("number", list[ix].number, column(v, 0), .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
+                v.text_box("customer", list[ix].customer, column(v, 1), .Hug, plain(mut v, look))
+                v.row("status", ui.Box { w: column(v, 2), h: .Hug }) { mut v => bm_glass.draw_chip(mut v, "chip", list[ix].status, if list[ix].status == "Paid" { pal.live_dot } else { pal.idle_dot }) }
+                v.text_box("amount", list[ix].amount, column(v, 3), .Hug, words(mut v, 13.0, ui.FACE_MONO, look.ink))
             }
         }
     }
@@ -103,7 +103,7 @@ fn table(pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
 
 fn openers(pal: bm_glass.GlassPalette, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             choice(mut v, "dialog", "Open dialog", false, pal.accent, pal, .Open { layer: .Dialog })
             choice(mut v, "menu", "Open menu", false, pal.accent, pal, .Open { layer: .Menu })
             choice(mut v, "tip", "Show tip", false, pal.accent, pal, .Open { layer: .Tip })

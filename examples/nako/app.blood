@@ -41,12 +41,12 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
 
 fn buttons(m: Model, s: Set, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             nako.ui.action(mut v, "default", "Default", 32.0, ui.Style { bg: .Some(look.accent), ..s.look }, true, .Click)
             nako.ui.action(mut v, "secondary", "Secondary", 32.0, s.look, true, .Click)
             nako.ui.action(mut v, "ghost", "Ghost", 32.0, s.plain, true, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", THREES) { mut v =>
             nako.ui.icon_action(mut v, "settings", "Settings", nako.ui.Icon { path: GEAR }, s.look, .Click)
             nako.ui.action(mut v, "off", "Disabled", 32.0, s.look, false, .Click)
             v.text("count", "${m.clicks} clicks", faint(mut v, look))
@@ -57,9 +57,12 @@ fn buttons(m: Model, s: Set, look: Look, mut v: ui.View<Msg>) {
 fn media(m: Model, s: Set, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Media card", look) { mut v =>
         nako.ui.press(mut v, "player", "Open the player", ui.Box { w: ui.Sizing.fixed(300.0), h: .Hug, gap: 8.0, pad: ui.Insets.all(14.0) }, s.look, true, .Play) { mut v =>
-            v.text("song", "Venous Return", words(mut v, 16.0, ui.FACE_SEMIBOLD, look.ink))
-            v.text("band", "The Capillaries", faint(mut v, look))
-            bars(m, look, mut v)
+            // What `press` holds is in a row.
+            v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                v.text("song", "Venous Return", words(mut v, 16.0, ui.FACE_SEMIBOLD, look.ink))
+                v.text("band", "The Capillaries", faint(mut v, look))
+                bars(m, look, mut v)
+            }
         }
     }
 }
@@ -77,11 +80,8 @@ fn loading(m: Model, look: Look, mut v: ui.View<Msg>) {
 fn form(m: Model, s: Set, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Form", look) { mut v =>
         v.text("email_label", "Email", faint(mut v, look))
-        nako.ui.entry(mut v, "email", "Email", "ada@lovelace.dev", m.email, s.field, { move change => .Email(move change) })
-        line(mut v, "choices") { mut v =>
-            nako.ui.tick_box(mut v, "accept", "Accept terms", "Accept terms", if m.accepts { .On } else { .Off }, s.tick, true, .Accept)
-            v.text("accept_label", "Accept the terms of the lab", plain(mut v, look))
-        }
+        nako.ui.entry(mut v, "email", "Email", "", m.email, s.field, { move change => .Email(move change) })
+        nako.ui.tick_box(mut v, "accept", "Accept terms", "Accept terms", if m.accepts { .On } else { .Off }, s.tick, true, .Accept)
         nako.ui.switch_row(mut v, "notify", "Notifications", 32.0, m.notifies, nako.ui.SwitchLook { size: ui.Size { w: 40.0, h: 24.0 }, knob: ui.Size { w: 18.0, h: 18.0 }, ink: .Some(look.ink), look: s.look }, s.plain, true, .Notify)
         nako.ui.slider(mut v, "volume", "Volume", 220.0, m.volume, nako.ui.Slider { track: .Some(look.panel), fill: .Some(look.accent), knob: .Some(look.ink), edge: .Some(look.line) }, { value, _is_done => .Volume { value } })
     }
@@ -96,7 +96,7 @@ fn tabs(m: Model, look: Look, mut v: ui.View<Msg>) {
 
 fn openers(s: Set, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             nako.ui.action(mut v, "dialog", "Open dialog", 32.0, s.look, true, .Open { layer: .Dialog })
             nako.ui.action(mut v, "menu", "Open menu", 32.0, s.look, true, .Open { layer: .Menu })
         }
