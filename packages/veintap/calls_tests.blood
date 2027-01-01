@@ -476,3 +476,37 @@ test "a component without a key is told from another by what its own source draw
     let said = r.format([r.element(w, bars.to_u64())], "", 0)
     std.test.assert_eq(said, said.contains("app.blood:3:84") && !said.contains("app.blood:3:49"), true)
 }
+
+const TURNED: str = """
+namespace app
+fn draw(mut v: ui.View<Msg>) {
+    v.col("root", b) { mut v => lib.wheel(mut v, "Hour", 3); lib.heading(mut v, title) }
+}
+"""
+
+const WHEEL: str = """
+namespace lib
+pub fn wheel(mut v: ui.View<Msg>, label: str, n: u64) { v.button("choice", label, .Go); ends(mut v) }
+fn ends(mut v: ui.View<Msg>) { v.col("steps", b) { mut v => v.space() }; v.label("3") }
+pub fn heading(mut v: ui.View<Msg>, label: str) { v.text("heading", label, s) }
+"""
+
+test "a second box of a component that shows no text, or has only a number, is found by the library's source" {
+    let w = ui.Scene.open<Msg>(64, 320.0, 640.0)
+    let sh = ui.FakeShell {}
+    let _ = w.step_with(State {}, mut sh, ui.OutlineText {}, { _s, mut v => v.col("root", ui.Box { h: .Fill }) { mut v =>
+        v.button("choice", "Hour", .Go)
+        v.col("steps", ui.Box { h: .Fixed { pt: 20.0 } }) { mut v => v.text("in", "", ui.StyleId.none()) }
+        v.label("3")
+    } })
+    let index = veintap.index.Index {}
+    veintap.index.scan("app.blood", TURNED, mut index)
+    veintap.index.scan_library("lib.blood", WHEEL, mut index)
+    let r = veintap.Resolver.new(move index)
+    let d = w.slab.v.decl
+    let steps = d.find(ui.key("root").child("steps")) ?? 0
+    for node in [steps.to_u64(), d.end[steps.to_u64()].to_u64()] {
+        let said = r.format([r.element(w, node)], "", 0)
+        std.test.assert_eq(said, said.contains("app.blood:3:33") && !said.contains("lib.heading"), true)
+    }
+}
