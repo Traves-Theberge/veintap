@@ -1,0 +1,107 @@
+/// Plays whole apps as ZrowUI's `run_of` shows them, on its own stage, which has the clipboard and the answers of a system.
+namespace veintap.zrowui.test
+
+/// The sample as an app of its own.
+struct Sample { page: veintap.zrowui.sample.State = veintap.zrowui.sample.State {}, answers: u32 = 0 }
+
+impl zrowui_ui.App<veintap.zrowui.sample.Msg> for Sample {
+    fn view(mut s: Sample, _screen: zrowui_host.Screen) -> zrowui_ui.View<veintap.zrowui.sample.Msg> { veintap.zrowui.sample.page(mut s.page) }
+    fn update(mut s: Sample, move msg: veintap.zrowui.sample.Msg, move ev: zrowui_ui.UiEvent, mut _desk: zrowui_host.Desk) { veintap.zrowui.sample.update(mut s.page, move msg, move ev) }
+    fn system(mut s: Sample, move e: zrowui_host.SystemEvent, mut _desk: zrowui_host.Desk) { if e is .Answer { .. } { s.answers += 1 } }
+    fn settle(mut s: Sample, mut session: zrowui_ui.AppSession<veintap.zrowui.sample.Msg>) -> bool { veintap.zrowui.sample.settle(mut s.page, mut session) }
+}
+
+fn played() -> zrowui_ui.PhoneStage<veintap.zrowui.Picked<Sample, veintap.zrowui.sample.Msg>, veintap.zrowui.sample.Msg> needs { zrowui_ui.Native, std.sys.Fs, std.sys.Stdio } fails { zrowui_ui.StageError } {
+    let app = veintap.zrowui.Picked.new<Sample, veintap.zrowui.sample.Msg>(Sample {}, veintap.zrowui.Veintap.of([veintap.zrowui.mark.File { name: PATH, text: SOURCE }]), .Press)
+    zrowui_ui.PhoneStage.new<veintap.zrowui.Picked<Sample, veintap.zrowui.sample.Msg>, veintap.zrowui.sample.Msg>(move app, zrowui_host.Screen.of_size(veintap.zrowui.sample.WIDTH, LOW_PX.to_f32()))?
+}
+
+fn point(mut p: zrowui_ui.PhoneStage<veintap.zrowui.Picked<Sample, veintap.zrowui.sample.Msg>, veintap.zrowui.sample.Msg>, what: zrowui_engine.HostInputKind, at: (f32, f32)) needs { zrowui_ui.Native, std.sys.Fs, std.sys.Stdio } fails { zrowui_ui.StageError } {
+    p.sess.feed(zrowui_engine.HostInput.pointer(what, at.0, at.1, 0, 0, p.now_ns))
+    p.wait(50)?
+}
+
+fn click_at(mut p: zrowui_ui.PhoneStage<veintap.zrowui.Picked<Sample, veintap.zrowui.sample.Msg>, veintap.zrowui.sample.Msg>, at: (f32, f32)) needs { zrowui_ui.Native, std.sys.Fs, std.sys.Stdio } fails { zrowui_ui.StageError } {
+    for what in [zrowui_engine.HostInputKind.PointerMove, .PointerDown, .PointerUp] { point(mut p, what, at)? }
+}
+
+/// The middle of the part that shows this text.
+fn middle(mut p: zrowui_ui.PhoneStage<veintap.zrowui.Picked<Sample, veintap.zrowui.sample.Msg>, veintap.zrowui.sample.Msg>, label: str) -> (f32, f32) needs { std.test.Asserts } {
+    let shot = veintap.zrowui.shot(mut p.sess)
+    let found: Option<(f32, f32)> = .None
+    for i in 0..shot.items.len() { if shot.items[i].label == label && shot.items[i].is_painted && shot.visible(i) is .Some(rect) { found = .Some((rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)) } }
+    std.test.assert_eq("$label shows", found.is_some(), true)
+    found ?? (0.0, 0.0)
+}
+
+fn press_chord(mut p: zrowui_ui.PhoneStage<veintap.zrowui.Picked<Sample, veintap.zrowui.sample.Msg>, veintap.zrowui.sample.Msg>, chord: str) needs { zrowui_ui.Native, std.sys.Fs, std.sys.Stdio } fails { zrowui_ui.StageError } {
+    p.key(chord)?
+    p.wait(50)?
+}
+
+test "in an app that starts with run_of, a click copies the line and the app doesn't hear it" {
+    provide { zrowui_ui.Native, std.sys.Host } {
+        let p = played()?
+        defer p.close()
+        p.rest()?
+        let book = middle(mut p, "Book a visit")
+        click_at(mut p, book)?
+        std.test.assert_eq("the app works before", p.states[0].app.page.presses, 1)
+        for chord in ["Ctrl+C", "Meta+C"] {
+            p.board = ""
+            press_chord(mut p, chord)?
+            std.test.assert_eq("$chord starts", p.states[0].veintap.picker.is_active, true)
+            click_at(mut p, book)?
+            std.test.assert_eq("it copies", p.board.contains(line_of("\"Book a visit\"")), true)
+            std.test.assert_eq("a click ends it", p.states[0].veintap.picker.is_active, false)
+        }
+        std.test.assert_eq("the app heard nothing", (p.states[0].app.page.presses, p.states[0].app.answers), (1, 0))
+        click_at(mut p, book)?
+        std.test.assert_eq("the app works after", p.states[0].app.page.presses, 2)
+    }
+}
+
+test "in an app that starts with run_of, the keys go around, copy and stop" {
+    provide { zrowui_ui.Native, std.sys.Host } {
+        let p = played()?
+        defer p.close()
+        p.rest()?
+        let book = middle(mut p, "Book a visit")
+        press_chord(mut p, "Ctrl+C")?
+        point(mut p, .PointerMove, book)?
+        let inner = p.states[0].veintap.picker.target
+        std.test.assert_eq("it points", inner.is_some(), true)
+        press_chord(mut p, "ArrowUp")?
+        std.test.assert_eq("up leaves the part", p.states[0].veintap.picker.target != inner && p.states[0].veintap.picker.target.is_some(), true)
+        press_chord(mut p, "Enter")?
+        std.test.assert_eq("Enter copies", p.board.contains(PATH), true)
+        press_chord(mut p, "Ctrl+C")?
+        press_chord(mut p, "Escape")?
+        std.test.assert_eq("Escape stops", p.states[0].veintap.picker.is_active, false)
+        std.test.assert_eq("the app heard nothing", p.states[0].app.page.presses, 0)
+    }
+}
+
+test "in an app that starts with run_of, a dialog can be picked, and the page scrolls while picking" {
+    provide { zrowui_ui.Native, std.sys.Host } {
+        let p = played()?
+        defer p.close()
+        p.rest()?
+        press_chord(mut p, "Ctrl+C")?
+        let before = middle(mut p, "Book a visit")
+        point(mut p, .PointerMove, before)?
+        p.sess.feed(zrowui_engine.HostInput.wheel(before.0, before.1, 0.0, 30.0, p.now_ns))
+        p.wait(200)?
+        std.test.assert_eq("the page moved", middle(mut p, "Book a visit").1 != before.1, true)
+        press_chord(mut p, "Escape")?
+        veintap.zrowui.sample.update(mut p.states[0].app.page, .Dialog(true), zrowui_ui.UiEvent.empty())
+        p.tell(.Screen)
+        p.rest()?
+        let keep = middle(mut p, "Keep it")
+        press_chord(mut p, "Ctrl+C")?
+        std.test.assert_eq("it starts over a dialog", p.states[0].veintap.picker.is_active, true)
+        click_at(mut p, keep)?
+        std.test.assert_eq("the dialog's button copies its line", p.board.contains(line_of("\"Keep it\"")), true)
+        std.test.assert_eq("the dialog is still there", middle(mut p, "Keep it").0 > 0.0, true)
+    }
+}

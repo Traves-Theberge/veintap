@@ -1,0 +1,115 @@
+/// Picking in an app that starts with ZrowUI's `run_of`, which keeps the events of the window to itself.
+///
+/// ZrowUI only hands out messages of the app. So what Veintap wants to hear is asked for with one of those, `spare`, and is told apart by
+/// the view that it comes from. The app never gets it.
+namespace veintap.zrowui
+
+/// The test id that the app's own outermost view gets, if it has none.
+const ROOT_ID: str = "veintap-root"
+/// Lies over the app while picking, and takes what the pointer and the keys do.
+const COVER_ID: str = "veintap-cover"
+const COVER_KEYS: [str; 8] = ["Ctrl+C", "Meta+C", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Escape"]
+
+/// An app with Veintap in it.
+pub struct Picked<Inner, Msg> {
+    pub app: Inner
+    pub veintap: Veintap
+    spare: Msg
+    root_id: str = ROOT_ID
+    /// The last frame while picking.
+    frame: veintap.native.Shot
+    /// Turns of the wheel over the cover: where, and how far.
+    turns: Vec<[f32; 4]> = []
+    /// Asks for the clipboard whose answers the app has to be spared.
+    asks: Vec<u64> = []
+}
+
+/// `spare` is any message of the app.
+pub fn Picked.new<Inner, Msg>(move app: Inner, move veintap: Veintap, move spare: Msg) -> Picked<Inner, Msg> { Picked { app: move app, veintap: move veintap, spare: move spare, frame: veintap.native.Shot { window: .zero() } } }
+
+/// `zrowui_ui.run_of` with Veintap.
+pub fn run_of<Inner: zrowui_ui.App<Msg> + std.Storable, Msg: std.Clone + std.Storable>(config: zrowui_ui.AppConfig, move app: Inner, move veintap: Veintap, move spare: Msg) -> i32 needs { zrowui_ui.Native, std.sys.Fs } {
+    zrowui_ui.run_of<Picked<Inner, Msg>, Msg>(config, Picked.new<Inner, Msg>(move app, move veintap, move spare))
+}
+
+impl<Inner: zrowui_ui.App<Msg> + std.Storable, Msg: std.Clone + std.Storable> zrowui_ui.App<Msg> for Picked<Inner, Msg> {
+    fn start(mut s: Picked<Inner, Msg>, mut desk: zrowui_host.Desk) { zrowui_ui.App.start(mut s.app, mut desk) }
+
+    fn view(mut s: Picked<Inner, Msg>, screen: zrowui_host.Screen) -> zrowui_ui.View<Msg> {
+        let made = zrowui_ui.App.view(mut s.app, screen)
+        s.root_id = made.node_test_id(made.root.to_u64())
+        if s.root_id.is_empty() {
+            s.root_id = ROOT_ID.clone()
+            made = made.with_test_id(ROOT_ID)
+        }
+        made = listening<Msg>(move made, s.spare)
+        if s.veintap.picker.is_active { made = made.child(cover<Msg>(screen, s.spare)) }
+        s.veintap.over(move made)
+    }
+
+    fn update(mut s: Picked<Inner, Msg>, move msg: Msg, move ev: zrowui_ui.UiEvent, mut desk: zrowui_host.Desk) {
+        let is_ours = ev.target_id == COVER_ID || ev.target_id == s.root_id && is_chord(ev)
+        if !is_ours { zrowui_ui.App.update(mut s.app, move msg, move ev, mut desk); return }
+        if ev.kind is .Wheel { s.turns.push([ev.x, ev.y, ev.delta_x, ev.delta_y]); return }
+        let what: veintap.native.Input = match ev.kind {
+            .PointerMove => .Move { x: ev.x, y: ev.y }
+            .PointerDown => .Down { x: ev.x, y: ev.y }
+            .HoverEnd => .Leave
+            .KeyDown => if is_chord(ev) { .Toggle } else { key_input(ev.key) ?? { return } }
+            _ => { return }
+        }
+        let at: Option<u64> = if what is .Move { .. } | .Down { .. } && s.frame.pick(ev.x, ev.y) is .Some(place) { .Some(s.frame.items[place].id) } else { .None }
+        let _ = s.veintap.picker.hear(s.frame, what, at)
+        if s.veintap.take_copy() is .Some(text) { s.asks.push(desk.ask(.Copy { text })) }
+    }
+
+    fn system(mut s: Picked<Inner, Msg>, move e: zrowui_host.SystemEvent, mut desk: zrowui_host.Desk) {
+        if e is .Answer { id, .. } {
+            for i in 0..s.asks.len() { if s.asks[i] == id { let _ = s.asks.remove(i) ?? 0; return } }
+        }
+        zrowui_ui.App.system(mut s.app, move e, mut desk)
+    }
+
+    fn settle(mut s: Picked<Inner, Msg>, mut session: zrowui_ui.AppSession<Msg>) -> bool {
+        let has_changed = zrowui_ui.App.settle(mut s.app, mut session)
+        for turn in std.mem.replace<Vec<[f32; 4]>>(mut s.turns, []) { has_changed = scroll(mut session, s.frame, turn) || has_changed }
+        if has_changed { return true }
+        s.frame = if s.veintap.picker.is_active { shot(mut session) } else { veintap.native.Shot { window: .zero() } }
+        s.veintap.show(s.frame)
+    }
+
+    fn reset_kept(mut s: Picked<Inner, Msg>) { zrowui_ui.App.reset_kept(mut s.app) }
+
+    fn text_scale(s: Picked<Inner, Msg>, screen: zrowui_host.Screen) -> f32 { zrowui_ui.App.text_scale(s.app, screen) }
+}
+
+/// A key that nothing has the focus for goes to the outermost view, and so does one that nothing in it takes.
+fn listening<Msg: std.Clone + std.Storable>(move made: zrowui_ui.View<Msg>, spare: Msg) -> zrowui_ui.View<Msg> { made.on_key("Ctrl+C", spare.clone()).on_key("Meta+C", spare.clone()) }
+
+fn cover<Msg: std.Clone + std.Storable>(screen: zrowui_host.Screen, spare: Msg) -> zrowui_ui.View<Msg> {
+    let made = zrowui_ui.box_view<Msg>(zrowui_ui.Style.new().left(0.0).top(0.0).size(screen.width, screen.height), []).with_test_id(COVER_ID).with_key(COVER_ID)
+        .on_pointer_move(spare.clone()).on_pointer_down(spare.clone()).on_hover_end(spare.clone()).on_wheel(spare.clone())
+    for chord in COVER_KEYS { made = made.on_key(chord, spare.clone()) }
+    // Without the focus in it, a dialog of the app would keep the keys.
+    made.on_top().autofocus().with_focus_trap(true)
+}
+
+fn is_chord(ev: zrowui_ui.UiEvent) -> bool { ev.kind is .KeyDown && !ev.repeat && (ev.key == "c" || ev.key == "C") && !ev.shift && !ev.alt && ev.ctrl != ev.meta }
+
+/// The wheel goes to the innermost area under it that can still move that way, as without the cover.
+fn scroll<Msg>(mut s: zrowui_ui.AppSession<Msg>, frame: veintap.native.Shot, turn: [f32; 4]) -> bool {
+    let .Some(place) = frame.pick(turn[0], turn[1]) else { return false }
+    let handle = zrowui_core_wire.Handle.from_u64(frame.items[place].id)
+    if !s.engine.ctx.tree.is_live(handle) { return false }
+    let index = handle.index
+    while index != NONE {
+        let at = zrowui_core_wire.Handle { index, generation: s.engine.ctx.tree.nodes[index.to_u64()].generation }
+        if s.engine.scroll_info(at) is .Some(now) {
+            let x = std.num.max(std.num.min(now.x + turn[2].to_f64(), now.max_x), 0.0)
+            let y = std.num.max(std.num.min(now.y + turn[3].to_f64(), now.max_y), 0.0)
+            if x != now.x || y != now.y { return s.engine.scroll_set_offset(at, x, y) }
+        }
+        index = s.engine.ctx.tree.nodes[index.to_u64()].parent
+    }
+    false
+}

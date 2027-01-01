@@ -28,7 +28,8 @@ fn Bench.boxed_blood(b: Bench, args: [str]) needs { std.sys.Env, std.sys.Fs, std
     step(boxed(b.work, std.path.join(variable("HOME", ""), ".cache/blood"), command)?, b.work)?
 }
 
-fn Bench.zrowui(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+/// What there is to test without running ZrowUI's C code.
+fn Bench.zrowui_check(mut b: Bench) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     b.prepare_zrowui()?
     for what in ["check", "lint"] {
         let command: Vec<str> = [what.clone()]
@@ -36,6 +37,10 @@ fn Bench.zrowui(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, s
         b.blood(command)?
     }
     b.blood(["test", "$ZROWUI/mark"])?
+}
+
+fn Bench.zrowui(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    b.zrowui_check()?
     let command: Vec<str> = ["test", "$ZROWUI/test"]
     for option in options { command.push(option.clone()) }
     b.boxed_blood(command)?
