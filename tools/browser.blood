@@ -36,12 +36,7 @@ fn in_chrome(root: str, work: str, page: str, checks: str, move trial: Trial = T
         let _ = sync(std.path.join(root, server), std.path.join(folder, "server"), ["package.lock"])?
         members.push("server")
     }
-    let text = workspace_text(members, version, grants_of(settings)?)
-    // From 0.0.27, `http` asks for `tls.Tls`. A dependency of our own needs no grant. Before that, there is nothing to ask for.
-    if is_before(version, "0.0.27")? {
-        edit_all(folder, ".blood", [(", tls\\.(?:Tls|Unaudited)\\b", ""), ("(?m)^.*name: \"tls\".*\\n", "")])?
-    } else { text = replaced(text, "(?m)^.*\"tls\"\\].*\\n", "")? }
-    write(std.path.join(folder, "workspace.blood"), text)?
+    write(std.path.join(folder, "workspace.blood"), workspace_text(members, version, if trial.server is .Some(_) { grants_of(settings)? } else { "" }))?
     step(["blood", "pkg", "lock"], folder)?
     step(["blood", "build", "checks", "-o", "run-checks"], folder)?
 

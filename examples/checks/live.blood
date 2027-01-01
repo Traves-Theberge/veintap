@@ -66,7 +66,7 @@ fn Report.score(report: Report) -> str {
 @derive(Copy, Eq)
 enum Kind { Copies, App, Layers, Menu, Still, Open, Outline }
 
-fn live(task: Task) -> Report needs { veintap.chrome.Driven, std.sys.Stdio, std.sys.TlsRoots, std.tasks.Tasks } {
+fn live(task: Task) -> Report needs { veintap.chrome.Driven, std.sys.Stdio, std.tasks.Tasks } {
     let report = task.report()
     let first = [Kind.Copies, Kind.App, Kind.Layers]
     for part in std.tasks.par_map(first, { kind => task.part(kind, 1.0) }) { report.adds(part.clone()) }
@@ -76,7 +76,7 @@ fn live(task: Task) -> Report needs { veintap.chrome.Driven, std.sys.Stdio, std.
 }
 
 /// Runs one part in a page of its own.
-fn Task.part(task: Task, kind: Kind, scale: f64) -> Report needs { veintap.chrome.Driven, std.sys.Stdio, std.sys.TlsRoots } {
+fn Task.part(task: Task, kind: Kind, scale: f64) -> Report needs { veintap.chrome.Driven, std.sys.Stdio } {
     let report = task.report()
     let what = match kind {
         .Copies => "copies"

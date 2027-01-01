@@ -8,7 +8,7 @@ struct Result { passed: u64, total: u64, failed: Vec<str>, limits: Vec<str> }
 
 pub fn main() -> u8 {
     // Only for its type: the browser is on this computer, and is reached without TLS.
-    provide { std.sys.Host, std.tasks.PoolTasks, tls.Unaudited } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let args = std.os.args()
         if args.len() <= BEFORE_NAMES {
             std.sys.Stdio.eprintln("give the address of the browser, of the page and of the browser with a scale, the project, the folder of the pages, and the samples")
@@ -30,7 +30,7 @@ pub fn main() -> u8 {
 }
 
 /// Sweeps the sample and then uses it. Gives a line about it, and how many checks fail.
-fn sample(site: Site, pages: str, name: str) -> (str, u64) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Stdio, std.sys.TlsRoots, std.tasks.Tasks } fails { veintap.chrome.Failed } {
+fn sample(site: Site, pages: str, name: str) -> (str, u64) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { veintap.chrome.Failed } {
     let look = look_of(name) ?? fail bad("there are no checks for this sample")
     let swept = sweep(site, name)?
     let (picked, seen, fits, fitted, open, loose) = (swept.picked(), swept.seen.len(), swept.fits(), swept.offs.len(), swept.open(), swept.loose())

@@ -48,7 +48,7 @@ fn vein_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.s
     std.sys.Fs.make_dir_all(folder)?
     let work = std.sys.Fs.resolve(folder)?
     let version = output(["blood", "-V"], work)?.text.trim().split(" ")[1].clone()
-    let toolchain = output(["sh", "-c", "dirname \"$$(command -v blood)\""], work)?.text.trim().clone()
+    let toolchain = parent(which("blood")?)
     let vein = std.path.join(work, "vein")
     remove_if_there(vein)?
     let _ = sync(fetch(work, VEIN_SOURCE.0, VEIN_SOURCE.1)?, vein, [".git", "package.lock", "/apps"])?

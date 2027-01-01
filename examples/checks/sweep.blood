@@ -35,7 +35,7 @@ struct Sweep {
 /// A part to point at, and which of the frame's texts it is.
 struct Aim { part: Part, run: Option<u64> }
 
-fn sweep(site: Site, name: str) -> Swept needs { veintap.chrome.Driven, std.sys.Fs, std.sys.TlsRoots, std.tasks.Tasks } fails { veintap.chrome.Failed } {
+fn sweep(site: Site, name: str) -> Swept needs { veintap.chrome.Driven, std.sys.Fs, std.tasks.Tasks } fails { veintap.chrome.Failed } {
     let files = sources(site.root, name)?
     let states: Vec<(str, str)> = []
     for (state, opener) in STATES {
@@ -55,7 +55,7 @@ fn sweep(site: Site, name: str) -> Swept needs { veintap.chrome.Driven, std.sys.
     all
 }
 
-fn sweep_state(site: Site, name: str, files: [SourceFile], state: str, opener: str) -> Swept needs { veintap.chrome.Driven, std.sys.TlsRoots } {
+fn sweep_state(site: Site, name: str, files: [SourceFile], state: str, opener: str) -> Swept needs { veintap.chrome.Driven } {
     let own: Vec<SourceFile> = []
     for file in files { own.push(file.clone()) }
     let sweep = Sweep { state: state.clone(), is_layer: is_in(state, ["dialog", "menu", "tip", "toast"]), files: own, found: Swept { seen: Map.new() } }
@@ -71,7 +71,7 @@ fn sweep_state(site: Site, name: str, files: [SourceFile], state: str, opener: s
     found
 }
 
-fn Sweep.visit(mut sweep: Sweep, site: Site, name: str, opener: str) needs { veintap.chrome.Driven, std.sys.TlsRoots } fails { veintap.chrome.Failed } {
+fn Sweep.visit(mut sweep: Sweep, site: Site, name: str, opener: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
     let sample = site.open(name, 1.0)?
     let done = try sweep.screens(mut sample, opener)
     let errors = sample.errors()

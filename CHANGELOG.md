@@ -6,6 +6,12 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Security
+
+- The repository's tools start every program with a list of arguments. Two of them used a shell.
+- The browser tests no longer bring in Blood's TLS, which nobody has audited.
+- [SECURITY.md](SECURITY.md) says what a scanner finds here, and why it is there.
+
 ## [0.5.0] - 2026-12-31
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.5.0)
