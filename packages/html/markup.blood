@@ -60,13 +60,13 @@ priv struct Open {
     mark: u64 = veintap.index.NONE
 }
 
-/// After a mistake that the library's compiler reports, the rest of the text has no marks. `space` is the namespace of a
+/// After a mistake that the library's compiler reports, the rest of the text has no marks. `folder` is the namespace of a
 /// file that doesn't name one.
-fn read_markup(text: str, space: str, is_lyn: bool) -> Markup {
+fn read_markup(text: str, folder: str, is_lyn: bool) -> Markup {
     let bytes: [u8] = text
     let found = Markup {}
     let open: Vec<Open> = [Open { part: .Code }]
-    let space = space.clone()
+    let space = folder.clone()
     let owner = space.clone()
     let i: u64 = 0
     while i < bytes.len() && !open.is_empty() {

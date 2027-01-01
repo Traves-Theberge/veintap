@@ -65,7 +65,7 @@ Or download it ready-made from the [latest release](https://github.com/Traves-Th
 
 ### A website
 
-For pages made with blood-web, blood-clot or [VeinJs](docs/guide.md#a-veinjs-app), or plain `.html` pages.
+For pages made with blood-web, blood-clot, [VeinJs](docs/guide.md#a-veinjs-app) or [Lyn](docs/guide.md#a-lyn-app), or plain `.html` pages.
 
 **1. Make a development copy.** This writes `my-site-dev` beside your site. It has the picker on its pages. Your own source never changes. Run this again after each edit.
 
@@ -109,7 +109,7 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 | Libraries | Draw | Status |
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web), [blood-clot](https://github.com/ChandlerBaskins/blood-clot), [VeinJs](https://github.com/tsiresymila1/vein) | Web pages | **Works** |
-| [Oxy](https://github.com/mysbryce/oxy)'s web pages | Web pages | Tested |
+| [Oxy](https://github.com/mysbryce/oxy)'s web pages, [Lyn](https://github.com/lynjsx/lyn-blood) | Web pages | Tested |
 | `ui`, `ui.kit`, [SerumUI](https://github.com/rishabhx29/serumui), [PoraUI](https://github.com/Porabuild/PoraUI), [BloodlineUI](https://github.com/boomytc/BloodlineUI), [bloodmagic](https://github.com/voidfab/bloodmagic), [Hemocharts](https://github.com/fcaravaca/hemocharts), [Harmo](https://github.com/windrunner21/harmo-blood), [Blood Material](https://github.com/sargunv/blood-material), [Dracula](https://github.com/sinhong2011/dracula), [Bloody UI](https://github.com/hackrlabsinc/bloody-ui), [Vein by cosmospan](https://github.com/cosmospan/vein) | Canvas and native windows | **Works** |
 | [bloodcn](https://github.com/dazacode/bloodcn), [TOTEMui](https://github.com/neiii/blood-totem), [Pulse](https://github.com/Ash20pk/pulse-blood), [Plasma](https://github.com/zomlit/plasma-ui), [nako-ui](https://github.com/QuillDev/nako-ui) with [Nako Native](https://github.com/QuillDev/nako-native)'s papers, [Vein UI by pyro-swift](https://github.com/pyro-swift/vein-ui) | Canvas and native windows | Tested |
 | [ZrowUI](https://github.com/StringNick/zrowui) | Its own engine | Tested |
@@ -121,7 +121,7 @@ To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then
 | [blood-native](https://github.com/erkamyaman/blood-native), [rubro](https://github.com/caionunespn/rubro), [ichor](https://github.com/pc-style/ichor), [bloodcell](https://github.com/sureshkrishnan-ai/bloodcell), [Vein by atresnjo](https://github.com/atresnjo/vein) | Phones and native views | In progress |
 
 - **Works**: you can use it today.
-- **Tested**: it passes our tests, but something is still missing. bloodcn, TOTEMui and Pulse need an update for newer Blood that their authors haven't merged yet. nako-ui and Vein UI bring their own `ui`, which `veintap dev` can't set up yet. [ZrowUI](packages/native-zrowui/README.md) works in apps that start with `run_of` or have a frame loop of their own, [HemoUI](packages/native-hemoui/README.md) in the browser, and [Mayil](packages/native-mayil/README.md) in your own loop. [Spectrin](packages/native-spectrin/README.md) was only tried without a window, and [Flodd](packages/native-flodd/README.md) without one and in the browser. You add these five by hand. [Serum](packages/native-serum/README.md) works on its web page, which `veintap dev` sets up, and not in its native windows.
+- **Tested**: it passes our tests, but something is still missing. bloodcn, TOTEMui, Pulse and Lyn need an update for newer Blood that their authors haven't merged yet. nako-ui and Vein UI bring their own `ui`, which `veintap dev` can't set up yet. [ZrowUI](packages/native-zrowui/README.md) works in apps that start with `run_of` or have a frame loop of their own, [HemoUI](packages/native-hemoui/README.md) in the browser, and [Mayil](packages/native-mayil/README.md) in your own loop. [Spectrin](packages/native-spectrin/README.md) was only tried without a window, and [Flodd](packages/native-flodd/README.md) without one and in the browser. You add these five by hand. [Serum](packages/native-serum/README.md) works on its web page, which `veintap dev` sets up, and not in its native windows.
 
 Picking in `ui` apps is tested in Chrome, in windows without a screen, and in a window on a screen of Linux (X11 and Wayland), macOS and Windows. [Fifteen sample apps](examples/README.md) show it, one for each library.
 

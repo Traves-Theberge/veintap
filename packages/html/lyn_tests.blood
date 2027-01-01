@@ -77,7 +77,7 @@ test "a Lyn page that is cut at any byte keeps its text and its lines" {
     let bytes: [u8] = WHOLE
     for end in 0..=bytes.len() {
         // Half of a letter is no text, and the command refuses such a file.
-        let text = std.text.from_utf8(bytes[0..end].to_vec()) catch { _ => continue }
+        let text = std.text.from_utf8(bytes[0..end].to_vec()) catch { std.Malformed { .. } => continue }
         let copy = instrument_markup(PAGE, text)
         let found = marks_in(copy)
         if found.len() > marks.len() || found != marks[0..found.len()].to_vec() { std.test.assert_eq("the marks up to byte $end", std.text.join(found, "\n"), std.text.join(marks, "\n")) }
