@@ -5,8 +5,6 @@ on:
   workflow_dispatch:
   pull_request:
     paths: [packages/native-bloodkit/**, packages/native-core/**, packages/index/**, packages/term/**, tests/screen/mac/**, tools/bloodkit.blood, .github/workflows/bloodkit-mac.yml]
-  push:
-    branches: [bloodkit]
 permissions:
   contents: read
 jobs:
