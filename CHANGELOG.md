@@ -9,8 +9,13 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 ### Added
 
 - Apps with [nako-ui](https://github.com/QuillDev/nako-ui), which brings its own `ui`: `veintap dev` builds the picker with that `ui` and adds it to the windows of Nako Native. [How](docs/guide.md#an-app-with-nako-ui).
-- Apps with [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift: `veintap dev` adds the picker to its engine in the copy. You add a few lines to your own loop. [How](docs/guide.md#an-app-with-vein-ui).
+- Apps with [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift: `veintap dev` adds the picker to its engine in the copy, and to the windows of `LinuxSession`, `MacSession` and `WinSession`. A loop of your own needs one line. [How](docs/guide.md#an-app-with-vein-ui).
+- A line of your source that starts with `// veintap: ` is code in the copy that `veintap dev` makes, and a comment in your app.
 - When an app's own `ui` lacks what the picker needs, `veintap dev` says what, and writes nothing.
+
+### Fixed
+
+- A copy no longer names batches of tests in its `package.blood`. The copy has no tests, and Blood refused to build or check such a package.
 
 ## [0.6.0] - 2027-01-01
 

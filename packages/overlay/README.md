@@ -19,7 +19,7 @@ The [guide](../../docs/guide.md#apps-made-with-ui) has the steps and the options
 - `veintap.setup.grab()` is the picker of a window, and `veintap.setup.browser_grab()` that of a browser surface.
 - Your app's package already depends on `veintap.setup` and `veintap.overlay`.
 
-The next `veintap dev` writes your files again, so keep the lines that you add.
+The next `veintap dev` writes your files again. To keep a line that you add, put it in your own source after `// veintap: `: it is a comment there, and code in the copy.
 
 ## By hand, in a window
 

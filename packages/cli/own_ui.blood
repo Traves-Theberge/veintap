@@ -12,7 +12,12 @@ struct OwnUi {
     runner: Vec<Change> = []
     /// The same for an engine around `ui`: that of Vein UI.
     engine: Vec<Change> = []
+    /// What can open a window for that engine, in the library's own packages.
+    hosts: Vec<OwnHost> = []
 }
+
+/// A session of Vein UI that has the picker: the folder of its package, and its name.
+struct OwnHost { folder: str, name: str }
 
 /// A package of the app: its folder and its name.
 priv struct Member { folder: str, name: str }
@@ -43,6 +48,8 @@ fn own_ui(root: str, files: [str]) -> Option<OwnUi> needs { std.sys.Fs } fails {
         // A package can have this name and be something else.
         if !ui.has("struct View<") { continue }
         let engine = fitted_engine(root, files, members)?
+        let hosts: Vec<OwnHost> = []
+        if engine.len() > 0 { hosts = fit_hosts(root, files, members, mut engine)? }
         let opens = engine.len() > 0
         for file in files {
             if opens || !file.ends_with(".blood") || is_manifest(file) || !is_in(members, file, files) { continue }
@@ -53,7 +60,7 @@ fn own_ui(root: str, files: [str]) -> Option<OwnUi> needs { std.sys.Fs } fails {
         if missing.len() > 0 { fail Failed { message: "the app's own ui, in $folder, has no ${std.text.join(missing, ", ")}, so the picker can't be fitted to it: use --no-picker for a copy without it" } }
         let library: Option<str> = .None
         for other in homes { if library is .None && other != home && below(other, folder) is .Some(_) && below(home, other) is .Some(_) { library = .Some(other.clone()) } }
-        return .Some(OwnUi { home: home.clone(), library: library.clone(), ui, runner: fitted_runner(root, files, members)?, engine, members: [one.folder.clone() for one in members if !is_of_ui(one.name) && !is_below(library, one.folder)] })
+        return .Some(OwnUi { home: home.clone(), library: library.clone(), ui, runner: fitted_runner(root, files, members)?, engine, hosts, members: [one.folder.clone() for one in members if !is_of_ui(one.name) && !is_below(library, one.folder)] })
     }
     .None
 }
@@ -88,7 +95,7 @@ fn OwnUi.library_name(own: OwnUi, root: str, file: str, files: [str]) -> Option<
     let folder = package_of(file, files) ?? return if is_inside { .Some("") } else { .None }
     let name = package_name(read_source(std.path.join(root, std.path.join(folder, "package.blood")))?)
     // An engine draws what the app tells it to, and has no line to name.
-    if name == veintap.fit.ENGINE { return .Some("") }
+    if name == veintap.fit.ENGINE || veintap.fit.host_of(name) is .Some(_) { return .Some("") }
     if !is_inside && !is_of_ui(name) { return .None }
     let inside = below(folder, file) ?? ""
     if name == "ui" && !inside.starts_with("kit/") { .Some("") } else { .Some("$name/$inside") }
@@ -104,7 +111,7 @@ priv fn fitted_runner(root: str, files: [str], members: [Member]) -> Vec<Change>
         if !veintap.fit.is_runner(text) { continue }
         let fitted = veintap.fit.fit_runner(text) ?? return []
         let manifest = std.path.join(members[at].folder, "package.blood")
-        return [Change { file: file.clone(), text: fitted }, Change { file: manifest.clone(), text: with_deps(read_source(std.path.join(root, manifest))?, false) }]
+        return [Change { file: file.clone(), text: fitted }, Change { file: manifest.clone(), text: with_deps(without_tests(read_source(std.path.join(root, manifest))?), false) }]
     }
     []
 }
@@ -121,11 +128,27 @@ priv fn fitted_engine(root: str, files: [str], members: [Member]) -> Vec<Change>
         let manifest = std.path.join(folder, "package.blood")
         let added = std.path.join(folder, "veintap.blood")
         check_free(files, added)?
-        if veintap.fit.fit_engine(text) is .Some(fitted) && veintap.fit.engine_deps(read_source(std.path.join(root, manifest))?, ["veintap.setup"]) is .Some(deps) {
+        if veintap.fit.fit_engine(text) is .Some(fitted) && veintap.fit.engine_deps(without_tests(read_source(std.path.join(root, manifest))?), ["veintap.setup"]) is .Some(deps) {
             return [Change { file: file.clone(), text: fitted }, Change { file: manifest, text: deps }, Change { file: added, text: veintap.fit.engine_file("veintap.setup.grab()") }]
         }
     }
     fail Failed { message: "the engine in $folder isn't as Veintap knows it, from commit ${veintap.fit.ENGINE_COMMIT} of Vein UI, so the picker can't be added to it: use --no-picker for a copy without it" }
+}
+
+/// Adds to `changes` the sessions with the picker in them.
+priv fn fit_hosts(root: str, files: [str], members: [Member], mut changes: Vec<Change>) -> Vec<OwnHost> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let out: Vec<OwnHost> = []
+    for member in members {
+        let host = veintap.fit.host_of(member.name) ?? continue
+        let is_fitted = false
+        for file in files {
+            if !file.ends_with(".blood") || is_manifest(file) || below(member.folder, file) is .None { continue }
+            if host.fit(read_source(std.path.join(root, file))?) is .Some(fitted) { changes.push(Change { file: file.clone(), text: fitted }); is_fitted = true }
+        }
+        if !is_fitted { fail Failed { message: "${host.name} in ${member.folder} isn't as Veintap knows it, from commit ${veintap.fit.ENGINE_COMMIT} of Vein UI, so the picker can't be added to it: use --no-picker for a copy without it" } }
+        out.push(OwnHost { folder: member.folder.clone(), name: host.name.clone() })
+    }
+    out
 }
 
 priv fn folder_of(file: str) -> str {

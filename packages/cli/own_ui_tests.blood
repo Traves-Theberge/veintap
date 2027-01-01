@@ -137,6 +137,11 @@ test "a package named ui that isn't one, or that no workspace has, changes nothi
     }
 }
 
+test "a copy's package names no tests, because the copy has none" {
+    std.test.assert_eq("lines", without_tests("Package {\n    batches: [\n        Batch { name: \"ui\", include: [\"a/*.blood\"], exclude: [\"a/*_tests.blood\"] }\n        Batch { name: \"tests\", include: [\"a/*_tests.blood\"] }\n    ]\n}\n"), "Package {\n    batches: [\n        Batch { name: \"ui\", include: [\"a/*.blood\"] }\n        \n    ]\n}\n")
+    for kept in ["Package { batches: [Batch { include: [\"a_tests.blood\", \"b.blood\"] }] }", "Package { deps: [] }"] { std.test.assert_eq("kept", without_tests(kept), kept) }
+}
+
 test "members of a workspace" {
     for (pattern, folder, is_one) in [("kit/*", "kit/ui", true), ("kit/*", "kit/ui/a", false), ("kit/**", "kit/ui/a", true), ("**", "a", true), ("", "", true), ("", "a", false), ("a", "b", false), ("a/*/c", "a/b/c", true)] {
         std.test.assert_eq("$pattern $folder", is_member(pattern, folder), is_one)
@@ -158,6 +163,7 @@ const IDENTITY: str = """
         }
     }
     pub fn Tree.wants_frame_now(t: Tree) -> bool { t.model.environment.visible && (t.pending_backing is .None) && t.scene.wants_frame_now() }
+    pub fn Tree.next_deadline_ns(t: Tree) -> Option<u64> { if t.model.environment.visible && (t.pending_backing is .None) { t.scene.next_deadline_ns() } else { .None } }
     pub fn Tree.step_frame<S>(mut t: Tree) -> ui.engine.FrameKind {
         let kind = t.scene.step_with(t.model, mut shell, text, draw_model)
         kind
@@ -182,14 +188,79 @@ test "an app with Vein UI gets the picker in its engine, and hears what is left 
         put_engine_app(IDENTITY)?
         assert run(["dev", "/ws"]) == 0
         let text = said()?
-        std.test.assert_eq("said: $text", text.contains("Added the picker to each Tree of Vein UI's engine, in engine/identity.blood.") && text.contains("tree.hear(event)") && !text.contains("turn_with"), true)
+        std.test.assert_eq("said: $text", text.contains("Added the picker to each Tree of Vein UI's engine, in engine/identity.blood.") && text.contains("app/app.blood runs its window in a loop of its own") && text.contains("// veintap: count = tree.hear_all(window, mut events, count)") && !text.contains("turn_with"), true)
         let engine = read("/ws-dev/engine/identity.blood")?
         std.test.assert_eq("lines", engine.split("\n").len(), IDENTITY.split("\n").len())
         assert engine.contains("t.step_with_veintap(mut shell, text)")
-        assert read("/ws-dev/engine/veintap.blood")?.contains("let grab = veintap.setup.grab()")
+        assert read("/ws-dev/engine/veintap.blood")?.contains("fn first_hook() -> veintap.overlay.Hook { hook_of(veintap.setup.grab()) }")
         assert read("/ws-dev/engine/package.blood")?.contains("Dep { name: \"veintap.setup\" }")
         assert read("/ws-dev/workspace.blood")?.contains("\"veintap/overlay\"")
+        // The app's loop keeps no line yet, so only its engine has changed.
+        assert read("/ws-dev/app/app.blood")? == read("/ws/app/app.blood")?
         assert read("/ws/engine/identity.blood")? == IDENTITY
+    }
+}
+
+const SESSION: str = """
+    namespace vein_host_linux
+
+    fn LinuxSession.open() { let w = ui.Window.open(1.0, 1.0, "", .Dark, .Standard {}) }
+    pub fn LinuxSession.poll_events(mut s: LinuxSession, wait_ms: u64, mut ev: [ui.engine.HostEvent]) -> u64 needs { ui.WindowHost } {
+        s.window.poll(wait_ms, mut ev)
+    }
+
+    """
+
+fn put_session_app(session: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put_engine_app(IDENTITY)?
+    put("/ws/workspace.blood", "Workspace {\n    members: [\"app\", \"engine\", \"host_linux\", \"pkg/ui\"]\n}\n")?
+    put("/ws/app/app.blood", "namespace example\nfn open() { let s = vein_host_linux.LinuxSession.open() }\n")?
+    put("/ws/host_linux/package.blood", "Package {\n    name: \"vein_host_linux\"\n    deps: [Dep { name: \"vein_ui_engine\" }]\n}\n")?
+    put("/ws/host_linux/session.blood", session)?
+}
+
+test "Vein UI's own windows get the picker without a line of the app" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        put_session_app(SESSION)?
+        assert run(["dev", "/ws"]) == 0
+        let text = said()?
+        std.test.assert_eq("said: $text", text.contains("Added it to the windows of LinuxSession.") && !text.contains("loop of its own"), true)
+        let session = read("/ws-dev/host_linux/session.blood")?
+        std.test.assert_eq("session: $session", session.contains("s.tree.hear_all(s.window, mut ev, count)"), true)
+        std.test.assert_eq("lines", session.split("\n").len(), SESSION.split("\n").len())
+        assert read("/ws-dev/app/app.blood")? == read("/ws/app/app.blood")?
+        assert read("/ws-dev/app/package.blood")? == read("/ws/app/package.blood")?
+        assert !read("/ws-dev/veintap/setup/setup.blood")?.contains("host_linux")
+        assert read("/ws/host_linux/session.blood")? == SESSION
+    }
+}
+
+test "a session that Veintap doesn't know stops the command before it writes" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        put_session_app(SESSION.replace("s.window.poll(wait_ms", "s.window.poll_all(wait_ms"))?
+        assert run(["dev", "/ws"]) == 1
+        let text = said()?
+        std.test.assert_eq("said: $text", text.contains("LinuxSession in host_linux isn't as Veintap knows it") && text.contains("--no-picker"), true)
+        assert !std.sys.Fs.exists("/ws-dev")?
+        assert run(["dev", "/ws", "--no-picker"]) == 0
+        assert !read("/ws-dev/host_linux/session.blood")?.contains("veintap")
+    }
+}
+
+test "a loop keeps its line as a comment, and the copy has it as code each time" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        put_engine_app(IDENTITY)?
+        let app = "namespace example\nfn open() { let w = ui.Window.open(1.0, 1.0, \"\", .Dark, .Standard {}) }\nfn turn() {\n    let count = w.poll(16, mut events)\n    // veintap: count = tree.hear_all(w, mut events, count)\n}\n"
+        put("/ws/app/app.blood", app)?
+        for _ in 0..2 {
+            assert run(["dev", "/ws"]) == 0
+            let text = said()?
+            std.test.assert_eq("said: $text", text.contains("Took the lines that app/app.blood keeps for this copy.") && !text.contains("loop of its own"), true)
+            assert read("/ws-dev/app/app.blood")? == app.replace("// veintap: ", "")
+        }
+        assert read("/ws/app/app.blood")? == app
+        assert run(["dev", "/ws", "--no-picker"]) == 0
+        assert read("/ws-dev/app/app.blood")? == app
     }
 }
 
