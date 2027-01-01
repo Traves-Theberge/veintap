@@ -152,14 +152,12 @@ fn after_edit(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.
     h.is("window.isSame", "true")?
 }
 
-/// Writes two lines before `file` of the app, and makes its copy again.
-fn edited(sites: Sites, file: str) needs { std.sys.Fs, std.sys.Process } fails { veintap.chrome.Failed } {
+/// Writes two lines before `file` of the app. `veintap start` makes its copy again.
+fn edited(sites: Sites, file: str) needs { std.sys.Fs } fails { veintap.chrome.Failed } {
     let path = std.path.join(sites.folder, "app/$file")
     try {
         let text = std.sys.Fs.read_text(path)?
         std.sys.Fs.write(path, std.bytes.of_str("// One line more.\n// And another.\n$text"))?
-        let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true }
-        let _ = std.sys.spawn_io(std.sys.argv_command([std.path.join(sites.folder, "local/bin/veintap"), "dev", std.path.join(sites.folder, "app")]), options)?.wait()?
     } catch {
         std.sys.IoError { path, kind } => fail bad("the edit failed: $path: ${kind.message()}")
         std.Malformed { .. } => fail bad("$path isn't text")

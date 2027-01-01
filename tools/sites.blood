@@ -145,7 +145,14 @@ fn veinjs_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sy
     // Fills the store of `vein dev`, so that its first page doesn't take long.
     for word in ["gen", "check"] { in_box(work, std.path.join(copy, "web"), ["vein", word.clone()])? }
 
-    try_own_server(root, work, std.path.join(copy, "web"), ["vein", "dev"], "veinjs")?
+    try_started(root, work, veintap, "cd web && vein dev", "veinjs")?
+}
+
+/// Runs the checks called `group` on the app in `work`, which `veintap start` shows with the library's own server. The checks only edit
+/// the app, and the page has to follow.
+fn try_started(root: str, work: str, veintap: str, keep: str, group: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    step([veintap.clone(), "init", "app", "--keep", keep.clone()], work)?
+    try_own_server(root, work, work, [veintap.clone(), "start", "app"], group)?
 }
 
 /// Runs the checks called `group` on the server of a library, which `command` starts at port 3000 in the sandbox, in a folder of `work`.
@@ -204,7 +211,7 @@ fn lyn_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.N
     }
     // Fills its store, so that the first page doesn't take long.
     in_box(work, work, [lynb.clone(), "check", "app-dev"])?
-    try_own_server(root, work, std.path.join(work, "app-dev"), [lynb, "serve", "--port", "3000"], "lyn")?
+    try_started(root, work, veintap, "\"$lynb\" serve --port 3000", "lyn")?
 }
 
 /// Fetches what the lock files of a workspace name into the sandbox's own cache, because the sandbox has no network.
