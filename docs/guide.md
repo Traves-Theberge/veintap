@@ -266,7 +266,7 @@ if !tree.hear(event) { /* give the event to the tree, as before */ }
 if tree.take_copy() is .Some(text) { let _ = window.clipboard_write(text) }
 ```
 
-- **The next `veintap dev`** writes your files again, so keep the lines that you add.
+- **The next `veintap dev`** writes your files again, without these lines. Add them again then.
 - **Vein UI's own sessions,** such as `LinuxSession` and `MacSession`, keep their tree to themselves, so these lines can't be added around them.
 - **A changed engine:** when the command doesn't find the places that it changes, it says so and writes nothing. It is made for commit `53584d2`.
 - **Not tried** in a real window of Vein UI.
