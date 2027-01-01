@@ -12,6 +12,8 @@ This is not the [Vein by jersco](https://github.com/jersco/vein), which has [tes
 - The innermost visible part under the pointer gets an outline and a label. Letting go copies the call with file, line and function, and the calls around it.
 - The arrow keys go around, into and beside the part, Return copies and Escape stops.
 - After a copy, "Copy what is around it" copies the part around.
+- On a Mac, hold Shift and click to choose several. Release Shift and move the pointer, or press Return, to copy them all. Another click on one drops it.
+- On a Mac, drag to copy all that the rectangle covers. Hold Shift to add it to what you chose. Inside one part, you get that part.
 - Sheets, overlays and scrolled lists. The outline follows a part that the app moves.
 - The app gets no touches or clicks while picking is on.
 
@@ -66,7 +68,7 @@ If you would rather use your app's package as it is, write only the sources: `./
 
 On 1 January 2027, with Vein `3fee6eb` and Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29. Vein is written for 0.0.26; on 0.0.25 it is a changed copy.
 
-**In a real app on macOS 15**, `vein-on-mac` passes, with a marked copy. A click on a text field copies the line of its `v.field`, and the app doesn't get the click. In an open sheet, Up and Return copy the line of its `v.sheet`.
+**In a real app on macOS 15**, `vein-on-mac` passes, with a marked copy. A click on a text field copies the line of its `v.field`, and the app doesn't get the click. In an open sheet, Up and Return copy the line of its `v.sheet`. Two clicks with Shift copy both lines, and a drag over two rows copies both.
 
 **In the test host on Linux**, all tests pass. They use the same shop without notes, and Vein's own gallery with them:
 
@@ -95,4 +97,4 @@ Without notes, 4,377 of the 5,245 parts lead to just that call. The others get s
 - A call gets no number if something has to be done about its failure and its arguments hold `?`, `return`, `break`, `continue` or `fail`. It leads to the part around. Nor does a method of the view that isn't in [the list](mark/mark.blood).
 - A file in which a bracket or a text isn't closed is left without numbers, and `marker` names it.
 - Views inside a text all stand in its corner in the test host, so their places are untested.
-- Dragging, picking several elements, comments and menus.
+- Comments and menus. On a phone, choosing several too.

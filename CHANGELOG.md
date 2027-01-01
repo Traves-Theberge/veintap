@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- In apps made with [Vein](https://github.com/atresnjo/vein), by atresnjo, on a Mac: Shift and a click choose several parts, and a drag copies what it covers.
+
 ## [0.7.0] - 2027-01-01
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.7.0)
