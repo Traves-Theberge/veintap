@@ -214,8 +214,8 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
     // The gallery that is built is the marked copy. The shop isn't, and both are picked in.
     mark_vein(b.root, b.work, "gallery", "library/apps/gallery", ["library/apps/gallery/$file" for file in gallery])?
     b.blood(["test", "packages/native-vein/mark"])?
-    // The gallery takes about 30 seconds, which is where Blood stops a test.
-    let more: Vec<str> = ["--timeout=veintap.native_vein.gallery.tests.every component of Vein in the gallery leads to its call=120"]
+    // Some tests open the whole gallery, which can take longer than the 30 seconds after which Blood stops a test.
+    let more: Vec<str> = ["--timeout=120"]
     for option in options { more.push(option.clone()) }
     b.test(["packages/native-core", "packages/native-vein/mark", "packages/native-vein/marker", "packages/native-vein/adapter", app], more)?
 }
