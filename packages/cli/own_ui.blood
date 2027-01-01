@@ -1,0 +1,185 @@
+/// An app that builds with a `ui` of its own, such as the one in nako-ui: a member of its workspace, in the place of Blood's.
+namespace veintap.cli
+
+struct OwnUi {
+    /// The folder of the workspace, and those of the packages in it.
+    home: str
+    members: Vec<str>
+    /// The folder of the library that brings `ui`, when that has a workspace of its own below the app's.
+    library: Option<str>
+    ui: veintap.fit.Ui
+    /// The library's `ui.app.Runner` and its package, with the picker in them.
+    runner: Vec<Change> = []
+}
+
+/// A package of the app: its folder and its name.
+priv struct Member { folder: str, name: str }
+
+/// Finds the app's own `ui` before anything is written. Fails when the picker can't be fitted to it.
+fn own_ui(root: str, files: [str]) -> Option<OwnUi> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let packages: Vec<Member> = []
+    let homes: Vec<str> = []
+    for file in files {
+        if file == "workspace.blood" || file.ends_with("/workspace.blood") { homes.push(folder_of(file)) }
+        if file == "package.blood" || file.ends_with("/package.blood") { packages.push(Member { folder: folder_of(file), name: package_name(read_source(std.path.join(root, file))?) }) }
+    }
+    if packages.find_index({ one => one.name == "ui" }) is .None { return .None }
+    // The workspace that is built is the outermost one.
+    homes.sort_by_key({ home => home.len() })
+    for home in homes.clone() {
+        let patterns = member_patterns(read_source(std.path.join(root, std.path.join(home, "workspace.blood")))?)
+        let members: Vec<Member> = []
+        for one in packages {
+            let inside = below(home, one.folder) ?? continue
+            if patterns.find_index({ pattern => is_member(pattern, inside) }) is .Some(_) { members.push(Member { folder: one.folder.clone(), name: one.name.clone() }) }
+        }
+        let at = members.find_index({ one => one.name == "ui" }) ?? continue
+        let folder = members[at].folder.clone()
+        let texts: Vec<str> = []
+        for file in files { if file.ends_with(".blood") && !is_manifest(file) && below(folder, file) is .Some(_) { texts.push(read_source(std.path.join(root, file))?) } }
+        let ui = veintap.fit.Ui.of(texts)
+        // A package can have this name and be something else.
+        if !ui.has("struct View<") { continue }
+        let opens = false
+        for file in files {
+            if opens || !file.ends_with(".blood") || is_manifest(file) || !is_in(members, file, files) { continue }
+            opens = !(change_ui(read_source(std.path.join(root, file))?, false).reach is .None)
+        }
+        if !opens { return .None }
+        let missing = ui.missing()
+        if missing.len() > 0 { fail Failed { message: "the app's own ui, in $folder, has no ${std.text.join(missing, ", ")}, so the picker can't be fitted to it: use --no-picker for a copy without it" } }
+        let library: Option<str> = .None
+        for other in homes { if library is .None && other != home && below(other, folder) is .Some(_) && below(home, other) is .Some(_) { library = .Some(other.clone()) } }
+        return .Some(OwnUi { home: home.clone(), library: library.clone(), ui, runner: fitted_runner(root, files, members)?, members: [one.folder.clone() for one in members if !is_of_ui(one.name) && !is_below(library, one.folder)] })
+    }
+    .None
+}
+
+priv fn is_below(library: Option<str>, folder: str) -> bool { if library is .Some(outer) { below(outer, folder) is .Some(_) } else { false } }
+
+/// The library's own packages open no window of the app.
+priv fn is_of_ui(name: str) -> bool { name == "ui" || name.starts_with("ui.") }
+
+priv fn is_in(members: [Member], file: str, files: [str]) -> bool {
+    let folder = package_of(file, files) ?? return false
+    members.find_index({ one => one.folder == folder && !is_of_ui(one.name) }) is .Some(_)
+}
+
+fn OwnUi.holds(own: OwnUi, file: str, files: [str]) -> bool {
+    let folder = package_of(file, files) ?? return false
+    own.members.contains(folder)
+}
+
+/// The pages that need no picker of their own: those on whose canvas the library draws, and those of the library.
+fn OwnUi.drawn_pages(own: OwnUi, target: str, files: [str]) -> Vec<str> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let out: Vec<str> = []
+    for file in files { if veintap.html.is_html(file) && (is_below(own.library, file) || read_source(std.path.join(target, file))?.contains("<canvas")) { out.push(file.clone()) } }
+    out
+}
+
+/// What a copy calls a file of the library that brings `ui`: its package, and the path in there. It is empty for a file that says
+/// nothing, as of `ui` itself only the ready-made parts do. `.None` for the app's own.
+fn OwnUi.library_name(own: OwnUi, root: str, file: str, files: [str]) -> Option<str> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let library = own.library ?? return .None
+    if below(library, file) is .None { return .None }
+    let folder = package_of(file, files) ?? return .Some("")
+    let name = package_name(read_source(std.path.join(root, std.path.join(folder, "package.blood")))?)
+    let inside = below(folder, file) ?? ""
+    if name == "ui" && !inside.starts_with("kit/") { .Some("") } else { .Some("$name/$inside") }
+}
+
+priv fn package_of(file: str, files: [str]) -> Option<str> { folder_with("package.blood", file, [one.clone() for one in files]) }
+
+priv fn fitted_runner(root: str, files: [str], members: [Member]) -> Vec<Change> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let at = members.find_index({ one => one.name == "ui.app" }) ?? return []
+    for file in files {
+        if !file.ends_with(".blood") || is_manifest(file) || below(members[at].folder, file) is .None { continue }
+        let text = read_source(std.path.join(root, file))?
+        if !veintap.fit.is_runner(text) { continue }
+        let fitted = veintap.fit.fit_runner(text) ?? return []
+        let manifest = std.path.join(members[at].folder, "package.blood")
+        return [Change { file: file.clone(), text: fitted }, Change { file: manifest.clone(), text: with_deps(read_source(std.path.join(root, manifest))?, false) }]
+    }
+    []
+}
+
+priv fn folder_of(file: str) -> str {
+    let folder = std.path.parent(file) ?? ""
+    if folder == "." { "" } else { folder }
+}
+
+/// The path of `path` from `folder`, when it is in there. "" is the folder itself.
+priv fn below(folder: str, path: str) -> Option<str> {
+    if folder.is_empty() { return .Some(path.clone()) }
+    if path == folder { return .Some("") }
+    if path.starts_with("$folder/") { .Some(path[folder.len() + 1..path.len()].clone()) } else { .None }
+}
+
+priv fn package_name(manifest: str) -> str {
+    let tokens = veintap.index.lex(manifest)
+    let open = first_brace(tokens) ?? return ""
+    let at = field_value(manifest, tokens, veintap.index.pair_brackets(tokens), "name", open) ?? return ""
+    veintap.index.plain_text(word(manifest, tokens, at)) ?? ""
+}
+
+priv fn member_patterns(settings: str) -> Vec<str> {
+    let tokens = veintap.index.lex(settings)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<str> = []
+    let open = first_brace(tokens) ?? return out
+    let list = field_value(settings, tokens, pairs, "members", open) ?? return out
+    for at in list + 1..tokens.len() {
+        if at >= pairs[list] { break }
+        if veintap.index.plain_text(word(settings, tokens, at)) is .Some(pattern) { out.push(if pattern == "." { "" } else { std.path.trim_dir_in(.Posix, pattern) }) }
+    }
+    out
+}
+
+/// `*` stands for one folder, and `**` for any number of them.
+fn is_member(pattern: str, folder: str) -> bool {
+    let wanted = [part.clone() for part in pattern.split("/") if !part.is_empty()]
+    let given = [part.clone() for part in folder.split("/") if !part.is_empty()]
+    does_match(wanted, given)
+}
+
+priv fn does_match(wanted: [str], given: [str]) -> bool {
+    if wanted.len() == 0 { return given.len() == 0 }
+    if wanted[0] == "**" {
+        for from in 0..given.len() + 1 { if does_match(wanted[1..wanted.len()], given[from..given.len()]) { return true } }
+        return false
+    }
+    given.len() > 0 && (wanted[0] == "*" || wanted[0] == given[0]) && does_match(wanted[1..wanted.len()], given[1..given.len()])
+}
+
+/// A page can tell its app about keys and the pointer through a `nako_event` of its own, besides the events that the runner gets. While
+/// the picker is in use, the app hears none of those.
+fn guard_events(text: str) -> Option<str> {
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let held: Option<(str, str)> = .None
+    for i in 2..tokens.len() {
+        if tokens[i - 1].mark != ':' || !is_path(text, tokens, i, "ui", "app") || !is_path(text, tokens, i + 2, "app", "Runner") { continue }
+        let open = holder(text, tokens, pairs, i) ?? continue
+        held = .Some((word(text, tokens, open - 1), word(text, tokens, i - 2)))
+    }
+    let (state, runner) = held?
+    for i in 0..tokens.len() {
+        if word(text, tokens, i) != "\"nako_event\"" { continue }
+        let at = i
+        while at < tokens.len() && word(text, tokens, at) != "fn" { at += 1 }
+        while at < tokens.len() && tokens[at].mark != '(' { at += 1 }
+        if at + 4 >= tokens.len() || pairs[at] >= tokens.len() { return .None }
+        let handle = word(text, tokens, at + 1)
+        let second = at + 1
+        while second < pairs[at] && tokens[second].mark != ',' { second += 1 }
+        let kind = word(text, tokens, second + 1)
+        let body = pairs[at]
+        while body < tokens.len() && tokens[body].mark != '{' { body += 1 }
+        if body >= tokens.len() || !text.contains("with_box_mut<$state") && !text.contains("box_take<$state>") { return .None }
+        let hi = tokens[body].hi
+        // Keys, the wheel, the pointer and the copy, and fingers: the numbers of `nako.web`. The rest is the page's size and theme.
+        let guard = " if ($kind <= 6u32 || $kind == 15u32 || ($kind >= 47u32 && $kind <= 49u32)) && std.hot.with_box_mut<$state, bool>($handle, { mut veintap_page => veintap_page.$runner.veintap_takes_input() }) { return 0u32 };"
+        return .Some(splice(text, [Splice { lo: hi, hi, text: guard }]))
+    }
+    .None
+}

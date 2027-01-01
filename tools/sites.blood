@@ -18,7 +18,8 @@ fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, s
         "zrowui" => zrowui_site(root)?
         "mayil" => mayil_site(root)?
         "serum" => serum_site(root)?
-        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview, veinjs, lyn, zrowui, mayil or serum" }
+        "nako" => nako_site(root)?
+        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview, veinjs, lyn, zrowui, mayil, serum or nako" }
     }
 }
 
@@ -210,7 +211,7 @@ fn downloaded(work: str, folder: str) needs { std.sys.Process } fails { Stopped,
     for word in ["lock", "fetch"] { step(["env", "XDG_CACHE_HOME=$work/cache", "blood", "pkg", word.clone()], folder)? }
 }
 
-/// Runs a command of VeinJs in the sandbox, in a folder of `work`.
+/// Runs a command of a library in the sandbox, in a folder of `work`.
 fn in_box(work: str, folder: str, command: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     std.sys.Fs.make_dir_all(std.path.join(work, "tools"))?
     let words: Vec<str> = ["env", "-C", folder.clone(), "PATH=$work/tools:${box_path()?}"]

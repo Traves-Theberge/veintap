@@ -4,6 +4,13 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 0.1.0 is the first release. What came before it is grouped by the day it reached `main`.
 
+## [Unreleased] after 0.6.0
+
+### Added
+
+- Apps with [nako-ui](https://github.com/QuillDev/nako-ui), which brings its own `ui`: `veintap dev` builds the picker with that `ui` and adds it to the windows of Nako Native. [How](docs/guide.md#an-app-with-nako-ui).
+- When an app's own `ui` lacks what the picker needs, `veintap dev` says what, and writes nothing.
+
 ## [Unreleased]
 
 ### Added

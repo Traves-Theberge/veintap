@@ -1,0 +1,46 @@
+/// Does by hand what a runner does with a window.
+namespace veintap.overlay_hook_tests
+
+@derive(Copy)
+enum Msg { Later }
+
+fn draw(mut v: ui.View<Msg>) { v.button("add", "Add", .Later) }
+
+fn hook(options: veintap.overlay.Options) -> veintap.overlay.Hook { veintap.overlay.Hook.new(veintap.overlay.Grab.new(veintap.index.Index { sites: [] }, options)) }
+
+fn event(kind: u32, mods: u32, a: i32, ms: u64) -> ui.engine.HostEvent { ui.engine.HostEvent { kind, mods, a, b: 160, t_ns: ms * 1000000 } }
+
+fn frame(mut h: veintap.overlay.Hook, mut sh: ui.Window, mut w: ui.Scene<Msg>, ms: u64) needs { ui.WindowHost } {
+    h.before(mut w, ms * 1000000)
+    let _ = w.step_host_with_deferred(h, mut sh, { (h: veintap.overlay.Hook, mut v: ui.View<Msg>) -> () => draw(mut v); h.paint(mut v) })
+    h.after(sh, mut w)
+}
+
+test "a runner's window: the keys turn picking on, repeats don't count, and the app is held still" {
+    provide { ui.WindowHost } {
+        let h = hook(veintap.overlay.Options { toolbar: .Never })
+        let sh = ui.Window.headless(.Dark)
+        let w = ui.Scene.open<Msg>(64, 320.0, 200.0)
+        frame(mut h, mut sh, mut w, 1000)
+        assert h.hear(sh, mut w, event(ui.engine.EV_MOVE, 0, 160, 1000)) is .Some(_)
+        assert h.hear(sh, mut w, event(ui.engine.EV_KEY, 1, 99, 1000)) is .Some(_)
+        // The same key again, without a release, is a repeat even when the host doesn't say so.
+        assert h.hear(sh, mut w, event(ui.engine.EV_KEY, 1, 99, 1050)) is .None
+        assert !h.takes_input()
+        frame(mut h, mut sh, mut w, 1100)
+        assert h.takes_input()
+        assert h.hear(sh, mut w, event(ui.engine.EV_KEY, 1, 99, 1130)) is .None
+        assert h.grab.is_active()
+        assert h.hear(sh, mut w, event(ui.engine.EV_KEY_UP, 1, 99, 1140)) is .None
+        frame(mut h, mut sh, mut w, 1200)
+        assert h.deadline_ns(w) is .None
+        assert h.hear(sh, mut w, event(ui.engine.EV_DOWN, 0, 160, 1210)) is .None
+        assert h.hear(sh, mut w, event(ui.engine.EV_UP, 0, 160, 1220)) is .None
+        assert !h.grab.is_active()
+        // The next frame is wanted at once. After it, a headless window has no clipboard.
+        h.before(mut w, 1230000000)
+        assert h.wait_ms(1230000000, 500) == 0 || w.wants_frame()
+        frame(mut h, mut sh, mut w, 1230)
+        assert h.grab.message() == "Couldn't copy"
+    }
+}

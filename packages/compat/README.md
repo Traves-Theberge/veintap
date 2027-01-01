@@ -21,7 +21,7 @@ Libraries are pinned by revision with `caps: []`. Options of a library in [`tool
 
 - A library that is named there is tested as a changed copy. The changes are made in a throwaway checkout and are
   listed in `changes.diff` of the workspace. "Changed copy" below never means that the published library works.
-- `own_ui` builds Veintap against the library's own copy of `ui`. Where that copy is older, `tools/own_ui.blood` adapts a copy of Veintap to it.
+- `own_ui` builds Veintap against the library's own copy of `ui`. Where that copy is older, [`veintap.fit`](../../tools/fit) adapts a copy of Veintap to it, as it does for `veintap dev`.
 - `is_core` leaves the overlay out, where that copy can't run it, so only picking is tested.
 - `known.txt` has the tests that fail because of a known fault below. The kit passes when exactly those fail.
 - `is_boxed` builds and runs a library with C code of its own without network, session or home.

@@ -1,0 +1,15 @@
+# veintap.fit
+
+Some libraries bring their own copy of Blood's `ui`. This package fits the picker to that copy: it takes out what an older `ui` doesn't have, and puts the picker in the library's own window runner.
+
+`veintap dev` uses it, and so do the tests in `tools`, so both build the same picker.
+
+| Function | What it does |
+| --- | --- |
+| `Ui.of` | Takes the source files of a `ui` |
+| `Ui.missing` | Names what the picker needs and this `ui` lacks. When it is empty, the picker fits |
+| `Ui.fit` | Gives a file of `veintap.veintap` or `veintap.overlay` back as this `ui` needs it |
+| `own_deps` | Makes a `package.blood` take `ui` from its own workspace in place of Blood's |
+| `fit_runner` | Puts the picker in a library's `ui.app.Runner`. It gives nothing back for a runner that it doesn't know |
+
+It only changes text: it asks for no capabilities and has no dependencies. It is in `tools` because that is a workspace of its own, and Blood takes no member from outside a workspace.

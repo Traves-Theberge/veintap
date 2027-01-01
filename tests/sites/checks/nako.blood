@@ -1,0 +1,137 @@
+/// An app of Nako Native: its own example, which splits a bill. It draws on a canvas, and says what is where to screen readers.
+namespace checks
+
+const BILL: str = "bill/app.blood"
+const TITLE_AT: (i64, i64) = (60, 36)
+const TOTAL_AT: (i64, i64) = (100, 230)
+/// The toolbar's button, in the middle of the bottom edge.
+const TOOLBAR_AT: (i64, i64) = (440, 671)
+const REPEATS: u64 = 4
+const REPEAT_MS: i64 = 40
+
+/// What is there, what its copy starts with, and the call that it must name.
+struct Piece { at: (i64, i64), says: str, call: str }
+
+const PIECES: [Piece; 6] = [
+    Piece { at: TITLE_AT, says: "[<text \"Split a bill\">", call: "s.paper.write(page.next(24.0)" }
+    Piece { at: (80, 78), says: "[<field \"Bill\" value=\"84\">", call: "s.paper.number_field(page.next(36.0), nako.ui.NumberField { key: \"bill\"" }
+    Piece { at: (80, 126), says: "[<field \"Tip\" value=\"18\">", call: "s.paper.number_field(page.next(36.0), nako.ui.NumberField { key: \"tip\"" }
+    Piece { at: (60, 174), says: "[<button \"People: 2\" role=\"button\" selected>", call: "s.paper.segments(" }
+    Piece { at: (144, 174), says: "[<button \"People: 3\" role=\"button\">", call: "s.paper.segments(" }
+    Piece { at: TOTAL_AT, says: "[<text \"$$49.56 each\">", call: "s.paper.write(page.next(28.0)" }
+]
+
+fn nako(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+    if sites.opens_bill(mut h, "every part of the app leads to its call") { h.ends(try every_piece(sites, mut h)) }
+    if sites.opens_bill(mut h, "the app hears nothing while picking, and everything afterwards") { h.ends(try bill_is_still(mut h)) }
+    if sites.opens_bill(mut h, "keys that stay down pick nothing by themselves") { h.ends(try holds_long(mut h)) }
+    if sites.opens_bill(mut h, "the toolbar starts picking, and Escape ends it") { h.ends(try by_toolbar(mut h)) }
+}
+
+/// `Hand.begins` would wait for the web picker, which isn't in this page.
+fn Sites.opens_bill(sites: Sites, mut h: Hand, name: str) -> bool needs { veintap.chrome.Driven, std.sys.Stdio } {
+    h.origin = "http://nako.localhost${sites.port}"
+    h.done += 1
+    h.name = "nako: $name"
+    let opened = try open_bill(mut h)
+    if opened is .Err(problem) { h.ends(.Err(problem)); return false }
+    true
+}
+
+fn open_bill(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.page.fresh()?
+    h.page.look(veintap.chrome.Look { width: 900, height: 700 })?
+    h.page.start_with(HELPERS)?
+    h.page.go("${h.origin}/")?
+    h.wait("document.querySelector('button[aria-label=\"People: 2\"]')")?
+    h.is("String(document.querySelector('veintap-picker'))", "null")?
+}
+
+fn pressed(people: u64) -> str { "document.querySelector('button[aria-label=\"People: $people\"]').ariaPressed" }
+
+/// Holds the keys as a person does, whose keyboard repeats them.
+fn Hand.holds_keys(mut h: Hand, repeats: u64 = 0) needs { veintap.chrome.Driven, std.sys.Clock } fails { veintap.chrome.Failed } {
+    h.run("await navigator.clipboard.writeText('untouched')")?
+    h.page.key_down("Control")?
+    h.page.key_down("c")?
+    pause(HOLD_MS)
+    for _ in 0..repeats { h.page.key_down("c")?; pause(REPEAT_MS) }
+    h.page.key_up("c")?
+    h.page.key_up("Control")?
+    h.frame()?
+}
+
+fn Hand.new_copy(mut h: Hand) -> str needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.wait("navigator.clipboard.readText().then((text) => text !== 'untouched')")?
+    h.js("navigator.clipboard.readText()")?.replace("\r\n", "\n")
+}
+
+/// Turns picking on, and copies what is there.
+fn Hand.takes(mut h: Hand, at: (i64, i64)) -> str needs { veintap.chrome.Driven, std.sys.Clock } fails { veintap.chrome.Failed } {
+    h.page.move_to(at)?
+    h.holds_keys()?
+    h.page.click(at)?
+    h.new_copy()?
+}
+
+fn every_piece(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Clock, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let source = sites.source("nako", BILL, BILL)?
+    for piece in PIECES {
+        let copy = h.takes(piece.at)?
+        let wanted = "in example.App.compose (at ${source.place(piece.call)?})]"
+        if !first_line(copy).starts_with(piece.says) || !first_line(copy).ends_with(wanted) { fail bad("no ${piece.says} .. $wanted in $copy") }
+    }
+}
+
+fn bill_is_still(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Clock } fails { veintap.chrome.Failed } {
+    let _ = h.takes((144, 174))?
+    h.frame()?
+    h.is(pressed(2), "true")?
+    h.is(pressed(3), "false")?
+    h.page.click((144, 174))?
+    h.wait("${pressed(3)} === 'true'")?
+    let copy = h.takes(TOTAL_AT)?
+    if !copy.starts_with("[<text \"$$33.04 each\">") { fail bad("the total is not that of three people: $copy") }
+
+    // The page tells the app about Enter by itself, and the app then leaves the field.
+    let in_field = "document.activeElement.ariaLabel"
+    h.page.click((80, 78))?
+    h.wait("$in_field === 'Bill'")?
+    h.page.move_to(TITLE_AT)?
+    h.run("await navigator.clipboard.writeText('untouched')")?
+    h.page.click(TOOLBAR_AT)?
+    h.page.move_to(TITLE_AT)?
+    h.frame()?
+    h.page.press("Enter")?
+    h.frame()?
+    h.page.type_text("big")?
+    h.page.press("Enter")?
+    let note = h.new_copy()?
+    if !note.starts_with("big") || !note.contains("Split a bill") { fail bad("no comment in $note") }
+    h.frame()?
+    h.is(in_field, "Bill")?
+    h.is("document.activeElement.value", "84")?
+    h.page.press("Enter")?
+    h.wait("$in_field !== 'Bill'")?
+}
+
+fn holds_long(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Clock } fails { veintap.chrome.Failed } {
+    h.page.move_to(TITLE_AT)?
+    h.holds_keys(REPEATS)?
+    h.is("navigator.clipboard.readText()", "untouched")?
+    h.page.click(TITLE_AT)?
+    let copy = h.new_copy()?
+    if !copy.contains("Split a bill") { fail bad("the title is not in $copy") }
+}
+
+fn by_toolbar(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Clock } fails { veintap.chrome.Failed } {
+    h.run("await navigator.clipboard.writeText('untouched')")?
+    h.page.click(TOOLBAR_AT)?
+    h.page.move_to(TITLE_AT)?
+    h.frame()?
+    h.page.press("Escape")?
+    h.frame()?
+    h.page.click((144, 174))?
+    h.wait("${pressed(3)} === 'true'")?
+    h.is("navigator.clipboard.readText()", "untouched")?
+}

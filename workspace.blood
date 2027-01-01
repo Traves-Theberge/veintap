@@ -1,5 +1,5 @@
 Workspace {
-    members: ["packages/*"]
+    members: ["packages/*", "tools/fit"]
     toolchain: "0.0.29"
     // For `veintap serve`, which uses Blood's own web server.
     grants: [

@@ -8,7 +8,7 @@ An app hands [Vein UI](https://github.com/pyro-swift/vein-ui) a tree of nodes, a
    ./scripts/tools.sh add-vein-ui path/to/engine
    ```
 
-2. Add Veintap's packages `veintap`, `veintap.index` and `veintap.overlay` to that workspace. They have to be built against the same `ui` as the engine. `tools/own_ui.blood` shows how our tests do that.
+2. Add Veintap's packages `veintap`, `veintap.index` and `veintap.overlay` to that workspace. They have to be built against the same `ui` as the engine. [`veintap.fit`](../../../../tools/fit) does that for our tests.
 3. Hand the tree a picker once, with the index of your source:
 
    ```blood

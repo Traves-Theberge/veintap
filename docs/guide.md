@@ -220,13 +220,35 @@ The keys and the menu are those of the web picker. What you copy names your own 
 
 For that, Veintap reads the libraries in your `package.lock` from Blood's package cache. If it says that a source is missing, run `blood pkg lock` in your app, and then `veintap dev` again.
 
-**A library with its own copy of `ui`,** such as nako-ui, or an engine of its own around it, such as pyro-swift's Vein UI, can't be set up with this command yet. [Vein UI's addition](../packages/compat/vein_ui/embed/README.md) is made by hand.
+**A library with its own copy of `ui`,** such as nako-ui, works the same way. See [below](#an-app-with-nako-ui). If the picker can't be fitted to that `ui`, the command says what it lacks and writes nothing.
+
+**An engine of its own around `ui`,** such as pyro-swift's Vein UI, can't be set up with this command yet. [Vein UI's addition](../packages/compat/vein_ui/embed/README.md) is made by hand.
 
 **Libraries that draw with an engine of their own,** such as HemoUI, Mayil, Flodd and BloodKit, aren't set up by this command either. [The list](libraries.md) links the page that says how to add Veintap to each.
 
 **Windows opened with `ui.app.Runner`, and loops of your own,** are left as they are. The command prints what to call instead, and [veintap.overlay](../packages/overlay/README.md) shows how.
 
 The copy is a workspace, with the picker's packages in its `veintap` folder. Nothing is added to your own app.
+
+### An app with nako-ui
+
+[nako-ui](https://github.com/QuillDev/nako-ui) brings its own `ui`, and [Nako Native](https://github.com/QuillDev/nako-native) opens its windows. Your app has both as folders in its workspace, as Nako Native's README says. Give `veintap dev` the folder that holds your `workspace.blood`:
+
+```sh
+veintap dev my-app
+```
+
+```txt
+Copied 613 files to my-app-dev and marked the elements in 1 of them.
+Added the picker to the windows that bill/window.blood opens with ui.app.
+```
+
+Build the copy as you build your app. For the browser, that is Nako Native's `scripts/build-wasm.sh`, started in the copy.
+
+- **Blood:** Nako Native needs 0.0.27 or newer.
+- **What changes in the copy:** the picker is built with the library's `ui`, and goes into the library's own code that opens windows.
+- **Your keys:** in the browser, a `nako_event` of your app hears no keys and no pointer while you pick.
+- **A loop of your own** around `ui.Window` is left as it is, and the command prints what to call in it.
 
 ## Terminal apps
 

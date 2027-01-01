@@ -1,0 +1,32 @@
+namespace veintap.fit_tests
+
+test "fields of a newer `ui` are left out" {
+    std.test.assert_eq("a line", veintap.fit.without_fields("X {\n    a: 1\n    scale: s.of(1, (2)) * 2.0\n    anchor_x: 1.0,\n    b\n}"), "X {\n    a: 1,\n    b\n}")
+    std.test.assert_eq("inline", veintap.fit.without_fields("X { a, scale: 1.0, anchor_y: P { x: 1 }, b }"), "X { a, b }")
+    std.test.assert_eq("declared", veintap.fit.without_fields("struct X {\n    scale: f32\n}"), "struct X {\n    scale: f32\n}")
+    std.test.assert_eq("last", veintap.fit.without_fields("X { a, scale }"), "X { a }")
+}
+
+const SOURCE: str = "a.name_bytes()[1]\nif r is .Button | .RadioButton || b\n        .RadioButton => \"radio\"\n        .Image => \"image\"\n        .Surface { .. } => \"surface\"\nlet s = w.slab.shown.scale_at(node) + w.slab.shown.scale_y_at(host)\n(1.0 - item.scale) * item.scales\n|| s.vibrancy || s.frost > 0.0 || c || !(s.glass is ui.Glass.Flat)\n"
+
+test "an old `ui` gets a picker that does without" {
+    let old = veintap.fit.Ui.of(["namespace ui\npub enum Role {\n    Button\n    Image,\n}\npub enum GlassStyle { A }\npub enum Sizing {\n    Fit\n}\n"])
+    std.test.assert_eq("old", old.fit("veintap", "format.blood", SOURCE), "a.bytes[1]\nif r is .Button || b\n        .Image => \"image\"\n        .Surface { .. } => \"surface\", .Fit { .. } => \"fit\"\nlet s = 1.0 + 1.0\n(1.0 - 1.0) * item.scales\n|| c\n")
+    std.test.assert_eq("overlay", old.fit("overlay", "freeze.blood", "a\n    let _ = w.eph.stretch_finish_all(1)\nX { b, scale: 1.0 }\n"), "a\nX { b}\n")
+    assert old.fit("index", "scan.blood", SOURCE) == SOURCE
+    assert old.missing().len() == 6
+}
+
+test "a new `ui` gets the picker as it is" {
+    let new = veintap.fit.Ui.of(["pub enum Role {\n    RadioButton,\n    Image\n    Dialog\n    Heading\n}\npub enum Glass {\n    Flat\n}\nconst MARK_CLICK_LABEL: u8 = 1\npub struct Style {\n    vibrancy: bool\n    frost: f32\n}\nfn SemTree.name_bytes()\nfn Shown.scale_at()\nfn stretch_finish_all()\n"])
+    std.test.assert_eq("new", new.fit("veintap", "format.blood", SOURCE), SOURCE)
+}
+
+test "`ui` is taken from the workspace" {
+    std.test.assert_eq("deps", veintap.fit.own_deps("deps: [\n    Dep { name: \"ui\", source: .Blood, allow_ffi: true, allow_callbacks: [\"cb\"] }\n    Dep { name: \"ui.web\", source: .Blood, allow_ffi: true }\n    Dep { name: \"motion\", source: .Blood }\n]"), "deps: [\n    Dep { name: \"ui\", allow_ffi: true }\n    Dep { name: \"ui.web\", allow_ffi: true }\n    Dep { name: \"motion\", source: .Blood }\n]")
+}
+
+test "a runner that isn't known is left alone" {
+    assert veintap.fit.is_runner("pub struct Runner<WinId, Msg> {\n}\n")
+    assert veintap.fit.fit_runner("pub struct Runner<WinId, Msg> {\n}\n") is .None
+}
