@@ -1,0 +1,18 @@
+/// A loop of the app's own around a tree. It keeps one line for the copy that `veintap dev` makes.
+namespace desk
+
+fn show() needs { ui.WindowHost } {
+    let window = ui.Window.open(620.0, 400.0, "Desk", .Dark, .Standard {})
+    let tree = vein_ui_engine.Tree.open(512, 620.0, 400.0)
+    defer vein_ui_engine.Tree.close(move tree)
+    let events = [ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }; 32]
+    while window.is_open() {
+        let count = window.poll(16, mut events)
+        // veintap: count = tree.hear_all(window, mut events, count)
+        for i in 0..count {
+            if events[i].kind == ui.engine.EV_QUIT { window.close(); return }
+            if window.event_input(events[i], 0.0, 0.0) is .Some(input) { tree.input(input) }
+        }
+        let _ = tree.step_frame(mut window, ui.OutlineText {})
+    }
+}

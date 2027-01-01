@@ -1,0 +1,59 @@
+/// Vein UI's own sessions, for Linux, macOS and Windows, keep their window and their tree to themselves. Each polls in one place, and
+/// there the picker hears the events first.
+namespace veintap.fit
+
+/// What becomes of a host's poll: its package, how the function starts, and its lines with what they become. No line moves.
+pub struct Host { package: str, name: str, starts: str, lines: Vec<(str, str)> }
+
+const POLL: str = "    s.window.poll(wait_ms, mut ev)\n"
+const POLL_HEARD: str = "    let count = s.window.poll(s.tree.wait_for_veintap(wait_ms), mut ev); s.tree.hear_all(s.window, mut ev, count)\n"
+const WIN_POLL: str = "    ui.WinReceiptHost.input_poll(s.host_handle, wait_ms, mut ev)\n"
+// Its events carry more than those of `ui`.
+const WIN_POLL_HEARD: str = "    let count = ui.WinReceiptHost.input_poll(s.host_handle, s.tree.wait_for_veintap(wait_ms), mut ev); let kept = 0u64; for i in 0u64..count { if s.tree.hear_in(s.window, win_raw_event(ev[i])) is .Some(heard) { ev[kept] = ui.WinHostEvent { t_ns: heard.t_ns, ..ev[i] }; kept += 1u64 } }; s.tree.rest_in(s.window); kept\n"
+const WIN_NEEDS: str = "mut ev: [ui.WinHostEvent]) -> u64 needs { ui.WinReceiptHost } {"
+
+/// The host that has this package name.
+pub fn host_of(package: str) -> Option<Host> {
+    match package {
+        "vein_host_linux" => .Some(Host { package: package.clone(), name: "LinuxSession", starts: "pub fn LinuxSession.poll_events(", lines: [(POLL, POLL_HEARD)] })
+        "vein_host_mac" => .Some(Host { package: package.clone(), name: "MacSession", starts: "pub fn MacSession.poll_events(", lines: [(POLL, POLL_HEARD)] })
+        "vein_host_win" => .Some(Host { package: package.clone(), name: "WinSession", starts: "pub fn WinSession.poll_events(", lines: [(WIN_POLL, WIN_POLL_HEARD), (WIN_NEEDS, "mut ev: [ui.WinHostEvent]) -> u64 needs { ui.WindowHost, ui.WinReceiptHost } {")] })
+        _ => .None
+    }
+}
+
+/// The session's file, with the picker in its poll. `.None` when it isn't as Veintap knows it.
+pub fn Host.fit(h: Host, text: str) -> Option<str> {
+    let out = text.clone()
+    if out.split(h.starts).len() != 2 { return .None }
+    for (line, by) in h.lines {
+        if out.split(line).len() != 2 { return .None }
+        out = out.replace(line, by)
+    }
+    .Some(out)
+}
+
+/// Starts a line of an app that only its development copy has. `veintap dev` takes it away there, so that the line counts.
+pub const KEPT: str = "// veintap: "
+
+priv fn is_kept(line: str) -> bool { line.trim().starts_with(KEPT) }
+
+/// Whether the text names the picker in a line that isn't kept for the copy.
+pub fn names_overlay(text: str) -> bool {
+    for line in text.split("\n") { if line.contains("veintap.overlay") && !is_kept(line) { return true } }
+    false
+}
+
+/// `text` with the lines that it keeps for the copy, or nothing when it has none. No line moves.
+pub fn with_kept(text: str) -> Option<str> {
+    let lines: Vec<str> = []
+    let is_found = false
+    for line in text.split("\n") {
+        if is_kept(line) {
+            is_found = true
+            let lead = line.split(KEPT)[0].len()
+            lines.push("${line[0..lead]}${line[lead + KEPT.len()..line.len()]}")
+        } else { lines.push(line.clone()) }
+    }
+    if is_found { .Some(std.text.join(lines, "\n")) } else { .None }
+}

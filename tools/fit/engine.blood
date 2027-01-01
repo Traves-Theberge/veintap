@@ -8,12 +8,13 @@ pub const ENGINE_COMMIT: str = "53584d2"
 pub const ENGINE: str = "vein_ui_engine"
 
 /// What changes in its `identity.blood`. Each is there once, and no line moves.
-const ENGINE_LINES: [(str, str); 5] = [
+const ENGINE_LINES: [(str, str); 6] = [
     ("\nenum Message {", "\npub enum Message {")
-    ("\nstruct Model { ", "\npub struct Model { veintap: veintap.overlay.Grab = first_grab(), wakeup: ui.Wakeup = .Idle, ")
+    ("\nstruct Model { ", "\npub struct Model { veintap: veintap.overlay.Hook = first_hook(), host_ns: u64 = 0u64, ")
     ("draw_portal(n, spec, m.environment, mut v) } }\n    }\n", "draw_portal(n, spec, m.environment, mut v) } }\n    }; m.veintap.paint(mut v)\n")
     ("    let kind = t.scene.step_with(t.model, mut shell, text, draw_model)", "    let kind = t.step_with_veintap(mut shell, text)")
     ("(t.pending_backing is .None) && t.scene.wants_frame_now() }", "(t.pending_backing is .None) && (t.scene.wants_frame_now() || t.veintap_wakes()) }")
+    ("(t.pending_backing is .None) { t.scene.next_deadline_ns() } else", "(t.pending_backing is .None) { t.veintap_deadline() } else")
 ]
 
 /// Whether this is the file of the engine that has its tree.
@@ -49,15 +50,19 @@ pub const NO_GRAB: str = "veintap.overlay.Grab.new(veintap.index.Index {}, veint
 const ENGINE_FILE: str = """
     /// The picker in Vein UI's engine. Veintap puts this file into a development copy.
     ///
-    /// - An app that owns a `Tree` calls `tree.hear(event)` before it hands an event to the tree. What a click copied is in
-    ///   `tree.take_copy()`. `tree.inspect(grab)` gives the tree another picker.
+    /// - Vein UI's sessions, and an app that owns a `Tree` and its window, call `tree.hear_all(window, mut events, count)` after each
+    ///   poll. It writes what a click copied to the clipboard.
+    /// - Without a window, `tree.hear(event)` says whether the picker took it, and `tree.take_copy()` gives what was copied.
+    /// - `tree.inspect(grab)` gives the tree another picker.
     /// - `Shown` draws the same nodes in a `ui.View`, for an app that Blood's own browser surface shows.
     namespace vein_ui_engine
 
-    fn first_grab() -> veintap.overlay.Grab {
-        let grab = GRAB
-        grab.set_hidden(wrappers())
-        move grab
+    fn first_hook() -> veintap.overlay.Hook { hook_of(GRAB) }
+
+    fn hook_of(move grab: veintap.overlay.Grab) -> veintap.overlay.Hook {
+        let g = move grab
+        g.set_hidden(wrappers())
+        veintap.overlay.Hook.new(move g)
     }
 
     /// What the engine draws around an app's nodes, for `Grab.set_hidden`.
@@ -66,34 +71,63 @@ const ENGINE_FILE: str = """
     const REDRAWS_MAX: u64 = 3
 
     pub fn Tree.inspect(mut t: Tree, move grab: veintap.overlay.Grab) {
-        t.model.veintap = move grab
-        t.model.veintap.set_hidden(wrappers())
+        t.model.veintap = hook_of(move grab)
         t.scene.invalidate()
     }
 
     /// Whether the picker took the event. The tree shouldn't get it then.
-    pub fn Tree.hear(mut t: Tree, ev: ui.engine.HostEvent) -> bool { t.model.veintap.input(mut t.scene, ev) }
+    pub fn Tree.hear(mut t: Tree, ev: ui.engine.HostEvent) -> bool { t.model.veintap.grab.input(mut t.scene, ev) }
 
-    pub fn Tree.take_copy(mut t: Tree) -> Option<str> { t.model.veintap.take_copy() }
+    pub fn Tree.take_copy(mut t: Tree) -> Option<str> { t.model.veintap.grab.take_copy() }
+
+    /// What is left of the first `count` events when the picker has taken its own. They come first then, and this is how many there are.
+    pub fn Tree.hear_all(mut t: Tree, sh: ui.Window, mut events: [ui.engine.HostEvent], count: u64) -> u64 needs { ui.WindowHost } {
+        let kept: u64 = 0
+        for i in 0..count { if t.hear_in(sh, events[i]) is .Some(ev) { events[kept] = ev; kept += 1 } }
+        t.rest_in(sh)
+        kept
+    }
+
+    /// The event that the tree should get, with the app's time. `.None` when the picker took it.
+    pub fn Tree.hear_in(mut t: Tree, sh: ui.Window, ev: ui.engine.HostEvent) -> Option<ui.engine.HostEvent> needs { ui.WindowHost } {
+        t.model.veintap.hear(sh, mut t.scene, ev)
+    }
+
+    /// After the events of a poll.
+    pub fn Tree.rest_in(mut t: Tree, sh: ui.Window) needs { ui.WindowHost } {
+        t.model.host_ns = std.num.max(t.model.host_ns, ui.WindowHost.now_ns())
+        t.model.veintap.before(mut t.scene, t.model.host_ns)
+        t.model.veintap.after(sh, mut t.scene)
+    }
+
+    /// How long a poll may wait, at most `most` milliseconds.
+    pub fn Tree.wait_for_veintap(t: Tree, most: u64) -> u64 needs { ui.WindowHost } { t.model.veintap.wait_ms(ui.WindowHost.now_ns(), most) }
 
     /// The picker itself, for its options and its answers to the clipboard.
-    pub fn Tree.with_grab<R>(mut t: Tree, work: |mut veintap.overlay.Grab| -> R) -> R { work(mut t.model.veintap) }
+    pub fn Tree.with_grab<R>(mut t: Tree, work: |mut veintap.overlay.Grab| -> R) -> R { work(mut t.model.veintap.grab) }
 
     fn Tree.step_with_veintap<S: ui.engine.Backend, T: ui.engine.TextSystem>(mut t: Tree, mut shell: S, text: T) -> ui.engine.FrameKind {
-        t.model.veintap.before_step(mut t.scene, t.scene.now_ns)
+        t.model.veintap.before(mut t.scene, t.time_ns())
         let kind = t.scene.step_with(t.model, mut shell, text, draw_model)
         // The overlay is declared before the app's layout is known.
         for _ in 0..REDRAWS_MAX {
-            t.model.wakeup = t.model.veintap.after_step(t.scene)
-            if !(t.model.wakeup is .Now) || !t.model.veintap.is_enabled() { break }
-            t.model.veintap.before_step(mut t.scene, t.scene.now_ns)
+            if !t.model.veintap.wants_redraw(mut t.scene) { break }
             kind = kind.join(t.scene.step_with(t.model, mut shell, text, draw_model))
         }
+        t.model.veintap.rest(mut t.scene)
         kind
     }
 
-    fn Tree.veintap_wakes(t: Tree) -> bool {
-        match t.model.wakeup { .Now => true, .Idle => false, .At { deadline_ns } => deadline_ns <= t.scene.now_ns }
+    /// The host's time. While the app is held still, its own stands.
+    fn Tree.time_ns(t: Tree) -> u64 { std.num.max(t.model.host_ns, t.scene.now_ns) }
+
+    fn Tree.veintap_wakes(t: Tree) -> bool { t.model.veintap.wakes_ns(t.time_ns()) is .Some(at_ns) && at_ns <= t.time_ns() }
+
+    /// When the app or the picker needs the next frame.
+    fn Tree.veintap_deadline(t: Tree) -> Option<u64> {
+        let app = t.model.veintap.deadline_ns(t.scene)
+        let .Some(own_ns) = t.model.veintap.wakes_ns(t.time_ns()) else { return app }
+        .Some(std.num.min(app ?? own_ns, own_ns))
     }
 
     /// The nodes of an app that is drawn in a `ui.View<vein_ui_engine.Message>`.
