@@ -6,6 +6,7 @@ namespace veintap.native_vein
 
 const OUTLINE: vein.Color = vein.Color { light: 0xffd3_132c, dark: 0xffd3_132c }
 const TINT: vein.Color = vein.Color { light: 0x14d3_132c, dark: 0x14d3_132c }
+const CLEAR: vein.Color = vein.Color { light: 0x00d3_132c, dark: 0x00d3_132c }
 const WHITE: vein.Color = vein.Color { light: 0xffff_ffff, dark: 0xffff_ffff }
 const OUTLINE_PT: f32 = 1.0
 const LABEL_FONT_PT: f32 = 12.0
@@ -13,10 +14,14 @@ const LABEL_RADIUS_PT: f32 = 4.0
 const PANEL_MARGIN_PT: f32 = 12.0
 const PANEL_RADIUS_PT: f32 = 10.0
 
+const DRAG_START_PT: f32 = 2.0
+
 const HEADER_BYTES: u64 = 20
+const ENV_PLATFORM_AT: u64 = 28
 const ENV_CLOCK_AT: u64 = 32
 const ENV_ZONE_AT: u64 = 40
 const CLOCK_BYTES: u64 = 8
+const POINTER_MODS_AT: u64 = 40
 const OP_CLIPBOARD: u32 = 26
 
 pub const COVER: str = "veintap.cover"
@@ -29,6 +34,14 @@ const KEYS: str = "esc,return,up,down,left,right"
 /// What was last drawn over the app: the outline, and the sheet or overlay that it is in, 0 for the window.
 struct Drawn { surface: u64, mark: veintap.native.Mark }
 
+/// A rectangle over the app, in the sheet or overlay with this id, or in the window when that is 0.
+@derive(Copy, Eq)
+struct Patch { surface: u64, rect: veintap.native.Rect }
+
+/// Where the pointer was pressed.
+@derive(Copy)
+struct Press { x: f32, y: f32 }
+
 /// An app with the picker around it.
 pub struct Inspected<S> {
     pub app: S
@@ -36,6 +49,11 @@ pub struct Inspected<S> {
     priv calls: Calls
     priv scrolls: Vec<Offset> = []
     priv drawn: Option<Drawn> = .None
+    /// Around each element that is one of several.
+    priv patches: Vec<Patch> = []
+    priv press: Option<Press> = .None
+    /// The rectangle that is being drawn.
+    priv band: Option<Patch> = .None
     /// Goes to the clipboard with the next frame.
     pub outgoing: str = ""
     /// The last full event that described the window. Sent again, it makes Vein draw a frame.
@@ -103,13 +121,19 @@ fn cover<S, Msg>(mut v: vein.View<Msg>, s: Inspected<S>, surface: u64, has_keys:
         if surface != 0 { v.pin(vein.PIN_ALL, vein.Insets {}) }
         let _ = v.pointer(vein.POINT_DOWN | vein.POINT_MOVE | vein.POINT_UP | vein.POINT_CANCEL | vein.POINT_HOVER, 0)
         if has_keys { v.focusable(vein.Focus { auto: true }); let _ = v.keys(KEYS) }
+        for i in 0..s.patches.len() { if s.patches[i].surface == surface { patch(mut v, "chosen$i", s.patches[i].rect, TINT) } }
+        if s.band is .Some(band) && band.surface == surface { patch(mut v, "band", band.rect, CLEAR) }
         if s.drawn is .Some(drawn) && drawn.surface == surface { marked(mut v, drawn.mark) }
     }
 }
 
+fn patch<Msg>(mut v: vein.View<Msg>, key: str, rect: veintap.native.Rect, fill: vein.Color) {
+    let box = vein.Style { w: .Fixed(rect.w), h: .Fixed(rect.h), bg: fill, border: OUTLINE, border_w: OUTLINE_PT }
+    v.col(key, box) { mut v => v.pin(vein.PIN_L | vein.PIN_T, vein.Insets { l: rect.x, t: rect.y }) }
+}
+
 fn marked<Msg>(mut v: vein.View<Msg>, mark: veintap.native.Mark) {
-    let box = vein.Style { w: .Fixed(mark.rect.w), h: .Fixed(mark.rect.h), bg: TINT, border: OUTLINE, border_w: OUTLINE_PT }
-    v.col("outline", box) { mut v => v.pin(vein.PIN_L | vein.PIN_T, vein.Insets { l: mark.rect.x, t: mark.rect.y }) }
+    patch(mut v, "outline", mark.rect, TINT)
     let bar = vein.Style { h: .Fixed(veintap.native.LABEL_HEIGHT_PX), pad: vein.xy(6.0, 0.0), radius: LABEL_RADIUS_PT, bg: OUTLINE, align: .Center }
     v.row("label", bar) { mut v =>
         v.pin(vein.PIN_L | vein.PIN_T, vein.Insets { l: mark.label_x, t: mark.label_y })
@@ -266,13 +290,40 @@ fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S
     let x = vein.get_f32(body, 4)
     let y = vein.get_f32(body, 8)
     let shot = r.state.shot(r.frame(), surface)
-    if phase == vein.POINT_CANCEL { let _ = r.state.picker.hear(shot, .Leave, .None); return true }
+    if phase == vein.POINT_CANCEL { r.state.press = .None; r.state.band = .None; let _ = r.state.picker.hear(shot, .Leave, .None); return true }
+    let has_shift = word(body, POINTER_MODS_AT) & vein.SHIFT != 0
+    if hear_drag(mut r.state, shot, if surface is .Some(root) { r.frame().nodes[root].id } else { 0 }, phase, x, y, has_shift) { return true }
+    // No event says that Shift was released, so the first move without it does. Not at a press: see below.
+    if !has_shift && !r.state.picker.chosen.is_empty() && (phase == vein.POINT_HOVER || phase == vein.POINT_UP) { let _ = r.state.picker.hear(shot, .Finish, .None); return true }
     let under: Option<u64> = if shot.pick(x, y) is .Some(i) { .Some(shot.items[i].id) } else { .None }
     // The release copies. Copying at the press would take the cover away while the button is down, and the
     // app would get the release.
     if phase != vein.POINT_UP { let _ = r.state.picker.hear(shot, .Move { x, y }, under); return true }
+    if has_shift { let _ = r.state.picker.hear(shot, .Choose, under); return true }
     let _ = r.state.picker.hear(shot, .Down { x, y }, under)
     let _ = r.state.picker.hear(shot, .Up, .None)
+    true
+}
+
+fn is_touched<S>(s: Inspected<S>) -> bool {
+    if s.window.len() < ENV_PLATFORM_AT + 4 { return false }
+    let code = word(s.window.view_of(), ENV_PLATFORM_AT)
+    code == vein.Platform.code(.Ios) || code == vein.Platform.code(.Android)
+}
+
+/// Draws a rectangle while a mouse is held down. Whether the event belongs to that. A finger draws none: it slides
+/// to the element that it takes when it lets go.
+fn hear_drag<S>(mut s: Inspected<S>, shot: veintap.native.Shot, surface: u64, phase: u32, x: f32, y: f32, has_shift: bool) -> bool {
+    if phase == vein.POINT_DOWN { s.press = .Some(Press { x, y }); s.band = .None; return false }
+    if phase != vein.POINT_MOVE && phase != vein.POINT_UP { return false }
+    let .Some(from) = s.press else { return false }
+    if phase == vein.POINT_UP { s.press = .None }
+    let dx = x - from.x
+    let dy = y - from.y
+    if is_touched(s) || (s.band is .None && dx * dx + dy * dy <= DRAG_START_PT * DRAG_START_PT) { return false }
+    let _ = s.picker.hear(shot, .Drag { from_x: from.x, from_y: from.y, x, y }, .None)
+    s.band = .Some(Patch { surface, rect: veintap.native.Rect.between(from.x, from.y, x, y) })
+    if phase == vein.POINT_UP { s.band = .None; let _ = s.picker.hear(shot, .Drop { has_more: has_shift }, .None) }
     true
 }
 
@@ -284,11 +335,34 @@ fn place_mark<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<
         let shot = r.state.shot(r.frame(), surface)
         if r.state.picker.mark(shot) is .Some(mark) { drawn = .Some(Drawn { surface: if surface is .Some(root) { r.frame().nodes[root].id } else { 0 }, mark }) }
     }
-    let is_same = if drawn is .Some(new) && r.state.drawn is .Some(old) {
+    let patches = place_patches(r)
+    let is_same = patches == r.state.patches && if drawn is .Some(new) && r.state.drawn is .Some(old) {
         new.surface == old.surface && new.mark.rect == old.mark.rect && new.mark.label == old.mark.label
     } else { drawn is .None && r.state.drawn is .None }
     r.state.drawn = move drawn
+    r.state.patches = move patches
     !is_same
+}
+
+/// Where each element that is one of several is in the frame on the screen.
+fn place_patches<S: std.Storable, Msg: std.Storable>(r: vein.Runtime<Inspected<S>, Msg>) -> Vec<Patch> {
+    let out: Vec<Patch> = []
+    if !r.state.picker.is_active { return out }
+    let places: Vec<u64> = []
+    for ids in [r.state.picker.chosen.view_of(), r.state.picker.covered.view_of()] {
+        for id in ids { if r.state.picker.target != .Some(id) && position_of(r.frame(), id) is .Some(at) { places.push(at) } }
+    }
+    // A frame is read once for each sheet or overlay that has some of them.
+    let done: Vec<Option<u64>> = []
+    for at in places {
+        let surface = surface_of(r.frame(), at)
+        if done.contains(surface) { continue }
+        done.push(surface)
+        let shot = r.state.shot(r.frame(), surface)
+        let on = if surface is .Some(root) { r.frame().nodes[root].id } else { 0 }
+        for other in places { if surface_of(r.frame(), other) == surface && shot.visible(other) is .Some(rect) { out.push(Patch { surface: on, rect }) } }
+    }
+    out
 }
 
 /// Goes after each frame. Gives an event to send when the frame moved what is outlined, and otherwise nothing.

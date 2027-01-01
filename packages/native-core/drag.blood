@@ -1,0 +1,53 @@
+namespace veintap.native
+
+const COVERED_SHARE: f32 = 0.75
+const WINDOW_SHARE: f32 = 0.9
+
+fn size_of(r: Rect) -> f32 { r.w * r.h }
+
+fn gap_between(r: Rect, x: f32, y: f32) -> f32 {
+    let dx = std.num.max(std.num.max(r.x - x, x - r.right()), 0.0)
+    let dy = std.num.max(std.num.max(r.y - y, y - r.bottom()), 0.0)
+    dx * dx + dy * dy
+}
+
+/// The rectangle between two points.
+pub fn Rect.between(x0: f32, y0: f32, x1: f32, y1: f32) -> Rect {
+    let x = std.num.min(x0, x1)
+    let y = std.num.min(y0, y1)
+    Rect { x, y, w: std.num.max(x0, x1) - x, h: std.num.max(y0, y1) - y }
+}
+
+/// The elements a dragged rectangle covers, outermost first and without what is in them, or the one
+/// nearest to where the drag ended (`x`, `y`) when it covers none of those it touches.
+pub fn Shot.pick_rect(s: Shot, drag: Rect, x: f32, y: f32) -> Vec<u64> {
+    let picked: Vec<u64> = []
+    if !s.is_current { return picked }
+    let nearest: Option<u64> = .None
+    let nearest_gap: f32 = 0.0
+    let nearest_size: f32 = 0.0
+    for i in 0..s.items.len() {
+        let .Some(seen) = s.visible(i) else { continue }
+        let size = size_of(seen)
+        if s.items[i].is_hidden || size >= size_of(s.window) * WINDOW_SHARE { continue }
+        let is_inside = false
+        for outer in picked { if s.is_within(i, outer) { is_inside = true } }
+        if is_inside { continue }
+        let .Some(part) = shared(seen, drag) else { continue }
+        let .Some(top) = s.pick(part.x + part.w / 2.0, part.y + part.h / 2.0) else { continue }
+        if !s.is_within(top, i) { continue }
+        if size_of(part) >= size_of(s.items[i].rect) * COVERED_SHARE {
+            let whole = s.control_of(i)
+            if !picked.contains(whole) { picked.push(whole) }
+            continue
+        }
+        let gap = gap_between(seen, x, y)
+        if nearest is .None || gap < nearest_gap || (gap == nearest_gap && size <= nearest_size) {
+            nearest = .Some(i)
+            nearest_gap = gap
+            nearest_size = size
+        }
+    }
+    if picked.is_empty() && nearest is .Some(at) { picked.push(s.control_of(at)) }
+    picked
+}

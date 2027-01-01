@@ -52,11 +52,11 @@ fn Window.toggle(mut w: Window) needs { std.test.Asserts } {
 }
 
 /// What the host says of the pointer: where it is in the view that hears it.
-fn Window.point(mut w: Window, cover: u64, phase: u32, x: f32, y: f32) needs { std.test.Asserts } {
+fn Window.point(mut w: Window, cover: u64, phase: u32, x: f32, y: f32, mods: u32 = 0) needs { std.test.Asserts } {
     let body = std.bytes.Bytes.new()
     body.push_u32_le(phase)
     for n in [x, y, w.t.env.w, w.t.env.h, 0.0f32, 0.0, 0.0, 0.0] { body.push_u32_le(n.to_bits()) }
-    for _ in 0..3 { body.push_u32_le(0) }
+    for n in [0u32, mods, 0] { body.push_u32_le(n) }
     w.emit(cover, vein.EV_CUSTOM, vein.ON_POINTER, body)
 }
 
@@ -262,4 +262,92 @@ test "\"Copied\" leaves when the app is used again" {
     w.emit(w.at("about") ?? 0, vein.EV_TAP, 0, [])
     assert w.t.app.state.app.has_about
     assert w.at(veintap.native_vein.PANEL) is .None
+}
+
+/// What the pointer does over the window, where nothing floats.
+fn Window.use_pointer(mut w: Window, phase: u32, x: f32, y: f32, mods: u32 = 0) needs { std.test.Asserts } { w.point(w.at(veintap.native_vein.COVER) ?? 0, phase, x, y, mods) }
+
+/// Clicks the middle of what `label` names, with Shift held down.
+fn Window.choose(mut w: Window, label: str) needs { std.test.Asserts } {
+    let rect = w.rect_of(label)
+    for phase in [vein.POINT_HOVER, vein.POINT_DOWN, vein.POINT_UP] { w.use_pointer(phase, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0, vein.SHIFT) }
+}
+
+/// How many rectangles the cover has with a key like this.
+fn Window.count(w: Window, key: str) -> u64 {
+    let out: u64 = 0
+    for i in 0..9 { if w.at("$key$i") is .Some(_) { out += 1 } }
+    out
+}
+
+test "clicks with Shift choose several, and the first move without it copies them" {
+    let w = open()
+    w.toggle()
+    w.choose("Shopping")
+    assert w.copied.is_empty() && w.t.app.state.picker.is_active
+    w.choose("cart")
+    w.choose("Milk")
+    std.test.assert_eq("outlines beside the one under the pointer", w.count("chosen"), 2)
+    assert w.copied.is_empty()
+    // Another click drops one.
+    w.choose("cart")
+    w.use_pointer(vein.POINT_HOVER, 1.0, 1.0)
+    assert w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+    assert w.copied.contains(w.line_of("v.text(name"))
+    assert !w.copied.contains(w.line_of("v.icon(\"cart\""))
+    assert !w.t.app.state.picker.is_active
+    assert w.at(veintap.native_vein.COVER) is .None
+    assert w.t.app.state.app.rows.len() == 6
+}
+
+test "Return copies what was chosen, and Escape forgets it" {
+    let w = open()
+    w.toggle()
+    w.choose("Shopping")
+    w.choose("cart")
+    w.key("return")
+    assert w.copied.contains(w.line_of("v.icon(\"cart\"")) && w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+    w.copied = ""
+    w.toggle()
+    w.choose("Shopping")
+    w.key("esc")
+    w.toggle()
+    w.use_pointer(vein.POINT_HOVER, 1.0, 1.0)
+    assert w.copied.is_empty() && w.t.app.state.picker.is_active
+}
+
+test "a drag copies what it covers, and inside one element that element" {
+    let w = open()
+    w.toggle()
+    let bread = w.rect_of("Bread")
+    let milk = w.rect_of("Milk")
+    w.use_pointer(vein.POINT_DOWN, 0.0, bread.y - 8.0)
+    w.use_pointer(vein.POINT_MOVE, w.t.env.w, milk.bottom() + 8.0)
+    std.test.assert_eq("rows outlined", w.count("chosen"), 2)
+    assert w.at("band") is .Some(_)
+    assert w.copied.is_empty()
+    w.use_pointer(vein.POINT_UP, w.t.env.w, milk.bottom() + 8.0)
+    std.test.assert_eq("rows copied", w.copied.split(w.line_of("v.row(\"row")).count(), 3)
+    assert !w.t.app.state.picker.is_active
+    assert w.t.app.state.app.rows.len() == 6
+
+    w.copied = ""
+    w.toggle()
+    let title = w.rect_of("Shopping")
+    w.use_pointer(vein.POINT_DOWN, title.x + 2.0, title.y + 2.0)
+    w.use_pointer(vein.POINT_MOVE, title.x + 9.0, title.y + 9.0)
+    w.use_pointer(vein.POINT_UP, title.x + 9.0, title.y + 9.0)
+    assert w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+}
+
+test "a finger that slides takes the one that it ends on" {
+    let w = open(.Ios)
+    w.toggle()
+    let from = w.rect_of("Shopping")
+    let to = w.rect_of("cart")
+    w.use_pointer(vein.POINT_DOWN, from.x + 2.0, from.y + 2.0)
+    w.use_pointer(vein.POINT_MOVE, to.x + 2.0, to.y + 2.0)
+    assert w.at("band") is .None
+    w.use_pointer(vein.POINT_UP, to.x + 2.0, to.y + 2.0)
+    std.test.assert_eq("only that one", w.copied.lines()[0].contains(w.line_of("v.icon(\"cart\"")), true)
 }
