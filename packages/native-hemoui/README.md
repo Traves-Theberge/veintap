@@ -6,7 +6,7 @@ HemoUI is all in Blood, so nothing here needs a sandbox. It has no window of its
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.29 in `~/toolchains`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.30 in `~/toolchains`:
 
 ```sh
 ./scripts/blood.sh sample hemoui
@@ -46,7 +46,7 @@ The copy goes to the clipboard as HemoUI's own `SetClipboard`. [`web/main.blood`
 
 ## Tested
 
-With HemoUI `7e94cf1` and Blood 0.0.26, 0.0.27, 0.0.28 and 0.0.29. HemoUI is written for 0.0.28, and doesn't build with 0.0.25. The tests run without a window:
+With HemoUI `7e94cf1` and Blood 0.0.26, 0.0.27, 0.0.28, 0.0.29 and 0.0.30. HemoUI is written for 0.0.28, and doesn't build with 0.0.25. The tests run without a window:
 
 - The sample has every component: `row`, `column`, `scroll_view`, `overlay`, `label`, `button`, `text_input`, `surface`, `spacer`, `icon`, `icon_labeled`, `image`, `image_labeled` and `push_container`. Each is picked and leads to its line, on the page, in a dialog and in a menu.
 - In HemoUI's own demo, wide and narrow, on both tabs and with its dialog open, every part that shows leads to its call.

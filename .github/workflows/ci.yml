@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29]
+        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29, 0.0.30]
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     permissions:
@@ -60,7 +60,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/blood
         with:
-          version: 0.0.29
+          version: 0.0.30
       - run: ./scripts/blood.sh site
       # One group at a time: a runner has no graphics card, so the processor draws the blood, and four pages at once starve each other.
       - run: ./scripts/blood.sh site-tests home
@@ -81,7 +81,7 @@ jobs:
       matrix:
         system: [macos-15, windows-2025]
         # These machines are few: a pull request tries the oldest and the newest Blood, and main tries them all.
-        blood: ${{ fromJSON(github.event_name == 'pull_request' && '["0.0.25", "0.0.29"]' || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
+        blood: ${{ fromJSON(github.event_name == 'pull_request' && '["0.0.25", "0.0.30"]' || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29", "0.0.30"]') }}
     env:
       BLOOD_TOOLCHAIN: local
     permissions:
@@ -98,7 +98,7 @@ jobs:
           version: ${{ matrix.blood }}
       # As scripts/blood.sh does on Linux: Blood builds only what is pinned to its own version.
       - name: Pin Blood ${{ matrix.blood }}
-        if: matrix.blood != '0.0.29'
+        if: matrix.blood != '0.0.30'
         env:
           VERSION: ${{ matrix.blood }}
         run: |
@@ -154,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29]
+        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29, 0.0.30]
     env:
       BLOOD_TOOLCHAIN: local
       BLOOD_CC: clang-19
@@ -180,7 +180,7 @@ jobs:
           sudo cp wgpu/lib/libwgpu_native.so /usr/local/lib/
           sudo ldconfig
       - name: Pin Blood ${{ matrix.blood }}
-        if: matrix.blood != '0.0.29'
+        if: matrix.blood != '0.0.30'
         env:
           VERSION: ${{ matrix.blood }}
         run: |

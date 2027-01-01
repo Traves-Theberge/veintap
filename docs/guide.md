@@ -149,7 +149,7 @@ vein dev
 
 Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app` again: `vein dev` sees the new files, and the open page changes in place.
 
-- **Blood:** use the VeinJs that is made for your Blood. We test VeinJs 0.15.4 with Blood 0.0.26, 0.0.27 and 0.0.28, and VeinJs 0.14.2 with Blood 0.0.25. VeinJs 0.15.4 pins Blood 0.0.28, and 0.14.2 pins 0.0.24, so with another version set `toolchain` in your `workspace.blood` and run `blood pkg lock`. VeinJs 0.15.4 doesn't build on Blood 0.0.29.
+- **Blood:** use the VeinJs that is made for your Blood. We test VeinJs 0.15.4 with Blood 0.0.26, 0.0.27 and 0.0.28, and VeinJs 0.14.2 with Blood 0.0.25. VeinJs 0.15.4 pins Blood 0.0.28, and 0.14.2 pins 0.0.24, so with another version set `toolchain` in your `workspace.blood` and run `blood pkg lock`. VeinJs 0.15.4 doesn't build on Blood 0.0.29 and 0.0.30.
 - **Security policy:** if `config.blood` has `security()`, leave it as it is. It allows the picker, which comes from your own site.
 - **Proxy:** if `proxy.blood` answers requests, let those for `/veintap/` through.
 - **No line of their own:** `<vein.Image>`, `<vein.Field>`, pages in Markdown, React components in `.tsx` files, and `html"..."` in `.blood` files. You get the element around them.
@@ -157,7 +157,7 @@ Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app
 
 ## A Lyn app
 
-Lyn, as it is published, takes only Blood 0.0.23, and Veintap needs 0.0.25 or newer. So build Lyn with [our update](https://github.com/lynjsx/lyn-blood/pull/1), which its author hasn't merged yet. It names Blood 0.0.25 in Lyn's `Makefile` and in `server/lyn_lang.h`. We also test with newer versions, up to 0.0.29, named in the same two places.
+Lyn, as it is published, takes only Blood 0.0.23, and Veintap needs 0.0.25 or newer. So build Lyn with [our update](https://github.com/lynjsx/lyn-blood/pull/1), which its author hasn't merged yet. It names Blood 0.0.25 in Lyn's `Makefile` and in `server/lyn_lang.h`. We also test with newer versions, up to 0.0.30, named in the same two places.
 
 Give `veintap dev` the folder that holds `lyn.json`, or one around it:
 
@@ -446,7 +446,7 @@ grep -ril veintap my-site/dist
 
 **Blood 0.0.26 refuses an island with `service_wiring`.** It no longer lets the island's `root` call its other exports, such as `bw_open`, once a page uses the package. Blood has [fixed this](https://github.com/anomalyco/blood/pull/11148) in 0.0.27. On 0.0.26, take those calls out of `root`: the exports stay in the `.wasm` without them.
 
-**`blood pkg` answers `FfiEscalation`.** Blood 0.0.29 wants a permission for each library that draws with `ui`. Add `allow_ffi: true` to that library in the `deps` of your app's `package.blood`, and run `blood pkg lock`.
+**`blood pkg` answers `FfiEscalation`.** Since 0.0.29, Blood wants a permission for each library that draws with `ui`. Add `allow_ffi: true` to that library in the `deps` of your app's `package.blood`, and run `blood pkg lock`.
 
 **The line is wrong after an edit.** The page is from before the edit. Run `veintap dev` again, build the copy again, and reload.
 

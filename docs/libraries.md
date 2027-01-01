@@ -9,7 +9,7 @@ Every UI library for Blood that we know of, and how far Veintap is with it.
 - **In progress**: being built and tested. Expect gaps.
 - **Planned**: not started.
 
-**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. We test them on 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29, every week. On 0.0.29, give a library that draws with `ui` `allow_ffi: true` in your app's `deps`, or `blood pkg` answers `FfiEscalation`. Older versions accept it too. It also has another `View.editor`, so four components don't build there yet, and an app without them does: `textarea` of bloodcn and of Plasma, and `markdown_editor` and `text_editor` of SerumUI. Where a library doesn't build with one yet, its row links to the update or to what is missing.
+**Veintap supports Blood 0.0.25 and newer.** An app and its libraries are built by one compiler, so a library has to build with the version that you use. We test them on 0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29 and 0.0.30, every week. From 0.0.29 on, give a library that draws with `ui` `allow_ffi: true` in your app's `deps`, or `blood pkg` answers `FfiEscalation`. Older versions accept it too. Blood 0.0.29 also changed `View.editor`, so four components don't build there yet, and an app without them does: `textarea` of bloodcn and of Plasma, and `markdown_editor` and `text_editor` of SerumUI. Where a library doesn't build with one yet, its row links to the update or to what is missing.
 
 We test the libraries that draw with `ui` one component at a time, in Chrome and in windows without a screen. On a real screen we try one app, made with `ui.kit`, on Linux (X11 and Wayland), macOS and Windows. [The results](../packages/compat/README.md) say what fails.
 
@@ -19,10 +19,10 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web) | **Works** | |
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | **Works** | HTML templates |
-| [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. Tested with VeinJs 0.15.4 on Blood 0.0.26 to 0.0.28, and with VeinJs 0.14.2 on 0.0.25. VeinJs 0.15.4 doesn't build on 0.0.29 |
+| [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. Tested with VeinJs 0.15.4 on Blood 0.0.26 to 0.0.28, and with VeinJs 0.14.2 on 0.0.25. VeinJs 0.15.4 doesn't build on 0.0.29 and 0.0.30 |
 | [Oxy](https://github.com/mysbryce/oxy), web pages | Tested | HTML files. Not tried in Oxy's own window yet |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | In progress | Its `html"…"` pages have no source yet |
-| [Lyn](https://github.com/lynjsx/lyn-blood) | Tested | `.lynb` and `.lblood` files. [How to set it up](guide.md#a-lyn-app). Needs [an update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet: as published, Lyn takes only 0.0.23. With the same change for each newer version, it passes our tests up to 0.0.29. Lyn's own pages, such as Studio and Admin, have no picker |
+| [Lyn](https://github.com/lynjsx/lyn-blood) | Tested | `.lynb` and `.lblood` files. [How to set it up](guide.md#a-lyn-app). Needs [an update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet: as published, Lyn takes only 0.0.23. With the same change for each newer version, it passes our tests up to 0.0.30. Lyn's own pages, such as Studio and Admin, have no picker |
 
 ## Drawn with Blood's `ui`
 
@@ -44,7 +44,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [hemlock](https://github.com/lpturmel/hemlock) | In progress | Its desktop part. [An update](https://github.com/lpturmel/hemlock/pull/14) for Blood 0.0.25 is with its author. From Blood 0.0.26, it needs one change more |
 | [nako-ui](https://github.com/QuillDev/nako-ui), and [Nako Native](https://github.com/QuillDev/nako-native), which is drawn with it | Tested | Has its own copy of `ui`, which `veintap dev` sets up. [How](guide.md#an-app-with-nako-ui). Picking is tested in Chrome, with Nako Native's example app. Its windows on a desktop were tried without a screen, on Linux. Its newest code is for Blood 0.0.27 and newer; for 0.0.25 and 0.0.26, use the commit of [our update](https://github.com/QuillDev/nako-ui/pull/50). What is written on a `Paper` leads to the call that wrote it. A text that comes from a list or another variable leads to where the paper is shown |
 | [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift | Tested | `veintap dev` adds the picker to its engine and its own windows. [How](guide.md#an-app-with-vein-ui). A loop of your own needs one line. Tried in a browser, and once, with one small app, in its own windows on Linux, macOS and Windows. Every kind of node leads to its line. A row of a `KeyedList` leads to where the list is opened |
-| [Vein](https://github.com/jersco/vein), by jersco | In progress | You can't use the picker in a Vein app yet. Vein has its own copy of `ui` and its own loop for phones, Macs and browsers, and our picker doesn't build with them. What works in our tests, on Blood 0.0.25 to 0.0.29, is finding the line of a part: all 182 components that we tried lead to their calls |
+| [Vein](https://github.com/jersco/vein), by jersco | In progress | You can't use the picker in a Vein app yet. Vein has its own copy of `ui` and its own loop for phones, Macs and browsers, and our picker doesn't build with them. What works in our tests, on Blood 0.0.25 to 0.0.30, is finding the line of a part: all 182 components that we tried lead to their calls |
 | [redplot](https://github.com/nejcm/redplot) | Planned | Charts |
 | [bloodyfanguikit](https://github.com/nfsprogramming/bloodyfanguikit-by-BLOOD) | Planned | |
 | [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. Its author merged [our update](https://github.com/Ash20pk/pulse-blood/pull/16): use a commit that has it |
@@ -80,7 +80,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [BloodBane](https://github.com/dmuso/bloodbane) | Planned | For games. The app does the drawing |
 | [ichor](https://github.com/flazouh/ichor), by flazouh | In progress | Version 0.5.0 builds on no Blood that Veintap supports: it is written for 0.0.19, and needs [changes](https://github.com/Traves-Theberge/veintap/issues/7). On a copy with those changes, every component that draws something is picked, but we didn't test `as_under_camera`. Not tried in its own windows, which keep their scene to themselves |
 | [Oxy](https://github.com/mysbryce/oxy), native windows | In progress | From Oxy 0.7.16, which runs on Blood 0.0.25 |
-| [clots](https://github.com/devagrawal09/clots) | Planned | Needs [an update](https://github.com/devagrawal09/clots/pull/1) for Blood 0.0.25 and [line numbers](https://github.com/Traves-Theberge/veintap/issues/1) |
+| [clots](https://github.com/devagrawal09/clots) | Planned | Needs [line numbers](https://github.com/Traves-Theberge/veintap/issues/1) |
 | [SaltyUI](https://github.com/KVoltNeon/SaltyUI) | Planned | |
 | [blood-gtk](https://github.com/nskier/blood-gtk) | Planned | |
 | [NativeScript Android for Blood](https://github.com/herefishyfish/nativescript-android-blood) | Planned | Runs on Blood 0.0.25 |

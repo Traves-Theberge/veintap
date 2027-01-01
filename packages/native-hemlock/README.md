@@ -6,7 +6,7 @@ Hemlock's desktop part draws through Blood's `ui`, so the ordinary [overlay](../
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.29 in `~/toolchains`, or the version in `BLOOD_VERSION`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.30 in `~/toolchains`, or the version in `BLOOD_VERSION`:
 
 ```sh
 ./scripts/blood.sh native hemlock --show-output
@@ -18,7 +18,7 @@ Hemlock has no licence. So none of its code is in this repository, and the tests
 
 ## Tested
 
-On 31 December 2026, with hemlock `7eccfa0` as a **changed copy**, on Linux: 3 of 3 tests pass with Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29. The outline is 0.0 px off a list row through 60 frames of scrolling and layout shifts.
+On 31 December 2026 and 1 January 2027, with hemlock `7eccfa0` as a **changed copy**, on Linux: 3 of 3 tests pass with Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29 and 0.0.30. The outline is 0.0 px off a list row through 60 frames of scrolling and layout shifts.
 
 Tested without a window, on `ui`'s own test surface. The test removes the functions that hemlock exports to C from its copy, because those need a permission that we haven't given. So hemlock as published isn't tested.
 
