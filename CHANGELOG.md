@@ -9,6 +9,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 ### Added
 
 - Apps with [nako-ui](https://github.com/QuillDev/nako-ui), which brings its own `ui`: `veintap dev` builds the picker with that `ui` and adds it to the windows of Nako Native. [How](docs/guide.md#an-app-with-nako-ui).
+- Apps with [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift: `veintap dev` adds the picker to its engine in the copy. You add a few lines to your own loop. [How](docs/guide.md#an-app-with-vein-ui).
 - When an app's own `ui` lacks what the picker needs, `veintap dev` says what, and writes nothing.
 
 ## [Unreleased]

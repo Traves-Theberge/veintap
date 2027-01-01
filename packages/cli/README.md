@@ -13,7 +13,7 @@ veintap dev myapp
 | `veintap serve DIR` | Shows a built site at <http://localhost:8000>, for this computer only |
 | `veintap help` | Shows every option |
 
-An app can bring its own `ui`, as one with nako-ui does. `dev` then builds the picker with that one, through [`veintap.fit`](../../tools/fit).
+An app can bring its own `ui`, as one with nako-ui or Vein UI does. `dev` then builds the picker with that one, through [`veintap.fit`](../../tools/fit).
 
 [The guide](../../docs/guide.md) says how to use it with each library.
 

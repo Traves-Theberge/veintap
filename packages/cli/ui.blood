@@ -34,6 +34,7 @@ struct UiResult {
 fn add_ui_picker(root: str, target: str, files: Vec<str>, settings: Vec<Setting>, own: Option<OwnUi>) -> UiResult needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let found: Vec<UiFile> = []
     let has_runner = own is .Some(one) && one.runner.len() > 0
+    let has_engine = own is .Some(one) && one.engine.len() > 0
     for file in files {
         if !file.ends_with(".blood") { continue }
         let text = read_source(std.path.join(target, file))?
@@ -44,9 +45,11 @@ fn add_ui_picker(root: str, target: str, files: Vec<str>, settings: Vec<Setting>
         if is_manifest(file) { continue }
         if own is .Some(one) && !one.holds(file, files) { continue }
         let changed = change_ui(text, has_runner)
+        // The engine has the picker, whoever opens the window.
+        if has_engine && changed.reach is .Loop { continue }
         if !(changed.reach is .None) { found.push(UiFile { file: file.clone(), ..move changed }) }
     }
-    if found.len() == 0 { return UiResult {} }
+    if found.len() == 0 && !has_engine { return UiResult {} }
 
     let from = std.path.join(program_folder(), "packages")
     if !std.sys.Fs.exists(std.path.join(from, "overlay/package.blood"))? {
@@ -72,7 +75,14 @@ fn add_ui_picker(root: str, target: str, files: Vec<str>, settings: Vec<Setting>
         write_in(target, entry.file, entry.text)?
         report(entry)
     }
-    if own is .Some(one) { for change in one.runner { write_in(target, change.file, change.text)? } }
+    if own is .Some(one) {
+        for change in one.runner { write_in(target, change.file, change.text)? }
+        for change in one.engine { write_in(target, change.file, change.text)? }
+        if has_engine {
+            if !homes.contains(one.home) { homes.push(one.home.clone()) }
+            std.sys.Stdio.eprintln("Added the picker to each Tree of Vein UI's engine, in ${one.engine[0].file}.\nveintap: your own loop has to hand it the events. In the copy, call tree.hear(event) before you give an event to the tree, and skip the event when that is true. Write what tree.take_copy() gives to the clipboard.")
+        }
+    }
     for home in homes { add_packages(Folders { from: from.clone(), root: root.clone(), target: target.clone() }, home, files, settings, has_surface, own)? }
     let pages: Vec<str> = []
     if has_surface { pages = add_host_script(from, target, files)? }

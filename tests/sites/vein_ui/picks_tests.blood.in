@@ -1,0 +1,44 @@
+/// Goes into the development copy of desk: its loop hands each event to the tree's picker first, as `veintap dev` says.
+namespace desk
+
+fn confirm(mut t: vein_ui_engine.Tree, fence: u64) {
+    let .Some(stamp) = t.prepared_stamp() else { return }
+    let receipt = ui.authority.Submission { stamp, device_gen: 1, fence }
+    let _ = t.submit_present(receipt)
+    let _ = t.confirm_present(receipt, .Displayed)
+}
+
+fn event(kind: u32, mods: u32, a: i32, b: i32) -> ui.engine.HostEvent { ui.engine.HostEvent { kind, mods, a, b, t_ns: 0 } }
+
+const FRAME_NS: u64 = 16000000
+const FRAMES: u64 = 20
+
+test "a tree that the app opens has the picker, and its button leads to its line" {
+    provide { ui.WindowHost } {
+        let t = vein_ui_engine.Tree.open(512, 620.0, 400.0)
+        defer vein_ui_engine.Tree.close(move t)
+        let shell = ui.FakeShell {}
+        t.commit_nodes(0, nodes(), mut shell, ui.OutlineText {})?
+        confirm(mut t, 1)
+        let now: u64 = 1000000000
+        let fence: u64 = 1
+        let at = t.rect_of(vein_ui_engine.node_id("page", "save")) ?? ui.Rect.zero()
+        let x = ((at.x + 60.0) * 16.0).to_i32()
+        let y = ((at.y + 14.0) * 16.0).to_i32()
+        let taken: Vec<bool> = []
+        for ev in [event(ui.engine.EV_KEY, 1, 99, 0), event(ui.engine.EV_MOVE, 0, x, y), event(ui.engine.EV_DOWN, 0, x, y), event(ui.engine.EV_UP, 0, x, y)] {
+            taken.push(t.hear(ui.engine.HostEvent { t_ns: now, ..ev }))
+            for _ in 0..FRAMES {
+                now += FRAME_NS
+                t.input(.Tick { now_ns: now })
+                let _ = t.step_frame(mut shell, ui.OutlineText {})
+                fence += 1
+                confirm(mut t, fence)
+            }
+        }
+        let copied = t.take_copy() ?? "nothing copied"
+        std.test.assert_eq("copied: $copied", copied.contains("\"Save\"") && copied.contains("(at desk/desk.blood:7:"), true)
+        assert taken[2] && taken[3]
+        assert t.take_action() is .None
+    }
+}

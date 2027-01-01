@@ -30,3 +30,9 @@ test "a runner that isn't known is left alone" {
     assert veintap.fit.is_runner("pub struct Runner<WinId, Msg> {\n}\n")
     assert veintap.fit.fit_runner("pub struct Runner<WinId, Msg> {\n}\n") is .None
 }
+
+test "an engine that isn't known is left alone, and no line of its file moves" {
+    assert veintap.fit.fit_engine("struct Model { }\n") is .None
+    std.test.assert_eq("deps", veintap.fit.engine_deps("deps: [Dep { name: \"ui\" }]", ["veintap.setup"]) ?? "", "deps: [Dep { name: \"veintap.overlay\", allow_ffi: true }, Dep { name: \"veintap.index\" }, Dep { name: \"veintap.setup\" }, Dep { name: \"ui\" }]")
+    assert !veintap.fit.engine_file(veintap.fit.NO_GRAB).contains("GRAB")
+}

@@ -116,7 +116,7 @@ fn vendored(root: str, name: str, how: Copied, cache: str, work: str, is_newer: 
     let source = fetch(cache, how.url, how.revision)?
     let to = std.path.join(work, "vendor")
     let _ = sync(source, to, [".git", "/workspace.blood"], .All)?
-    change(root, name, to, is_newer, version)?
+    change(name, to, is_newer, version)?
     source
 }
 

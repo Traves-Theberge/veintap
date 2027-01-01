@@ -10,6 +10,8 @@ struct OwnUi {
     ui: veintap.fit.Ui
     /// The library's `ui.app.Runner` and its package, with the picker in them.
     runner: Vec<Change> = []
+    /// The same for an engine around `ui`: that of Vein UI.
+    engine: Vec<Change> = []
 }
 
 /// A package of the app: its folder and its name.
@@ -40,7 +42,8 @@ fn own_ui(root: str, files: [str]) -> Option<OwnUi> needs { std.sys.Fs } fails {
         let ui = veintap.fit.Ui.of(texts)
         // A package can have this name and be something else.
         if !ui.has("struct View<") { continue }
-        let opens = false
+        let engine = fitted_engine(root, files, members)?
+        let opens = engine.len() > 0
         for file in files {
             if opens || !file.ends_with(".blood") || is_manifest(file) || !is_in(members, file, files) { continue }
             opens = !(change_ui(read_source(std.path.join(root, file))?, false).reach is .None)
@@ -50,7 +53,7 @@ fn own_ui(root: str, files: [str]) -> Option<OwnUi> needs { std.sys.Fs } fails {
         if missing.len() > 0 { fail Failed { message: "the app's own ui, in $folder, has no ${std.text.join(missing, ", ")}, so the picker can't be fitted to it: use --no-picker for a copy without it" } }
         let library: Option<str> = .None
         for other in homes { if library is .None && other != home && below(other, folder) is .Some(_) && below(home, other) is .Some(_) { library = .Some(other.clone()) } }
-        return .Some(OwnUi { home: home.clone(), library: library.clone(), ui, runner: fitted_runner(root, files, members)?, members: [one.folder.clone() for one in members if !is_of_ui(one.name) && !is_below(library, one.folder)] })
+        return .Some(OwnUi { home: home.clone(), library: library.clone(), ui, runner: fitted_runner(root, files, members)?, engine, members: [one.folder.clone() for one in members if !is_of_ui(one.name) && !is_below(library, one.folder)] })
     }
     .None
 }
@@ -80,10 +83,13 @@ fn OwnUi.drawn_pages(own: OwnUi, target: str, files: [str]) -> Vec<str> needs { 
 /// What a copy calls a file of the library that brings `ui`: its package, and the path in there. It is empty for a file that says
 /// nothing, as of `ui` itself only the ready-made parts do. `.None` for the app's own.
 fn OwnUi.library_name(own: OwnUi, root: str, file: str, files: [str]) -> Option<str> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
-    let library = own.library ?? return .None
-    if below(library, file) is .None { return .None }
-    let folder = package_of(file, files) ?? return .Some("")
+    let is_inside = is_below(own.library, file)
+    if !is_inside && own.engine.is_empty() { return .None }
+    let folder = package_of(file, files) ?? return if is_inside { .Some("") } else { .None }
     let name = package_name(read_source(std.path.join(root, std.path.join(folder, "package.blood")))?)
+    // An engine draws what the app tells it to, and has no line to name.
+    if name == veintap.fit.ENGINE { return .Some("") }
+    if !is_inside && !is_of_ui(name) { return .None }
     let inside = below(folder, file) ?? ""
     if name == "ui" && !inside.starts_with("kit/") { .Some("") } else { .Some("$name/$inside") }
 }
@@ -101,6 +107,25 @@ priv fn fitted_runner(root: str, files: [str], members: [Member]) -> Vec<Change>
         return [Change { file: file.clone(), text: fitted }, Change { file: manifest.clone(), text: with_deps(read_source(std.path.join(root, manifest))?, false) }]
     }
     []
+}
+
+/// Nothing when the app has no such engine.
+priv fn fitted_engine(root: str, files: [str], members: [Member]) -> Vec<Change> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let at = members.find_index({ one => one.name == veintap.fit.ENGINE }) ?? return []
+    let folder = members[at].folder.clone()
+    for file in files {
+        if !file.ends_with(".blood") || is_manifest(file) || below(folder, file) is .None { continue }
+        let text = read_source(std.path.join(root, file))?
+        if !veintap.fit.is_engine(text) { continue }
+        if veintap.fit.has_picker(text) { return [] }
+        let manifest = std.path.join(folder, "package.blood")
+        let added = std.path.join(folder, "veintap.blood")
+        check_free(files, added)?
+        if veintap.fit.fit_engine(text) is .Some(fitted) && veintap.fit.engine_deps(read_source(std.path.join(root, manifest))?, ["veintap.setup"]) is .Some(deps) {
+            return [Change { file: file.clone(), text: fitted }, Change { file: manifest, text: deps }, Change { file: added, text: veintap.fit.engine_file("veintap.setup.grab()") }]
+        }
+    }
+    fail Failed { message: "the engine in $folder isn't as Veintap knows it, from commit ${veintap.fit.ENGINE_COMMIT} of Vein UI, so the picker can't be added to it: use --no-picker for a copy without it" }
 }
 
 priv fn folder_of(file: str) -> str {
