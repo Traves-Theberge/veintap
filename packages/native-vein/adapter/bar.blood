@@ -96,7 +96,7 @@ fn placed<Msg>(mut v: vein.View<Msg>, x: f32, y: f32) { v.pin(vein.PIN_L | vein.
 
 fn sized(w: f32, h: f32) -> vein.Style { vein.Style { w: .Fixed(w), h: .Fixed(h), dir: .Ltr } }
 
-/// The red glass that the toolbar, its tip and its menu are made of.
+/// The red glass that the toolbar, its tip and its menu are made of. Not for an overlay itself: Vein paints no gradient on that.
 fn glass<Msg>(mut v: vein.View<Msg>) {
     v.gradient(.Linear(180.0), [vein.Stop { color: SURFACE_TOP }, vein.Stop { color: SURFACE_LOW }])
     v.shadows([vein.Shadow { y: 8.0, blur: 24.0, color: SHADE }])
@@ -195,12 +195,12 @@ fn tip<S, Msg>(mut v: vein.View<Msg>, s: Inspected<S>, rect: veintap.native.Rect
     let half = veintap.native.BAR_ICON_MIDDLE_PT * 2.0
     v.col("tip", if is_across { sized(half, rect.h) } else { sized(rect.w, half) }) { mut v =>
         placed(mut v, 0.0, 0.0)
-        let style = vein.Style { h: .Fixed(TIP_HEIGHT_PT), pad: vein.xy(8.0, 0.0), gap: 8.0, radius: 8.0, border: RIM, border_w: OUTLINE_PT, justify: .Center, align: .Center, dir: .Ltr }
-        let _ = v.overlay(if has_copied { "copied" } else { "hint" }, style, beside(s.bar.at.edge, !has_more)) { mut v =>
-            glass(mut v)
+        let style = vein.Style { h: .Fixed(TIP_HEIGHT_PT), pad: vein.xy(8.0, 0.0), gap: 8.0, radius: 8.0, border: RIM, border_w: OUTLINE_PT, align: .Center, dir: .Ltr }
+        let _ = v.overlay(if has_copied { "copied" } else { "hint" }, vein.Style { dir: .Ltr }, beside(s.bar.at.edge, !has_more)) { mut v =>
             let fade = vein.Motion { curve: .EaseOut, secs: TIP_SECS, delay: if has_copied { 0.0 } else { TIP_DELAY_SECS } }
             v.presence(vein.Presence { enter: vein.Transform { scale: 0.9 }, enter_opacity: 0.0, motion: fade })
-            v.row("words", vein.Style { gap: 8.0, align: .Center, dir: .Ltr }) { mut v =>
+            v.row("words", style) { mut v =>
+                glass(mut v)
                 v.text(text, vein.Style { fg: BONE, font: vein.font(TIP_FONT_PT, 500) })
                 if has_more {
                     v.col(UP, vein.Style {}) { mut v =>
@@ -222,16 +222,18 @@ fn beside(edge: veintap.native.Edge, is_passive: bool) -> vein.Overlay {
 /// What a click on an element does when picking is started here.
 fn bar_menu<Msg>(mut v: vein.View<Msg>, is_for_comments: bool, edge: veintap.native.Edge) {
     let style = vein.Style { w: .Fixed(MENU_WIDTH_PT), pad: vein.all(4.0), radius: 12.0, border: RIM, border_w: OUTLINE_PT, dir: .Ltr }
-    let _ = v.overlay(BAR_MENU, style, beside(edge, false)) { mut v =>
-        glass(mut v)
-        v.access("What a click does", vein.Access { role: .Menu })
-        for i in 0..BAR_ROWS.len() {
-            let is_chosen = is_for_comments == (i == 1)
-            let row = vein.Style { w: .Fill, h: .Fixed(MENU_ROW_PT), pad: vein.xy(12.0, 0.0), radius: 8.0, align: .Center, bg: if is_chosen { VEIL } else { CLEAR }, dir: .Ltr }
-            v.row(BAR_ROWS[i], row) { mut v =>
-                let _ = v.pressed_now()
-                v.access(if i == 0 { MENU_COPY } else { MENU_COMMENT }, vein.Access { role: .MenuItemRadio, checked: if is_chosen { .On } else { .Off } })
-                v.text(if i == 0 { MENU_COPY } else { MENU_COMMENT }, vein.Style { fg: BONE, font: vein.font(LABEL_FONT_PT, if is_chosen { 700 } else { 500 }) })
+    let _ = v.overlay(BAR_MENU, vein.Style { dir: .Ltr }, beside(edge, false)) { mut v =>
+        v.col("rows", style) { mut v =>
+            glass(mut v)
+            v.access("What a click does", vein.Access { role: .Menu })
+            for i in 0..BAR_ROWS.len() {
+                let is_chosen = is_for_comments == (i == 1)
+                let row = vein.Style { w: .Fill, h: .Fixed(MENU_ROW_PT), pad: vein.xy(12.0, 0.0), radius: 8.0, align: .Center, bg: if is_chosen { VEIL } else { CLEAR }, dir: .Ltr }
+                v.row(BAR_ROWS[i], row) { mut v =>
+                    let _ = v.pressed_now()
+                    v.access(if i == 0 { MENU_COPY } else { MENU_COMMENT }, vein.Access { role: .MenuItemRadio, checked: if is_chosen { .On } else { .Off } })
+                    v.text(if i == 0 { MENU_COPY } else { MENU_COMMENT }, vein.Style { fg: BONE, font: vein.font(LABEL_FONT_PT, if is_chosen { 700 } else { 500 }) })
+                }
             }
         }
     }
