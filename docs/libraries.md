@@ -47,7 +47,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [Vein](https://github.com/jersco/vein), by jersco | In progress | Has its own copy of `ui`, which doesn't build on Blood 0.0.26 yet: `ui.authority` and `ui` need each other |
 | [redplot](https://github.com/nejcm/redplot) | Planned | Charts |
 | [bloodyfanguikit](https://github.com/nfsprogramming/bloodyfanguikit-by-BLOOD) | Planned | |
-| [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. [An update](https://github.com/Ash20pk/pulse-blood/pull/16) for Blood 0.0.25 and newer is with its author |
+| [Pulse](https://github.com/Ash20pk/pulse-blood) | Tested | The parts that we tried. Its author merged [our update](https://github.com/Ash20pk/pulse-blood/pull/16): use a commit that has it |
 | [Plasma](https://github.com/zomlit/plasma-ui) | Tested | Without its gallery. Its author merged [our update](https://github.com/zomlit/plasma-ui/pull/43) for Blood 0.0.26 |
 | [Blood UI Kit](https://github.com/NoxLoveYa/blood-ui-kit) | In progress | Buttons, rows and dialogs work in our tests. Needs [a way to name an open menu](https://github.com/Traves-Theberge/veintap/issues/16), and [an update](https://github.com/NoxLoveYa/blood-ui-kit/pull/1) for Blood 0.0.25 |
 

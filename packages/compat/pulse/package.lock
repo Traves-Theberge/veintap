@@ -35,9 +35,9 @@ Lock {
     }
     LockedDep {
       name: "pulse"
-      url: "https://github.com/Traves-Theberge/pulse-blood"
+      url: "https://github.com/Ash20pk/pulse-blood"
       version: "0.1.0"
-      commit: "0a9a5ed9fd841ff3a1baa67e7f9e6e1765d34b12"
+      commit: "1fa2d65967016b3966ae41849d309ddd260c8d3d"
       hash: "blake3:eff5bc5b66c05d340cd4b9d59785bd256f0ec474ecb7d3dbc72c5d5243303775"
       path: "blood"
       deps: ["motion", "ui", "ui.tokens"]
