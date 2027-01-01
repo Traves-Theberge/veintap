@@ -1,7 +1,7 @@
 /// The sample: ZrowUI's components on one page.
 Package {
     name: "veintap.zrowui.sample"
-    version: "0.4.0"
+    version: "0.5.0"
     caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
     deps: [
         Dep { name: "zrowui_core_anim" }

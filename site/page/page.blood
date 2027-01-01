@@ -176,7 +176,7 @@ priv fn page_header(title: str, about: str, links: Links, mut v: web.View<web.No
     }
 }
 
-priv const FILM_ABOUT: str = "The film is 41 seconds long, with sound and no speech. On a page with three numbers, one is picked, “make this bigger” is typed as a comment, and both are copied. Pasted into a coding agent, they come with the file and the line, src/main.blood:7:9, and the agent makes all three numbers bigger. Then three numbers are picked at once while Shift is held. At the end are the libraries that work today, those that are almost there and those in progress, and the words “Written in blood for Blood UI”, which bleed away. It closes with Veintap's logo, which fills up with blood, and the address of this site."
+priv const FILM_ABOUT: str = "The film is 41 seconds long, with sound and no speech. On a page with three numbers, one is picked, “make this bigger” is typed as a comment, and both are copied. Pasted into a coding agent, they come with the file and the line, src/main.blood:7:9, and the agent makes all three numbers bigger. Then three numbers are picked at once while Shift is held. At the end are the libraries that worked when the film was made, those that were almost there and those in progress, and the words “Written in blood for Blood UI”, which bleed away. It closes with Veintap's logo, which fills up with blood, and the address of this site."
 
 /// One player for each theme; the style sheet shows the one that matches, and only its poster loads.
 priv fn film(links: Links, mut v: web.View<web.NoMsg>) {
@@ -274,7 +274,7 @@ priv fn quick_start(links: Links, mut v: web.View<web.NoMsg>) {
 priv fn status(source: str, mut v: web.View<web.NoMsg>) {
     section("What works today", mut v) { v =>
         v.id("libraries")
-        v.p { v => v.text("The libraries marked Works are ready to use. Those marked Tested pass our tests, but something is still missing, such as an update that their author hasn’t merged yet. Veintap supports Blood 0.0.25 and newer, but some libraries need an update for the newest versions that their authors haven’t merged yet. Blood and Veintap are both young, so they can change without notice.") }
+        v.p { v => v.text("The libraries marked Works are ready to use. Those marked Tested pass our tests, but something is still missing, such as an update that their author hasn’t merged yet. Veintap supports Blood 0.0.25 and newer, but not every library builds with the newest versions yet. Blood and Veintap are both young, so they can change without notice.") }
         for group in library_groups(source) {
             v.h3 { v => v.class("status__group"); draw_spans(group.title, mut v) }
             v.dl { v =>

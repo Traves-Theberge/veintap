@@ -31,6 +31,6 @@ fn own(m: Model, look: Look, mut v: ui.View<Msg>) {
         ui.kit.accordion(mut v, "more", "What happens next?", m.own == 1, .Dark, .Own { ix: 1 }) { mut v =>
             v.text("answer", "The lab types and screens it.", plain(mut v, look))
         }
-        ui.kit.empty_state(mut v, "empty", "tray", "No donors today", "Invite some.", "Invite", .Dark, .Some(.Click))
+        ui.kit.empty_state(mut v, "empty", "▭", "No donors today", "Invite some.", "Invite", .Dark, .Some(.Click))
     }
 }

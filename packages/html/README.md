@@ -25,7 +25,6 @@ Only the attribute is added, and no line moves. Files that aren't UTF-8 are copi
 - `.jsx`, `.vue` and `.svelte` files, which an Oxy page made with Vite can have, are not marked.
 - The boxes that blood-clot's compiler puts around each `@if` have no mark, as they are in no source.
 - blood-clot can't escape quotes, so a template whose path has both `'` and `"` is left alone.
-
 - In a `.bloodx` file, components get no mark, as they are no elements. `<vein.Link>`, `<vein.Form>` and `<vein.Retry>` do: they pass it on to the one element that they draw. After markup that VeinJs refuses, nothing more is marked.
 
 ## Test
@@ -35,4 +34,4 @@ Only the attribute is added, and no line moves. Files that aren't UTF-8 are copi
     CHROME=/path/to/chrome ./scripts/blood.sh sites oxy_webview
     CHROME=/path/to/chrome BLOOD_VERSION=0.0.25 ./scripts/blood.sh sites veinjs
 
-The last three fetch the library, build sites with it, and pick in them in Chrome. VeinJs doesn't build with a Blood after 0.0.26.
+The last three fetch the library, build sites with it, and pick in them in Chrome. The VeinJs that we test doesn't build with a Blood after 0.0.26.

@@ -22,4 +22,6 @@ In a Bloodshot checkout:
 
 All times are in the `Cues` of each clip, near the top of the source. If the widget's look changes, change its colours in `WIDGET` and its boxes in `panel_at`.
 
+The libraries at the end of the film, and in `stills/09-libraries.png`, are those of 29 December 2026. [The list](../docs/libraries.md) has what came after.
+
 The fonts are Geist and Geist Mono, and the letters of the name are Anton: SIL Open Font License, see `source/fonts/OFL.txt`.
