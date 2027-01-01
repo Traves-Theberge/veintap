@@ -576,7 +576,7 @@ fn Reading.accessory(mut r: Reading, mut a: bloodkit.UiAccessoryPlan, sites: [u3
     let did = taken(mut a.left)
     let count = r.parts.len()
     let last = r.last
-    let at: Option<u64> = .Some(r.add(.None, sites, Part { tag: "accessory", texts: words([a.title.clone(), a.subtitle.clone(), a.gone.clone(), a.left.clone()]), is_native: true }))
+    let at: Option<u64> = .Some(r.add(.None, sites, Part { tag: "accessory", texts: words([a.title.clone(), a.subtitle.clone(), a.gone.clone(), a.left.clone(), "${a.title}, ${a.subtitle}"]), is_native: true }))
     for (name, label) in [("back_button", a.back_label.clone()), ("primary_button", a.primary_label.clone()), ("forward_button", a.forward_label.clone()), ("secondary_button", a.secondary_label.clone())] {
         if !label.is_empty() { let _ = r.add(at, r.among(did, name), Part { tag: name.clone(), texts: [label.clone()], is_control: true, is_native: true }) }
     }

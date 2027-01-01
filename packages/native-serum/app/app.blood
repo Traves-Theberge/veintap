@@ -1,0 +1,70 @@
+/// What the ward knows, and what each event changes.
+namespace ward
+
+pub struct State {
+    pub appearance: str
+    pub path: str
+    pub name: str
+    pub name_revision: u64
+    pub pin_revision: u64
+    pub is_reminded: bool
+    pub group: str
+    pub donor: str
+    /// What lies over the page: nothing, `dialog` or `sheet`.
+    pub open: str
+    pub said: str
+}
+
+pub fn start(host: serum.core.HostInfo) -> State {
+    State {
+        appearance: host.appearance.clone(), path: "home", name: "Mina", name_revision: 1, pin_revision: 1, is_reminded: true
+        group: "0-", donor: "d1", open: "", said: "Nothing booked"
+    }
+}
+
+pub fn update(mut s: State, event: serum.core.Event) {
+    let key = event.payload.str_value("key") ?? ""
+    match event.kind {
+        .Press => press(mut s, event.node)
+        .Dismiss | .Action => { s.open = ""; if key == "book" { s.said = "Booked" } }
+        .Select => match event.node {
+            "nav" => s.path = key
+            "group" => s.group = key
+            "donors" => s.donor = key
+            _ => ()
+        }
+        .Change => match event.node {
+            "remind" => s.is_reminded = event.payload.bool_value("checked") ?? s.is_reminded
+            "name" => {
+                s.name = event.payload.str_value("text") ?? s.name.clone()
+                s.name_revision = event.payload.u64_value("revision") ?? s.name_revision
+            }
+            _ => ()
+        }
+        _ => ()
+    }
+}
+
+fn press(mut s: State, node: str) {
+    match node {
+        "book" | "menu.book" => s.open = "dialog"
+        "help" | "tool.help" => s.open = "sheet"
+        "tool.add" => s.said = "Added"
+        _ => ()
+    }
+}
+
+pub fn render(s: State, sequence: u64, effects: [serum.core.Effect], mut out: Vec<u8>) {
+    let frame = serum.core.Frame { version: 1, sequence, root: view(s), effects: effects.to_vec() }
+    serum.core.encode_frame_into(frame, mut out) ?? ()
+}
+
+pub fn ops() -> serum.core.Ops<State> {
+    serum.core.Ops<State> {
+        init: { (move host: serum.core.HostInfo, move _saved: Vec<u8>) -> State => start(host) }
+        update: { (mut s: State, event: serum.core.Event, mut _effects: Vec<serum.core.Effect>) -> () => update(mut s, event) }
+        render: { (s: State, sequence: u64, effects: [serum.core.Effect], mut out: Vec<u8>) -> () => render(s, sequence, effects, mut out) }
+        snapshot: { (_s: State, mut out: Vec<u8>) -> () => out.push_byte(0) }
+        inspect: { (s: State, mut out: Vec<u8>) -> () => serum.core.json_frame_body(mut out, 0, view(s), []) }
+    }
+}

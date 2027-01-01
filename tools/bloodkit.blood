@@ -104,6 +104,7 @@ const GREENHOUSE: str = "Greenhouse"
 const PAGE_TOP: i64 = 60
 const PAGE_FOOT: i64 = 90
 const SIDEBAR_WIDE: i64 = 100
+const SIDEBAR_FOOT: i64 = 45
 const MOST_SCROLLS: u64 = 10
 const SETTLING_MS: i64 = 900
 /// More than BloodKit has.
@@ -156,26 +157,30 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
         pause(SETTLING_MS)
         step(["screencapture", "-x", "$name.png"], shots)?
         let left: Vec<u64> = [i for i in 0..group.len() if group[i].what != "gap:"]
-        let before = ""
-        for turn in 0..MOST_SCROLLS {
-            let (high, seen, text) = m.list()?
-            write(std.path.join(shots, "$name-$turn.txt"), text)?
-            let is_last = text == before || group[0].over != "Nothing"
-            before = text.clone()
-            let rest: Vec<u64> = []
-            for i in left {
-                let .Some(at) = place_of(seen, if title_of(lines, group[i].what).is_empty() { group[i].what.clone() } else { "mac:${title_of(lines, group[i].what)}" }, group[i].page, high, is_last) else { rest.push(i); continue }
-                copy_nothing()?
-                step([program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "quiet"], shots)?
-                pause(QUIET_MS)
-                let got = pasted()?.split("\n")[0].clone()
-                let want = place_in(lines, group[i].words)
-                if got.contains("$want:") { right += 1 } else { wrong.push("$name: ${group[i].what} at ${at.0},${at.1} is $got, not $want") }
+        // A chat starts at its end.
+        for way in ["scroll", "scroll-up"] {
+            let before = ""
+            for turn in 0..MOST_SCROLLS {
+                let (high, seen, text) = m.list()?
+                write(std.path.join(shots, "$name-$way-$turn.txt"), text)?
+                let is_last = text == before || group[0].over != "Nothing"
+                before = text.clone()
+                let rest: Vec<u64> = []
+                for i in left {
+                    let .Some(at) = place_of(seen, if title_of(lines, group[i].what).is_empty() { group[i].what.clone() } else { "mac:${title_of(lines, group[i].what)}" }, group[i].page, high, is_last) else { rest.push(i); continue }
+                    copy_nothing()?
+                    step([program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "quiet"], shots)?
+                    pause(QUIET_MS)
+                    let got = pasted()?.split("\n")[0].clone()
+                    let want = place_in(lines, group[i].words)
+                    if got.contains("$want:") { right += 1 } else { wrong.push("$name: ${group[i].what} at ${at.0},${at.1} is $got, not $want") }
+                }
+                left = rest
+                if left.is_empty() || is_last { break }
+                step([program.clone(), GREENHOUSE, "700", "400", way.clone()], shots)?
+                pause(SETTLING_MS)
             }
-            left = rest
-            if left.is_empty() || is_last { break }
-            step([program.clone(), GREENHOUSE, "700", "400", "scroll"], shots)?
-            pause(SETTLING_MS)
+            if left.is_empty() || group[0].over != "Nothing" { break }
         }
         for i in left { absent.push("$name: ${group[i].what}") }
     }
@@ -276,7 +281,7 @@ fn Mac.open_page(m: Mac, title: str) needs { std.sys.Clock, std.sys.Process } fa
         let (high, seen, _) = m.list()?
         for one in seen {
             let y = one.y + one.h / 2
-            if one.label != title || one.id != 0 || one.x > SIDEBAR_WIDE || y < PAGE_TOP || y > high - PAGE_FOOT { continue }
+            if one.label != title || one.id != 0 || one.x > SIDEBAR_WIDE || y < PAGE_TOP || y > high - SIDEBAR_FOOT { continue }
             step([m.program.clone(), GREENHOUSE, "${one.x + one.w / 2}", "$y", "click"], m.shots)?
             pause(SETTLING_MS)
             return
@@ -295,7 +300,7 @@ fn Mac.go_to(m: Mac, page: str, over: str, files: [(str, str)]) needs { std.sys.
     match over {
         "Cover" => m.click(seen, "Open Player", page, high)?
         "Player" => m.click(seen, "Ask a Gardener", page, high)?
-        "Detail" => { let (_, rows, _) = m.list()?; m.click(rows, "plants::plant_1", page, high)? }
+        "Detail" => for what in ["plants::plant_1", "Inspector"] { let (_, now, _) = m.list()?; m.click(now, what, page, high)? }
         "Sheet" => for _ in 0..MOST_SCROLLS {
             let (_, now, _) = m.list()?
             if place_of(now, "feed", page, high, false) is .Some(_) { m.click(now, "feed", page, high)?; break }
@@ -340,7 +345,7 @@ fn place_of(seen: [OnScreen], what: str, page: str, high: i64, is_last: bool) ->
     for one in seen {
         if !numbers.contains(one.id) && one.label != name || one.w <= 0 || one.h <= 0 { continue }
         let (x, y) = (one.x + one.w / 2, one.y + one.h / 2)
-        if y <= 0 || y >= high || !is_macs && one.id != 0 && !is_last && (y < PAGE_TOP || y > high - PAGE_FOOT) { continue }
+        if y <= 0 || y >= high || !is_last && (!is_macs && one.id != 0 && y < PAGE_TOP || (!is_macs && one.id != 0 || page != "controls") && y > high - PAGE_FOOT) { continue }
         return .Some((x, y))
     }
     .None

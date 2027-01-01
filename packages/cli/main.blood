@@ -12,6 +12,7 @@ Usage:
       Make a development copy of <dir>, in <dir>-dev or <outdir>. In it, each blood-web
       element, and each element of an .html page or template or of a .bloodx file, also
       sets data-veintap to its file, line and column.
+      In an app made with Serum by VM451, so does each node on its web page.
       In a package that depends on veintap.tui, veintap.batatui or veintap.eddatui,
       each call that draws also says where it is.
       The pages of the copy also get the picker, and so does the window or the browser
@@ -203,12 +204,19 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     let marked: u64 = 0
     let markup: Vec<Change> = []
     let own: Vec<str> = []
-    for file in files { if file.ends_with(".blood") { own.append_move(veintap.term.own_draws(read_source(std.path.join(root, file))?)) } }
+    let uses_serum = false
+    for file in files {
+        if !file.ends_with(".blood") { continue }
+        let text = read_source(std.path.join(root, file))?
+        if veintap.serum.instrument(file, text) != text { uses_serum = true }
+        own.append_move(veintap.term.own_draws(text))
+    }
+    let hosts = serum_hosts(root, files, uses_serum)?
     for file in files {
         let from = std.path.join(root, file)
         if file.ends_with(".blood") {
             let text = read_source(from)?
-            let copy = veintap.term.instrument(file, veintap.index.instrument(file, text), terminal_adapters(root, file, files)?, own)
+            let copy = veintap.term.instrument(file, veintap.index.instrument(file, if hosts.is_empty() { text.clone() } else { veintap.serum.instrument(file, text) }), terminal_adapters(root, file, files)?, own)
             if copy != text { marked += 1 }
             write_in(target, file, copy)?
         } else if veintap.html.is_markup(file) {
@@ -219,7 +227,7 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
         } else if veintap.html.is_html(file) && mark_html(root, file, files)? is .Some(copy) {
             marked += 1
             write_in(target, file, copy)?
-        } else { copy_in(from, target, file)? }
+        } else if hosts.find_index({ host => host.file == file }) is .Some(at) { write_in(target, file, hosts[at].text)? } else { copy_in(from, target, file)? }
     }
     let layouts = if picker is .Some(settings) { add_layout_picker(target, files, mut markup, settings)? } else { Layouts {} }
     for change in markup { write_in(target, change.file, change.text)? }

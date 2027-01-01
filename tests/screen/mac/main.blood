@@ -1,6 +1,6 @@
 /// Starts picking, points at X,Y of the app's front window and clicks. Photographs the screen. `hold` holds Cmd+C. `chord` presses
 /// Cmd+Shift+C once. `keys` does too, and takes the part around with Up and Return in place of the click. `click` only clicks, for the
-/// app to hear. `quiet` picks as `chord` does and `list` turns picking on and off, both without photographs. `scroll` turns the wheel, and `settings`
+/// app to hear. `quiet` picks as `chord` does and `list` turns picking on and off, both without photographs. `scroll` and `scroll-up` turn the wheel, and `settings`
 /// presses Cmd+Comma. It uses your mouse and keyboard.
 namespace hands
 
@@ -124,8 +124,8 @@ fn window_of(app: str) -> Option<Area> needs { Screen, Foundation } {
 fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
     h.mouse(MOVED, at)
     if mode == "click" { h.click(at); return }
-    if mode == "scroll" {
-        let event = Screen.wheel(h.source, 0, 1, SCROLL, 0, 0)
+    if mode == "scroll" || mode == "scroll-up" {
+        let event = Screen.wheel(h.source, 0, 1, if mode == "scroll" { SCROLL } else { -SCROLL }, 0, 0)
         Screen.post(0, event)
         Foundation.release(event)
         return
@@ -168,7 +168,7 @@ fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Cloc
 pub fn main() -> u8 {
     provide { std.sys.Host, Screen, Foundation } {
         let args = std.os.args()
-        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys, click, quiet, list, scroll or settings"); return 2 }
+        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys, click, quiet, list, scroll, scroll-up or settings"); return 2 }
         let .Some(area) = window_of(args[0]) else { std.sys.Stdio.eprintln("hands: ${args[0]} has no window"); return 1 }
         let at = Point { x: area.x + (std.num.parse_f64(args[1]) ?? 0.0), y: area.y + (std.num.parse_f64(args[2]) ?? 0.0) }
         // The state of the real keyboard and mouse.

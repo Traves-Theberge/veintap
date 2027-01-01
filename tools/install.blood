@@ -23,8 +23,10 @@ fn used_packages(root: str, first_ones: [str]) -> Vec<str> needs { std.sys.Fs } 
     while at < out.len() {
         let text = std.sys.Fs.read_text(std.path.join(root, "packages/${out[at]}/package.blood"))?
         for found in named.captures_all(text) {
-            let name = found.get(1) ?? continue
-            if !has(out, text[name.lo..name.hi]) { out.push(text[name.lo..name.hi].clone()) }
+            let part = found.get(1) ?? continue
+            // These two have another folder than their name says.
+            let name = match text[part.lo..part.hi] { "native" => "native-core", "serum" => "native-serum", name => name }
+            if !has(out, name) { out.push(name.clone()) }
         }
         at += 1
     }

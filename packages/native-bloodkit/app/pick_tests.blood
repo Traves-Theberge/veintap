@@ -61,7 +61,12 @@ fn show(source: veintap.native.Source, page: str, over: Over, beside: [str]) -> 
         }
         let seen: Vec<veintap.bloodkit.Seen> = []
         for hit in if over == .Sheet { ctx.multi_surface_hits.clone() } else { ctx.hit_regions.clone() } {
-            seen.push(veintap.bloodkit.Seen { id: bloodkit.fnv1a_u32(hit.id), rect: veintap.native.Rect { x: hit.rect.x, y: hit.rect.y, w: hit.rect.w, h: hit.rect.h }, label: hit.label.clone() })
+            let rect = veintap.native.Rect { x: hit.rect.x, y: hit.rect.y, w: hit.rect.w, h: hit.rect.h }
+            seen.push(veintap.bloodkit.Seen { id: bloodkit.fnv1a_u32(hit.id), rect, label: hit.label.clone() })
+        }
+        // AppKit shows some of them itself, and VoiceOver hears of those too.
+        for hit in if over == .Sheet { ctx.multi_surface_hits.clone() } else { ctx.hit_regions.clone() } {
+            if hit.native_hosted { seen.push(veintap.bloodkit.Seen { rect: veintap.native.Rect { x: hit.rect.x, y: hit.rect.y, w: hit.rect.w, h: hit.rect.h }, label: hit.label.clone(), is_native: true }) }
         }
         for i in 0..beside.len() {
             let rect = veintap.native.Rect { x: 600.0, y: BELOW + 40.0 * i.to_f32(), w: 80.0, h: 20.0 }

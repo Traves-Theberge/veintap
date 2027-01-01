@@ -28,7 +28,8 @@ fn native(root: str, name: str, options: [str]) needs { std.sys.Clock, std.sys.E
         "mayil" => b.mayil(options)?
         "flodd" => b.flodd(options)?
         "bloodkit" => b.bloodkit(options)?
-        _ => fail Failed { message: "no adapter named $name: hemlock, bloodcell, ichor, blood-native, vein, zrowui, hemoui, spectrin, mayil, flodd or bloodkit" }
+        "serum" => b.serum(options)?
+        _ => fail Failed { message: "no adapter named $name: hemlock, bloodcell, ichor, blood-native, vein, zrowui, hemoui, spectrin, mayil, flodd, serum or bloodkit" }
     }
 }
 

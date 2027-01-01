@@ -88,7 +88,7 @@ controls	Nothing	name	s.text_field("name"
 controls	Nothing	That name is taken	s.field_error(
 controls	Nothing	key	s.text_field_secure(
 controls	Nothing	notes	s.text_area(
-controls	Nothing	mac:Rain Sounds	app.accessory {
+controls	Nothing	mac:Rain Sounds, On the glass	app.accessory {
 controls	Nothing	mac:Earlier	a.back_button(
 controls	Nothing	mac:Play Rain	a.primary_button(
 controls	Nothing	mac:Later	a.forward_button(

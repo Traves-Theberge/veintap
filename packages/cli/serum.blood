@@ -1,0 +1,23 @@
+/// Apps made with Serum, by VM451: their nodes say where they are, and Serum's web host puts that on the page.
+namespace veintap.cli
+
+/// The files of each web host in the copy. Nothing when Serum isn't used, or when a host can't take the marks: it would refuse them.
+fn serum_hosts(root: str, files: [str], is_used: bool) -> Vec<Change> needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let out: Vec<Change> = []
+    if !is_used { return out }
+    for file in files {
+        if (std.path.file_name(file) ?? "") != "renderer.js" { continue }
+        let other = std.path.join(std.path.parent(file) ?? "", "validate.js")
+        if !has_file(files, other) { continue }
+        let renderer = read_source(std.path.join(root, file))?
+        if !veintap.serum.is_host(renderer) { continue }
+        let .Some((drawn, checked)) = veintap.serum.instrument_host(renderer, read_source(std.path.join(root, other))?) else {
+            std.sys.Stdio.eprintln("veintap: $file or $other isn't as Veintap knows it, so what this app draws with Serum isn't marked")
+            return []
+        }
+        out.push(Change { file: file.clone(), text: drawn })
+        out.push(Change { file: move other, text: checked })
+    }
+    if out.is_empty() { std.sys.Stdio.eprintln("veintap: Serum's web host, adapters/web, isn't in this folder, so what this app draws with Serum isn't marked") }
+    out
+}
