@@ -393,6 +393,7 @@ veintap dev my-site --option toolbar=off --option context-lines=0
 | `allow-activation-inside-input=false` | Ignore the keys in text fields | `true` |
 | `context-lines=0` | How many enclosing elements to list, 0 to 20 | `3` |
 | `hue=120` | Turn the colours by this many degrees, -360 to 360: 120 is green, 240 blue. Only for apps made with `ui` | `0` |
+| `hosts=my-computer.local` | Other names where the picker may start, with commas between them, for a phone on your network. For pages, and for apps made with `ui` in a browser | your computer only |
 | `freezes=false` | Let the page or the app go on while you pick | `true` |
 | `shortcut=Alt+K` | Other keys to hold. Only for apps made with `ui` | **Ctrl+C**, **⌘C** |
 | `editor-url=vscode://file/home/me/my-site/{file}:{line}:{col}` | The address that opens a source in your editor. For pages, and for apps made with `ui` in a browser | none: no Open |
@@ -430,7 +431,13 @@ Veintap needs no inline script and no inline style. Change the policy for develo
 
 Always build production from `my-site`, never from `my-site-dev`. Your source holds nothing of Veintap, so neither does the build.
 
-There is no production switch inside Veintap. The copy is a complete site, and it would show the picker to everyone if you published it. If the copy is inside a Git repository, add it to `.gitignore`.
+If a copy is published by mistake, visitors still see no picker: on a page, it starts only on your own computer, at `localhost` or `127.0.0.1` for example. To try the copy from a phone, allow your computer's name or address:
+
+```sh
+veintap dev my-site --option hosts=192.168.1.20
+```
+
+That doesn't make the copy fit to publish: its pages still say where each element is written, and a window or terminal app made from a copy still has its picker. If the copy is inside a Git repository, add it to `.gitignore`.
 
 Check the folder that you publish. This must print nothing:
 

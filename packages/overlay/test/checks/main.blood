@@ -2,7 +2,7 @@
 /// `hue` gives, the clipboard and the right button.
 namespace checks
 
-const NAMES: [str; 12] = [
+const NAMES: [str; 13] = [
     "Ctrl+O asks the server for the file, line and column of the element"
     "the menu's row and the name above it ask for the same"
     "a server that refuses is said at the element, and Retry asks again"
@@ -15,6 +15,7 @@ const NAMES: [str; 12] = [
     "the right button opens the picker's menu and not the browser's"
     "text is pasted into a comment"
     "an app that fails tells the page, and not the picker"
+    "at an address that isn't this computer, the app runs and shows no picker"
 ]
 /// `my app/#1 Blüte & søn.blood`, as an address has it.
 const FILE: str = "/__open-in-editor?file=my%20app/%231%20Bl%C3%BCte%20%26%20s%C3%B8n.blood&"
@@ -47,7 +48,9 @@ fn one(i: u64, browser: str, url: str) needs { veintap.chrome.Driven } fails { v
     defer page.end()
     page.look(veintap.chrome.Look { width: 720, height: 760 })?
     page.answer_for("*/__open-in-editor*")?
-    page.go(url)?
+    // Chrome takes names that end in `.test` to this computer.
+    let is_outside = i == NAMES.len() - 1
+    page.go(if is_outside { "http://shop.test${url[url.rfind(":") ?? 0..url.len()]}" } else { url.clone() })?
     let _ = page.wait_text("window.veintapHost && window.veintapFrame?.runs.length > 1 ? 'yes' : ''")?
     let _ = until(mut page, "/^Tick [1-9]/")?
     match i {
@@ -62,7 +65,8 @@ fn one(i: u64, browser: str, url: str) needs { veintap.chrome.Driven } fails { v
         8 => cannot_copy(mut page)?
         9 => right_button(mut page)?
         10 => pastes(mut page)?
-        _ => app_fails(mut page)?
+        11 => app_fails(mut page)?
+        _ => is_published(mut page)?
     }
 }
 
@@ -214,6 +218,20 @@ fn pastes(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails {
 fn app_fails(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
     let thrown = page.text("(() => { try { veintapHost.exports.step_surface(); return 'nothing' } catch (error) { return error.constructor.name } })()")?
     if thrown == "nothing" { fail veintap.chrome.Failed { message: "the page wasn't told" } }
+}
+
+fn is_published(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let host = page.text("location.hostname")?
+    if host != "shop.test" { fail veintap.chrome.Failed { message: "the address is $host" } }
+    same("parts of the picker", number(page.text("String(performance.getEntriesByType('resource').filter(({ name }) => name.endsWith('overlay.wasm')).length)")?)?, 0)?
+    let before = ticks(mut page)?
+    // Picking would take the click, and hold the app still.
+    pick(mut page)?
+    let at = until(mut page, CLICKED)?
+    page.click(at)?
+    let _ = until(mut page, "/^Clicked 1 times$$/")?
+    pause(500)
+    if ticks(mut page)? <= before { fail veintap.chrome.Failed { message: "the app stands still" } }
 }
 
 fn pause(ms: i64) needs { std.sys.Clock } { std.sys.Clock.sleep(std.time.millis(ms)) }

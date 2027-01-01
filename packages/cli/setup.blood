@@ -5,10 +5,10 @@ namespace veintap.cli
 /// that don't load blood-web's own copy of it.
 const PICKER_FILES: [str; 5] = ["veintap.js", "page.js", "veintap.wasm", "hands.wasm", "blood-dom.min.js"]
 
-/// Set with `--option`. A page takes the first nine as attributes of the picker's script tag, and an app
-/// made with `ui` all but `runtime` and `wasm`.
-priv const OPTIONS: [str; 11] = ["activation-mode", "allow-activation-inside-input", "context-lines", "editor-url", "freezes", "key-hold-duration", "runtime", "toolbar", "wasm", "hue", "shortcut"]
-priv const PAGE_OPTIONS: u64 = 9
+/// Set with `--option`. A page takes the first ten as attributes of the picker's script tag, and an app
+/// made with `ui` all but `runtime` and `wasm`; `hosts` is for its page.
+priv const OPTIONS: [str; 12] = ["activation-mode", "allow-activation-inside-input", "context-lines", "editor-url", "freezes", "hosts", "key-hold-duration", "runtime", "toolbar", "wasm", "hue", "shortcut"]
+priv const PAGE_OPTIONS: u64 = 10
 
 /// An option and its value, which `setting` has checked.
 @derive(Eq, Show)
@@ -27,6 +27,7 @@ fn setting(option: str) -> Setting fails { Usage } {
         "key-hold-duration" => if whole(value, 60000) { .None } else { .Some("a whole number of milliseconds") }
         "hue" => if whole(if value.starts_with("-") { value[1..value.len()].clone() } else { value.clone() }, 360) { .None } else { .Some("a whole number of degrees, from -360 to 360") }
         "shortcut" => if is_shortcut(value) { .None } else { .Some("keys such as Alt+K") }
+        "hosts" => if are_hosts(value) { .None } else { .Some("names such as my-computer.local or 192.168.1.20, with commas between them, without https:// or a port") }
         "editor-url" | "runtime" | "wasm" => if value.is_empty() { .Some("an address") } else { .None }
         _ => {
             let names: str = ""
@@ -53,6 +54,19 @@ priv fn whole(value: str, most: u64) -> bool {
         number = number * 10 + (bytes[i] - '0').to_u64()
     }
     number <= most
+}
+
+/// Names as a page knows its own, so without a wildcard: that would show the picker wherever the copy goes.
+priv fn are_hosts(value: str) -> bool {
+    for name in value.split(",") {
+        let bytes: [u8] = name
+        if bytes.len() == 0 { return false }
+        for byte in bytes {
+            let is_plain = (byte >= '0' && byte <= '9') || (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') || byte == '-' || byte == '_' || byte == '.'
+            if !is_plain { return false }
+        }
+    }
+    true
 }
 
 /// Whether `veintap.overlay.Shortcut.parse` can read it.

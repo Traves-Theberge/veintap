@@ -24,6 +24,9 @@ pub struct Options {
     /// The host answers each `take_copy` with `copy_done` or `copy_failed`, and the label says
     /// "Copying…" until then.
     pub confirms_copy: bool = false
+    /// In a browser, the page decides whether it is a place for development. Until it first calls `Grab.host_call`, nothing shows
+    /// and nothing is heard.
+    pub waits_for_page: bool = false
     /// Writes shortcuts as on a Mac.
     pub is_mac: bool = false
     /// Holds the app's timers, motion and canvases still while picking.
