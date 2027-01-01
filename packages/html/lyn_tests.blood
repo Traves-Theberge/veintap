@@ -1,0 +1,111 @@
+namespace veintap.html
+
+const PAGE: str = "ui/pages/Index.lynb"
+
+/// Checks that an attribute goes to each `~` in `expected` and nowhere else. `places` are `line:col|function`, in order.
+fn check_lyn(what: str, expected: str, places: [str]) needs { std.test.Asserts } {
+    let parts = expected.split("~")
+    std.test.assert_eq("$what: places", places.len(), parts.len() - 1)
+    let out = parts[0].clone()
+    for i in 0..places.len() { out.push(" data-veintap=\"$PAGE:${places[i].replace("|", "|ui.pages.")}\"${parts[i + 1]}") }
+    std.test.assert_eq(what, instrument_markup(PAGE, expected.replace("~", "")), out)
+}
+
+/// A page with everything that can confuse a reader.
+const WHOLE: str = """
+// it's a <p> and a "
+struct Row { id: u64, name: str }
+
+fn rows() -> Vec<Row> { Vec.new<Row>() }
+
+@auth("staff")
+fn Index(sort: str = "<b>") -> Node {
+    let n = state(1)
+    let word = if n <3 { "é <i>" } else { "$${rows().len()} }" }
+
+    return (
+        <main class="a > b" title='{ "'>
+            {/* <p>not { here</p> */}
+            <h1 id = "top">It's 5 > 3 é <b>"{word}"</b></h1>
+            <br><input value={word} onInput={(e) => word = e.target.value} />
+            <form onSubmit={(e) => {
+                e.preventDefault()
+                if word == "}" { return }
+            }}><button disabled={n <2}>Add</button></form>
+            {for r in rows() { <li key={r.id}>{r.name}</li> }}
+            {match n { 1 => <p>one</p>, _ => <ui.parts.Card icon={<i/>}><em>many</em></ui.parts.Card> }}
+            <Row />
+            <></>
+        </main>
+    )
+}
+"""
+
+test "the marks of a Lyn page name its folders and its function" {
+    check_lyn("page", "struct T { id: u64 }\n\nfn Index() -> Node {\n    let n = state(1)\n    return (\n        <main~ class=\"é\">\n            <b~>é</b><i~>{n}</i>\r\n        </main>\n    )\n}\n\nfn row(t: T) -> Node { <li~>{t.id}</li> }\n",
+        ["6:9|Index", "7:13|Index", "7:21|Index", "12:24|row"])
+    for (file, app, owner) in [("web/ui/pages/a-b/[id].lynb", "web", "ui.pages.a_b.Tea"), ("Api.lynb", "", "app.Tea"), ("web/Api.lblood", "web", "app.Tea"), ("webs/ui/A.lynb", "web", "webs.ui.Tea")] {
+        std.test.assert_eq(file, instrument_markup(file, "fn Tea() -> Node { <p>x</p> }", app), "fn Tea() -> Node { <p data-veintap=\"$file:1:20|$owner\">x</p> }")
+    }
+    assert instrument_markup(PAGE, "namespace shop.parts\nfn A() -> Node { <p/> }").contains("|shop.parts.A\"")
+}
+
+test "the markup of a loop, a condition, a match and a component is marked, and no component" {
+    check_lyn("for", "fn A() -> Node { <ul~>{for t in f() { <li~ key={t.id}>{t.n}</li> }}</ul> }", ["1:18|A", "1:38|A"])
+    check_lyn("let", "fn A() -> Node { <ul~>{for i in 0..n {\n    let t = xs[i]\n    <li~>{t}</li>\n}}</ul> }", ["1:18|A", "3:5|A"])
+    check_lyn("match", "fn A() -> Node { <p~>{match k { .Bug => <b~>bug</b>, .Wish => <i~>wish</i> }}</p> }", ["1:18|A", "1:40|A", "1:61|A"])
+    check_lyn("component", "fn A() -> Node { <ui.parts.Card title=\"<b>\" onClose={() => open = false}><p~>x</p><Tea name=\"a\" /></ui.parts.Card> }", ["1:74|A"])
+    check_lyn("fragment", "fn A() -> Node {\n    if !open { return <></> }\n    return <><p~>x</p></>\n}", ["3:14|A"])
+}
+
+test "what Lyn reads in another way than VeinJs" {
+    check_lyn("comment", "fn A() -> Node { <p~>{/* <b> */ } <i> */}<u~/></p> }", ["1:18|A", "1:41|A"])
+    check_lyn("spaces", "fn A() -> Node { <p~ class = \"a\" id ={x}><u~/></p> }", ["1:18|A", "1:41|A"])
+    check_lyn("style", "fn A() -> Node { <div~><style>{\"</style><p>\"}</style><p~/></div> }", ["1:18|A", "1:53|A"])
+    check_lyn("the names of VeinJs", "fn A() -> Node { <p~><vein.Link href=\"/\">x</vein.Link></p> }", ["1:18|A"])
+}
+
+test "less-than and types in Lyn's Blood are no tags" {
+    for text in ["fn f() -> Vec<str> { Map.new<str, u64>() }", "fn A(onPick: u64 -> ()) { if a <b && c <d { x() } }", "// <p>\nfn f() -> str { \"<p>$${g(\"<b>\")}\" }"] { std.test.assert_eq(text, instrument_markup(PAGE, text), text) }
+}
+
+test "a Lyn page that is cut at any byte keeps its text and its lines" {
+    let whole = instrument_markup(PAGE, WHOLE)
+    std.test.assert_eq("marks", whole.count(" data-veintap="), 11)
+    std.test.assert_eq("twice", instrument_markup(PAGE, whole), whole)
+    let marks = marks_in(whole)
+    let bytes: [u8] = WHOLE
+    for end in 0..=bytes.len() {
+        // Half of a letter is no text, and the command refuses such a file.
+        let text = std.text.from_utf8(bytes[0..end].to_vec()) catch { _ => continue }
+        let copy = instrument_markup(PAGE, text)
+        let found = marks_in(copy)
+        if found.len() > marks.len() || found != marks[0..found.len()].to_vec() { std.test.assert_eq("the marks up to byte $end", std.text.join(found, "\n"), std.text.join(marks, "\n")) }
+        let back = copy
+        for mark in found { back = back.replace(mark, "") }
+        if back != text { std.test.assert_eq("the text up to byte $end", back, text) }
+    }
+}
+
+/// Each attribute of ours, in order.
+fn marks_in(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let parts = text.split(" data-veintap=\"")
+    for i in 1..parts.len() { out.push(" data-veintap=\"${parts[i][0..(parts[i].find("\"") ?? 0) + 1]}") }
+    out
+}
+
+test "a start tag that somebody is typing gets no mark" {
+    for text in ["fn A() -> Node { <p", "fn A() -> Node { <p class=\"a", "fn A() -> Node { <p class={f(", "fn A() -> Node {\n    <p cla\n    <b>x</b>\n}", "fn A() -> Node { <p /"] { std.test.assert_eq(text, instrument_markup(PAGE, text), text) }
+    check_lyn("inside", "fn A() -> Node { <p~><b", ["1:18|A"])
+}
+
+test "a script goes into Lyn's layout, where the pages are" {
+    let text = "fn Side(children: Node) -> Node { <i>{children}</i> }\nfn Layout(children: Node) -> Node {\n    // {children}\n    return <main class={children}>{ children }\n        <p>x</p></main>\n}"
+    std.test.assert_eq("layout", add_to_layout(text, "<s/>", false) ?? "", text.replace("{ children }", "{ children }<s/>"))
+    std.test.assert_eq("any", add_to_layout("fn Shell(children: Node) -> Node { <b>{children}</b> }", "<s/>", true) ?? "", "fn Shell(children: Node) -> Node { <b>{children}<s/></b> }")
+    assert add_to_layout("fn Shell(children: Node) -> Node { <b>{children}</b> }", "<s/>", false).is_none()
+    assert has_layout(text) && has_layout("fn layout() {}") && !has_layout("// fn Layout\nfn LayoutA() {}")
+}
+
+test "the endings of Lyn" { assert is_lyn("a.lynb") && is_lyn("a.lblood") && !is_lyn("a.blood") && !is_markup("a.lynb") }
