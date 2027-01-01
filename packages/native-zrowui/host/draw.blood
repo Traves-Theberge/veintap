@@ -1,0 +1,186 @@
+/// What ZrowUI asks a host for. The app calls these while it is at work.
+namespace veintap.zrowui.host
+
+const ROW_BYTES: f64 = 64.0
+const BATCH_WORDS: u64 = 9
+const ROW_TEXELS: f64 = 1024.0
+const TEXELS: f64 = 4.0
+const PEN_PX: f64 = 256.0
+const FAMILIES: [str; 3] = ["system-ui, sans-serif", "ui-monospace, Consolas, monospace", "serif"]
+const CURSORS: [str; 8] = ["default", "pointer", "text", "grab", "grabbing", "col-resize", "row-resize", "not-allowed"]
+/// Each function that the app imports.
+const ASKED: [(str, Ask); 13] = [
+    ("gl_upload_atlas", .Atlas), ("gl_upload_image", .Nothing), ("gl_render_frame", .Frame), ("gl_render_effects", .Effects)
+    ("gl_compile_shader", .NoShader), ("gl_forget_shader", .Nothing), ("host_play_cue", .Nothing), ("host_set_cursor", .Cursor)
+    ("host_clock_ms", .Clock), ("host_log", .Log), ("text_measure", .Measure), ("text_raster_glyph", .Glyph), ("ready", .Ready)
+]
+
+@derive(Copy)
+enum Ask { Ready, Atlas, Frame, Effects, NoShader, Nothing, Cursor, Clock, Log, Measure, Glyph }
+
+@derive(Copy)
+struct Screen {
+    surface: veintap.page.Value
+    gl: veintap.page.Value
+    frame_at: veintap.page.Value
+    first_at: veintap.page.Value
+    /// A canvas that nobody sees, to measure and draw letters on.
+    pen: veintap.page.Value
+    decoder: veintap.page.Value
+    clock: veintap.page.Value
+    /// The app's memory.
+    memory: veintap.page.Value = veintap.page.NONE
+}
+
+/// The first one stands for a number that the list does not have.
+fn named(list: [str], at: f64) -> str { if at >= 0.0 && at < list.len().to_f64() { list[at.to_u64()].clone() } else { list[0].clone() } }
+
+fn px(value: f64) -> veintap.page.Value needs { veintap.page.Page } { veintap.page.number(value) }
+
+fn Screen.new() -> Screen needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let window = veintap.page.WINDOW
+    let surface = veintap.page.must_find("#surface")?
+    let options = veintap.page.object([("alpha", veintap.page.flag(false)), ("antialias", veintap.page.flag(false)), ("preserveDrawingBuffer", veintap.page.flag(true))])?
+    let gl = surface.call("getContext", [veintap.page.text("webgl2"), options])?
+    let program = gl.call("createProgram", [])?
+    for (kind, source) in [("VERTEX_SHADER", VERTEX), ("FRAGMENT_SHADER", FRAGMENT)] {
+        let shader = gl.call("createShader", [gl.get(kind)?])?
+        let _ = gl.call("shaderSource", [shader, veintap.page.text(source)])?
+        let _ = gl.call("compileShader", [shader])?
+        if !gl.call("getShaderParameter", [shader, gl.get("COMPILE_STATUS")?])?.flag() { fail veintap.page.Thrown { message: gl.call("getShaderInfoLog", [shader])?.text()? } }
+        let _ = gl.call("attachShader", [program, shader])?
+    }
+    let _ = gl.call("linkProgram", [program])?
+    let _ = gl.call("useProgram", [program])?
+    let _ = gl.call("bindVertexArray", [gl.call("createVertexArray", [])?])?
+    let kind = gl.get("TEXTURE_2D")?
+    for (unit, name) in [(0.0f64, "letters"), (1.0, "pictures"), (2.0, "rows")] {
+        let _ = gl.call("uniform1i", [gl.call("getUniformLocation", [program, veintap.page.text(name)])?, px(unit)])?
+        let _ = gl.call("activeTexture", [px(gl.number_of("TEXTURE0") + unit)])?
+        let _ = gl.call("bindTexture", [kind, gl.call("createTexture", [])?])?
+        for filter in ["TEXTURE_MIN_FILTER", "TEXTURE_MAG_FILTER"] { let _ = gl.call("texParameteri", [kind, gl.get(filter)?, gl.get("NEAREST")?])? }
+    }
+    let _ = gl.call("pixelStorei", [gl.get("UNPACK_ALIGNMENT")?, px(1.0)])?
+    let _ = gl.call("enable", [gl.get("BLEND")?])?
+    let _ = gl.call("blendFunc", [gl.get("ONE")?, gl.get("ONE_MINUS_SRC_ALPHA")?])?
+    let _ = gl.call("enable", [gl.get("SCISSOR_TEST")?])?
+    let pen = window.get("OffscreenCanvas")?.make([px(PEN_PX), px(PEN_PX)])?.call("getContext", [veintap.page.text("2d"), veintap.page.object([("willReadFrequently", veintap.page.flag(true))])?])?
+    Screen {
+        surface: surface.keep(), gl: gl.keep(), pen: pen.keep()
+        frame_at: gl.call("getUniformLocation", [program, veintap.page.text("frame")])?.keep()
+        first_at: gl.call("getUniformLocation", [program, veintap.page.text("first")])?.keep()
+        decoder: window.get("TextDecoder")?.make([])?.keep()
+        clock: window.get("performance")?.keep()
+    }
+}
+
+/// A part of the app's memory, as a list of this kind.
+fn Screen.view(s: Screen, kind: str, at: f64, length: f64) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    veintap.page.WINDOW.get(kind)?.make([s.memory.get("buffer")?, px(at), px(length)])?
+}
+
+fn Screen.words(s: Screen, at: f64, length: f64) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } { s.decoder.call("decode", [s.view("Uint8Array", at, length)?])? }
+
+/// Writes numbers into the app's memory.
+fn Screen.tell(s: Screen, at: f64, numbers: [f64]) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let to = s.view("Float32Array", at, numbers.len().to_f64())?
+    for i in 0..numbers.len() { to.set("$i", px(numbers[i]))? }
+}
+
+fn Screen.font(s: Screen, family: f64, size: f64, weight: f64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let name = named(FAMILIES, family)
+    s.pen.set("font", veintap.page.text("${if weight > 0.0 { weight } else { 400.0 }} ${size}px $name"))?
+}
+
+fn word(of: [u8], from: u64, k: u64) -> f64 { std.bytes.load_u32_le(of, from + k * 4).to_f64() }
+
+/// `rest` is where the batches, their number, the ground's colour and the size of the frame are in the arguments.
+fn Screen.frame(s: Screen, args: veintap.page.Value, rest: u64) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let gl = s.gl
+    let window = veintap.page.WINDOW
+    let count = args.number_of("1")
+    let lines = std.f64.max(1.0, (count * TEXELS / ROW_TEXELS).ceil())
+    let data = window.get("Float32Array")?.make([px(lines * ROW_TEXELS * 4.0)])?
+    let _ = window.get("Uint8Array")?.make([data.get("buffer")?])?.call("set", [s.view("Uint8Array", args.number_of("0"), count * ROW_BYTES)?])?
+    let _ = gl.call("activeTexture", [gl.get("TEXTURE2")?])?
+    let _ = gl.call("texImage2D", [gl.get("TEXTURE_2D")?, px(0.0), gl.get("RGBA32F")?, px(ROW_TEXELS), px(lines), px(0.0), gl.get("RGBA")?, gl.get("FLOAT")?, data])?
+    let (width, height) = (args.get("${rest + 4}")?, args.get("${rest + 5}")?)
+    let zero = px(0.0)
+    let _ = gl.call("viewport", [zero, zero, width, height])?
+    let _ = gl.call("scissor", [zero, zero, width, height])?
+    let _ = gl.call("clearColor", [args.get("$rest")?, args.get("${rest + 1}")?, args.get("${rest + 2}")?, args.get("${rest + 3}")?])?
+    let _ = gl.call("clear", [gl.get("COLOR_BUFFER_BIT")?])?
+    let _ = gl.call("uniform2f", [s.frame_at, width, height])?
+    let batches = s.view("Uint8Array", args.number_of("2"), args.number_of("3") * (BATCH_WORDS * 4).to_f64())?.bytes()?
+    let (strip, corners) = (gl.get("TRIANGLE_STRIP")?, px(TEXELS))
+    for i in 0..batches.len() / (BATCH_WORDS * 4) {
+        let from = i * BATCH_WORDS * 4
+        let _ = gl.call("scissor", [px(word(batches, from, 2)), px(height.number() - word(batches, from, 3) - word(batches, from, 5)), px(word(batches, from, 4)), px(word(batches, from, 5))])?
+        let _ = gl.call("uniform1i", [s.first_at, px(word(batches, from, 0))])?
+        let _ = gl.call("drawArraysInstanced", [strip, zero, corners, px(word(batches, from, 1))])?
+    }
+}
+
+/// Letters are one byte for each pixel, and pictures four.
+fn Screen.atlas(s: Screen, args: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let gl = s.gl
+    let is_letters = args.number_of("5") == 1.0
+    let kind = gl.get("TEXTURE_2D")?
+    let format = gl.get(if is_letters { "RED" } else { "RGBA" })?
+    let (x, y, width, height, zero) = (args.get("1")?, args.get("2")?, args.get("3")?, args.get("4")?, px(0.0))
+    let data = s.view("Uint8Array", args.number_of("6"), args.number_of("7"))?
+    let bytes = gl.get("UNSIGNED_BYTE")?
+    let _ = gl.call("activeTexture", [px(gl.number_of("TEXTURE0") + args.number_of("0"))])?
+    if y.number() == 0.0 { let _ = gl.call("texImage2D", [kind, zero, gl.get(if is_letters { "R8" } else { "RGBA8" })?, width, height, zero, format, bytes, data])? } else { let _ = gl.call("texSubImage2D", [kind, zero, x, y, width, height, format, bytes, data])? }
+}
+
+/// Draws a letter into the app's memory, and returns how many bytes it takes: 0 if there is no room.
+fn Screen.glyph(s: Screen, args: veintap.page.Value) -> f64 needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let (family, size, weight) = (args.number_of("0"), args.number_of("1"), args.number_of("2"))
+    s.font(family, size, weight)?
+    let words = s.words(args.number_of("3"), args.number_of("4"))?
+    let seen = s.pen.call("measureText", [words])?
+    let left = (0.0 - seen.number_of("actualBoundingBoxLeft")).floor() - 1.0
+    let top = seen.number_of("actualBoundingBoxAscent").ceil() + 1.0
+    let width = seen.number_of("actualBoundingBoxRight").ceil() + 1.0 - left
+    let height = seen.number_of("actualBoundingBoxDescent").ceil() + 1.0 + top
+    if width <= 0.0 || height <= 0.0 || width * height > args.number_of("7") { return 0.0 }
+    let canvas = s.pen.get("canvas")?
+    if width > canvas.number_of("width") || height > canvas.number_of("height") {
+        canvas.set("width", px(std.f64.max(width, canvas.number_of("width"))))?
+        canvas.set("height", px(std.f64.max(height, canvas.number_of("height"))))?
+        s.font(family, size, weight)?
+    }
+    let _ = s.pen.call("clearRect", [px(0.0), px(0.0), px(width), px(height)])?
+    s.pen.set("fillStyle", veintap.page.text("#fff"))?
+    let _ = s.pen.call("fillText", [words, px(0.0 - left), px(top)])?
+    // Of each pixel, only how much of it is covered.
+    let ink = s.pen.call("getImageData", [px(0.0), px(0.0), px(width), px(height)])?.get("data")?.bytes()?
+    let cover: Vec<u8> = Vec.with_capacity(ink.len() / 4)
+    for i in 0..ink.len() / 4 { cover.push(ink[i * 4 + 3]) }
+    let _ = s.view("Uint8Array", args.number_of("6"), width * height)?.call("set", [veintap.page.bytes(cover)])?
+    s.tell(args.number_of("5"), [width, height, left, top, seen.number_of("width")])?
+    width * height
+}
+
+fn Screen.on(mut s: Screen, ask: Ask, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match ask {
+        .Ready => s.memory = args.get("0")?.keep()
+        .Atlas => s.atlas(args)?
+        .Frame => s.frame(args, 4)?
+        // Effects are left out: the sample has none that matter for picking.
+        .Effects => s.frame(args, 6)?
+        .NoShader => return px(-1.0)
+        .Nothing => ()
+        .Cursor => s.surface.get("style")?.set("cursor", veintap.page.text(named(CURSORS, args.number_of("0"))))?
+        .Clock => return s.clock.call("now", [])?
+        .Log => { let _ = veintap.page.WINDOW.get("console")?.call("info", [s.words(args.number_of("0"), args.number_of("1"))?])? }
+        .Measure => {
+            s.font(args.number_of("0"), args.number_of("1"), args.number_of("2"))?
+            let seen = s.pen.call("measureText", [s.words(args.number_of("3"), args.number_of("4"))?])?
+            s.tell(args.number_of("5"), [seen.number_of("width"), seen.number_of("fontBoundingBoxAscent"), seen.number_of("fontBoundingBoxDescent")])?
+        }
+        .Glyph => return px(s.glyph(args)?)
+    }
+    veintap.page.NONE
+}

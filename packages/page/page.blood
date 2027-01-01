@@ -17,6 +17,7 @@ pub extern service Page {
     fn make(kind: u32, args: [Value]) -> i32 = "page_new"
     fn load(url: [u8]) -> i32 = "page_import"
     fn text(words: [u8]) -> u32 = "page_text"
+    fn give_bytes(from: [u8]) -> u32 = "page_give_bytes"
     fn number(value: f64) -> u32 = "page_number"
     fn flag(value: u32) -> u32 = "page_flag"
     fn as_number(at: u32) -> f64 = "page_as_number"
@@ -48,6 +49,8 @@ pub const WINDOW: Value = Value { at: 1 }
 pub struct Thrown { pub message: str }
 
 pub fn text(words: str) -> Value needs { Page } { Value { at: Page.text(std.bytes.of_str(words)) } }
+/// A new `Uint8Array` with these.
+pub fn bytes(from: [u8]) -> Value needs { Page } { Value { at: Page.give_bytes(from) } }
 pub fn number(value: f64) -> Value needs { Page } { Value { at: Page.number(value) } }
 pub fn flag(value: bool) -> Value needs { Page } { Value { at: Page.flag(if value { 1 } else { 0 }) } }
 /// What the page gave `start` to share with the program.

@@ -1,0 +1,60 @@
+/// The page starts this program twice. The first draws, and the second runs the app: the app asks for letters and frames while it is
+/// called, and a program can't hear anything while it is at work itself.
+namespace veintap.zrowui.host
+
+@derive(Copy)
+enum Msg { Ask(Ask), Run(Heard) }
+
+@derive(Copy)
+enum Half { Draws(Screen), Runs(Running) }
+
+struct Host { calls: veintap.page.Callbacks<Msg>, half: Half }
+
+fn start() -> Host needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let calls: veintap.page.Callbacks<Msg> = veintap.page.callbacks()
+    let shared = veintap.page.given()
+    if shared.get("env")?.is_there() {
+        let running = Running.new(shared, mut calls)?
+        return Host { calls, half: .Runs(running) }
+    }
+    let env = veintap.page.object([])?
+    for (name, ask) in ASKED { env.set(name, calls.add(.Ask(ask)))? }
+    shared.set("env", env)?
+    Host { calls, half: .Draws(Screen.new()?) }
+}
+
+fn Host.on(mut h: Host, msg: Msg, args: veintap.page.Value) -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    match msg {
+        .Ask(ask) => if h.half is .Draws(found) {
+            let screen = found
+            let answer = screen.on(ask, args)?
+            h.half = .Draws(screen)
+            return answer
+        }
+        .Run(heard) => if h.half is .Runs(found) {
+            let running = found
+            let answer = running.on(heard, args)?
+            h.half = .Runs(running)
+            return answer
+        }
+    }
+    veintap.page.NONE
+}
+
+@export("page_start")
+pub fn page_start() -> u64 needs { veintap.page.Page } {
+    let host = start() catch { veintap.page.Thrown { message } => { let _ = veintap.page.report(veintap.page.Thrown { message }); return 0 } }
+    std.hot.box_new(host)
+}
+
+@export("page_called")
+pub fn page_called(state: u64, id: u32, args: u32) -> u32 needs { veintap.page.Page } {
+    let .Some(host) = std.hot.try_box_take<Host>(state) else { return 0 }
+    let answer = host.on(host.calls.message(id), veintap.page.arguments(args)) catch { veintap.page.Thrown { .. } => { veintap.page.pass_on(); veintap.page.NONE } }
+    let _ = std.hot.try_box_put<Host>(state, move host)
+    answer.answer()
+}
+
+/// The package's entry. Blood exports the functions above without a call from here.
+@export("page_root")
+pub fn root(_flag: u32) -> u32 { 1 }

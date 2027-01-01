@@ -106,6 +106,7 @@ export const start = async (url, onCrash = (error) => console.error("page.js: th
     page_new: (kind, args, count) => guard(() => give(new (at(kind))(...list(args, count)))),
     page_import: (from, length) => guard(() => give(import(new URL(word(from, length), document.baseURI)))),
     page_text: (from, length) => give(word(from, length)),
+    page_give_bytes: (from, length) => give(new Uint8Array(wasm.memory.buffer, from >>> 0, length).slice()),
     page_number: give,
     page_flag: (value) => give(Boolean(value)),
     page_as_number: (number) => guard(() => Number(at(number))),
