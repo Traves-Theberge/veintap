@@ -60,9 +60,11 @@ fn add_layout_picker(target: str, files: Vec<str>, mut markup: Vec<Change>, sett
     }
     let tag = script_tag("/veintap/veintap.js", page_attributes(settings))
     for app in apps {
-        let to = std.path.join(target, in_app(app, "public/veintap"))
-        std.sys.Fs.make_dir_all(to)?
-        for name in PICKER_FILES { copy_new(std.path.join(from, name), std.path.join(to, name))? }
+        for name in PICKER_FILES {
+            let file = in_app(app, "public/veintap/$name")
+            check_free(files, file)?
+            copy_in(std.path.join(from, name), target, file)?
+        }
 
         let changed: Vec<str> = []
         for i in 0..markup.len() {

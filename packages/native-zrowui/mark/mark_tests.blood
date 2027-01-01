@@ -86,3 +86,44 @@ test "reads its own numbers only" {
     assert site_in("row").is_none()
     assert site_in("veintap site x").is_none()
 }
+
+const CARE: str = """
+namespace shop
+fn page(s: State) -> zrowui_ui.View<Msg> fails { Bad } { inner(s)? }
+fn inner(s: State) -> zrowui_ui.View<Msg> fails { Bad } { fail Bad.No }
+fn asked(s: State) -> zrowui_ui.View<Msg> fails { Bad } { page(s)? }
+fn other(s: State) -> zrowui_ui.View<Msg> { page(s) ?? zrowui_ui.text("no", look()) }
+fn caught(s: State) -> zrowui_ui.View<Msg> { page(s) catch { _ => blank() } }
+fn tried(s: State) -> bool { let v = try page(s); v is .Ok(_) }
+"""
+
+fn rule(site: u32) -> str { ".when_group(\"veintap site $site\", .Disabled, zrowui_ui.Style.new())" }
+
+fn push(site: u32) -> str { "b.nodes[b.len - 1u64].rules.push(zrowui_ui.StateRule { state: .Disabled, group: \"veintap site $site\", style: zrowui_ui.Style.new() })" }
+
+test "a view that can fail is numbered inside of what handles the failure" {
+    let source = veintap.native.Source {}
+    let out = mark(mut source, [File { name: "a.blood", text: CARE }])
+    assert line_of(out[0], "fn asked").ends_with("{ page(s)?${rule(1)} }")
+    std.test.assert_eq("??", line_of(out[0], "fn other"), "fn other(s: State) -> zrowui_ui.View<Msg> { try { std.Option.Some(page(s)?${rule(2)}) } catch { _ => .None } ?? zrowui_ui.text(\"no\", look())${rule(3)} }")
+    std.test.assert_eq("catch", line_of(out[0], "fn caught"), "fn caught(s: State) -> zrowui_ui.View<Msg> { try { page(s)?${rule(4)} } catch { _ => blank() } }")
+    std.test.assert_eq("try", line_of(out[0], "fn tried"), "fn tried(s: State) -> bool { let v = try { page(s)?${rule(5)} }; v is .Ok(_) }")
+}
+
+test "a builder's call at the end of a block still gives its value" {
+    let source = veintap.native.Source {}
+    let text = "namespace a\nfn build(mut b: zrowui_ui.ViewBuilder<Msg>, x: bool) {\n    let row = if x { b.begin_row(s) } else { b.begin_col(s) }\n    b.end()\n}\n"
+    let out = mark(mut source, [File { name: "a.blood", text }])
+    std.test.assert_eq("line", line_of(out[0], "let row"), "    let row = if x { let veintap_0 = b.begin_row(s); ${push(0)}; veintap_0 } else { let veintap_1 = b.begin_col(s); ${push(1)}; veintap_1 }")
+}
+
+test "half-typed source is left as it is" {
+    for at in 0..APP.len() + 1 {
+        for more in ["", "(", "{", "}", "\"", "\"\"\""] {
+            let text = "${APP[0..at]}$more"
+            let source = veintap.native.Source {}
+            let out = mark(mut source, [File { name: "half.blood", text: text.clone() }, File { name: "shop.blood", text: APP }])
+            assert out.len() == 2 && out[0].count("\n") == text.count("\n")
+        }
+    }
+}

@@ -69,6 +69,28 @@ pub fn Tokens.is_own(t: Tokens, open: u64, at: u64) -> bool {
     true
 }
 
+/// What is done about the failure of a call.
+@derive(Copy, Eq, Show)
+pub enum Care { None, Asked, Tried, Caught, Replaced }
+
+/// Reads it around the call from `at` to its last bracket, `close`: `?`, `try`, `catch { .. }` or `??`.
+pub fn Tokens.care(t: Tokens, at: u64, close: u64) -> Care {
+    if t.mark(close + 1) == '?' { return if t.mark(close + 2) == '?' && t.mark(close + 3) != '?' { .Replaced } else { .Asked } }
+    if t.word(close + 1) == "catch" && t.opens(close + 2, '{') && t.pairs[close + 2] < t.len() { return .Caught }
+    if at > 0 && t.word(at - 1) == "try" { .Tried } else { .None }
+}
+
+/// What goes around a call with something added to it, so that its failure is handled as before. Unless it is empty, the call
+/// needs a `?` in there.
+pub fn Care.around(care: Care) -> (str, str) {
+    match care {
+        .None | .Asked => ("", "")
+        .Tried => ("{ ", " }")
+        .Caught => ("try { ", " }")
+        .Replaced => ("try { std.Option.Some(", ") } catch { _ => .None }")
+    }
+}
+
 /// The first texts in the brackets at `open`. What is in a call within them is that call's.
 pub fn Tokens.texts_in(t: Tokens, open: u64) -> Vec<str> {
     let out: Vec<str> = []

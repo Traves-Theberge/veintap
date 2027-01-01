@@ -200,11 +200,12 @@ fn add_picker(target: str, files: Vec<str>, settings: Vec<Setting>, others: Vec<
         fail Failed { message: "the copy has no picker, because $name is not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" }
     }
     for folder in folders {
-        let to = std.path.join(target, folder)
-        std.sys.Fs.make_dir_all(to)?
-        for name in PICKER_FILES { let _ = std.sys.Fs.copy_file(std.path.join(from, name), std.path.join(to, name))? }
+        for name in PICKER_FILES {
+            check_free(files, "$folder/$name")?
+            copy_in(std.path.join(from, name), target, "$folder/$name")?
+        }
     }
-    for change in changed { std.sys.Fs.write_atomic(std.path.join(target, change.file), change.text)? }
+    for change in changed { write_in(target, change.file, change.text)? }
 
     for file in sites { std.sys.Stdio.eprintln("Added the picker to every page that $file builds.") }
     if marked > 0 { std.sys.Stdio.eprintln("Added the picker to $marked .html ${if marked == 1 { "page" } else { "pages" }}.") }

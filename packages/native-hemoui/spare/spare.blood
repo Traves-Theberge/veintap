@@ -1,0 +1,26 @@
+/// Badges that an app can do without, with each way to go on after a failure.
+namespace veintap.hemoui.spare
+
+/// Draws them. Gives whether each that can be drawn was.
+pub fn draw(mut rt: hemoui_core.UiRuntime) -> bool {
+    broken(mut rt) ?? ()
+    badge(mut rt, 1, "Spare") ?? ()
+    broken(mut rt) catch { _ => () }
+    badge(mut rt, 2, "Caught") catch { _ => return false }
+    let first = try broken(mut rt)
+    let second = try badge(mut rt, 3, "Tried")
+    let _ = hemoui_core.UiRuntime.row(mut rt, 4, .default_id(), size(), filled) catch { _ => return false }
+    let third = try hemoui_core.UiRuntime.row(mut rt, 5, .default_id(), size(), filled)
+    let _ = hemoui_core.UiRuntime.row(mut rt, 6, .default_id(), size(), filled) ?? hemoui_core.UiRuntime.spacer(mut rt, 7, 1.0)
+    first is .Err(_) && second is .Ok(_) && third is .Ok(_)
+}
+
+fn size() -> hemoui_core.LayoutSpec { hemoui_core.LayoutSpec.fixed(90.0, 20.0) }
+
+fn badge(mut rt: hemoui_core.UiRuntime, key: u64, word: str) fails { hemoui_core.UiError } {
+    let _ = hemoui_core.UiRuntime.row(mut rt, key, .default_id(), size()) { mut r => let _ = r.label(1, word, .default_id(), size()) }?
+}
+
+fn broken(mut rt: hemoui_core.UiRuntime) fails { hemoui_core.UiError } { if rt.windows.len() > 0 { fail hemoui_core.UiError.InvalidNode } }
+
+fn filled(mut rt: hemoui_core.UiRuntime) { let _ = rt.spacer(1, 1.0) }
