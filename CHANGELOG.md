@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- Blood 0.0.30 is supported. Veintap is tested on 0.0.25 to 0.0.30, and its downloads and site are built with 0.0.30. VeinJs 0.15.4, which doesn't build on 0.0.29, doesn't on 0.0.30 either.
+
 ## [0.7.0] - 2027-01-01
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.7.0)

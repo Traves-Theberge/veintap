@@ -61,7 +61,7 @@ After a change, do steps 2 to 4 again.
 
 ## Tested
 
-With BloodKit `804e6f0`, of version 0.7.0, and Blood 0.0.25 to 0.0.29:
+With BloodKit `804e6f0`, of version 0.7.0, and Blood 0.0.25 to 0.0.30:
 
 - **Without a window,** on Linux. The tests use a sample with every public component, and BloodKit's own layout. Each part must lead to its line, which the tests find without Veintap. They also check that BloodKit gets the plan that your app made, without a number in it.
 - **In a real Mac app,** on macOS 27. The same sample is built with BloodKit's own scripts. The test points at 199 parts on its 27 pages and windows, clicks, and reads the clipboard. It also takes one with the up arrow and Return.
