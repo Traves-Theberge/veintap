@@ -1,0 +1,125 @@
+/// Vein UI's engine, by pyro-swift, keeps its scene to itself, so the picker goes into a copy of the engine.
+namespace veintap.fit
+
+/// The commit of the engine that this was made with. The places that it changes are the same in newer ones.
+pub const ENGINE_COMMIT: str = "53584d2"
+
+/// The name of the engine's package.
+pub const ENGINE: str = "vein_ui_engine"
+
+/// What changes in its `identity.blood`. Each is there once, and no line moves.
+const ENGINE_LINES: [(str, str); 5] = [
+    ("\nenum Message {", "\npub enum Message {")
+    ("\nstruct Model { ", "\npub struct Model { veintap: veintap.overlay.Grab = first_grab(), wakeup: ui.Wakeup = .Idle, ")
+    ("draw_portal(n, spec, m.environment, mut v) } }\n    }\n", "draw_portal(n, spec, m.environment, mut v) } }\n    }; m.veintap.paint(mut v)\n")
+    ("    let kind = t.scene.step_with(t.model, mut shell, text, draw_model)", "    let kind = t.step_with_veintap(mut shell, text)")
+    ("(t.pending_backing is .None) && t.scene.wants_frame_now() }", "(t.pending_backing is .None) && (t.scene.wants_frame_now() || t.veintap_wakes()) }")
+]
+
+/// Whether this is the file of the engine that has its tree.
+pub fn is_engine(text: str) -> bool { text.contains("\npub fn Tree.step_frame<") }
+
+/// Whether the picker is in this file already.
+pub fn has_picker(text: str) -> bool { text.contains("veintap") }
+
+/// That file with the picker in each tree. `.None` when it isn't as Veintap knows it.
+pub fn fit_engine(text: str) -> Option<str> {
+    let out = text.clone()
+    for (line, by) in ENGINE_LINES {
+        if out.split(line).len() != 2 { return .None }
+        out = out.replace(line, by)
+    }
+    .Some(out)
+}
+
+/// The engine's `package.blood` with what the picker needs. `.None` when it has no `deps`.
+pub fn engine_deps(manifest: str, more: [str]) -> Option<str> {
+    let at = place_of(manifest, "deps: [", 0)? + 7
+    let deps = "Dep { name: \"veintap.overlay\", allow_ffi: true }, Dep { name: \"veintap.index\" }, "
+    for name in more { deps.push("Dep { name: \"$name\" }, ") }
+    .Some("${manifest[0..at]}$deps${manifest[at..manifest.len()]}")
+}
+
+/// A new file for the engine, `veintap.blood`. `grab` is the picker that each tree starts with.
+pub fn engine_file(grab: str) -> str { ENGINE_FILE.replace("GRAB", grab) }
+
+/// No picker, until `Tree.inspect` gives the tree one.
+pub const NO_GRAB: str = "veintap.overlay.Grab.new(veintap.index.Index {}, veintap.overlay.Options { enabled: false })"
+
+const ENGINE_FILE: str = """
+    /// The picker in Vein UI's engine. Veintap puts this file into a development copy.
+    ///
+    /// - An app that owns a `Tree` calls `tree.hear(event)` before it hands an event to the tree. What a click copied is in
+    ///   `tree.take_copy()`. `tree.inspect(grab)` gives the tree another picker.
+    /// - `Shown` draws the same nodes in a `ui.View`, for an app that Blood's own browser surface shows.
+    namespace vein_ui_engine
+
+    fn first_grab() -> veintap.overlay.Grab {
+        let grab = GRAB
+        grab.set_hidden(wrappers())
+        move grab
+    }
+
+    /// What the engine draws around an app's nodes, for `Grab.set_hidden`.
+    pub fn wrappers() -> Vec<ui.Id> { [ui.key(ROOT_KEY), ui.key(ROOT_KEY).child(CONTENT_KEY)] }
+
+    const REDRAWS_MAX: u64 = 3
+
+    pub fn Tree.inspect(mut t: Tree, move grab: veintap.overlay.Grab) {
+        t.model.veintap = move grab
+        t.model.veintap.set_hidden(wrappers())
+        t.scene.invalidate()
+    }
+
+    /// Whether the picker took the event. The tree shouldn't get it then.
+    pub fn Tree.hear(mut t: Tree, ev: ui.engine.HostEvent) -> bool { t.model.veintap.input(mut t.scene, ev) }
+
+    pub fn Tree.take_copy(mut t: Tree) -> Option<str> { t.model.veintap.take_copy() }
+
+    /// The picker itself, for its options and its answers to the clipboard.
+    pub fn Tree.with_grab<R>(mut t: Tree, work: |mut veintap.overlay.Grab| -> R) -> R { work(mut t.model.veintap) }
+
+    fn Tree.step_with_veintap<S: ui.engine.Backend, T: ui.engine.TextSystem>(mut t: Tree, mut shell: S, text: T) -> ui.engine.FrameKind {
+        t.model.veintap.before_step(mut t.scene, t.scene.now_ns)
+        let kind = t.scene.step_with(t.model, mut shell, text, draw_model)
+        // The overlay is declared before the app's layout is known.
+        for _ in 0..REDRAWS_MAX {
+            t.model.wakeup = t.model.veintap.after_step(t.scene)
+            if !(t.model.wakeup is .Now) || !t.model.veintap.is_enabled() { break }
+            t.model.veintap.before_step(mut t.scene, t.scene.now_ns)
+            kind = kind.join(t.scene.step_with(t.model, mut shell, text, draw_model))
+        }
+        kind
+    }
+
+    fn Tree.veintap_wakes(t: Tree) -> bool {
+        match t.model.wakeup { .Now => true, .Idle => false, .At { deadline_ns } => deadline_ns <= t.scene.now_ns }
+    }
+
+    /// The nodes of an app that is drawn in a `ui.View<vein_ui_engine.Message>`.
+    pub struct Shown { model: Model = Model {} }
+
+    pub fn Shown.set(mut s: Shown, move nodes: Vec<Node>) {
+        s.model.nodes = move nodes
+        s.model.rev += 1u64
+    }
+
+    pub fn Shown.draw(s: Shown, mut v: ui.View<Message>) { draw_model(s.model, mut v) }
+
+    pub fn Shown.on(mut s: Shown, move msg: Message, move cmds: ui.Cmds<Message>) -> ui.Cmds<Message> { deliver(mut s.model, move msg, move cmds) }
+
+    /// The number of the button that was pressed since the last call.
+    pub fn Shown.take_action(mut s: Shown) -> Option<u64> { std.mem.replace<Option<u64>>(mut s.model.delivered, .None) }
+
+    /// What is typed in the field at `id`, a path of keys: `["form", "name"]`.
+    pub fn Shown.value_of(s: Shown, path: [str]) -> Option<str> { value_in(s.model.nodes, path) }
+
+    fn value_in(nodes: [Node], path: [str]) -> Option<str> {
+        for n in nodes {
+            if path.is_empty() || n.key != path[0] { continue }
+            if path.len() > 1 { return value_in(n.children, path[1..path.len()]) }
+            return if n.kind is .Field { value, .. } { .Some(value.clone()) } else { .None }
+        }
+        .None
+    }
+    """

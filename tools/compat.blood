@@ -46,7 +46,7 @@ fn compat(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs,
     for member in how.members { members.push("vendor/$member") }
     if !how.own_ui.is_empty() {
         let _ = sync(std.path.join(root, "packages/compat/host"), std.path.join(work, "packages/compat/host"), [], .Gone)?
-        OwnUi.read(std.path.join(work, "vendor/${how.own_ui}"))?.fit(work)?
+        fit_packages(read_ui(std.path.join(work, "vendor/${how.own_ui}"))?, work)?
         for path in files(std.path.join(work, "packages"), [])? { if path.ends_with("/package.blood") { use_own_ui(path)? } }
         members.push("packages/compat/host")
     }
@@ -116,7 +116,7 @@ fn vendored(root: str, name: str, how: Copied, cache: str, work: str, is_newer: 
     let source = fetch(cache, how.url, how.revision)?
     let to = std.path.join(work, "vendor")
     let _ = sync(source, to, [".git", "/workspace.blood"], .All)?
-    change(root, name, to, is_newer, version)?
+    change(name, to, is_newer, version)?
     source
 }
 

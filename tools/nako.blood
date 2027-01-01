@@ -1,0 +1,56 @@
+/// An app of Nako Native, which brings its own `ui`, as a copy that `veintap dev` made.
+namespace tools
+
+/// Each repository of Nako Native, and the folder that it has in there.
+const NAKO: [(str, str, str); 4] = [
+    ("https://github.com/QuillDev/nako-native", "31f6549acfe03f6c08d8f2515a540cea64e5e526", "")
+    ("https://github.com/QuillDev/nako-ui", "805b777475d39c1f37136169caee79899c1cb3a9", "ui")
+    ("https://github.com/QuillDev/nako-platform", "5ab17ff36d74b086fd2a26fa0f891f71bc53f002", "platform")
+    ("https://github.com/QuillDev/nako-renderer", "20292891d3aad79735fb7d70580347359408cf01", "renderer")
+]
+/// Nako Native's own example for the browser, and two windows: one with `ui.run` and one with `ui.app.run`.
+const NAKO_APPS: [(str, str); 3] = [("bill", "examples/bill"), ("counter", "examples/counter"), ("desktop", "gallery-desktop")]
+
+/// Puts Nako Native in a folder of an app, and its members in the app's workspace, as its README says. Its programs run in the sandbox.
+fn nako_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let version = variable("BLOOD_VERSION", "")
+    if is_before(version, "0.0.27")? { fail Failed { message: "Nako Native needs Blood 0.0.27 or newer" } }
+    let work = work_folder("nako")?
+    let veintap = own_veintap(root, work)?
+    let app = std.path.join(work, "app")
+    for name in ["app", "app-dev", "sites"] { remove_if_there(std.path.join(work, name))? }
+    for (url, revision, folder) in NAKO { let _ = sync(fetch(work_folder("compat")?, url, revision)?, std.path.join(app, if folder.is_empty() { "nako" } else { "nako/$folder" }), [".git"], .Gone)? }
+
+    let settings = std.sys.Fs.read_text(std.path.join(app, "nako/workspace.blood"))?
+    let members: Vec<str> = []
+    for found in matcher("\"([^\"]+)\"")?.captures_all(settings) {
+        let part = found.get(1) ?? continue
+        let member = settings[part.lo..part.hi].clone()
+        // What an app needs besides is in its README: these two are for updates.
+        if member == "tls" || member == "update" { continue }
+        if member == version || member.starts_with("0.0.") { break }
+        if member.contains("/") || std.sys.Fs.exists(std.path.join(app, "nako/$member/package.blood"))? { members.push("nako/$member") }
+    }
+    for (name, folder) in NAKO_APPS {
+        std.sys.Fs.rename(std.path.join(app, "nako/$folder"), std.path.join(app, name))?
+        if members.find_index({ one => one == "nako/$folder" }) is .Some(at) { members[at] = name.clone() } else { members.push(name.clone()) }
+    }
+    write(std.path.join(app, "workspace.blood"), workspace_text(members, version, ""))?
+    downloaded(work, app)?
+    dev(veintap, work, "app", [])?
+
+    let copy = std.path.join(work, "app-dev")
+    let out = std.path.join(work, "sites/nako")
+    for name in ["counter", "desktop"] { in_box(work, copy, ["blood", "build", name.clone(), "-o", "$name/window"])? }
+    let _ = std.sys.Fs.copy_file(std.path.join(root, "tests/sites/nako/counter.blood.in"), std.path.join(copy, "counter/picks_tests.blood"))?
+    in_box(work, copy, ["blood", "test", "counter"])?
+    // Without this header the library builds windows that don't open.
+    if std.sys.Fs.exists("/usr/include/xkbcommon/xkbcommon.h")? {
+        let _ = std.sys.Fs.copy_file(std.path.join(root, "tests/sites/nako/desktop.blood.in"), std.path.join(copy, "desktop/main.blood"))?
+        in_box(work, copy, ["blood", "build", "desktop", "-o", "desktop/checks"])?
+        in_box(work, copy, ["./desktop/checks", "--headless-daemon"])?
+    } else { std.sys.Stdio.eprintln("not tried: the windows of ui.app.run, which need libxkbcommon-dev") }
+    in_box(work, copy, ["sh", "nako/scripts/build-wasm.sh", "bill", std.path.join(out, "copy")])?
+    let _ = sync(app, std.path.join(out, "source"), [])?
+    try_sites(root, work, std.path.join(work, "sites"), "nako")?
+}

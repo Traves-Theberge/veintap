@@ -52,7 +52,7 @@ fn copied(name: str, is_newer: bool, version: str) -> Option<Copied> fails { Fai
 }
 
 /// Changes the copy of library `name` in folder `at`.
-fn change(root: str, name: str, at: str, is_newer: bool, version: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn change(name: str, at: str, is_newer: bool, version: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     match name {
         "bloody" => {
             for gone in ["gallery", "www", "web", "lib/native"] { std.sys.Fs.remove_tree(std.path.join(at, gone))? }
@@ -84,7 +84,7 @@ fn change(root: str, name: str, at: str, is_newer: bool, version: str) needs { s
             edit(std.path.join(at, "package.blood"), [("(?m)^    batches: \\[[\\s\\S]*?^    \\].*\\n", "")])?
         }
         "vein" => change_vein(at)?
-        "vein_ui" => change_vein_ui(root, at)?
+        "vein_ui" => { prepare_vein_ui(at)?; add_vein_ui(std.path.join(at, "engine"))? }
         _ => fail Failed { message: "no changes for $name" }
     }
 }
@@ -153,8 +153,8 @@ pub fn look(_set: u32, _language: u32, text: str) -> str { text.clone() }
 """
 
 /// The engine stands on Blood 0.0.26's `ui` with two patches of its own, which are Blood code only. This does what its
-/// scripts/prepare-blood26-portable.sh does, and then adds the picker to the engine.
-fn change_vein_ui(root: str, at: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+/// scripts/prepare-blood26-portable.sh does.
+fn prepare_vein_ui(at: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let from = fetch(work_folder("examples")?, BLOOD_URL, BLOOD_26)?
     for name in ["ui", "abi", "color", "gpu", "motion"] { let _ = sync(std.path.join(from, "pkg/$name"), std.path.join(at, "pkg/$name"), [], .All)? }
     // Without the ceiling, git would take the patches for changes to a repository around this folder, and skip them.
@@ -162,26 +162,17 @@ fn change_vein_ui(root: str, at: str) needs { std.sys.Env, std.sys.Fs, std.sys.P
     edit(std.path.join(at, "pkg/ui/package.blood"), [("(?m)^    test_deps: \\[Dep.*\\n", "")])?
     for part in ["pkg", "engine"] { remove_tests(std.path.join(at, part), true)? }
     keep_only(at, ["engine", "pkg", "LICENSE"])?
-    add_vein_ui(root, std.path.join(at, "engine"))?
 }
 
-/// Adds Veintap to a copy of Vein UI's engine, for development only. Every change is marked `veintap`. It stops when the engine
-/// isn't as it knows it.
-fn add_vein_ui(root: str, engine: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+/// Adds Veintap to a copy of Vein UI's engine, for development only, as `veintap dev` does. Here a tree has no picker before it gets one.
+fn add_vein_ui(engine: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
     let file = std.path.join(engine, "identity.blood")
     let text = std.sys.Fs.read_text(file)?
-    if text.contains("veintap") { fail Failed { message: "Veintap is in this copy already" } }
-    for (old, new) in [
-        ("\nenum Message {", "\npub enum Message {")
-        ("\nstruct Model { ", "\npub struct Model { veintap: veintap.overlay.Grab = no_grab(), wakeup: ui.Wakeup = .Idle, ")
-        ("draw_portal(n, spec, m.environment, mut v) } }\n    }\n", "draw_portal(n, spec, m.environment, mut v) } }\n    }\n    m.veintap.paint(mut v)\n")
-        ("    let kind = t.scene.step_with(t.model, mut shell, text, draw_model)", "    let kind = t.step_with_veintap(mut shell, text)")
-        ("(t.pending_backing is .None) && t.scene.wants_frame_now() }", "(t.pending_backing is .None) && (t.scene.wants_frame_now() || t.veintap_wakes()) }")
-    ] { text = first(text, old, new) ?? fail Failed { message: "the engine has changed, this isn't in identity.blood: $old" } }
-    write(file, text)?
-    let _ = std.sys.Fs.copy_file(std.path.join(root, "packages/compat/vein_ui/embed/veintap.blood.in"), std.path.join(engine, "veintap.blood"))?
+    if veintap.fit.has_picker(text) { fail Failed { message: "Veintap is in this copy already" } }
+    write(file, veintap.fit.fit_engine(text) ?? fail Failed { message: "the engine has changed: Veintap knows commit ${veintap.fit.ENGINE_COMMIT}" })?
+    write(std.path.join(engine, "veintap.blood"), veintap.fit.engine_file(veintap.fit.NO_GRAB))?
     let package = std.path.join(engine, "package.blood")
-    write(package, first(std.sys.Fs.read_text(package)?, DEPS, "deps: [Dep { name: \"veintap.overlay\", allow_ffi: true }, Dep { name: \"veintap.index\" }, ") ?? fail Failed { message: "$package has no deps" })?
+    write(package, veintap.fit.engine_deps(std.sys.Fs.read_text(package)?, []) ?? fail Failed { message: "$package has no deps" })?
 }
 
 /// Blood 0.0.24 moved these names out of `ui`. Renames them in one package of a copy.

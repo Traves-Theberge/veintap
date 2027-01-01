@@ -1,0 +1,45 @@
+/// Takes the place of `main` in the development copy of Nako Native's desktop gallery: clicks in a window of the library's runner.
+/// Its host opens a window without a screen only for a program that is started with `--headless-daemon`, so this is no `test`.
+namespace gallery.desktop
+
+@derive(Copy, Eq)
+enum Press { Add }
+@derive(Copy)
+struct Presses { count: u64 = 0 }
+
+fn turn(mut r: ui.app.Runner<ui.app.Main, Press>, mut s: Presses) needs { ui.WindowHost } {
+    assert r.next(mut s,
+        { _, mut sh => sh.window(ui.app.MAIN, "Presses", 320.0, 200.0) },
+        { _, _s, mut v => v.button("add", "Add", .Add) },
+        { _, mut s, move _msg, mut _cmds => s.count += 1 })
+}
+
+fn click(mut r: ui.app.Runner<ui.app.Main, Press>, mut s: Presses, x: i64, y: i64) needs { ui.WindowHost } {
+    let window = r.window_handle(ui.app.MAIN)
+    for kind in [ui.engine.EV_MOVE, ui.engine.EV_DOWN, ui.engine.EV_UP] { let _ = ui.WindowHost.post_event(window, kind.to_u64(), 0, 16 * x, 16 * y) }
+    for _ in 0..3 { turn(mut r, mut s) }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    provide { nako.native.Window } {
+        // Links the code that draws.
+        let _ = nako.native.text_sizes()
+        let r = ui.app.Runner.open_headless<ui.app.Main, Press>()
+        defer r.close()
+        r.set_idle_wait_ms(1)
+        let s = Presses {}
+        turn(mut r, mut s)
+        click(mut r, mut s, 30, 15)
+        if r.window_handle(ui.app.MAIN) == 0 { return wrong("the window doesn't open") }
+        if s.count != 1 || r.veintap_takes_input() { return wrong("a click doesn't press the button, count ${s.count}") }
+        // The toolbar's button: the left half of the bar, in the middle of the bottom edge.
+        click(mut r, mut s, 148, 171)
+        if !r.veintap_takes_input() { return wrong("the toolbar doesn't start picking") }
+        click(mut r, mut s, 30, 15)
+        if s.count != 1 || r.veintap_takes_input() { return wrong("the app hears a pick, count ${s.count}") }
+    }
+    std.sys.Stdio.eprintln("the windows of the library's runner have the picker")
+    0
+}
+
+fn wrong(what: str) -> u8 needs { std.sys.Stdio } { std.sys.Stdio.eprintln(what); 1 }

@@ -21,7 +21,7 @@ fn used_packages(root: str, first_ones: [str]) -> Vec<str> needs { std.sys.Fs } 
     let out = rest(first_ones, 0)
     let at: u64 = 0
     while at < out.len() {
-        let text = std.sys.Fs.read_text(std.path.join(root, "packages/${out[at]}/package.blood"))?
+        let text = std.sys.Fs.read_text(std.path.join(root, "${folder_of(out[at])}/package.blood"))?
         for found in named.captures_all(text) {
             let part = found.get(1) ?? continue
             // These two have another folder than their name says.
@@ -33,6 +33,9 @@ fn used_packages(root: str, first_ones: [str]) -> Vec<str> needs { std.sys.Fs } 
     out
 }
 
+/// Where a package is. These tools use `veintap.fit` too, and can only have it below their own folder.
+fn folder_of(name: str) -> str { if name == "fit" { "tools/fit" } else { "packages/$name" } }
+
 /// The permissions that the workspace of this repository gives.
 fn grants_of(settings: str) -> str fails { Failed } {
     if matcher("(?m)^    grants: \\[[\\s\\S]*?^    \\]")?.captures(settings) is .Some(found) && found.get(0) is .Some(at) { settings[at.lo..at.hi].clone() } else { "" }
@@ -43,8 +46,9 @@ fn package_workspace(root: str, to: str, names: [str], others: [str] = []) needs
     let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
     let members: Vec<str> = []
     for name in names {
-        let _ = sync(std.path.join(root, "packages/$name"), std.path.join(to, "packages/$name"), ["package.lock"])?
-        members.push("packages/$name")
+        let folder = folder_of(name)
+        let _ = sync(std.path.join(root, folder), std.path.join(to, folder), ["package.lock"])?
+        members.push(folder)
     }
     for path in others {
         let _ = sync(std.path.join(root, path), std.path.join(to, path), ["package.lock"])?

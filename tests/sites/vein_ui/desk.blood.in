@@ -1,0 +1,9 @@
+/// An app that hands a tree of nodes to Vein UI's engine. tools/vein_ui.blood puts it in a workspace with the engine.
+namespace desk
+
+pub fn nodes() -> Vec<vein_ui_engine.Node> {
+    [vein_ui_engine.Node { key: "page", kind: .Column, layout: ui.Box { w: .Fill, h: .Fill, gap: 8.0 }, children: [
+        vein_ui_engine.Node { key: "title", kind: .Text { label: "Donors" }, layout: ui.Box.fixed(200.0, 24.0) }
+        vein_ui_engine.Node { key: "save", kind: .Button { label: "Save", action: 1 }, layout: ui.Box.fixed(120.0, 28.0) }
+    ] }]
+}
