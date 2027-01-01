@@ -2,7 +2,7 @@
 /// Cmd+Shift+C once. `keys` does too, and takes the part around with Up and Return in place of the click. `click` only clicks, for the
 /// app to hear. `press` presses it there without a click or photographs. `scroll` and `scroll-up` turn the wheel, and `settings`
 /// presses Cmd+Comma. `several` starts picking and clicks X,Y and then X2,Y2 with Shift held, and `drag` drags from the one to the
-/// other. `comment` starts picking and writes "big" about the element, and `menu` right-clicks it and takes the third row. It uses your mouse and keyboard.
+/// other. `bar-pick` and `bar-move` use the toolbar, `look` clicks and photographs, and `right` does with the right button. `comment` starts picking and writes "big" about the element, and `menu` right-clicks it and takes the third row. It uses your mouse and keyboard.
 namespace hands
 
 const SHORT_MS: i64 = 50
@@ -187,9 +187,39 @@ fn pick_more(h: Hands, at: Point, to: Point, mode: str) needs { Screen, Foundati
     shoot("copied")?
 }
 
+/// Uses Veintap's toolbar: `bar-pick` clicks it at X,Y and then an element at X2,Y2, and `bar-move` drags it from the one to the other.
+fn use_bar(h: Hands, at: Point, to: Point, mode: str) needs { Screen, Foundation, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+    h.mouse(MOVED, at)
+    if mode == "bar-move" {
+        h.mouse(DOWN, at)
+        for share in [0.1f64, 0.4, 0.7, 1.0] { h.mouse(DRAGGED, Point { x: at.x + (to.x - at.x) * share, y: at.y + (to.y - at.y) * share }) }
+        // Let go at rest: a fling would carry it on.
+        pause(SETTLED_MS)
+        h.mouse(DRAGGED, to)
+        shoot("dragged")?
+        h.mouse(UP, to)
+        pause(SETTLED_MS)
+        shoot("landed")?
+        return
+    }
+    pause(SETTLED_MS)
+    shoot("tip")?
+    h.click(at)
+    pause(MOMENT_MS)
+    for by in [2.0f64, 0.0] { h.mouse(MOVED, Point { x: to.x + by, y: to.y }) }
+    // The drop needs a moment to come out.
+    pause(SETTLED_MS * 2)
+    shoot("picking")?
+    h.click(to)
+    pause(MOMENT_MS)
+    shoot("copied")?
+}
+
 fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
     h.mouse(MOVED, at)
     if mode == "click" { h.click(at); return }
+    if mode == "look" { h.click(at); pause(SETTLED_MS); return shoot("clicked")? }
+    if mode == "right" { h.mouse(RIGHT_DOWN, at); h.mouse(RIGHT_UP, at); pause(SETTLED_MS); return shoot("menu")? }
     if mode == "scroll" || mode == "scroll-up" {
         let event = Screen.wheel(h.source, 0, 1, if mode == "scroll" { SCROLL } else { -SCROLL }, 0, 0)
         Screen.post(0, event)
@@ -226,7 +256,7 @@ fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Cloc
 pub fn main() -> u8 {
     provide { std.sys.Host, Screen, Foundation } {
         let args = std.os.args()
-        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys, click, press, scroll, scroll-up, settings, comment or menu, or several or drag with X2 and Y2"); return 2 }
+        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys, click, press, scroll, scroll-up, settings, comment or menu, look or right, or several, drag, bar-pick or bar-move with X2 and Y2"); return 2 }
         let .Some(area) = window_of(args[0]) else { std.sys.Stdio.eprintln("hands: ${args[0]} has no window"); return 1 }
         let at = Point { x: area.x + (std.num.parse_f64(args[1]) ?? 0.0), y: area.y + (std.num.parse_f64(args[2]) ?? 0.0) }
         // The state of the real keyboard and mouse.
@@ -234,7 +264,7 @@ pub fn main() -> u8 {
         let mode = if args.len() > 3 { args[3].clone() } else { "hold" }
         let done = if args.len() > 5 {
             let to = Point { x: area.x + (std.num.parse_f64(args[4]) ?? 0.0), y: area.y + (std.num.parse_f64(args[5]) ?? 0.0) }
-            try pick_more(h, at, to, mode)
+            if mode.starts_with("bar-") { try use_bar(h, at, to, mode) } else { try pick_more(h, at, to, mode) }
         } else if mode == "comment" || mode == "menu" { try pick_otherwise(h, at, mode) } else { try work(h, at, mode) }
         if done is .Err(problem) { std.sys.Stdio.eprintln("hands: ${problem.path}: ${problem.kind.message()}"); return 1 }
         0

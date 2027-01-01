@@ -11,8 +11,6 @@ const WHITE: vein.Color = vein.Color { light: 0xffff_ffff, dark: 0xffff_ffff }
 const OUTLINE_PT: f32 = 1.0
 const LABEL_FONT_PT: f32 = 12.0
 const LABEL_RADIUS_PT: f32 = 4.0
-const PANEL_MARGIN_PT: f32 = 12.0
-const PANEL_RADIUS_PT: f32 = 10.0
 
 const DRAG_START_PT: f32 = 2.0
 
@@ -25,9 +23,7 @@ const POINTER_MODS_AT: u64 = 40
 const OP_CLIPBOARD: u32 = 26
 
 pub const COVER: str = "veintap.cover"
-pub const PANEL: str = "veintap"
 pub const SHORTCUT: str = "Pick an element"
-const UP: str = "up"
 const CHORD: str = "cmd+shift+c"
 const KEYS: str = "esc,return,space,up,down,left,right"
 /// The field for a comment.
@@ -56,6 +52,7 @@ struct Press { x: f32, y: f32 }
 pub struct Inspected<S> {
     pub app: S
     pub picker: veintap.native.Picker
+    priv bar: Toolbar = Toolbar {}
     priv calls: Calls
     priv scrolls: Vec<Offset> = []
     priv drawn: Option<Drawn> = .None
@@ -100,8 +97,9 @@ pub fn draw<S, Msg>(s: Inspected<S>, mut v: vein.View<Msg>) {
         }
         cover(mut v, s, 0, !has_keys)
     }
-    if v.env.platform.desktop() { shortcut(mut v) }
-    if v.env.touch() || s.picker.is_active || s.picker.last is .Some(_) { panel(mut v, s) }
+    // Folded away, the toolbar turns the shortcut off too.
+    if v.env.platform.desktop() && !s.bar.at.is_collapsed { shortcut(mut v) }
+    draw_bar(mut v, s)
     if !s.outgoing.is_empty() { v.out.push_u32_le(OP_CLIPBOARD); vein.blob(mut v.out, s.outgoing) }
 }
 
@@ -112,23 +110,6 @@ fn shortcut<Msg>(mut v: vein.View<Msg>) {
     let menu = "Veintap"
     v.frame.data.push_str(menu); v.frame.data.push_byte('\n'); v.frame.data.push_str(CHORD)
     v.frame.nodes[i].data_len = (menu.len() + CHORD.len() + 1).to_u32()
-}
-
-/// The button that starts and stops picking. After a copy it has a second one for what is around that.
-fn panel<S, Msg>(mut v: vein.View<Msg>, s: Inspected<S>) {
-    let style = vein.Style { pad: vein.xy(10.0, 6.0), gap: 6.0, radius: PANEL_RADIUS_PT, bg: OUTLINE, dir: .Ltr }
-    let place = vein.Overlay { anchor: .Edge, side: .Bottom, align: .End, margin: PANEL_MARGIN_PT, flip: false, dismiss: false, detach: false }
-    let title = if s.picker.is_active { if v.env.touch() { "Touch an element" } else { "Click an element" } } else if s.picker.last is .Some(_) { "Copied" } else { "Veintap" }
-    let _ = v.overlay(PANEL, style, place) { mut v =>
-        let _ = v.pressed_now()
-        v.text(title, vein.Style { fg: WHITE, font: vein.font(LABEL_FONT_PT, 500) })
-        if !s.picker.is_active && s.picker.last is .Some(_) {
-            v.col(UP, vein.Style { pad: vein.xy(0.0, 4.0) }) { mut v =>
-                let _ = v.pressed_now()
-                v.text("Copy what is around it", vein.Style { fg: WHITE, font: vein.font(LABEL_FONT_PT, 400) })
-            }
-        }
-    }
 }
 
 fn cover<S, Msg>(mut v: vein.View<Msg>, s: Inspected<S>, surface: u64, has_keys: bool) {
@@ -259,7 +240,7 @@ pub fn hear<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S>
     }
     if !is_news { return rest }
     if r.state.picker.take_copy() is .Some(text) { r.state.outgoing = text }
-    if !r.state.picker.is_active { r.state.note = .None }
+    if !r.state.picker.is_active { r.state.note = .None; r.state.bar.at.rest() }
     let _ = place_mark(mut r)
     // It goes before the others, for a newer size of the window among them has the last word.
     let all = redraw(r.state)
@@ -293,16 +274,16 @@ fn redraw<S>(s: Inspected<S>) -> std.bytes.Bytes {
 fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S>, Msg>, at: u64, kind: u32, code: u32, number: f32, body: [u8]) -> bool {
     let node = r.frame().nodes[at]
     let nothing = veintap.native.Shot { window: veintap.native.Rect.zero() }
-    let is_panel = node.key == vein.key_hash(PANEL)
-    if node.key == vein.key_hash(SHORTCUT) || is_panel {
-        if kind == vein.EV_TAP { let _ = r.state.picker.hear(nothing, .Toggle, .None) }
+    if node.key == vein.key_hash(SHORTCUT) {
+        if kind == vein.EV_TAP { toggle(mut r.state, false) }
         return true
     }
-    if node.key == vein.key_hash(UP) && node.parent != NONE && r.frame().nodes[node.parent.to_u64()].key == vein.key_hash(PANEL) {
-        if kind == vein.EV_TAP { let shot = r.state.shot(r.frame(), .None); let _ = r.state.picker.hear(shot, .TakeAround, .None) }
+    if is_in(r.frame(), at, BAR) {
+        if kind == vein.EV_TAP && node.key == vein.key_hash(UP) { let shot = r.state.shot(r.frame(), .None); let _ = r.state.picker.hear(shot, .TakeAround, .None) }
+        else { hear_bar(mut r.state, node, kind, code, number, body) }
         return true
     }
-    if r.state.picker.is_active && is_in_cover(r.frame(), at) {
+    if r.state.picker.is_active && is_in(r.frame(), at, COVER) {
         if kind == vein.EV_TEXT && node.key == vein.key_hash(COMMENT) { r.state.note = .Some(std.text.from_utf8_lossy(body).clone()) }
         if kind == vein.EV_SUBMIT && node.key == vein.key_hash(COMMENT) && r.state.note is .Some(text) { let shot = r.state.subject_shot(r.frame()); r.state.picker.comment(shot, text.clone()) }
         if kind == vein.EV_TAP && node.kind == vein.K_MENU_ITEM {
@@ -329,7 +310,7 @@ fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S
     let surface: Option<u64> = if node.parent == NONE { .None } else { .Some(node.parent.to_u64()) }
     if code == vein.ON_KEY {
         let key = std.text.from_utf8_lossy(body)
-        if r.state.note is .Some(_) { if key == "esc" { r.state.note = .None }; return true }
+        if r.state.note is .Some(_) { if key == "esc" { r.state.note = .None; if r.state.bar.writes_comments() { r.state.picker.forget() } }; return true }
         if key == "space" { start_note(mut r.state); return true }
         let around = if r.state.picker.target is .Some(id) && position_of(r.frame(), id) is .Some(i) { surface_of(r.frame(), i) } else { surface }
         let shot = r.state.shot(r.frame(), around)
@@ -345,26 +326,33 @@ fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S
     let x = vein.get_f32(body, 4)
     let y = vein.get_f32(body, 8)
     let shot = r.state.shot(r.frame(), surface)
+    // A sheet or an overlay stands where only the host knows.
+    if surface is .None && r.state.room() is .Some(room) { r.state.bar.at.point(room, x, y) }
     if phase == vein.POINT_CANCEL { r.state.press = .None; r.state.band = .None; let _ = r.state.picker.hear(shot, .Leave, .None); return true }
     let has_shift = word(body, POINTER_MODS_AT) & vein.SHIFT != 0
     if hear_drag(mut r.state, shot, if surface is .Some(root) { r.frame().nodes[root].id } else { 0 }, phase, x, y, has_shift) { return true }
     // No event says that Shift was released, so the first move without it does. Not at a press: see below.
-    if !has_shift && !r.state.picker.chosen.is_empty() && (phase == vein.POINT_HOVER || phase == vein.POINT_UP) { let _ = r.state.picker.hear(shot, .Finish, .None); return true }
+    if !has_shift && !r.state.picker.chosen.is_empty() && (phase == vein.POINT_HOVER || phase == vein.POINT_UP) {
+        if r.state.bar.writes_comments() { start_note(mut r.state); return true }
+        let _ = r.state.picker.hear(shot, .Finish, .None)
+        return true
+    }
     let under: Option<u64> = if shot.pick(x, y) is .Some(i) { .Some(shot.items[i].id) } else { .None }
     // The release copies. Copying at the press would take the cover away while the button is down, and the
     // app would get the release.
     if phase != vein.POINT_UP { let _ = r.state.picker.hear(shot, .Move { x, y }, under); return true }
     if has_shift { let _ = r.state.picker.hear(shot, .Choose, under); return true }
+    if r.state.bar.writes_comments() { let _ = r.state.picker.hear(shot, .Move { x, y }, under); start_note(mut r.state); return true }
     let _ = r.state.picker.hear(shot, .Down { x, y }, under)
     let _ = r.state.picker.hear(shot, .Up, .None)
     true
 }
 
-/// Whether the node is something that the cover shows.
-fn is_in_cover(f: vein.Frame, at: u64) -> bool {
+/// Whether the node is something that the one with this key shows.
+fn is_in(f: vein.Frame, at: u64, key: str) -> bool {
     let next = f.nodes[at].parent
     while next != NONE {
-        if f.nodes[next.to_u64()].key == vein.key_hash(COVER) { return true }
+        if f.nodes[next.to_u64()].key == vein.key_hash(key) { return true }
         next = f.nodes[next.to_u64()].parent
     }
     false
@@ -411,7 +399,12 @@ fn hear_drag<S>(mut s: Inspected<S>, shot: veintap.native.Shot, surface: u64, ph
     if is_touched(s) || (s.band is .None && dx * dx + dy * dy <= DRAG_START_PT * DRAG_START_PT) { return false }
     let _ = s.picker.hear(shot, .Drag { from_x: from.x, from_y: from.y, x, y }, .None)
     s.band = .Some(Patch { surface, rect: veintap.native.Rect.between(from.x, from.y, x, y) })
-    if phase == vein.POINT_UP { s.band = .None; let _ = s.picker.hear(shot, .Drop { has_more: has_shift }, .None) }
+    if phase == vein.POINT_UP { 
+        s.band = .None
+        let is_comment = s.bar.writes_comments()
+        let _ = s.picker.hear(shot, .Drop { has_more: has_shift || is_comment }, .None)
+        if is_comment && !has_shift { start_note(mut s) }
+    }
     true
 }
 

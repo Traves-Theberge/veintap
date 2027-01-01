@@ -120,7 +120,8 @@ fn Picker.take(mut p: Picker, shot: Shot, at: u64) {
     p.forget()
 }
 
-fn Picker.forget(mut p: Picker) {
+/// Lets go of what is pointed out and of what was chosen, and goes on picking.
+pub fn Picker.forget(mut p: Picker) {
     p.target = .None
     p.chosen.clear()
     p.elements.clear()
