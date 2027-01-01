@@ -203,18 +203,23 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
     // A test without a host has no files, so it brings the text of its sources.
     let app = "packages/native-vein/app"
     let gallery: Vec<str> = []
-    for entry in std.sys.Fs.list(b.at("library/apps/gallery"))? { if entry.name.ends_with(".blood") { gallery.push(entry.name.clone()) } }
+    for entry in std.sys.Fs.list(b.at("library/apps/gallery"))? { if entry.name.ends_with(".blood") && entry.name != "package.blood" { gallery.push(entry.name.clone()) } }
     gallery.sort()
     write(b.at("$app/sources.blood"), embedded("veintap.native_vein.app.sources", b.at(app), ["app.blood"])?)?
-    write(b.at("$app/gallery_sources.blood"), embedded("veintap.native_vein.gallery.sources", b.at("library/apps/gallery"), gallery)?)?
-    for more in ["packages/native-vein/adapter", app.clone()] { b.members.push(more.clone()) }
+    for more in ["adapter", "mark", "marker", "app"] { b.members.push("packages/native-vein/$more") }
     for part in VEIN { b.members.push("library/$part") }
     b.members.push("library/apps/gallery")
+    edit(b.at("library/apps/gallery/package.blood"), [("deps: \\[", "deps: [Dep { name: \"veintap.native_vein\", allow_ffi: true }, ")])?
     b.start()?
+    // The gallery that is built is the marked copy. The shop isn't, and both are picked in.
+    let command: Vec<str> = ["run", "packages/native-vein/marker", "--", "gallery", "library/apps/gallery"]
+    for file in gallery { command.push("library/apps/gallery/$file") }
+    b.blood(command)?
+    b.blood(["test", "packages/native-vein/mark"])?
     // The gallery takes about 30 seconds, which is where Blood stops a test.
     let more: Vec<str> = ["--timeout=veintap.native_vein.gallery.tests.every component of Vein in the gallery leads to its call=120"]
     for option in options { more.push(option.clone()) }
-    b.test(["packages/native-core", "packages/native-vein/adapter", app], more)?
+    b.test(["packages/native-core", "packages/native-vein/mark", "packages/native-vein/marker", "packages/native-vein/adapter", app], more)?
 }
 
 /// 0.0.25 has a stricter check on borrows, which 0.0.26 no longer needs.

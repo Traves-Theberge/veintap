@@ -1,0 +1,9 @@
+/// What Veintap knows of Vein's calls, and how it numbers them in a development copy. It doesn't need Vein.
+Package {
+    name: "veintap.native_vein.mark"
+    version: "0.5.0"
+    caps: []
+    deps: [
+        Dep { name: "veintap.native" }
+    ]
+}

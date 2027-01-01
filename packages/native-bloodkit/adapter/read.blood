@@ -84,7 +84,7 @@ fn Reading.among(r: Reading, sites: [u32], name: str) -> Vec<u32> {
 
 fn Reading.name_of(r: Reading, site: u32) -> str {
     if site.to_u64() >= r.source.index.sites.len() { return "" }
-    last_name(r.source.index.sites[site.to_u64()].call)
+    veintap.native.last_name(r.source.index.sites[site.to_u64()].call)
 }
 
 /// The call that starts with the text `key`, in the block of `around` or else the only one in the app. BloodKit keeps what these calls collect to itself,
