@@ -2,7 +2,7 @@
 
 Points at a part of a [ZrowUI](https://github.com/StringNick/zrowui) app and copies the line that made it. Needs Blood 0.0.28 or newer, as ZrowUI does.
 
-It works in an app that has a frame loop of its own, as our sample in the browser does. It can't be added yet to an app that starts with ZrowUI's `run`, `run_app` or `run_of`: [what that takes](https://github.com/Traves-Theberge/veintap/issues/75).
+It works in an app that starts with ZrowUI's `run_of`, and in one with a frame loop of its own, as our sample in the browser has.
 
 ## Try it
 
@@ -33,7 +33,25 @@ blood run packages/native-zrowui/marker -- src/app.blood src/app.blood copy/src/
 let veintap = veintap.zrowui.Veintap.of([veintap.zrowui.mark.File { name: "src/app.blood", text: SOURCE }])
 ```
 
-**3. Call it at four places in your loop.**
+**3. Start your app with Veintap's `run_of`** in place of ZrowUI's. It takes two things more: Veintap, and any message of your app.
+
+```blood
+veintap.zrowui.run_of<Notes, Msg>(config, Notes.new(), move veintap, .Save)
+```
+
+ZrowUI gives an app only messages, never the events themselves. So Veintap asks for its events with that message, and keeps them from your app: `update` never gets it from Veintap. [`window/main.blood`](window/main.blood) does this.
+
+An app that starts with `run` or `run_app` has to become an `App` first, which takes a few lines:
+
+```blood
+impl zrowui_ui.App<Msg> for State {
+    fn view(mut s: State, screen: zrowui_host.Screen) -> zrowui_ui.View<Msg> { view(s) }
+    fn update(mut s: State, move msg: Msg, move ev: zrowui_ui.UiEvent, mut desk: zrowui_host.Desk) { update(mut s, move msg) }
+    fn system(mut s: State, move e: zrowui_host.SystemEvent, mut desk: zrowui_host.Desk) {}
+}
+```
+
+**Or, with a frame loop of your own, call it at four places there.**
 
 | When | Call |
 | --- | --- |
@@ -46,11 +64,15 @@ let veintap = veintap.zrowui.Veintap.of([veintap.zrowui.mark.File { name: "src/a
 
 ## Tested
 
-With ZrowUI `89558ec` and Blood 0.0.28 and 0.0.29. The tests run in a session without a window, and point at everything on the page, in the dialog, the question, the menu and both sheets. Every component is picked and leads to its line, and the outline has the place of its part, also after scrolling. The same page was tried in Chrome.
+With ZrowUI `89558ec` and Blood 0.0.28 and 0.0.29. The tests run in a session without a window, and point at everything on the page, in the dialog, the question, the menu and both sheets. Every component is picked and leads to its line, and the outline has the place of its part, also after scrolling. The same page is tested in Chrome.
+
+As an app of `run_of`, the sample is also played on ZrowUI's own stage: a click, the keys, a dialog and the wheel, and that the app hears none of it. And we pick in it with a real mouse, keyboard and clipboard, in ZrowUI's own window on Linux, under Wayland.
 
 ## Missing
 
-- Apps that start with `run`, `run_app` or `run_of`, as above. So nothing here was tried in ZrowUI's own windows or on a phone.
+- ZrowUI's windows on macOS and Windows, and phones, haven't been tried.
+- Apps with several windows, which start with `run_windows`, and those with workers, which start with `run_jobs` and its like.
+- In a text field, Ctrl+C and Cmd+C copy its text, as always. Click elsewhere first.
 - `camera_view` is numbered but not tested, because it needs a camera.
 - Selecting several parts, dragging and comments, which Veintap has on web pages and in `ui` apps.
 - A layout view, such as `row` or `text`, is named by its kind, `box` or `text`. The line is that of your call.

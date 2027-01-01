@@ -12,7 +12,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Added
 
-- [ZrowUI](https://github.com/StringNick/zrowui), which draws with its own engine: [an adapter](packages/native-zrowui/README.md) for apps with a frame loop of their own, and a sample page with every component that a page can show. Apps that start with its `run` can't use it yet.
+- [ZrowUI](https://github.com/StringNick/zrowui), which draws with its own engine: [an adapter](packages/native-zrowui/README.md) for apps that start with its `run_of` or have a frame loop of their own, and a sample page with every component that a page can show.
 - [HemoUI](https://github.com/bloodworksdev/hemoui), which draws with its own engine too: [an adapter](packages/native-hemoui/README.md) and a sample page with every component. The up arrow also goes from a part to the call of your own function that drew it.
 - [Spectrin](https://github.com/emmachase/spectrin), which draws with its own engine: [an adapter](packages/native-spectrin/README.md) for a development copy of your app, tested with every component and without a window.
 - [Mayil](https://github.com/ChargingTrex/mayil), which paints on a canvas in memory: [an adapter](packages/native-mayil/README.md) and a sample page with everything that it draws.

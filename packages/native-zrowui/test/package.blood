@@ -14,6 +14,9 @@ Package {
         Dep { name: "zrowui_gpu_d3d12", allow_ffi: true }
         Dep { name: "zrowui_gpu_metal", allow_ffi: true }
         Dep { name: "zrowui_gpu_vulkan", allow_ffi: true, caps: [.Fs] }
+        Dep { name: "zrowui_core_wire", allow_ffi: true }
+        Dep { name: "zrowui_haptics", allow_ffi: true }
+        Dep { name: "zrowui_host", allow_ffi: true, caps: [.Clock, .Scheduler] }
         Dep { name: "zrowui_text_engine", allow_ffi: true }
         Dep { name: "zrowui_ui", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
     ]
