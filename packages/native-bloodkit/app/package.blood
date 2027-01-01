@@ -1,7 +1,7 @@
 /// A greenhouse that shows every part of BloodKit, and the tests that pick in it.
 Package {
     name: "veintap.bloodkit.app"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: []
     test_caps: [.Stdio]
     deps: [

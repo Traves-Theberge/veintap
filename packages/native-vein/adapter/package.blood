@@ -1,11 +1,12 @@
 /// Points at the views of an app made with Vein, by atresnjo, and copies their source location.
 Package {
     name: "veintap.native_vein"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: []
     deps: [
         Dep { name: "vein", allow_ffi: true }
         Dep { name: "veintap.index" }
         Dep { name: "veintap.native" }
+        Dep { name: "veintap.native_vein.mark" }
     ]
 }

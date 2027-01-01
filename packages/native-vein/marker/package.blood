@@ -1,0 +1,10 @@
+/// Writes the development copy of a Vein app, in which every call that draws notes its number.
+Package {
+    name: "veintap.native_vein.marker"
+    version: "0.6.0"
+    entry: "veintap.native_vein.marker.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "veintap.native_vein.mark", caps: [] }
+    ]
+}

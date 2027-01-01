@@ -1,0 +1,151 @@
+/// Marks the calls in a development copy of an app's source: each goes in a block that notes its number.
+namespace veintap.native
+
+/// The functions that a marked copy calls: `same` gives back what it is given, `spot` says how much there is, and
+/// `note(mut view, spot, number)` marks what was added since.
+pub struct Noting {
+    pub same: str
+    pub spot: str
+    pub note: str
+    /// `spot` changes the view.
+    pub is_spot_mut: bool = false
+    /// The methods that are marked, all when there are none here. A block can draw in something else than the view, with methods of its own.
+    pub methods: Vec<str> = []
+}
+
+/// The token that starts at this byte, or the one after it.
+fn token_at(t: Tokens, byte: u64) -> u64 {
+    let low: u64 = 0
+    let high = t.all.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if t.all[middle].lo < byte { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+/// Whether the brace at `open` starts a block with parameters.
+fn takes(t: Tokens, open: u64) -> bool {
+    if t.mark(open) != '{' || t.pairs[open] == NONE { return false }
+    let at = open + 1
+    while at < t.pairs[open] && (!t.word(at).is_empty() || t.mark(at) == ',') { at += 1 }
+    t.mark(at) == veintap.index.FAT_ARROW
+}
+
+/// The last token of the call that starts at `from` and whose arguments, or block when it has none, end at `end`.
+fn last_of(t: Tokens, from: u64, end: u64) -> u64 {
+    if t.mark(end) == '{' { return t.pairs[end] }
+    // The braces after what is matched on hold its arms.
+    let is_matched = from > 0 && t.word(from - 1) == "match"
+    if !is_matched && takes(t, end + 1) { t.pairs[end + 1] } else { end }
+}
+
+/// What the app's own functions need, by name.
+pub struct Known {
+    /// Parameters that are functions, such as the `body` of a component, and functions that need a service. They get no number.
+    unmarked: Vec<str> = []
+    functions: Vec<str> = []
+    /// Those that fail by themselves, and those that fail when their block does.
+    failing: Vec<str> = []
+    passing_on: Vec<str> = []
+}
+
+/// Reads all files of an app.
+pub fn Known.of(texts: [str]) -> Known {
+    let known = Known {}
+    for text in texts { known.read(Tokens.of(text)) }
+    known
+}
+
+fn Known.read(mut known: Known, t: Tokens) {
+    for i in 0..t.all.len() {
+        if t.mark(i) == ':' && i > 0 && !t.word(i - 1).is_empty() && t.opens(i + 1, '(') && t.mark(t.pairs[i + 1] + 1) == veintap.index.ARROW { known.unmarked.push(t.word(i - 1).to_owned()) }
+        if t.word(i) != "fn" { continue }
+        let at = i + 1
+        let name = last_name(t.spelled(at, t.path_end(at)))
+        while at < t.all.len() && t.mark(at) != '(' { at += 1 }
+        if !t.opens(at, '(') { continue }
+        known.functions.push(name.clone())
+        at = t.pairs[at] + 1
+        while at < t.all.len() && t.mark(at) != '{' && t.word(at) != "fn" {
+            if t.word(at) == "needs" { known.unmarked.push(name.clone()) }
+            if t.word(at) == "fails" { if t.mark(at + 1) == '{' { known.failing.push(name.clone()) } else { known.passing_on.push(name.clone()) } }
+            // `needs { A } fails { B } {`
+            at = if (t.word(at) == "needs" || t.word(at) == "fails") && t.opens(at + 1, '{') { t.pairs[at + 1] + 1 } else { at + 1 }
+        }
+    }
+}
+
+/// Whether every bracket has its partner. Half-typed source doesn't compile, so there is nothing to mark.
+pub fn is_whole(t: Tokens) -> bool {
+    for i in 0..t.all.len() {
+        let mark = t.mark(i)
+        if (mark == '(' || mark == '[' || mark == '{' || mark == ')' || mark == ']' || mark == '}') && t.pairs[i] >= t.all.len() { return false }
+    }
+    true
+}
+
+/// Whether the arguments from `from` to `end` can end the function around the call. A `try` around it would stop that. A block with
+/// parameters among them is a function already.
+fn escapes(t: Tokens, from: u64, end: u64) -> bool {
+    let at = from
+    while at < end {
+        if takes(t, at) { at = t.pairs[at] + 1; continue }
+        if has(["return", "break", "continue", "fail"], t.word(at)) { return true }
+        if t.mark(at) == '?' {
+            // `a ?? b` stays where it is.
+            if t.mark(at + 1) != '?' || t.all[at + 1].lo != t.all[at].hi { return true }
+            at += 1
+        }
+        at += 1
+    }
+    false
+}
+
+/// What goes around a call, and whether it needs a `?` in there. Nothing when it can't be marked.
+fn wrapping(t: Tokens, known: Known, name: str, is_component: bool, start: u64, last: u64) -> Option<(str, str, bool)> {
+    let care = t.care(start, last)
+    let is_failing = is_component && (has(known.failing, name) || has(known.passing_on, name))
+    match care {
+        .None => return .Some(("", "", false))
+        // This `?` is taken along, also when it is for an `Option`.
+        .Asked => return .Some(("", "", true))
+        // What is replaced may be an `Option`. When the function is from another package, there is no telling.
+        .Replaced => if !is_failing { return if is_component && !has(known.functions, name) { .None } else { .Some(("", "", false)) } }
+        .Tried | .Caught => {}
+    }
+    if escapes(t, start, last) { return .None }
+    let around = care.around()
+    .Some((around.0, around.1, true))
+}
+
+/// `text` with each call of `source` from number `from` on in a block that notes its number.
+/// It is a plain block and no function, so what is in it can move values and leave the function around it. No line moves.
+pub fn marked(source: Source, from: u64, text: str, known: Known, noting: Noting) -> str {
+    let t = Tokens.of(text)
+    if !is_whole(t) { return text.clone() }
+    let edits: Vec<Edit> = []
+    for i in from..source.index.sites.len() {
+        let is_component = source.index.sites[i].component
+        let name = last_name(source.index.sites[i].call)
+        if if is_component { has(known.unmarked, name) } else { !noting.methods.is_empty() && !has(noting.methods, name) } { continue }
+        let start = token_at(t, source.calls_at[i])
+        let end = token_at(t, source.args_end[i])
+        let view = source.views[i].clone()
+        let last = last_of(t, start, end)
+        let .Some(around) = wrapping(t, known, name, is_component, start, last) else { continue }
+        let (before, after, is_asked) = around
+        let has_own = is_asked && before.is_empty()
+        let ask = if is_asked && !has_own { "?" } else { "" }
+        let end_at = t.all[if has_own { last + 1 } else { last }].hi
+        edits.push(Edit { at: t.all[start].lo, text: "${before}${noting.same}({ let veintap_at = ${noting.spot}(${if noting.is_spot_mut { "mut " } else { "" }}$view); let veintap_out = " })
+        edits.push(Edit { at: end_at, text: "$ask; ${noting.note}(mut $view, veintap_at, $i); veintap_out })$after" })
+    }
+    edited(text, mut edits)
+}
+
+/// `button` of `s.button`.
+pub fn last_name(call: str) -> str {
+    let at = call.rfind(".") ?? return call.clone()
+    call[at + 1..call.len()].clone()
+}

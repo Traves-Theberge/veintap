@@ -1,0 +1,75 @@
+/// Numbers the calls of a Vein app, in a development copy of its source.
+namespace veintap.native_vein.mark
+
+/// The kind of node that a method of the view makes.
+@derive(Copy, Eq)
+pub enum Draws { Text, Icon, Spinner, Canvas, Box, Material, Scroll, Sheet, Overlay, Window, Button, Field, Area, Switch, Segments, Tabs, Native }
+
+/// A call without a key is found by its kind and text.
+pub const PLAIN: [(str, Draws); 11] = [
+    ("text", .Text), ("text_in", .Text), ("rich", .Text), ("text_bytes", .Text), ("words", .Text), ("words_with", .Text)
+    ("icon", .Icon), ("spinner", .Spinner), ("canvas", .Canvas), ("rect", .Box), ("space", .Box)
+]
+pub const KEYED: [(str, Draws); 26] = [
+    ("col", .Box), ("row", .Box), ("stack", .Box), ("material", .Material), ("scroll", .Scroll), ("scroll_x", .Scroll), ("list", .Scroll), ("list_with", .Scroll)
+    ("list_full", .Scroll), ("sheet", .Sheet), ("sheet_with", .Sheet), ("overlay", .Overlay), ("window", .Window), ("button", .Button), ("primary", .Button)
+    ("field", .Field), ("field_submit", .Field), ("area", .Area), ("switch", .Switch), ("segments", .Segments), ("tabs", .Tabs), ("native", .Native)
+    ("native_box", .Native), ("image", .Native), ("effect", .Native), ("changing", .Native)
+]
+
+pub fn dialect() -> veintap.native.Dialect {
+    veintap.native.Dialect {
+        views: ["vein.View"]
+        plain: [each.0.clone() for each in PLAIN]
+        keyed: [each.0.clone() for each in KEYED]
+        ignored: ["access", "access_by", "access_description", "access_key", "access_with", "announce", "assist", "command", "dropping", "every"
+            "image_state_of", "keyboard_bar", "keys", "keys_up", "listen", "mask_image", "menu_item", "on_drop", "overlay_through", "scroll_to_end", "scroll_to_item"
+            "shader", "shared_element", "tell", "test_id", "window_changing", "window_effect"]
+        takes_view_late: true
+        apart: ["words", "canvas"]
+    }
+}
+
+pub struct File { pub name: str, pub text: str }
+
+/// The files with a number at each call that draws, which is its place in what `Source.scan` reads from the same files in the same
+/// order. No line moves.
+pub fn marked(files: [File]) -> Vec<str> {
+    let known = veintap.native.Known.of([file.text.clone() for file in files])
+    let noting = veintap.native.Noting { same: "veintap.native_vein.same", spot: "veintap.native_vein.spot", note: "veintap.native_vein.note", is_spot_mut: true }
+    for each in PLAIN { noting.methods.push(each.0.clone()) }
+    for each in KEYED { noting.methods.push(each.0.clone()) }
+    let source = veintap.native.Source {}
+    let out: Vec<str> = []
+    for file in files {
+        let from = source.index.sites.len()
+        source.scan(file.name, file.text, dialect())
+        out.push(veintap.native.marked(source, from, file.text, known, noting))
+    }
+    out
+}
+
+/// The names of the files that `marked` leaves as they are, because a bracket or a text in them isn't closed.
+pub fn unread(files: [File]) -> Vec<str> { [file.name.clone() for file in files if !veintap.native.is_whole(veintap.native.Tokens.of(file.text))] }
+
+/// What stands behind `namespace` at the start of a file.
+pub fn namespace_of(text: str) -> str {
+    let t = veintap.native.Tokens.of(text)
+    if t.word(0) == "namespace" { t.spelled(1, t.path_end(1)) } else { "" }
+}
+
+/// `text` with the namespace `from` under the name `to`: where it is declared, and in every path that starts with it.
+pub fn moved(text: str, from: str, to: str) -> str {
+    let t = veintap.native.Tokens.of(text)
+    let edits: Vec<veintap.native.Edit> = []
+    let count = from.split(".").len() * 2 - 1
+    for i in 0..t.len() {
+        if t.word(i).is_empty() || (i > 0 && t.mark(i - 1) == '.') { continue }
+        let last = i + count - 1
+        if t.path_end(i) < last || t.spelled(i, last) != from { continue }
+        // A name alone is a variable, except where the namespace is declared.
+        if t.path_end(i) == last && !(i > 0 && t.word(i - 1) == "namespace") { continue }
+        edits.push(veintap.native.Edit { at: t.all[i].lo, text: to.clone(), cut: t.all[last].hi - t.all[i].lo })
+    }
+    veintap.native.edited(text, mut edits)
+}

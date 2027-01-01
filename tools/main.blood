@@ -34,6 +34,7 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools pin FOLDER VERSION       pins a copy of the project to a version of Blood
        tools fetch URL REVISION       downloads a commit once and prints its folder
        tools embed NAMESPACE FILE..   prints a Blood file that holds the text of each file
+       tools mark-vein NAMESPACE FOLDER FILE..   writes a marked copy of an app made with atresnjo's Vein, and its sources
        tools vein-on-mac FOLDER       builds an app made with atresnjo's Vein there and picks in its window, on a Mac
        tools bloodkit-on-mac FOLDER   the same for an app made with BloodKit, and picks each of its parts
        tools on-phone CHECKOUT        puts the picker in an app made with blood-native, and taps it on the phone of that checkout's tests
@@ -66,6 +67,7 @@ fn ours(args: [str], root: str) -> bool needs { std.sys.Clock, std.sys.Env, std.
         "native" => { if args.len() < 2 { fail Failed { message: USAGE } }; native(root, args[1], rest(args, 2))? }
         "fetch" => { if args.len() != 3 { fail Failed { message: USAGE } }; let folder = fetch(work_folder("native")?, args[1], args[2])?; std.sys.Stdio.write_out("$folder\n")? }
         "embed" => { if args.len() < 3 { fail Failed { message: USAGE } }; std.sys.Stdio.write_out(embedded(args[1], ".", rest(args, 2))?)? }
+        "mark-vein" => { if args.len() < 4 { fail Failed { message: USAGE } }; let files = rest(args, 3); keep_source(args[2], files)?; mark_vein(root, ".", args[1], args[2], files)? }
         "vein-on-mac" => { if args.len() != 2 { fail Failed { message: USAGE } }; vein_on_mac(root, args[1])? }
         "bloodkit-on-mac" => { if args.len() != 2 { fail Failed { message: USAGE } }; bloodkit_on_mac(root, args[1])? }
         "on-phone" => { if args.len() != 2 { fail Failed { message: USAGE } }; on_phone(root, args[1])? }

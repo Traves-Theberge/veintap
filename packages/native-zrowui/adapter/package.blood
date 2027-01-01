@@ -1,7 +1,7 @@
 /// Veintap for ZrowUI: reads what a session shows, hears its events and draws the outline.
 Package {
     name: "veintap.zrowui"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
     deps: [
         Dep { name: "veintap.native", caps: [] }

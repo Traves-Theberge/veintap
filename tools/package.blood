@@ -1,7 +1,7 @@
 /// What the scripts of this repository do. It uses nothing but Blood's own packages and tools/fit, so that it builds in a moment on every version.
 Package {
     name: "tools"
-    version: "0.5.0"
+    version: "0.6.0"
     entry: "tools.main"
     deps: [Dep { name: "regex", source: .Blood }, Dep { name: "veintap.fit" }]
     caps: [.Clock, .Env, .Fs, .Net, .Process, .Scheduler, .Stdio]

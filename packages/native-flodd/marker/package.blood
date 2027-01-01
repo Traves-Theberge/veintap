@@ -1,7 +1,7 @@
 /// Makes a development copy of Flodd, and of an app in it, ready for Veintap.
 Package {
     name: "veintap.flodd.marker"
-    version: "0.5.0"
+    version: "0.6.0"
     entry: "veintap.flodd.marker.main"
     caps: [.Env, .Fs, .Stdio]
     deps: [

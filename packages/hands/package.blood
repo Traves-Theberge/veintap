@@ -1,7 +1,7 @@
 /// The hands of the web picker: it reads the page for the picker, which can't reach it. Every decision is in `veintap.web`.
 Package {
     name: "veintap.hands"
-    version: "0.5.0"
+    version: "0.6.0"
     entry: "veintap.hands.root"
     caps: []
     test_caps: []

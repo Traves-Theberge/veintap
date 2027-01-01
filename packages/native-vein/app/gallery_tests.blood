@@ -18,7 +18,7 @@ const LABELLED: [str; 2] = ["base.badge", "base.tool_group"]
 
 fn source_of() -> veintap.native.Source {
     let source = veintap.native.Source {}
-    for file in veintap.native_vein.gallery.sources.FILES { source.scan(file.0, file.1, veintap.native_vein.dialect()) }
+    for file in gallery.sources.FILES { source.scan(file.0, file.1, veintap.native_vein.dialect()) }
     source
 }
 
@@ -41,7 +41,7 @@ fn line_at(text: str, at: u64) -> u64 {
 /// Every place where the gallery writes this text, found without Veintap.
 fn written_at(needle: str) -> Vec<str> {
     let out: Vec<str> = []
-    for file in veintap.native_vein.gallery.sources.FILES {
+    for file in gallery.sources.FILES {
         let at = next(file.1, needle, 0)
         while at < file.1.len() { out.push("${file.0}:${line_at(file.1, at)}"); at = next(file.1, needle, at + needle.len()) }
     }
@@ -51,7 +51,7 @@ fn written_at(needle: str) -> Vec<str> {
 /// The gallery with every switch on that its source asks for, which opens its dialogs, menus and sheets.
 fn all_open(page: u64) -> gallery.State {
     let state = gallery.State { page }
-    for file in veintap.native_vein.gallery.sources.FILES {
+    for file in gallery.sources.FILES {
         let at = next(file.1, "s.is(\"", 0)
         while at < file.1.len() {
             let from = at + 6
@@ -71,10 +71,16 @@ test "every part that shows on the pages of the gallery is picked, or lies under
     let missed: Vec<str> = []
     let checked: u64 = 0
     let same: u64 = 0
+    let worked_out: u64 = 0
+    let given: u64 = 0
+    let others: Vec<str> = []
     for n in 0..PAGES {
         let p = open(gallery.State { page: n })
         let source = p.t.app.state.picker.source
         let shot = p.t.app.state.shot(p.t.app.frame(), .None)
+        let calls = veintap.native_vein.Calls.of(source)
+        calls.reads_notes = false
+        let without = veintap.native_vein.shot(source, calls, [], p.t.app.frame(), .None)
         let survey = shot.survey(source, { x, y => if shot.pick(x, y) is .Some(i) { .Some(shot.items[shot.control_of(i)].id) } else { .None } })
         seen += survey.seen
         picked += survey.picked
@@ -85,19 +91,201 @@ test "every part that shows on the pages of the gallery is picked, or lies under
             let found = shot.element(source, i).found
             // Only the element around is known when the place is `inside` a call that is no component.
             if found.places.len() == 1 && !(found.places[0].inside && !source.index.sites[found.places[0].site.to_u64()].component) { one_line += 1 }
+            let guess = without.element(source, i).found
+            if guess.places.len() == 1 && found.places.len() == 1 && guess.places[0].site == found.places[0].site { worked_out += 1 }
             if shot.items[i].tag != "text" || shot.items[i].label.is_empty() || found.places.is_empty() { continue }
             let written = written_at("v.text(\"${shot.items[i].label}\"")
             if written.len() != 1 { continue }
             // Other calls show the same words from a list or a variable, so not all can agree.
             checked += 1
             let site = source.index.sites[found.places[0].site.to_u64()]
-            if found.places.len() == 1 && "${site.file}:${site.line}" == written[0] { same += 1 }
+            if found.places.len() == 1 && "${site.file}:${site.line}" == written[0] { same += 1; continue }
+            // Then the call that it leads to is given the words, or is a component that shows them.
+            let spelled = Spelled.at(site.file, site.line, site.col)
+            if found.places.len() == 1 && spelled.call == site.call && (site.component || spelled.first is .None) { given += 1 } else { others.push("page $n ${shot.items[i].label}: ${spelled.start}") }
         }
     }
     std.test.assert_eq("missed", missed, [])
     std.test.assert_eq("every part", picked + covered, seen)
-    let counts = "seen $seen picked $picked covered $covered one line $one_line texts $checked at the line that spells them $same"
-    std.test.assert_eq(counts, counts == "seen 5245 picked 4888 covered 357 one line 4914 texts 248 at the line that spells them 198", true)
+    let counts = "seen $seen picked $picked covered $covered one line $one_line texts $checked at the line that spells them $same given $given"
+    std.test.assert_eq(std.text.join(others, "\n"), others.len(), 0)
+    std.test.assert_eq(counts, counts == "seen 5245 picked 4888 covered 357 one line 5245 texts 248 at the line that spells them 217 given 31", true)
+    std.test.assert_eq("without notes", worked_out, 4377)
+}
+
+/// The call that starts at a place, read from the file itself.
+struct Spelled {
+    /// `v.text` of `v.text("Name", ..)`.
+    call: str
+    /// What its first argument says, when that is a plain text.
+    first: Option<str> = .None
+    /// The start of the line from there.
+    start: str
+}
+
+const START_BYTES: u64 = 60
+
+fn Spelled.at(name: str, line: u32, col: u32) -> Spelled {
+    for file in gallery.sources.FILES {
+        if file.0 != name { continue }
+        let text = file.1.split("\n")[line.to_u64() - 1].clone()
+        // Columns count letters.
+        let from: u64 = 0
+        let left = col - 1
+        while left > 0 { from += 1; while !text.is_char_boundary(from) { from += 1 }; left -= 1 }
+        let open = next(text, "(", from)
+        let out = Spelled { call: text[from..open].clone(), start: text[from..text.floor_char_boundary(std.num.min(text.len(), from + START_BYTES))].clone() }
+        if open + 1 < text.len() && text.byte(open + 1) == '"' {
+            let said = text[open + 2..next(text, "\"", open + 2)].clone()
+            if !said.contains("\\") && !said.contains("$") { out.first = .Some(said) }
+        }
+        return out
+    }
+    Spelled { call: "", start: "" }
+}
+
+/// What each method of the view draws, as the label in the picker names it.
+const METHODS: [(str, str); 28] = [
+    ("text", "text"), ("text_in", "text"), ("rich", "text"), ("words", "text"), ("words_with", "text"), ("icon", "icon"), ("spinner", "spinner"), ("canvas", "canvas")
+    ("rect", "rect"), ("space", "rect"), ("col", "col"), ("row", "row"), ("stack", "stack"), ("scroll", "scroll"), ("scroll_x", "scroll"), ("list", "scroll")
+    ("list_with", "scroll"), ("list_full", "scroll"), ("button", "button"), ("primary", "button"), ("field", "field"), ("field_submit", "field"), ("area", "field")
+    ("switch", "switch"), ("segments", "segments"), ("tabs", "tabs"), ("sheet", "sheet"), ("overlay", "overlay")
+]
+
+struct Rules { checked: u64 = 0, spelled: u64 = 0, wrong: Vec<str> = [] }
+
+/// Compares each node of a frame with the call that it leads to: its kind, and its text or key where the call spells them out.
+fn Rules.add(mut rules: Rules, p: Page, page: u64) {
+    let source = p.t.app.state.picker.source
+    let f = p.t.app.frame()
+    let shot = p.t.app.state.shot(f, .None)
+    for i in 0..shot.items.len() {
+        if shot.items[i].is_hidden || shot.items[i].sites.len() != 1 { continue }
+        let site = source.index.sites[shot.items[i].sites[0].to_u64()]
+        let spelled = Spelled.at(site.file, site.line, site.col)
+        rules.checked += 1
+        let tag = shot.items[i].tag.clone()
+        let is_right = spelled.call == site.call || spelled.call.starts_with("${site.call}<")
+        for (name, drawn) in METHODS {
+            if spelled.call != "v.$name" { continue }
+            if drawn != tag { is_right = false }
+            let .Some(said) = spelled.first else { continue }
+            rules.spelled += 1
+            if f.nodes[i].key & 1 == 1 { if f.nodes[i].key != vein.key_hash(said) { is_right = false } }
+            else if tag == "text" && name != "words" && name != "words_with" && std.text.from_utf8_lossy(f.text_of(i)) != said { is_right = false }
+        }
+        if !is_right { rules.wrong.push("page $page $tag \"${shot.items[i].label}\" at ${site.file}:${site.line}:${site.col} ${spelled.start}") }
+    }
+}
+
+test "every part has the kind, the key and the text that its call spells out" {
+    let rules = Rules {}
+    for page in 0..PAGES {
+        rules.add(open(gallery.State { page }), page)
+        rules.add(open(all_open(page)), page)
+    }
+    std.test.assert_eq(std.text.join(rules.wrong, "\n"), rules.wrong.len(), 0)
+    std.test.assert_eq("checked and spelled", (rules.checked, rules.spelled), (19683, 3257))
+}
+
+test "a part keeps its call while the picker covers the window and what floats over it" {
+    let p = open(all_open(1))
+    let floating = false
+    for node in p.t.app.frame().nodes { if node.kind == vein.K_SHEET || node.kind == vein.K_OVERLAY { floating = true } }
+    assert floating
+    let before = Rules {}
+    before.add(p, 1)
+    p.t.app.state.picker.is_active = true
+    let env = p.t.env
+    p.t.set_env(env)
+    let covers: u64 = 0
+    for node in p.t.app.frame().nodes { if node.key == vein.key_hash(veintap.native_vein.COVER) { covers += 1 } }
+    assert covers > 1
+    let after = Rules {}
+    after.add(p, 1)
+    std.test.assert_eq(std.text.join(after.wrong, "\n"), (after.wrong.len(), after.checked, after.spelled), (0, before.checked, before.spelled))
+}
+
+/// Parts whose call was looked up in the gallery by hand: the page, what they say, the file, and the start of each one's call from the top
+/// of the page down, with `|` between them, or of the one call that makes them all. They are of the kinds that the picker can't tell apart without notes: titles
+/// of menus, cells with an `if` on one line, rows from a list, and what a component asks the app to draw.
+const KNOWN: [(u64, str, str, str); 20] = [
+    (2, "File", "menus.blood", "v.text(\"File\" | v.text(title, vein.Style { fg | base.command(mut v, \"commands\""), (2, "Edit", "menus.blood", "v.text(\"Edit\"")
+    (2, "Choose a fruit", "menus.blood", "v.text(title, vein.Style { w: .Fill"), (4, "Sun", "dates.blood", "v.text(w.short_day"), (4, "January", "dates.blood", "v.text(w.month_alone")
+    (4, "Nothing picked", "dates.blood", "v.text(shown_dates(p.one | v.text(shown_dates(p.many | v.text(shown_dates(p.range")
+    (5, "Engineer", "structure.blood", "v.text(if r == 0"), (5, "1900", "structure.blood", "base.text_number(mut v, 1840"), (5, "AL", "structure.blood", "base.avatar(mut v, \"ada\" | base.avatar(mut v, \"\", PEOPLE[i]")
+    (5, "view.blood", "structure.blood", "v.text(FILES[r.item]"), (23, "closed", "grid.blood", "v.text(STATUS[k]"), (23, "Double-click to write", "grid.blood", "v.text(\"Double-click")
+    (26, "file_1.blood", "dock.blood", "v.text(if i % 4"), (26, "namespace app", "dock.blood", "v.text(DOCK_LINES"), (27, "5", "diff.blood", "v.text(std.text.show(st.hunks) | base.diff_view(mut v, \"changes\"")
+    (27, "6", "diff.blood", "v.text(std.text.show(st.deleted) | base.diff_view(mut v, \"changes\""), (31, "January 1, 1970", "words.blood", "v.text(base.format_date(base.today")
+    (36, "Ada Lovelace", "chips.blood", "v.text(label, vein.Style { font: vein.font(size * 0.93"), (37, "3", "rows.blood", "v.text(\"$$n\""), (37, "×", "rows.blood", "v.text(\"×\"")
+]
+
+/// Where the call that starts so is, as `file:line:col`.
+fn place_of(name: str, needle: str) -> str {
+    for file in gallery.sources.FILES {
+        if !file.0.ends_with("/$name") { continue }
+        for at in 0..file.1.split("\n").len() {
+            let line = file.1.split("\n")[at].clone()
+            if !line.contains(needle) { continue }
+            let col: u64 = 1
+            for _ in line[0..next(line, needle, 0)].chars() { col += 1 }
+            return "${file.0}:${at + 1}:$col"
+        }
+    }
+    "nowhere"
+}
+
+test "parts of each kind lead to the call that was looked up by hand" {
+    let wrong: Vec<str> = []
+    for (page, label, file, calls) in KNOWN {
+        let needles = calls.split(" | ")
+        let p = open(gallery.State { page })
+        let shot = p.t.app.state.shot(p.t.app.frame(), .None)
+        let source = p.t.app.state.picker.source
+        let got: Vec<str> = []
+        for i in 0..shot.items.len() {
+            if !shot.items[i].is_painted || shot.items[i].tag != "text" || shot.items[i].label != label { continue }
+            let places: Vec<str> = []
+            for each in shot.element(source, i).found.places { let site = source.index.sites[each.site.to_u64()]; places.push("${site.file}:${site.line}:${site.col}") }
+            got.push(std.text.join(places, " or "))
+        }
+        let want: Vec<str> = [place_of(file, needles[std.num.min(k, needles.len() - 1)]) for k in 0..got.len()]
+        if got.len() < needles.len() || got != want { wrong.push("page $page $label: $got") }
+    }
+    std.test.assert_eq(std.text.join(wrong, "\n"), wrong.len(), 0)
+}
+
+const RICH: u64 = 28
+
+/// What the host of a Mac says of the editor's text: the document's revision and the edit that it knows, and then `more`.
+fn said(more: [u32]) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.new()
+    for _ in 0..2 { out.push_u32_le(0) }
+    for n in more { out.push_u32_le(n) }
+    out
+}
+
+/// The editor of the gallery with the caret in it.
+fn editor() -> Page needs { std.test.Asserts } {
+    let p = open(gallery.State { page: RICH })
+    p.t.custom("notes", base.ON_RICH_FOCUS, 1.0, [])
+    p
+}
+
+/// The editor with the menu of a block open, which `base.rich_at` holds.
+fn with_menu() -> Page needs { std.test.Asserts } {
+    let p = editor()
+    p.t.custom("notes", base.ON_RICH_GRIP, 0.0, said([2]))
+    p
+}
+
+/// The editor with some letters selected, and the bar that `base.rich_beside` holds there.
+fn with_bar() -> Page needs { std.test.Asserts } {
+    let p = editor()
+    let words: Vec<u32> = [4, 9]
+    for n in [40.0f32, 20.0, 60.0, 18.0] { words.push(n.to_bits()) }
+    p.t.custom("notes", base.ON_RICH_SELECT, 0.0, said(words))
+    p
 }
 
 struct Tally { right: Vec<str> = [], drawn: Vec<str> = [] }
@@ -145,9 +333,11 @@ test "every component of Vein in the gallery leads to its call" {
         p.t.wait(POPUP_WAIT_MS)
         tally.add(p, calls)
     }
+    tally.add(with_menu(), calls)
+    tally.add(with_bar(), calls)
     let failed: Vec<str> = []
     let absent: Vec<str> = []
     for name in names { if !tally.right.contains(name) { if tally.drawn.contains(name) { failed.push(name.clone()) } else { absent.push(name.clone()) } } }
     let result = "right ${tally.right.len()} of ${names.len()}\nfailed $failed\nabsent $absent"
-    std.test.assert_eq(result, result == "right 140 of 142\nfailed []\nabsent [base.rich_at, base.rich_beside]", true)
+    std.test.assert_eq(result, result == "right 142 of 142\nfailed []\nabsent []", true)
 }

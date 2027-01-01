@@ -2,11 +2,12 @@
 
 What the adapters for UI libraries that don't draw through Blood's `ui` have in common. It is for writing an adapter, not for use in an app. Development only.
 
-It holds three things:
+It holds four things:
 
 - **`Source`** reads an app's source and finds the calls that declare elements. A `Dialect` says what the library's view and methods are called.
 - **`Shot`** is one drawn frame: each element with its place, its parent and the calls that could have made it. `finish` rules out the calls that don't fit. `pick` finds the innermost visible part at a point, `neighbour` steps to the part around it, in it or beside it, and `survey` counts which visible parts can be picked.
 - **`Picker`** hears the pointer and keys, and says what to outline and copy. It draws nothing. What it copies is worded by [`veintap.term`](../term), as in the terminal pickers.
+- **`marked`** writes a development copy of a source in which each call notes its number, for libraries that don't say which call made an element. Vein's and BloodKit's adapters use it.
 
 ```blood
 let source = veintap.native.Source {}

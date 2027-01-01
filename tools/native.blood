@@ -203,18 +203,47 @@ fn Bench.vein(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std
     // A test without a host has no files, so it brings the text of its sources.
     let app = "packages/native-vein/app"
     let gallery: Vec<str> = []
-    for entry in std.sys.Fs.list(b.at("library/apps/gallery"))? { if entry.name.ends_with(".blood") { gallery.push(entry.name.clone()) } }
+    for entry in std.sys.Fs.list(b.at("library/apps/gallery"))? { if entry.name.ends_with(".blood") && entry.name != "package.blood" { gallery.push(entry.name.clone()) } }
     gallery.sort()
     write(b.at("$app/sources.blood"), embedded("veintap.native_vein.app.sources", b.at(app), ["app.blood"])?)?
-    write(b.at("$app/gallery_sources.blood"), embedded("veintap.native_vein.gallery.sources", b.at("library/apps/gallery"), gallery)?)?
-    for more in ["packages/native-vein/adapter", app.clone()] { b.members.push(more.clone()) }
+    for more in ["adapter", "mark", "marker", "app"] { b.members.push("packages/native-vein/$more") }
     for part in VEIN { b.members.push("library/$part") }
     b.members.push("library/apps/gallery")
+    edit(b.at("library/apps/gallery/package.blood"), [("deps: \\[", "deps: [Dep { name: \"veintap.native_vein\", allow_ffi: true }, ")])?
     b.start()?
-    // The gallery takes about 30 seconds, which is where Blood stops a test.
-    let more: Vec<str> = ["--timeout=veintap.native_vein.gallery.tests.every component of Vein in the gallery leads to its call=120"]
+    // The gallery that is built is the marked copy. The shop isn't, and both are picked in.
+    mark_vein(b.root, b.work, "gallery", "library/apps/gallery", ["library/apps/gallery/$file" for file in gallery])?
+    b.blood(["test", "packages/native-vein/mark"])?
+    // Some tests open the whole gallery, which can take longer than the 30 seconds after which Blood stops a test.
+    let more: Vec<str> = ["--timeout=120"]
     for option in options { more.push(option.clone()) }
-    b.test(["packages/native-core", "packages/native-vein/adapter", app], more)?
+    b.test(["packages/native-core", "packages/native-vein/mark", "packages/native-vein/marker", "packages/native-vein/adapter", app], more)?
+}
+
+/// Fails when a marked copy in `to` would take the place of one of `files`.
+fn keep_source(to: str, files: [str]) needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    if !std.sys.Fs.exists(to)? { return }
+    for file in files {
+        let folder = std.path.parent(file) ?? "."
+        if folder.is_empty() { folder = "." }
+        if std.sys.Fs.resolve(folder)? == std.sys.Fs.resolve(to)? { fail Failed { message: "$to has your own $file, which the marked copy would replace: name another folder" } }
+    }
+}
+
+/// Writes a marked copy of a Vein app's files into `to`, with the namespace `space`. Paths are from `folder`. The marker is built in a
+/// workspace of its own, because the one of the app may not load before the copy is there.
+fn mark_vein(root: str, folder: str, space: str, to: str, names: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let b = Bench { root: std.sys.Fs.resolve(root)?, work: std.path.join(work_folder("marker")?, "vein"), cache: "", version: output(["blood", "-V"], ".")?.text.trim().split(" ")[1].clone() }
+    b.packages(["index", "term", "native-core"])?
+    for part in ["mark", "marker"] {
+        let _ = sync(std.path.join(b.root, "packages/native-vein/$part"), b.at("packages/native-vein/$part"), ["package.lock", "*_tests.blood"])?
+        b.members.push("packages/native-vein/$part")
+    }
+    b.start()?
+    b.blood(["build", "packages/native-vein/marker", "-o", "vein-marker"])?
+    let command: Vec<str> = [b.at("vein-marker"), space.clone(), to.clone()]
+    for name in names { command.push(name.clone()) }
+    step(command, folder)?
 }
 
 /// 0.0.25 has a stricter check on borrows, which 0.0.26 no longer needs.
