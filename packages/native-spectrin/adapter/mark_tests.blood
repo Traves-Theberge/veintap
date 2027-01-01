@@ -41,15 +41,33 @@ test "numbers each call that draws, and moves no line" {
         "17 framed", "17 ui.text", "19 ui.card", "19 body", "21 ui.block", "23 asked"
     ])
     std.test.assert_eq("lines", out.split("\n").len(), APP.split("\n").len())
-    std.test.assert_eq("a button", line_of(out, "\"Pay\""), "if veintap.spectrin.call(mut ui, 2, { ui => ui.button(\"Pay\") }) { s.paid = true }")
-    std.test.assert_eq("in each", line_of(out, "item.name"), "for item in s.items { ui.each(item.id) { u => veintap.spectrin.call(mut u, 4, { u => u.text(item.name) }) } }")
-    std.test.assert_eq("a block after the brackets", line_of(out, "\"Later\""), "if (veintap.spectrin.call(mut ui, 5, { ui => ui.popover(s.is_open) { ui => veintap.spectrin.call(mut ui, 6, { ui => ui.text(\"Later\") }) } })) is .Some(_) { s.is_open = false }")
-    std.test.assert_eq("a canvas", line_of(out, "Drawn"), "veintap.spectrin.call(mut ui, 7, { ui => ui.canvas(w: .Px(8.0)) { p => p.text(\"Drawn\", at) } })")
+    std.test.assert_eq("a button", line_of(out, "\"Pay\""), "if veintap.spectrin.same({ let veintap_at = veintap.spectrin.spot(ui); let veintap_out = ui.button(\"Pay\"); veintap.spectrin.note(mut ui, veintap_at, 2); veintap_out }) { s.paid = true }")
+    std.test.assert_eq("in each", line_of(out, "item.name"), "for item in s.items { ui.each(item.id) { u => veintap.spectrin.same({ let veintap_at = veintap.spectrin.spot(u); let veintap_out = u.text(item.name); veintap.spectrin.note(mut u, veintap_at, 4); veintap_out }) } }")
+    std.test.assert_eq("a block after the brackets", line_of(out, "\"Later\""), "if (veintap.spectrin.same({ let veintap_at = veintap.spectrin.spot(ui); let veintap_out = ui.popover(s.is_open) { ui => veintap.spectrin.same({ let veintap_at = veintap.spectrin.spot(ui); let veintap_out = ui.text(\"Later\"); veintap.spectrin.note(mut ui, veintap_at, 6); veintap_out }) }; veintap.spectrin.note(mut ui, veintap_at, 5); veintap_out })) is .Some(_) { s.is_open = false }")
+    std.test.assert_eq("a canvas", line_of(out, "Drawn"), "veintap.spectrin.same({ let veintap_at = veintap.spectrin.spot(ui); let veintap_out = ui.canvas(w: .Px(8.0)) { p => p.text(\"Drawn\", at) }; veintap.spectrin.note(mut ui, veintap_at, 7); veintap_out })")
     std.test.assert_eq("a toast", line_of(out, "Undo"), "veintap.spectrin.toast(mut ui, 8, s.said, key: \"said\", action: \"Undo\")")
     std.test.assert_eq("no node", line_of(out, "Ctrl+S"), "if ui.shortcut(\"Ctrl+S\") { save(mut s) }")
-    std.test.assert_eq("a match", line_of(out, "\"Kind\""), "match veintap.spectrin.call(mut ui, 10, { ui => ui.combo(\"Kind\", mut s.kind, KINDS) }) { true => {}, _ => {} }")
-    std.test.assert_eq("a function that is passed in", line_of(out, "fn framed"), "fn framed(mut ui: sp.Ui, body: (mut sp.Ui) -> ()) { veintap.spectrin.call(mut ui, 13, { ui => ui.card { ui => body(mut ui) } }) }")
+    std.test.assert_eq("a match", line_of(out, "\"Kind\""), "match veintap.spectrin.same({ let veintap_at = veintap.spectrin.spot(ui); let veintap_out = ui.combo(\"Kind\", mut s.kind, KINDS); veintap.spectrin.note(mut ui, veintap_at, 10); veintap_out }) { true => {}, _ => {} }")
+    std.test.assert_eq("a function that is passed in", line_of(out, "fn framed"), "fn framed(mut ui: sp.Ui, body: (mut sp.Ui) -> ()) { veintap.spectrin.same({ let veintap_at = veintap.spectrin.spot(ui); let veintap_out = ui.card { ui => body(mut ui) }; veintap.spectrin.note(mut ui, veintap_at, 13); veintap_out }) }")
     std.test.assert_eq("a function with a service", line_of(out, "fn all"), "fn all(mut ui: sp.Ui) { asked(mut ui) }")
+}
+
+/// `call` as it is in a marked copy, where it is the first that draws in `ui`.
+fn noted(call: str) -> str { "veintap.spectrin.same({ let veintap_at = veintap.spectrin.spot(ui); let veintap_out = $call; veintap.spectrin.note(mut ui, veintap_at, 0); veintap_out })" }
+
+test "a call keeps what is done about its failure, and may move values or leave the function" {
+    let rest = "\nfn next(mut ui: sp.Ui) -> u64 fails { Empty } { 1 }\nfn maybe(mut ui: sp.Ui) -> Option<u64> { .None }"
+    let replaced = "try { std.Option.Some(${noted("next(mut ui)?")}) } catch { _ => .None } ?? 0"
+    for pair in [
+        ("ui.col(style)", noted("ui.col(style)")), ("ui.col(move style)", noted("ui.col(move style)")), ("ui.text(words ?? return)", noted("ui.text(words ?? return)"))
+        ("ui.text(read()?)", noted("ui.text(read()?)")), ("next(mut ui)?", noted("next(mut ui)?")), ("maybe(mut ui)?", noted("maybe(mut ui)?"))
+        ("maybe(mut ui) ?? 0", "${noted("maybe(mut ui)")} ?? 0"), ("next(mut ui) ?? 0", replaced)
+        ("next(mut ui) catch { _ => 0 }", "try { ${noted("next(mut ui)?")} } catch { _ => 0 }"), ("try next(mut ui)", "try { ${noted("next(mut ui)?")} }")
+        ("other(mut ui) ?? 0", "other(mut ui) ?? 0")
+    ] {
+        let (call, want) = pair
+        std.test.assert_eq(call, marked_alone("fn view(mut ui: sp.Ui) { $call }$rest"), "fn view(mut ui: sp.Ui) { $want }$rest")
+    }
 }
 
 fn marked_alone(text: str) -> str { mark(mut veintap.native.Source {}, [File { name: "a.blood", text: text.clone() }])[0].clone() }

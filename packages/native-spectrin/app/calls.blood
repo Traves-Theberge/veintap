@@ -54,6 +54,8 @@ fn styled(mut ui: sp.Ui) {
     ui.col(move style) { ui => ui.text("Moved") }
     let other = sp.Style { gap: 5.0 }
     ui.col(other) { ui => ui.text("Given") }
+    let key = "k${ui.frame}"
+    ui.col(.{ key: key }) { ui => ui.text("Named") }
 }
 
 /// Each way once, and what it gave.

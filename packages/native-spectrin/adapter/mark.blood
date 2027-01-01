@@ -58,8 +58,7 @@ fn last_of(t: veintap.native.Tokens, from: u64, end: u64) -> u64 {
 
 /// What the app's own functions need, by name.
 struct Known {
-    /// Parameters that are functions, such as the `body` of a component, and functions that need a service: what a block without
-    /// services may not call.
+    /// Parameters that are functions, such as the `body` of a component, and functions that need a service. They get no number.
     unmarked: Vec<str> = []
     functions: Vec<str> = []
     /// Those that fail by themselves, and those that fail when their block does.
@@ -98,13 +97,13 @@ fn is_whole(t: veintap.native.Tokens) -> bool {
 /// The names of the files that `mark` leaves as they are, because a bracket or a text in them isn't closed.
 pub fn unread(files: [File]) -> Vec<str> { [file.name.clone() for file in files if !is_whole(veintap.native.Tokens.of(file.text))] }
 
-/// Whether the arguments from `from` to `end` leave the function around the call, or move one of its values. They can't do that from
-/// within a block. A block with parameters among them is a function already.
+/// Whether the arguments from `from` to `end` can end the function around the call. A `try` around it would stop that. A block with
+/// parameters among them is a function already.
 fn escapes(t: veintap.native.Tokens, from: u64, end: u64) -> bool {
     let at = from
     while at < end {
         if takes(t, at) { at = t.pairs[at] + 1; continue }
-        if veintap.native.has(["return", "break", "continue", "fail", "move"], t.word(at)) { return true }
+        if veintap.native.has(["return", "break", "continue", "fail"], t.word(at)) { return true }
         if t.mark(at) == '?' {
             // `a ?? b` stays where it is.
             if t.mark(at + 1) != '?' || t.all[at + 1].lo != t.all[at].hi { return true }
@@ -115,24 +114,25 @@ fn escapes(t: veintap.native.Tokens, from: u64, end: u64) -> bool {
     false
 }
 
-/// What goes between the call that ends at `last` and the block around it, or nothing when it can't be in a block.
-fn passed_on(t: veintap.native.Tokens, known: Known, name: str, is_component: bool, start: u64, last: u64) -> Option<str> {
-    let is_caught = t.word(last + 1) == "catch"
-    let is_asked = t.mark(last + 1) == '?'
-    let is_tried = start > 0 && t.word(start - 1) == "try"
-    // What fails has to be passed on in the block too, and nothing else may be: `?` is also for an `Option`.
-    if !is_component { return if is_caught || is_tried { .None } else { .Some("") } }
-    let is_failing = veintap.native.has(known.failing, name)
-    if is_tried { return .None }
-    if is_caught { return .Some("?") }
-    if !is_asked { return if is_failing { .None } else { .Some("") } }
-    if is_failing || veintap.native.has(known.passing_on, name) { return .Some("?") }
-    // It is from another package, so there is no telling.
-    if veintap.native.has(known.functions, name) { .Some("") } else { .None }
+/// What goes around a call, and whether it needs a `?` in there. Nothing when it can't be marked.
+fn wrapping(t: veintap.native.Tokens, known: Known, name: str, is_component: bool, start: u64, last: u64) -> Option<(str, str, bool)> {
+    let care = t.care(start, last)
+    let is_failing = is_component && (veintap.native.has(known.failing, name) || veintap.native.has(known.passing_on, name))
+    match care {
+        .None => return .Some(("", "", false))
+        // This `?` is taken along, also when it is for an `Option`.
+        .Asked => return .Some(("", "", true))
+        // What is replaced may be an `Option`. When the function is from another package, there is no telling.
+        .Replaced => if !is_failing { return if is_component && !veintap.native.has(known.functions, name) { .None } else { .Some(("", "", false)) } }
+        .Tried | .Caught => {}
+    }
+    if escapes(t, start, last) { return .None }
+    let around = care.around()
+    .Some((around.0, around.1, true))
 }
 
-/// Reads the app's files into `source` and returns them with each call that draws passed through `veintap.spectrin.call`, with its
-/// number. No line moves.
+/// Reads the app's files into `source` and returns them with each call that draws in a block that notes its number.
+/// It is a plain block and no function, so what is in it can move values and leave the function around it. No line moves.
 pub fn mark(mut source: veintap.native.Source, files: [File]) -> Vec<str> {
     let known = Known {}
     for file in files { known.read(veintap.native.Tokens.of(file.text)) }
@@ -163,10 +163,13 @@ fn marked(source: veintap.native.Source, from: u64, text: str, known: Known) -> 
             continue
         }
         let last = last_of(t, start, end)
-        if escapes(t, start, last) { continue }
-        let .Some(ask) = passed_on(t, known, name, is_component, start, last) else { continue }
-        edits.push(veintap.native.Edit { at: t.all[start].lo, text: "veintap.spectrin.call(mut $view, $i, { $view => " })
-        edits.push(veintap.native.Edit { at: t.all[last].hi, text: "$ask })" })
+        let .Some(around) = wrapping(t, known, name, is_component, start, last) else { continue }
+        let (before, after, is_asked) = around
+        let has_own = is_asked && before.is_empty()
+        let ask = if is_asked && !has_own { "?" } else { "" }
+        let end_at = t.all[if has_own { last + 1 } else { last }].hi
+        edits.push(veintap.native.Edit { at: t.all[start].lo, text: "${before}veintap.spectrin.same({ let veintap_at = veintap.spectrin.spot($view); let veintap_out = " })
+        edits.push(veintap.native.Edit { at: end_at, text: "$ask; veintap.spectrin.note(mut $view, veintap_at, $i); veintap_out })$after" })
     }
     veintap.native.edited(text, mut edits)
 }
