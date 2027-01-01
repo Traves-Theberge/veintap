@@ -326,7 +326,7 @@ fn Reading.error(mut r: Reading, at: u64, of: str, said: str) {
     let key = key_of(of)
     let found: Vec<u32> = [i.to_u32() for i in 0..r.source.index.sites.len() if r.source.texts[i] == key && r.name_of(i.to_u32()) == "field_error"]
     if found.len() != 1 { found = [] }
-    let _ = r.add(.Some(at), found, Part { tag: "error", texts: words([said.clone()]) })
+    let _ = r.add(.Some(at), found, Part { tag: "error", texts: words([said.clone()]), is_control: true })
 }
 
 const CANVAS_TEXTS: [u32; 4] = [bloodkit.UI_CV_TEXT, bloodkit.UI_CV_TEXT_RIGHT, bloodkit.UI_CV_TEXT_CENTER, bloodkit.UI_CV_TEXT_FIT]

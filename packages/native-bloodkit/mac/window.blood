@@ -179,8 +179,11 @@ fn canvases(view: u64, frame: Area, depth: u64, mut count: u64, mut out: Vec<vei
         // The list is made when it is asked for.
         let _ = answer(view, c"accessibilityChildren")
         let all = ObjC.ask_with(view, ObjC.selector(c"valueForKey:"), text_of(c"axCache"))
-        for i in 0..size_of(all) { saw(at(all, i), frame, ask(at(all, i), c"bkId") & 0xffffffff, false, mut out) }
+        for i in 0..size_of(all) { saw(at(all, i), frame, ask(at(all, i), c"bkId") & 0xffffffff, mut out) }
     }
+    // VoiceOver asks a list for its rows in another way.
+    let row = class_named(c"NSTableRowView")
+    if is_a(view, row) && ObjC.area(view, ObjC.selector(c"visibleRect")).h > 0.0 { saw_native(view, text_in(view, 0), frame, mut out) }
     let inner = ask(view, c"subviews")
     for i in 0..size_of(inner) { canvases(at(inner, i), frame, depth + 1, mut count, mut out) }
 }
@@ -193,23 +196,53 @@ fn walk(thing: u64, frame: Area, depth: u64, mut count: u64, mut out: Vec<veinta
     for i in 0..size_of(children) {
         let child = at(children, i)
         if element != 0 && is_a(child, element) { continue }
-        saw(child, frame, 0, true, mut out)
+        saw_native(child, child, frame, mut out)
         walk(child, frame, depth + 1, mut count, mut out)
     }
 }
 
-/// Notes one thing by the first words that it has.
-fn saw(thing: u64, frame: Area, id: u64, is_native: bool, mut out: Vec<veintap.bloodkit.Seen>) needs { ObjC } {
-    if !responds(thing, c"accessibilityFrame") { return }
+/// The first text in a view.
+fn text_in(view: u64, depth: u64) -> u64 needs { ObjC } {
+    if is_a(view, class_named(c"NSTextField")) && ask(view, c"isHidden") & 1 == 0 { return view }
+    if depth > DEEPEST { return 0 }
+    let inner = ask(view, c"subviews")
+    for i in 0..size_of(inner) { let found = text_in(at(inner, i), depth + 1); if found != 0 { return found } }
+    0
+}
+
+const WORDS: [std.ffi.CStr; 4] = [c"accessibilityLabel", c"accessibilityTitle", c"accessibilityValue", c"accessibilityPlaceholderValue"]
+
+fn place_of(thing: u64, frame: Area) -> Option<veintap.native.Rect> needs { ObjC } {
+    if !responds(thing, c"accessibilityFrame") { return .None }
     let r = ObjC.area(thing, ObjC.selector(c"accessibilityFrame"))
-    if r.w <= 0.0 || r.h <= 0.0 { return }
+    if r.w <= 0.0 || r.h <= 0.0 { return .None }
+    .Some(veintap.native.Rect { x: (r.x - frame.x).to_f32(), y: (frame.y + frame.h - r.y - r.h).to_f32(), w: r.w.to_f32(), h: r.h.to_f32() })
+}
+
+/// Notes a thing of BloodKit's by the first words that it has.
+fn saw(thing: u64, frame: Area, id: u64, mut out: Vec<veintap.bloodkit.Seen>) needs { ObjC } {
+    let .Some(rect) = place_of(thing, frame) else { return }
     let label = ""
-    for name in [c"accessibilityLabel", c"accessibilityTitle", c"accessibilityValue", c"accessibilityPlaceholderValue"] {
-        if label.is_empty() { label = words_of(answer(thing, name)) }
+    for name in WORDS { if label.is_empty() { label = words_of(answer(thing, name)) } }
+    out.push(veintap.bloodkit.Seen { id: id.to_u32(), rect, label })
+}
+
+/// Notes one of AppKit's at the place of `thing` by all the words of `speaker`. A button may have its name on the view and that of its picture on
+/// the cell, which is what VoiceOver gets.
+fn saw_native(thing: u64, speaker: u64, frame: Area, mut out: Vec<veintap.bloodkit.Seen>) needs { ObjC } {
+    let .Some(rect) = place_of(thing, frame) else { return }
+    for from in [speaker, answer(speaker, c"controlView")] {
+        for name in WORDS {
+            let label = words_of(answer(from, name))
+            if label.is_empty() || is_noted(out, label, rect) { continue }
+            out.push(veintap.bloodkit.Seen { rect, label, is_native: true })
+        }
     }
-    if id == 0 && label.is_empty() { return }
-    let rect = veintap.native.Rect { x: (r.x - frame.x).to_f32(), y: (frame.y + frame.h - r.y - r.h).to_f32(), w: r.w.to_f32(), h: r.h.to_f32() }
-    out.push(veintap.bloodkit.Seen { id: id.to_u32(), rect, label, is_native })
+}
+
+fn is_noted(seen: [veintap.bloodkit.Seen], label: str, rect: veintap.native.Rect) -> bool {
+    for each in seen { if each.is_native && each.label == label && each.rect.contains(rect.x + rect.w / 2.0, rect.y + rect.h / 2.0) { return true } }
+    false
 }
 
 /// The size of the window, and a line for each thing on the screen: number, place and words.

@@ -103,8 +103,11 @@ const GREENHOUSE: str = "Greenhouse"
 /// Under the toolbar, and over what floats at the foot of a page.
 const PAGE_TOP: i64 = 60
 const PAGE_FOOT: i64 = 90
+const SIDEBAR_WIDE: i64 = 100
 const MOST_SCROLLS: u64 = 10
 const SETTLING_MS: i64 = 900
+/// More than BloodKit has.
+const MOST_KINDS: u64 = 48
 const FNV_START: u32 = 2166136261
 const FNV_PRIME: u32 = 16777619
 
@@ -144,7 +147,12 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
         let name = "${group[0].page}-${group[0].over}"
         let m = Mac { program: program.clone(), shots: shots.clone() }
         let went: Option<()> = try m.go_to(group[0].page, group[0].over, lines)
-        if went is .None { absent.push("$name: the page doesn't open"); continue }
+        if went is .None {
+            absent.push("$name: the page doesn't open")
+            step(["screencapture", "-x", "$name.png"], shots)?
+            write(std.path.join(shots, "$name-last.txt"), pasted()?)?
+            continue
+        }
         pause(SETTLING_MS)
         step(["screencapture", "-x", "$name.png"], shots)?
         let left: Vec<u64> = [i for i in 0..group.len() if group[i].what != "gap:"]
@@ -156,7 +164,7 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
             before = text.clone()
             let rest: Vec<u64> = []
             for i in left {
-                let .Some(at) = place_of(seen, group[i].what, high, is_last) else { rest.push(i); continue }
+                let .Some(at) = place_of(seen, if title_of(lines, group[i].what).is_empty() { group[i].what.clone() } else { "mac:${title_of(lines, group[i].what)}" }, group[i].page, high, is_last) else { rest.push(i); continue }
                 copy_nothing()?
                 step([program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "quiet"], shots)?
                 pause(QUIET_MS)
@@ -256,24 +264,41 @@ fn Mac.list(m: Mac) -> (i64, Vec<OnScreen>, str) needs { std.sys.Clock, std.sys.
     (high, out, text)
 }
 
-fn Mac.click(m: Mac, seen: [OnScreen], what: str, high: i64) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
-    let at = place_of(seen, what, high, true) ?? fail Failed { message: "no $what to click" }
+fn Mac.click(m: Mac, seen: [OnScreen], what: str, page: str, high: i64) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let at = place_of(seen, what, page, high, true) ?? fail Failed { message: "no $what to click" }
     step([m.program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "click"], m.shots)?
     pause(SETTLING_MS)
+}
+
+/// Clicks a page in the sidebar, which scrolls.
+fn Mac.open_page(m: Mac, title: str) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    for _ in 0..MOST_SCROLLS {
+        let (high, seen, _) = m.list()?
+        for one in seen {
+            let y = one.y + one.h / 2
+            if one.label != title || one.id != 0 || one.x > SIDEBAR_WIDE || y < PAGE_TOP || y > high - PAGE_FOOT { continue }
+            step([m.program.clone(), GREENHOUSE, "${one.x + one.w / 2}", "$y", "click"], m.shots)?
+            pause(SETTLING_MS)
+            return
+        }
+        step([m.program.clone(), GREENHOUSE, "120", "400", "scroll"], m.shots)?
+        pause(SETTLING_MS)
+    }
+    fail Failed { message: "no $title in the sidebar" }
 }
 
 /// Opens a page, and what the picks want over it.
 fn Mac.go_to(m: Mac, page: str, over: str, files: [(str, str)]) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     if over == "Settings" { step([m.program.clone(), GREENHOUSE, "400", "40", "settings"], m.shots)?; pause(SETTLING_MS); return }
     let (high, seen, _) = m.list()?
-    if page != "controls" { m.click(seen, title_of(files, page), high)? }
+    if page != "controls" { m.open_page(title_of(files, page))? }
     match over {
-        "Cover" => m.click(seen, "Open Player", high)?
-        "Player" => m.click(seen, "Ask a Gardener", high)?
-        "Detail" => { let (_, rows, _) = m.list()?; m.click(rows, "plants::plant_1", high)? }
+        "Cover" => m.click(seen, "Open Player", page, high)?
+        "Player" => m.click(seen, "Ask a Gardener", page, high)?
+        "Detail" => { let (_, rows, _) = m.list()?; m.click(rows, "plants::plant_1", page, high)? }
         "Sheet" => for _ in 0..MOST_SCROLLS {
             let (_, now, _) = m.list()?
-            if place_of(now, "feed", high, false) is .Some(_) { m.click(now, "feed", high)?; break }
+            if place_of(now, "feed", page, high, false) is .Some(_) { m.click(now, "feed", page, high)?; break }
             step([m.program.clone(), GREENHOUSE, "700", "400", "scroll"], m.shots)?
             pause(SETTLING_MS)
         }
@@ -298,13 +323,22 @@ fn number_of(name: str) -> u32 {
     out
 }
 
-/// The middle of what `picks.txt` calls `what`. Unless it is the last look, only where nothing floats over the page.
-fn place_of(seen: [OnScreen], what: str, high: i64, is_last: bool) -> Option<(i64, i64)> {
+/// The numbers that BloodKit may have for an id. It puts a number for the kind of thing and the place it is in before the app's own.
+fn numbers_of(name: str, page: str) -> Vec<u32> {
+    let out: Vec<u32> = [number_of(name)]
+    for pane in ["p/$page", "i/$page", "n0/$page", "h/add", "c/player", "c/songs", "s"] {
+        for kind in 0..MOST_KINDS { out.push(number_of("$kind$pane\u{1f}$name")) }
+    }
+    out
+}
+
+/// The middle of what `picks.txt` calls `what`, on `page`. Unless it is the last look, only where nothing floats over the page.
+fn place_of(seen: [OnScreen], what: str, page: str, high: i64, is_last: bool) -> Option<(i64, i64)> {
     let is_macs = what.starts_with("mac:")
     let name = if is_macs { what[4..what.len()].clone() } else { what.replace("^", "\u{1e}").clone() }
-    let number = number_of(name)
+    let numbers = numbers_of(name, page)
     for one in seen {
-        if one.id != number && one.label != name || one.w <= 0 || one.h <= 0 { continue }
+        if !numbers.contains(one.id) && one.label != name || one.w <= 0 || one.h <= 0 { continue }
         let (x, y) = (one.x + one.w / 2, one.y + one.h / 2)
         if y <= 0 || y >= high || !is_macs && one.id != 0 && !is_last && (y < PAGE_TOP || y > high - PAGE_FOOT) { continue }
         return .Some((x, y))

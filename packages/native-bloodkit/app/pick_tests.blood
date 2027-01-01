@@ -88,7 +88,7 @@ fn line_of(words: str) -> str {
 fn line_at_site(source: veintap.native.Source, i: u32) -> str { let site = source.index.sites[i.to_u64()]; "${site.file}:${site.line}" }
 
 fn line_at(shot: veintap.native.Shot, source: veintap.native.Source, x: f32, y: f32) -> str {
-    let next = shot.pick(x, y)
+    let next: Option<u64> = if shot.pick(x, y) is .Some(under) { .Some(shot.control_of(under)) } else { .None }
     while next is .Some(at) {
         if !shot.items[at].sites.is_empty() { let site = source.index.sites[shot.items[at].sites[0].to_u64()]; return "${site.file}:${site.line} ${site.call}" }
         next = shot.items[at].parent

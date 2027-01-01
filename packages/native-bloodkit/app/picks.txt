@@ -1,6 +1,6 @@
 bare	Nothing	Bare Soil	d.empty_state_plain(
 bars	Nothing	mac:Frozen	d.toolbar_button_disabled(
-bars	Nothing	mac:faces	d.tabs_changed(
+bars	Nothing	mac:Night	d.tabs_changed(
 bars	Nothing	mac:Search seeds	d.search_changed(
 bars	Nothing	storm	d.banner_ex(
 bars	Nothing	size::1	d.scope_bar_ex(
@@ -52,7 +52,7 @@ controls	Nothing	media	app.destination("media"
 controls	Nothing	mac:Ask a Gardener	app.sidebar_footer(
 controls	Nothing	mac:Water All	d.toolbar_button(
 controls	Nothing	mac:More	d.toolbar_menu(
-controls	Nothing	mac:view	d.tabs(
+controls	Nothing	mac:Pots	d.tabs(
 controls	Nothing	mac:Search plants	d.search(
 controls	Nothing	Care	f.section_ex(
 controls	Nothing	Species	s.value("Species"
