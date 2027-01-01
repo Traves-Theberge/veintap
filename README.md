@@ -67,16 +67,16 @@ Or download it ready-made from the [latest release](https://github.com/Traves-Th
 
 For pages made with blood-web, blood-clot, [VeinJs](docs/guide.md#a-veinjs-app) or [Lyn](docs/guide.md#a-lyn-app), or plain `.html` pages.
 
-**1. Make a development copy.** This writes `my-site-dev` beside your site. It has the picker on its pages. Your own source never changes. Run this again after each edit.
+**1. Set it up once.** Say how you build your site, and which folder has its pages. For plain `.html` pages, VeinJs and Lyn, `veintap init my-site` is enough.
 
 ```bash
-veintap dev my-site
+veintap init my-site --build "blood run" --serve dist
 ```
 
-**2. Build the copy as you build your site, and serve it.**
+**2. Start it.** After each edit, the page loads again by itself.
 
 ```bash
-veintap serve my-site-dev/dist
+veintap start my-site
 ```
 
 **3. Open <http://localhost:8000>**, hold **⌘C** or **Ctrl+C**, and click an element.
@@ -86,10 +86,11 @@ Build production from your own source, which holds nothing of Veintap. The [guid
 ### An app made with `ui`
 
 ```bash
-veintap dev my-app
+veintap init my-app     # once
+veintap start my-app    # builds it, opens it with the picker, and again after each edit
 ```
 
-The copy, `my-app-dev`, has the picker in its window, or around its canvas in a browser. Build and run it as you do your app. The [guide](docs/guide.md#apps-made-with-ui) says what it can set up by itself, and what is left to do for the rest.
+The picker is in its window, or around its canvas in a browser. Publish from your own source, never from the copy `my-app-dev`, whose window has the picker. The [guide](docs/guide.md#apps-made-with-ui) says what it can set up by itself, and what is left to do for the rest.
 
 ### A terminal app
 

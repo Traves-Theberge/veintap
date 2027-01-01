@@ -56,6 +56,36 @@ rm -r ~/.local/share/veintap
 
 The folder holds the program, `veintap.js`, `page.js`, `veintap.wasm`, `hands.wasm`, `blood-dom.min.js`, `LICENSE`, and the source of the picker for apps made with `ui` in `packages`.
 
+## Set up once, then start
+
+Tell Veintap once how you build your project and how you look at it:
+
+```sh
+veintap init my-site --build "blood run" --serve dist
+```
+
+From then on, one command builds it, shows it with the picker, and does so again after each edit:
+
+```sh
+veintap start my-site
+```
+
+`init` writes the file `.veintap` in your project. You can change it by hand, and share it with your team. Its commands run on your computer, so look at the file before you start a project of someone else.
+
+| Your project | `veintap init` |
+|---|---|
+| Plain `.html` pages, VeinJs, Lyn, or one package with an `entry` that opens a window or runs in a terminal | `veintap init my-app` works it out |
+| A site that a program builds | `--build` for each command, and `--serve` with the folder of the pages. They load again after each build |
+| An app | `--build`, and `--run` with the command that opens it. It opens again after each build |
+| A program that follows edits by itself, such as `vein dev` | `--keep` with its command |
+
+- Everything is built in a development copy, `my-site-dev`. Your own source isn't changed, apart from the new `.veintap`.
+- When a build fails, what you had stays open, and the next edit tries again.
+- A terminal app isn't closed while you use it. Quit it after an edit, and it opens again with the edit.
+- **Publish from your own source.** A site or a `ui` app built from that holds nothing of Veintap. Never publish `my-site-dev`: on a web page the picker then stays away from visitors, but in a window it shows.
+
+The rest of this guide does the same steps by hand.
+
 ## Set up a blood-web site
 
 Your site is in `my-site`. Make a development copy of it:
@@ -301,6 +331,8 @@ What you copy goes through the terminal to your clipboard, so your terminal must
 
 ## The daily loop
 
+With `veintap start my-site` running, edit your own source and look at the result. By hand, it is this:
+
 1. Edit your own source, in `my-site`. Never edit the copy: the next run writes over it.
 2. Run `veintap dev my-site` again.
 3. Build the copy again, and reload the page.
@@ -473,4 +505,4 @@ grep -ril veintap my-site/dist
 - Elements that JavaScript adds have no mark either. The text then names the nearest marked element around them.
 - Closed shadow roots can't be entered, and neither can frames of another origin. Frames of the same origin can.
 - While you pick, touch can't scroll the page.
-- `veintap dev` does not watch your files. Run it after each edit.
+- `veintap dev` does not watch your files. `veintap start` does.

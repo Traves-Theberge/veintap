@@ -1,0 +1,97 @@
+namespace veintap.cli
+
+fn plan_of(args: [str]) -> Plan fails { Usage } { match parse(args)? { .Init { plan, .. } => plan.clone(), _ => fail Usage { message: "no init" } } }
+
+fn refuses_init(args: [str]) -> str { try { let _ = plan_of(args)?; "" } catch { Usage { message } => message } }
+
+fn worked_out(folder: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    assert run(["init", folder.clone()]) == 0
+    std.sys.Fs.read_text("$folder/.veintap")?
+}
+
+test "what init is told comes back from its file" {
+    let calls: Vec<Vec<str>> = [
+        ["init", "a", "--build", "blood run", "--build", "echo a: b", "--serve", "dist/a", "--port", "9000", "--base", "docs", "--option", "toolbar=off"],
+        ["init", "a", "--run", "./app.exe --size 3", "--no-picker"],
+        ["init", "--keep", "vein dev", "a", "--option", "hue=20", "--option", "editor-url=http://localhost:1/?a=b"],
+    ]
+    for args in calls {
+        let plan = plan_of(args)?
+        assert read_plan(plan.to_text())? == plan
+    }
+}
+
+test "init says what is wrong" {
+    assert refuses_init(["init"]) == "init needs a directory"
+    assert refuses_init(["init", "a", "b"]) == "init takes one directory"
+    assert refuses_init(["init", "a", "--run"]) == "--run needs a value after it"
+    assert refuses_init(["init", "a", "--open", "x"]) == "unknown option: --open"
+    assert refuses_init(["init", "a", "--run", "x", "--serve", "y"]) == "give one of run, keep and serve"
+    assert refuses_init(["init", "a", "--run", "x\nrun: y"]) == "run needs one line of text"
+    assert refuses_init(["init", "a", "--no-picker", "--option", "toolbar=off"]) == "an option has no use without the picker"
+}
+
+test "a file that can't be read names the line" {
+    for (text, says) in [("walk: x", "walk: x"), ("run", "run"), ("port: 1", "doesn't say how to show"), ("run: x\nport: web", "--port needs a number")] {
+        let message = try { let _ = read_plan(text)?; "" } catch { Usage { message } => message }
+        assert message.contains(says)
+    }
+}
+
+test "init works out the projects that the guide has one command for" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        put("/pages/index.html", "<p>Hi</p>")?
+        assert worked_out("/pages")?.contains("\nserve: .\n")
+        put("/app/package.blood", "Package {\n    name: \"app\"\n    entry: \"app.main\"\n}\n")?
+        assert worked_out("/app")?.contains("\nbuild: blood build app.main -o veintap-app.exe\nrun: \"./veintap-app.exe\"\n")
+        put("/vein/web/package.blood", "Package { name: \"app\" }")?
+        put("/vein/web/app/page.bloodx", "<p/>")?
+        assert worked_out("/vein")?.contains("\nkeep: cd \"web\" && vein dev\n")
+        put("/site/package.blood", "Package {\n    name: \"site\"\n    entry: \"site.main\"\n    deps: [Dep { name: \"web_build\" }]\n}\n")?
+        assert refused(["init", "/site"], "say how to build and show this project")?
+        assert !std.sys.Fs.exists("/site/.veintap")?
+        assert run(["init", "/site", "--build", "blood run", "--serve", "dist"]) == 0
+    }
+}
+
+test "only an edit to what a copy takes counts" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        put("/app/main.blood", "a")?
+        let first = state_of("/app")
+        put("/app/dist/index.html", "built")?
+        put("/app/.git/index", "x")?
+        assert state_of("/app") == first
+        put("/app/main.blood", "ab")?
+        let second = state_of("/app")
+        assert second != first
+        put("/app/more/style.css", "")?
+        assert state_of("/app") != second
+    }
+}
+
+test "a file that is gone from the project goes from the copy, and no other" {
+    provide { std.sys.MemFs } {
+        for file in ["a.css", "b.css", "made.js"] { put("/app-dev/$file", "x")? }
+        forget_gone("/app-dev", ["a.css", "b.css", "never.css"], ["a.css"])?
+        assert std.sys.Fs.exists("/app-dev/a.css")? && std.sys.Fs.exists("/app-dev/made.js")?
+        assert !std.sys.Fs.exists("/app-dev/b.css")?
+    }
+}
+
+test "with a file to watch, a page asks for new builds, and nothing else changes" {
+    provide { std.sys.MemFs } {
+        put("/dist/index.html", "home")?
+        put("/dist/a.css", "a")?
+        put("/built", "1 7\n")?
+        provide { Files(std.path.OsPath.from_str("/dist"), "/docs/", "/built") } {
+            let home = answer("/docs/")
+            assert home.0 == 200 && home.1.starts_with("home<script>") && home.1.contains("/__veintap/built")
+            std.test.assert_eq("style", answer("/docs/a.css"), (200, "a"))
+            std.test.assert_eq("built", answer("/__veintap/built"), (200, "1 7\n"))
+        }
+        provide { Files(std.path.OsPath.from_str("/dist"), "/", "") } {
+            std.test.assert_eq("home", answer("/"), (200, "home"))
+            std.test.assert_eq("built", answer("/__veintap/built").0, 404)
+        }
+    }
+}
