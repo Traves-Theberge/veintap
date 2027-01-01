@@ -45,14 +45,14 @@ pub fn frame(parts: [Part], seen: [Seen], window: veintap.native.Rect, pane: Pan
     let natives: Map<u32, u64> = Map.new()
     for i in 0..parts.len() { if here[i] { for number in parts[i].ids { if number == 0 { continue }; if parts[i].is_native { natives.insert(number, i) } else { numbers.insert(number, i) } } } }
     for k in 0..seen.len() { let plain = numbers.get(seen[k].id) ?? NONE; let native = natives.get(seen[k].id) ?? NONE; let i = if plain == NONE || seen[k].is_native && native != NONE { native } else { plain }; if i == NONE { continue }; owner[k] = i; own[i] = around(own[i], seen[k].rect) }
-    // What AppKit shows in the place of something with a number is the same thing.
+    // What AppKit shows in the place of something with a number and the same words is that.
     for k in 0..seen.len() {
         if owner[k] != NONE || !seen[k].is_native { continue }
         let (x, y) = (seen[k].rect.x + seen[k].rect.w / 2.0, seen[k].rect.y + seen[k].rect.h / 2.0)
         let best = NONE
         for j in 0..seen.len() {
             let r = seen[j].rect
-            if seen[j].is_native || seen[j].id == 0 || owner[j] == NONE || !r.contains(x, y) || !is_like(r, seen[k].rect) { continue }
+            if seen[j].is_native || seen[j].id == 0 || owner[j] == NONE || !r.contains(x, y) || seen[j].label != seen[k].label { continue }
             if best == NONE || r.w * r.h < seen[best].rect.w * seen[best].rect.h { best = j }
         }
         if best != NONE { owner[k] = owner[best]; own[owner[best]] = around(own[owner[best]], seen[k].rect) }
@@ -105,9 +105,6 @@ pub fn frame(parts: [Part], seen: [Seen], window: veintap.native.Rect, pane: Pan
     }
     out
 }
-
-/// Whether neither is more than twice the other.
-fn is_like(a: veintap.native.Rect, b: veintap.native.Rect) -> bool { a.w <= 2.0 * b.w && b.w <= 2.0 * a.w && a.h <= 2.0 * b.h && b.h <= 2.0 * a.h }
 
 fn first_line(text: str) -> str { text[0..text.find("\n") ?? text.len()].clone() }
 

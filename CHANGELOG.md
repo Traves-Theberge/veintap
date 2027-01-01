@@ -9,6 +9,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 ### Added
 
 - [Serum](https://github.com/VM451/serum), by VM451, in the browser: `veintap dev` marks each node of the app and sets up Serum's web host. [How to use it](packages/native-serum/README.md).
+- [BloodKit](https://github.com/copey02/bloodkit), which builds native Mac apps: [an adapter](packages/native-bloodkit/README.md) for a development copy of your app, tested with every component in a real Mac app.
 
 ### Security
 

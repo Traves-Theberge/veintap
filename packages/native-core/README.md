@@ -32,10 +32,11 @@ An adapter turns each frame into a `Shot`, passes events to `Picker.hear`, draws
 | [native-mayil](../native-mayil/README.md) | Mayil |
 | [native-flodd](../native-flodd/README.md) | Flodd |
 | [native-serum](../native-serum/README.md) | Serum, by VM451. It only uses `Tokens` |
+| [native-bloodkit](../native-bloodkit/README.md) | BloodKit, on a Mac |
 
 ## Tested
 
-Through those adapters, with Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29 on Linux, and through Vein's in a real Mac app. It has no tests of its own.
+Through those adapters, with Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29 on Linux, and through Vein's and BloodKit's in real Mac apps. It has no tests of its own.
 
 `./scripts/tools.sh fetch URL REVISION` downloads a library at a fixed commit, as their tests do. It needs git and a network the first time, and runs nothing from the library.
 

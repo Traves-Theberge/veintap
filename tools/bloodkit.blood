@@ -102,7 +102,7 @@ fn Bench.bloodkit(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Proc
 const GREENHOUSE: str = "Greenhouse"
 /// Under the toolbar, and over what floats at the foot of a page.
 const PAGE_TOP: i64 = 60
-const PAGE_FOOT: i64 = 90
+const PAGE_FOOT: i64 = 120
 const SIDEBAR_WIDE: i64 = 100
 const SIDEBAR_FOOT: i64 = 45
 const MOST_SCROLLS: u64 = 10
@@ -177,7 +177,7 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
                 }
                 left = rest
                 if left.is_empty() || is_last { break }
-                step([program.clone(), GREENHOUSE, "700", "400", way.clone()], shots)?
+                step([program.clone(), GREENHOUSE, "700", if group[0].page == "chat" { "200" } else { "400" }, way.clone()], shots)?
                 pause(SETTLING_MS)
             }
             if left.is_empty() || group[0].over != "Nothing" { break }

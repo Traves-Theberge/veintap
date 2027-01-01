@@ -191,7 +191,7 @@ For that, Veintap reads the libraries in your `package.lock` from Blood's packag
 
 **A library with its own copy of `ui`,** such as nako-ui, or an engine of its own around it, such as pyro-swift's Vein UI, can't be set up with this command yet. [Vein UI's addition](../packages/compat/vein_ui/embed/README.md) is made by hand.
 
-**Libraries that draw with an engine of their own,** such as HemoUI, Mayil and Flodd, aren't set up by this command either. [The list](libraries.md) links the page that says how to add Veintap to each.
+**Libraries that draw with an engine of their own,** such as HemoUI, Mayil, Flodd and BloodKit, aren't set up by this command either. [The list](libraries.md) links the page that says how to add Veintap to each.
 
 **Windows opened with `ui.app.Runner`, and loops of your own,** are left as they are. The command prints what to call instead, and [veintap.overlay](../packages/overlay/README.md) shows how.
 
