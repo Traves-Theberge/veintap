@@ -1,6 +1,6 @@
 /// Starts picking, points at X,Y of the app's front window and clicks. Photographs the screen. `hold` holds Cmd+C. `chord` presses
 /// Cmd+Shift+C once. `keys` does too, and takes the part around with Up and Return in place of the click. `click` only clicks, for the
-/// app to hear. `quiet` picks as `chord` does and `list` turns picking on and off, both without photographs. `scroll` and `scroll-up` turn the wheel, and `settings`
+/// app to hear. `press` presses it there without a click or photographs. `scroll` and `scroll-up` turn the wheel, and `settings`
 /// presses Cmd+Comma. It uses your mouse and keyboard.
 namespace hands
 
@@ -137,15 +137,7 @@ fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Cloc
         h.key(KEY_COMMAND, false, 0, false)
         return
     }
-    if mode == "list" || mode == "quiet" {
-        h.chord()
-        pause(MOMENT_MS)
-        if mode == "list" { h.chord(); return }
-        h.mouse(MOVED, Point { x: at.x + 2.0, y: at.y })
-        h.mouse(MOVED, at)
-        h.click(at)
-        return
-    }
+    if mode == "press" { h.chord(); return }
     shoot("before")?
     if mode == "hold" {
         h.key(KEY_COMMAND, true, COMMAND, false)
@@ -168,7 +160,7 @@ fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Cloc
 pub fn main() -> u8 {
     provide { std.sys.Host, Screen, Foundation } {
         let args = std.os.args()
-        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys, click, quiet, list, scroll, scroll-up or settings"); return 2 }
+        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys, click, press, scroll, scroll-up or settings"); return 2 }
         let .Some(area) = window_of(args[0]) else { std.sys.Stdio.eprintln("hands: ${args[0]} has no window"); return 1 }
         let at = Point { x: area.x + (std.num.parse_f64(args[1]) ?? 0.0), y: area.y + (std.num.parse_f64(args[2]) ?? 0.0) }
         // The state of the real keyboard and mouse.

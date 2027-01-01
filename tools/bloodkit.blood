@@ -157,21 +157,21 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
         pause(SETTLING_MS)
         step(["screencapture", "-x", "$name.png"], shots)?
         let left: Vec<u64> = [i for i in 0..group.len() if group[i].what != "gap:"]
+        // What opens over a page comes after the click for it.
+        let first = if group[0].over == "Nothing" || left.is_empty() { "" } else { group[left[0]].what.clone() }
         // A chat starts at its end.
         for way in ["scroll", "scroll-up"] {
             let before = ""
             for turn in 0..MOST_SCROLLS {
-                let (high, seen, text) = m.list()?
+                let (high, seen, text) = m.settled(first, group[0].page)?
                 write(std.path.join(shots, "$name-$way-$turn.txt"), text)?
                 let is_last = text == before || group[0].over != "Nothing"
                 before = text.clone()
                 let rest: Vec<u64> = []
                 for i in left {
-                    let .Some(at) = place_of(seen, if title_of(lines, group[i].what).is_empty() { group[i].what.clone() } else { "mac:${title_of(lines, group[i].what)}" }, group[i].page, high, is_last) else { rest.push(i); continue }
-                    copy_nothing()?
-                    step([program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "quiet"], shots)?
-                    pause(QUIET_MS)
-                    let got = pasted()?.split("\n")[0].clone()
+                    let what = if title_of(lines, group[i].what).is_empty() { group[i].what.clone() } else { "mac:${title_of(lines, group[i].what)}" }
+                    let .Some(at) = place_of(seen, what, group[i].page, high, is_last) else { rest.push(i); continue }
+                    let got = m.pick(at, what, group[i].page, is_last)?
                     let want = place_in(lines, group[i].words)
                     if got.contains("$want:") { right += 1 } else { wrong.push("$name: ${group[i].what} at ${at.0},${at.1} is $got, not $want") }
                 }
@@ -184,17 +184,28 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
         }
         for i in left { absent.push("$name: ${group[i].what}") }
     }
-    // The outline, for a look at it.
-    step(["open", "-n", app.clone()], shots)?
+    // With the keys, and photographs of the outline: up from a row is what holds it.
+    step(["open", "-n", "--env", "VEINTAP_LIST=1", app.clone()], shots)?
     defer { let _ = try output(["pkill", "-x", GREENHOUSE], ".") }
     pause(OPENING_MS)
-    step([program.clone(), GREENHOUSE, "600", "200", "chord"], shots)?
+    let m = Mac { program: program.clone(), shots: shots.clone() }
+    let (high, seen, _) = m.settled("Species", "controls")?
+    let at = place_of(seen, "Species", "controls", high, true) ?? fail Failed { message: "no row to pick with the keys" }
+    copy_nothing()?
+    step([program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "keys"], shots)?
+    let got = heard("[")?.split("\n")[0].clone()
+    let want = place_in(lines, "f.section_ex(")
+    if got.contains("$want:") { right += 1 } else { wrong.push("the keys: $got, not $want") }
     let report = "$right picked at their line, ${wrong.len()} wrong, ${absent.len()} not on the screen\n\nwrong\n${std.text.join(wrong, "\n")}\n\nnot on the screen\n${std.text.join(absent, "\n")}\n"
     write(std.path.join(shots, "report.txt"), report)?
     std.sys.Stdio.eprintln(report)
     if !wrong.is_empty() || !absent.is_empty() { fail Failed { message: "not every part was picked" } }
 }
-const QUIET_MS: i64 = 250
+/// How often to look whether the app has answered, and for how long.
+const ANSWER_MS: i64 = 50
+const MOST_ANSWERS: u64 = 200
+/// How many frames to wait for one in which nothing moves.
+const MOST_FRAMES: u64 = 20
 
 /// Builds the app, and returns its path.
 fn bloodkit_app(root: str, work: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
@@ -252,11 +263,14 @@ struct Mac { program: str, shots: str }
 
 /// What is in the front window: its height, the things in it, and the list as it came.
 fn Mac.list(m: Mac) -> (i64, Vec<OnScreen>, str) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
-    copy_nothing()?
-    step([m.program.clone(), GREENHOUSE, "400", "40", "list"], m.shots)?
-    pause(QUIET_MS)
-    let text = pasted()?
-    if !text.starts_with("window\t") { fail Failed { message: "the app listed nothing: $text" } }
+    let text = m.press((400, 40))?
+    if text.is_empty() { fail Failed { message: "the app listed nothing" } }
+    step([m.program.clone(), GREENHOUSE, "400", "40", "press"], m.shots)?
+    let (high, out) = things_in(text)
+    (high, out, text)
+}
+
+fn things_in(text: str) -> (i64, Vec<OnScreen>) {
     let high: i64 = 0
     let out: Vec<OnScreen> = []
     for line in text.lines() {
@@ -266,7 +280,64 @@ fn Mac.list(m: Mac) -> (i64, Vec<OnScreen>, str) needs { std.sys.Clock, std.sys.
         let n: Vec<i64> = [std.num.parse_i64(cells[i]) ?? 0 for i in 0..5]
         out.push(OnScreen { id: n[0].to_u32(), x: n[1], y: n[2], w: n[3], h: n[4], label: cells[5].clone() })
     }
-    (high, out, text)
+    (high, out)
+}
+
+/// What the app copies, once it starts with `start`. Nothing when it doesn't come in time.
+fn heard(start: str) -> str needs { std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+    for _ in 0..MOST_ANSWERS {
+        let text = pasted()?
+        if text.starts_with(start) { return text }
+        pause(ANSWER_MS)
+    }
+    ""
+}
+
+/// Turns picking on or off with the mouse at a point. When it goes on, the app copies the list of the frame that the picker has read.
+fn Mac.press(m: Mac, at: (i64, i64)) -> str needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    copy_nothing()?
+    step([m.program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "press"], m.shots)?
+    heard("window\t")?
+}
+
+/// The list, once two in a row are the same and have `what`, if anything. Without `what` in time, the last one.
+fn Mac.settled(m: Mac, what: str, page: str) -> (i64, Vec<OnScreen>, str) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let (high, seen, text) = m.list()?
+    let is_still = false
+    for _ in 0..MOST_FRAMES {
+        let (next_high, next_seen, next) = m.list()?
+        is_still = next == text
+        high = next_high
+        seen = next_seen
+        text = next
+        if is_still && (what.is_empty() || place_of(seen, what, page, high, true) is .Some(_)) { return (high, seen, text) }
+    }
+    if !is_still { fail Failed { message: "the window doesn't come to rest" } }
+    (high, seen, text)
+}
+
+/// Picks `what`, which was at `at`, and returns the first line of what was copied. It clicks only when the frame that the picker has read
+/// has the part at that place. It clicks once: what then copies nothing is a miss.
+fn Mac.pick(m: Mac, at: (i64, i64), what: str, page: str, is_last: bool) -> str needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let place = at
+    for _ in 0..MOST_FRAMES {
+        let text = m.press(place)?
+        if text.is_empty() { return "no answer to the keys" }
+        let (high, seen) = things_in(text)
+        let now = place_of(seen, what, page, high, is_last)
+        if now == .Some(place) {
+            copy_nothing()?
+            step([m.program.clone(), GREENHOUSE, "${place.0}", "${place.1}", "click"], m.shots)?
+            let got = heard("[")?
+            if !got.is_empty() { return got.split("\n")[0].clone() }
+            // Picking is still on.
+            step([m.program.clone(), GREENHOUSE, "${place.0}", "${place.1}", "press"], m.shots)?
+            return "nothing"
+        }
+        step([m.program.clone(), GREENHOUSE, "${place.0}", "${place.1}", "press"], m.shots)?
+        if now is .Some(next) { place = next }
+    }
+    "never at rest"
 }
 
 fn Mac.click(m: Mac, seen: [OnScreen], what: str, page: str, high: i64) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
@@ -279,7 +350,7 @@ fn Mac.click(m: Mac, seen: [OnScreen], what: str, page: str, high: i64) needs { 
 fn Mac.open_page(m: Mac, title: str) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     let before = ""
     for _ in 0..MOST_SCROLLS {
-        let (high, seen, text) = m.list()?
+        let (high, seen, text) = m.settled("", "")?
         if !before.is_empty() && text != before { return }
         let place: Option<(i64, i64)> = .None
         for one in seen {
@@ -301,14 +372,14 @@ fn Mac.open_page(m: Mac, title: str) needs { std.sys.Clock, std.sys.Process } fa
 /// Opens a page, and what the picks want over it.
 fn Mac.go_to(m: Mac, page: str, over: str, files: [(str, str)]) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     if over == "Settings" { step([m.program.clone(), GREENHOUSE, "400", "40", "settings"], m.shots)?; pause(SETTLING_MS); return }
-    let (high, seen, _) = m.list()?
+    let (high, seen, _) = m.settled("", "")?
     if page != "controls" { m.open_page(title_of(files, page))? }
     match over {
         "Cover" => m.click(seen, "Open Player", page, high)?
         "Player" => m.click(seen, "Ask a Gardener", page, high)?
-        "Detail" => for what in ["plants::plant_1", "Inspector"] { let (_, now, _) = m.list()?; m.click(now, what, page, high)? }
+        "Detail" => for what in ["plants::plant_1", "Inspector"] { let (_, now, _) = m.settled("", "")?; m.click(now, what, page, high)? }
         "Sheet" => for _ in 0..MOST_SCROLLS {
-            let (_, now, _) = m.list()?
+            let (_, now, _) = m.settled("", "")?
             if place_of(now, "feed", page, high, false) is .Some(_) { m.click(now, "feed", page, high)?; break }
             step([m.program.clone(), GREENHOUSE, "700", "400", "scroll"], m.shots)?
             pause(SETTLING_MS)
