@@ -143,9 +143,30 @@ fn Picker.drop_choice(mut p: Picker, id: u64) -> bool {
     false
 }
 
-fn Picker.finish(mut p: Picker) {
+/// Whether there is something to copy or to comment on.
+pub fn Picker.has_subject(p: Picker) -> bool { !p.chosen.is_empty() || p.target is .Some(_) }
+
+/// Without a choice, what is pointed out is the choice.
+fn Picker.choose_target(mut p: Picker, shot: Shot) {
+    if p.chosen.is_empty() && p.target is .Some(id) && shot.find(id) is .Some(at) { p.choose(shot, at) }
+}
+
+/// Copies what was chosen, or else what is pointed out, below a comment.
+pub fn Picker.comment(mut p: Picker, shot: Shot, comment: str) { p.choose_target(shot); p.finish(comment) }
+
+/// Copies only where that is, one place a line. Changes nothing when that isn't known.
+pub fn Picker.take_paths(mut p: Picker, shot: Shot) {
+    let had_choice = !p.chosen.is_empty()
+    p.choose_target(shot)
+    let text = veintap.term.paths(p.source.index, p.elements)
+    if text.is_empty() { if !had_choice { p.chosen.clear(); p.elements.clear() }; return }
+    p.finish()
+    p.copied = .Some(move text)
+}
+
+fn Picker.finish(mut p: Picker, comment: str = "") {
     if p.chosen.is_empty() { return }
-    p.copied = .Some(veintap.term.format(p.source.index, p.elements, "", veintap.term.DEFAULT_CONTEXT_LINES))
+    p.copied = .Some(veintap.term.format(p.source.index, p.elements, comment, veintap.term.DEFAULT_CONTEXT_LINES))
     p.last = .Some(p.chosen[p.chosen.len() - 1])
     p.is_active = false
     p.forget()

@@ -2,7 +2,7 @@
 /// Cmd+Shift+C once. `keys` does too, and takes the part around with Up and Return in place of the click. `click` only clicks, for the
 /// app to hear. `press` presses it there without a click or photographs. `scroll` and `scroll-up` turn the wheel, and `settings`
 /// presses Cmd+Comma. `several` starts picking and clicks X,Y and then X2,Y2 with Shift held, and `drag` drags from the one to the
-/// other. It uses your mouse and keyboard.
+/// other. `comment` starts picking and writes "big" about the element, and `menu` right-clicks it and takes the third row. It uses your mouse and keyboard.
 namespace hands
 
 const SHORT_MS: i64 = 50
@@ -17,6 +17,10 @@ const KEY_SHIFT: u16 = 56
 const KEY_UP: u16 = 126
 const KEY_RETURN: u16 = 36
 const KEY_COMMA: u16 = 43
+const KEY_SPACE: u16 = 49
+const KEY_DOWN: u16 = 125
+/// B, I and G.
+const WORD: [u16; 3] = [11, 34, 5]
 /// Down by this many points.
 const SCROLL: i32 = -240
 const COMMAND: u64 = 1_048_576
@@ -26,6 +30,9 @@ const MOVED: u32 = 5
 const DOWN: u32 = 1
 const UP: u32 = 2
 const DRAGGED: u32 = 6
+const RIGHT_DOWN: u32 = 3
+const RIGHT_UP: u32 = 4
+const RIGHT: u32 = 1
 /// On the screen, and without the desktop.
 const SEEN_WINDOWS: u32 = 17
 const UTF8: u32 = 134_217_984
@@ -66,7 +73,7 @@ struct Hands { source: u64, held: u64 = 0 }
 fn pause(ms: i64) needs { std.sys.Clock } { std.sys.Clock.sleep(std.time.millis(ms)) }
 
 fn Hands.mouse(h: Hands, kind: u32, at: Point, flags: u64 = 0) needs { Screen, Foundation, std.sys.Clock } {
-    let event = Screen.mouse(h.source, kind, at, 0)
+    let event = Screen.mouse(h.source, kind, at, if kind == RIGHT_DOWN || kind == RIGHT_UP { RIGHT } else { 0 })
     if flags != 0 { Screen.hold(event, flags) }
     Screen.post(0, event)
     Foundation.release(event)
@@ -122,6 +129,35 @@ fn window_of(app: str) -> Option<Area> needs { Screen, Foundation } {
     }
     for thing in [owner, layer, bounds, list] { Foundation.release(thing) }
     found
+}
+
+fn Hands.tap(h: Hands, code: u16) needs { Screen, Foundation, std.sys.Clock } {
+    h.key(code, true, 0, false)
+    pause(SHORT_MS)
+    h.key(code, false, 0, false)
+    pause(MOMENT_MS)
+}
+
+/// Picks with a comment, or from the menu.
+fn pick_otherwise(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
+    h.mouse(MOVED, at)
+    h.chord()
+    pause(MOMENT_MS)
+    for by in [2.0f64, 0.0] { h.mouse(MOVED, Point { x: at.x + by, y: at.y }) }
+    pause(MOMENT_MS)
+    if mode == "comment" {
+        h.tap(KEY_SPACE)
+        for code in WORD { h.tap(code) }
+    } else {
+        h.mouse(RIGHT_DOWN, at)
+        h.mouse(RIGHT_UP, at)
+        pause(SETTLED_MS)
+        for _ in 0..3 { h.tap(KEY_DOWN) }
+    }
+    pause(SETTLED_MS)
+    shoot("open")?
+    h.tap(KEY_RETURN)
+    shoot("copied")?
 }
 
 /// Picks two elements, or all from the one place to the other.
@@ -190,7 +226,7 @@ fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Cloc
 pub fn main() -> u8 {
     provide { std.sys.Host, Screen, Foundation } {
         let args = std.os.args()
-        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys, click, press, scroll, scroll-up or settings, or several or drag with X2 and Y2"); return 2 }
+        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys, click, press, scroll, scroll-up, settings, comment or menu, or several or drag with X2 and Y2"); return 2 }
         let .Some(area) = window_of(args[0]) else { std.sys.Stdio.eprintln("hands: ${args[0]} has no window"); return 1 }
         let at = Point { x: area.x + (std.num.parse_f64(args[1]) ?? 0.0), y: area.y + (std.num.parse_f64(args[2]) ?? 0.0) }
         // The state of the real keyboard and mouse.
@@ -199,7 +235,7 @@ pub fn main() -> u8 {
         let done = if args.len() > 5 {
             let to = Point { x: area.x + (std.num.parse_f64(args[4]) ?? 0.0), y: area.y + (std.num.parse_f64(args[5]) ?? 0.0) }
             try pick_more(h, at, to, mode)
-        } else { try work(h, at, mode) }
+        } else if mode == "comment" || mode == "menu" { try pick_otherwise(h, at, mode) } else { try work(h, at, mode) }
         if done is .Err(problem) { std.sys.Stdio.eprintln("hands: ${problem.path}: ${problem.kind.message()}"); return 1 }
         0
     }

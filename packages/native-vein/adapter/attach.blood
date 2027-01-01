@@ -29,7 +29,17 @@ pub const PANEL: str = "veintap"
 pub const SHORTCUT: str = "Pick an element"
 const UP: str = "up"
 const CHORD: str = "cmd+shift+c"
-const KEYS: str = "esc,return,up,down,left,right"
+const KEYS: str = "esc,return,space,up,down,left,right"
+/// The field for a comment.
+pub const COMMENT: str = "veintap.note"
+const NOTE_HINT: str = "What should change?"
+const NOTE_WIDTH_PT: f32 = 260.0
+const NOTE_HEIGHT_PT: f32 = 30.0
+const NOTE_GAP_PT: f32 = 4.0
+/// The rows of the menu that a right-click opens.
+pub const MENU_COPY: str = "Copy"
+pub const MENU_COMMENT: str = "Comment"
+pub const MENU_PATH: str = "Copy path"
 
 /// What was last drawn over the app: the outline, and the sheet or overlay that it is in, 0 for the window.
 struct Drawn { surface: u64, mark: veintap.native.Mark }
@@ -54,6 +64,11 @@ pub struct Inspected<S> {
     priv press: Option<Press> = .None
     /// The rectangle that is being drawn.
     priv band: Option<Patch> = .None
+    /// The comment that is being written.
+    pub note: Option<str> = .None
+    /// Where its field is.
+    priv note_at: Option<Patch> = .None
+    priv is_note_new: bool = false
     /// Goes to the clipboard with the next frame.
     pub outgoing: str = ""
     /// The last full event that described the window. Sent again, it makes Vein draw a frame.
@@ -120,10 +135,34 @@ fn cover<S, Msg>(mut v: vein.View<Msg>, s: Inspected<S>, surface: u64, has_keys:
     v.stack(COVER, vein.Style { w: .Fill, h: .Fill, dir: .Ltr }) { mut v =>
         if surface != 0 { v.pin(vein.PIN_ALL, vein.Insets {}) }
         let _ = v.pointer(vein.POINT_DOWN | vein.POINT_MOVE | vein.POINT_UP | vein.POINT_CANCEL | vein.POINT_HOVER, 0)
-        if has_keys { v.focusable(vein.Focus { auto: true }); let _ = v.keys(KEYS) }
+        let has_note = s.note_at is .Some(place) && place.surface == surface
+        // In the field, Return and the arrows are the field's.
+        if has_keys || has_note { v.focusable(vein.Focus { auto: true }); let _ = v.keys(if s.note is .Some(_) { "esc" } else { KEYS }) }
+        if v.env.platform.desktop() && s.note is .None { v.menu { mut v => if s.picker.has_subject() { for title in [MENU_COPY, MENU_COMMENT, MENU_PATH] { menu_row(mut v, title) } } } }
         for i in 0..s.patches.len() { if s.patches[i].surface == surface { patch(mut v, "chosen$i", s.patches[i].rect, TINT) } }
         if s.band is .Some(band) && band.surface == surface { patch(mut v, "band", band.rect, CLEAR) }
         if s.drawn is .Some(drawn) && drawn.surface == surface { marked(mut v, drawn.mark) }
+        if has_note && s.note is .Some(text) && s.note_at is .Some(place) { note_field(mut v, text, place.rect, s.is_note_new) }
+    }
+}
+
+/// `View.menu_item` without a message: `hear` answers it.
+fn menu_row<Msg>(mut v: vein.View<Msg>, title: str) {
+    let i = vein.put(mut v, title, vein.K_MENU_ITEM, .Leaf, vein.Style {})
+    v.frame.nodes[i].id ^= v.menus << 1
+    vein.say(mut v, i, title)
+}
+
+/// `View.field` without a message: `hear` answers it.
+fn note_field<Msg>(mut v: vein.View<Msg>, text: str, place: veintap.native.Rect, is_new: bool) {
+    v.col("note", vein.Style { w: .Fixed(place.w), h: .Fixed(place.h), dir: .Ltr }) { mut v =>
+        v.pin(vein.PIN_L | vein.PIN_T, vein.Insets { l: place.x, t: place.y })
+        let i = vein.put(mut v, COMMENT, vein.K_FIELD, .Leaf, vein.Style { w: .Fill, h: .Fill })
+        vein.say(mut v, i, text)
+        v.frame.nodes[i].data_at = v.frame.data.len().to_u32()
+        v.frame.data.push_str(NOTE_HINT)
+        v.frame.nodes[i].data_len = NOTE_HINT.len().to_u32()
+        if is_new { let id = v.frame.nodes[i].id; v.focus_id(id) }
     }
 }
 
@@ -220,6 +259,7 @@ pub fn hear<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S>
     }
     if !is_news { return rest }
     if r.state.picker.take_copy() is .Some(text) { r.state.outgoing = text }
+    if !r.state.picker.is_active { r.state.note = .None }
     let _ = place_mark(mut r)
     // It goes before the others, for a newer size of the window among them has the last word.
     let all = redraw(r.state)
@@ -262,6 +302,17 @@ fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S
         if kind == vein.EV_TAP { let shot = r.state.shot(r.frame(), .None); let _ = r.state.picker.hear(shot, .TakeAround, .None) }
         return true
     }
+    if r.state.picker.is_active && is_in_cover(r.frame(), at) {
+        if kind == vein.EV_TEXT && node.key == vein.key_hash(COMMENT) { r.state.note = .Some(std.text.from_utf8_lossy(body).clone()) }
+        if kind == vein.EV_SUBMIT && node.key == vein.key_hash(COMMENT) && r.state.note is .Some(text) { let shot = r.state.subject_shot(r.frame()); r.state.picker.comment(shot, text.clone()) }
+        if kind == vein.EV_TAP && node.kind == vein.K_MENU_ITEM {
+            let shot = r.state.subject_shot(r.frame())
+            if node.key == vein.key_hash(MENU_COMMENT) { start_note(mut r.state) }
+            else if node.key == vein.key_hash(MENU_PATH) { r.state.picker.take_paths(shot) }
+            else { let _ = r.state.picker.hear(shot, .Take, .None) }
+        }
+        return true
+    }
     if node.key != vein.key_hash(COVER) {
         // The first use of the app after a copy takes "Copied" away.
         if !r.state.picker.is_active { if kind != vein.EV_CUSTOM { r.state.picker.last = .None }; return false }
@@ -272,10 +323,14 @@ fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S
         }
         return kind == vein.EV_TAP || kind == vein.EV_DOUBLE || kind == vein.EV_DRAG || kind == vein.EV_MENU || (kind == vein.EV_CUSTOM && code == vein.ON_POINTER)
     }
+    // Vein itself opens the menu.
+    if kind == vein.EV_MENU { return false }
     if kind != vein.EV_CUSTOM { return true }
     let surface: Option<u64> = if node.parent == NONE { .None } else { .Some(node.parent.to_u64()) }
     if code == vein.ON_KEY {
         let key = std.text.from_utf8_lossy(body)
+        if r.state.note is .Some(_) { if key == "esc" { r.state.note = .None }; return true }
+        if key == "space" { start_note(mut r.state); return true }
         let around = if r.state.picker.target is .Some(id) && position_of(r.frame(), id) is .Some(i) { surface_of(r.frame(), i) } else { surface }
         let shot = r.state.shot(r.frame(), around)
         let what: Option<veintap.native.Input> = match key {
@@ -285,7 +340,7 @@ fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S
         if what is .Some(input) { let _ = r.state.picker.hear(shot, input, .None) }
         return true
     }
-    if code != vein.ON_POINTER { return true }
+    if code != vein.ON_POINTER || r.state.note is .Some(_) { return true }
     let phase = word(body, 0)
     let x = vein.get_f32(body, 4)
     let y = vein.get_f32(body, 8)
@@ -303,6 +358,39 @@ fn hear_node<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S
     let _ = r.state.picker.hear(shot, .Down { x, y }, under)
     let _ = r.state.picker.hear(shot, .Up, .None)
     true
+}
+
+/// Whether the node is something that the cover shows.
+fn is_in_cover(f: vein.Frame, at: u64) -> bool {
+    let next = f.nodes[at].parent
+    while next != NONE {
+        if f.nodes[next.to_u64()].key == vein.key_hash(COVER) { return true }
+        next = f.nodes[next.to_u64()].parent
+    }
+    false
+}
+
+/// The frame with places for the sheet or overlay that has what is pointed out.
+fn Inspected.subject_shot<S>(s: Inspected<S>, f: vein.Frame) -> veintap.native.Shot {
+    s.shot(f, if s.picker.target is .Some(id) && position_of(f, id) is .Some(at) { surface_of(f, at) } else { .None })
+}
+
+fn start_note<S>(mut s: Inspected<S>) {
+    if !s.picker.has_subject() { return }
+    s.note = .Some("")
+    s.is_note_new = true
+}
+
+/// Under what the comment is about, below its label, or above it when there is no room.
+fn place_note<S: std.Storable, Msg: std.Storable>(r: vein.Runtime<Inspected<S>, Msg>) -> Option<Patch> {
+    if r.state.note is .None { return .None }
+    let about = if r.state.drawn is .Some(drawn) { Patch { surface: drawn.surface, rect: drawn.mark.rect } } else if !r.state.patches.is_empty() { r.state.patches[0] } else { return .None }
+    let window = r.state.shot(r.frame(), if about.surface == 0 { .None } else { position_of(r.frame(), about.surface) }).window
+    let w = std.num.min(NOTE_WIDTH_PT, window.w)
+    let past = NOTE_GAP_PT * 2.0 + veintap.native.LABEL_HEIGHT_PX
+    let below = about.rect.bottom() + past
+    let y = if below + NOTE_HEIGHT_PT <= window.bottom() { below } else { std.num.max(about.rect.y - past - NOTE_HEIGHT_PT, window.y) }
+    .Some(Patch { surface: about.surface, rect: veintap.native.Rect { x: std.num.max(std.num.min(about.rect.x, window.right() - w), window.x), y, w, h: NOTE_HEIGHT_PT } })
 }
 
 fn is_touched<S>(s: Inspected<S>) -> bool {
@@ -341,7 +429,10 @@ fn place_mark<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<
     } else { drawn is .None && r.state.drawn is .None }
     r.state.drawn = move drawn
     r.state.patches = move patches
-    !is_same
+    let note_at = place_note(r)
+    let is_note_same = note_at == r.state.note_at
+    r.state.note_at = note_at
+    !is_same || !is_note_same
 }
 
 /// Where each element that is one of several is in the frame on the screen.
@@ -368,6 +459,7 @@ fn place_patches<S: std.Storable, Msg: std.Storable>(r: vein.Runtime<Inspected<S
 /// Goes after each frame. Gives an event to send when the frame moved what is outlined, and otherwise nothing.
 pub fn settle<S: std.Storable, Msg: std.Storable>(mut r: vein.Runtime<Inspected<S>, Msg>) -> std.bytes.Bytes {
     r.state.outgoing = ""
+    r.state.is_note_new = false
     if r.state.picker.is_active && place_mark(mut r) { redraw(r.state) } else { std.bytes.Bytes.new() }
 }
 

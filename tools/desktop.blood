@@ -93,6 +93,17 @@ fn vein_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.s
     let rows = pasted()?
     is_right(rows, "app.blood:47:5")?
     if rows.split("app.blood:47:5").len() != 3 { fail Failed { message: "a drag over two rows should copy both" } }
+    // A comment is typed in a field over the app, and the third row of the menu copies only the place.
+    for mode in ["comment", "menu"] {
+        let folder = std.path.join(shots, mode)
+        std.sys.Fs.make_dir_all(folder)?
+        copy_nothing()?
+        step([program.clone(), SHOP, "45", "105", mode.clone()], folder)?
+        let text = pasted()?
+        is_right(text, "app.blood:26:9")?
+        if mode == "comment" && !text.starts_with("big") { fail Failed { message: "the comment should come first" } }
+        if mode == "menu" && text.trim() != "app.blood:26:9" { fail Failed { message: "the menu should copy only the place" } }
+    }
     // The app hears clicks again, and opens its sheet. The keys then take the part around its title.
     let sheet = std.path.join(shots, "sheet")
     std.sys.Fs.make_dir_all(sheet)?

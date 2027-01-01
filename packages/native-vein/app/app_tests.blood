@@ -351,3 +351,75 @@ test "a finger that slides takes the one that it ends on" {
     w.use_pointer(vein.POINT_UP, to.x + 2.0, to.y + 2.0)
     std.test.assert_eq("only that one", w.copied.lines()[0].contains(w.line_of("v.icon(\"cart\"")), true)
 }
+
+/// Points at the middle of what `label` names.
+fn Window.aim(mut w: Window, label: str) needs { std.test.Asserts } {
+    let rect = w.rect_of(label)
+    w.use_pointer(vein.POINT_HOVER, rect.x + rect.w / 2.0, rect.y + rect.h / 2.0)
+}
+
+test "Space opens a field, and Return copies the comment above the source" {
+    let w = open()
+    w.toggle()
+    w.key("space")
+    assert w.at(veintap.native_vein.COMMENT) is .None
+    w.aim("Shopping")
+    w.key("space")
+    let field = w.at(veintap.native_vein.COMMENT) ?? 0
+    std.test.assert_eq("a field", w.t.app.frame().nodes[field].kind, vein.K_FIELD)
+    // The pointer leaves what the comment is about alone.
+    w.aim("cart")
+    w.emit(field, vein.EV_TEXT, 0, "Make it bigger")
+    assert w.copied.is_empty()
+    w.emit(w.at(veintap.native_vein.COMMENT) ?? 0, vein.EV_SUBMIT, 0, [])
+    std.test.assert_eq("the comment comes first", w.copied.lines()[0].clone(), "Make it bigger")
+    assert w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+    assert !w.copied.contains(w.line_of("v.icon(\"cart\""))
+    assert !w.t.app.state.picker.is_active
+    assert w.t.app.state.app.name.is_empty()
+}
+
+test "Escape closes the field first, and then stops picking" {
+    let w = open()
+    w.toggle()
+    w.choose("Shopping")
+    w.choose("cart")
+    w.key("space")
+    assert w.at(veintap.native_vein.COMMENT) is .Some(_)
+    w.key("esc")
+    assert w.at(veintap.native_vein.COMMENT) is .None
+    std.test.assert_eq("the choice stays", w.t.app.state.picker.chosen.len(), 2)
+    w.key("space")
+    w.emit(w.at(veintap.native_vein.COMMENT) ?? 0, vein.EV_TEXT, 0, "Swap these")
+    w.emit(w.at(veintap.native_vein.COMMENT) ?? 0, vein.EV_SUBMIT, 0, [])
+    assert w.copied.starts_with("Swap these\n")
+    assert w.copied.contains(w.line_of("v.icon(\"cart\"")) && w.copied.contains(w.line_of("v.text(text, vein.Style { font"))
+    w.toggle()
+    w.key("esc")
+    assert !w.t.app.state.picker.is_active
+}
+
+/// Opens the menu of the cover and presses this row.
+fn Window.press_row(mut w: Window, title: str) needs { std.test.Asserts } {
+    w.emit(w.at(veintap.native_vein.COVER) ?? 0, vein.EV_MENU, 0, [])
+    let row = w.at(title) ?? 0
+    std.test.assert_eq("$title is in the menu", w.t.app.frame().nodes[row].kind, vein.K_MENU_ITEM)
+    w.emit(row, vein.EV_TAP, 0, [])
+}
+
+test "the menu copies, copies only the path, and starts a comment" {
+    let w = open()
+    w.toggle()
+    w.aim("cart")
+    w.press_row(veintap.native_vein.MENU_COPY)
+    assert w.copied.lines()[0].contains(w.line_of("v.icon(\"cart\"")) && w.copied.contains("\n")
+    w.toggle()
+    w.aim("cart")
+    w.press_row(veintap.native_vein.MENU_PATH)
+    std.test.assert_eq("only the place", w.copied, w.line_of("v.icon(\"cart\""))
+    w.toggle()
+    w.aim("cart")
+    w.press_row(veintap.native_vein.MENU_COMMENT)
+    assert w.at(veintap.native_vein.COMMENT) is .Some(_)
+    assert w.t.app.state.picker.is_active
+}
