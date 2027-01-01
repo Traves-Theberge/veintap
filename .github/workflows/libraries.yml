@@ -194,7 +194,7 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
-        page: [web, guide, ui, blood_clot, oxy_webview, veinjs, lyn, zrowui, mayil, serum]
+        page: [web, guide, ui, blood_clot, oxy_webview, veinjs, lyn, zrowui, mayil, serum, nako, vein_ui]
         exclude:
           # VeinJs itself doesn't build there: `http.DetachedConn.into_fd` gives a `Result`.
           - { blood: 0.0.29, page: veinjs }
@@ -204,6 +204,9 @@ jobs:
           - { blood: 0.0.27, page: zrowui }
           # Serum by VM451 doesn't build there.
           - { blood: 0.0.25, page: serum }
+          # Nako Native is written for 0.0.27.
+          - { blood: 0.0.25, page: nako }
+          - { blood: 0.0.26, page: nako }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:

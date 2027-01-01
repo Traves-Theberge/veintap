@@ -1,0 +1,26 @@
+/// Goes into the development copy of Nako Native's counter as a test: picks in it on a window without a screen.
+namespace counter
+
+fn event(kind: u32, at: ui.Rect) -> ui.engine.HostEvent {
+    ui.engine.HostEvent { kind, mods: 0, a: (16.0 * (at.x + at.w / 2.0)).to_i32(), b: (16.0 * (at.y + at.h / 2.0)).to_i32(), t_ns: 1000000000 }
+}
+
+test "the window of ui.run counts as before, and its button leads to its call" {
+    provide { ui.WindowHost } {
+        let grab = veintap.setup.grab()
+        let sh = ui.Window.headless(.Dark)
+        let w = ui.Scene.open<Msg>(64, 320.0, 160.0)
+        let s = State {}
+        let none: Vec<ui.engine.HostEvent> = []
+        assert veintap.overlay.turn_with(mut grab, mut s, mut sh, mut w, none, draw, on)
+        let at = w.rect_of(ui.key("root").child("add")) ?? ui.Rect.zero()
+        let click = [event(ui.engine.EV_MOVE, at), event(ui.engine.EV_DOWN, at), event(ui.engine.EV_UP, at)]
+        assert veintap.overlay.turn_with(mut grab, mut s, mut sh, mut w, click, draw, on)
+        assert s.count == 1
+        grab.activate(w)
+        for ev in click { assert grab.input(mut w, ev) }
+        let copy = grab.take_copy() ?? "nothing"
+        std.test.assert_eq("copied: $copy", copy.starts_with("[<button \"Add one\" key=\"add\" role=\"button\"> in counter.draw (at counter/counter.blood:"), true)
+        assert s.count == 1
+    }
+}

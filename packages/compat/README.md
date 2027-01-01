@@ -21,7 +21,7 @@ Libraries are pinned by revision with `caps: []`. Options of a library in [`tool
 
 - A library that is named there is tested as a changed copy. The changes are made in a throwaway checkout and are
   listed in `changes.diff` of the workspace. "Changed copy" below never means that the published library works.
-- `own_ui` builds Veintap against the library's own copy of `ui`. Where that copy is older, `tools/own_ui.blood` adapts a copy of Veintap to it.
+- `own_ui` builds Veintap against the library's own copy of `ui`. Where that copy is older, [`veintap.fit`](../../tools/fit) adapts a copy of Veintap to it, as it does for `veintap dev`.
 - `is_core` leaves the overlay out, where that copy can't run it, so only picking is tested.
 - `known.txt` has the tests that fail because of a known fault below. The kit passes when exactly those fail.
 - `is_boxed` builds and runs a library with C code of its own without network, session or home.
@@ -50,7 +50,7 @@ Measured on 31 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29
 | [Vein](https://github.com/cosmospan/vein), by cosmospan | `8faace1` | the files that its tool copies into an app, as a package | 130 of 130 | 15 of 15 | From Blood 0.0.26: it needs `View.describe_label` |
 | [ichor](https://github.com/flazouh/ichor) | `8f6be54`, 0.5.0 | changed copy, in the sandbox | 303 of 303 | 80 of 80 | Left out: `live_region`, `on_shortcut` and `space`, which draw nothing to see, and `as_under_camera`, which takes no key. Its scene is private: the copy makes it public. Its own windows aren't tested |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | `805b777`; before Blood 0.0.27, `e61dc90` | with its own `ui`, in the sandbox; changed copy from 0.0.26 | 24 of 24, and what is written on a `Paper` | 6 of 6 | `drag_window` and `window_edges` draw nothing. A text on a `Paper` that comes from another variable leads to `show` |
-| [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift | `53584d2` | changed copy: its patches on Blood 0.0.26's `ui`, and [our addition](vein_ui/embed/README.md) to its engine | every kind of node | 7 of 7 | One test runs the picker in a `Tree` of the engine. A row of a `KeyedList` leads to where the list is opened. Its own hosts for Linux, macOS and Windows aren't tested |
+| [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift | `53584d2` | changed copy: its patches on Blood 0.0.26's `ui`, and [our addition](../../tools/fit/engine.blood) to its engine | every kind of node | 7 of 7 | One test runs the picker in a `Tree` of the engine. A row of a `KeyedList` leads to where the list is opened. Its own hosts for Linux, macOS and Windows aren't tested |
 | [Vein](https://github.com/jersco/vein), by jersco | `7a1fb88` | its packages as published, with its own `ui`, in the sandbox, without the overlay | 182 of 182 | 3 of 3 | The overlay doesn't build with its `ui`, and its hosts aren't tested. Left out: what draws no box of its own, such as `spacer`, `shortcut` and `shakes`, and what only works inside another component, such as `toggle_look`, `leading` and `vein.bare.table_row`. `words_made`, which Vein's tool writes for each app, is an empty stand-in |
 | [Oxy](https://github.com/mysbryce/oxy), native | `99cca4e`, 0.7.16 | as published, in the sandbox | no pages | 1 of 2 | 1 |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | `da4e5b8` | as published | no pages | 1 of 2 | 2 |

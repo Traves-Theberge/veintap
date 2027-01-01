@@ -10,7 +10,8 @@ veintap dev my-app
 
 This writes a development copy, `my-app-dev`, in which the picker is already set up when your app
 
-- opens its window with `ui.app.run(..)` or `ui.run(..)`, or
+- opens its window with `ui.app.run(..)` or `ui.run(..)`,
+- opens its windows with the `ui.app` of a library that brings its own `ui`, such as nako-ui, or
 - keeps a `ui.web.Surface` in a struct in a `std.hot` box, as Blood's own `tools/ui-preview/frame.blood` does, and has a page that loads Blood's `host.js`.
 
 The [guide](../../docs/guide.md#apps-made-with-ui) has the steps and the options. For any other app, the command prints what is left to do, and you add it to the copy as below. The copy has a package `veintap.setup`, which holds the index of your source and of your libraries:
@@ -35,7 +36,7 @@ while veintap.overlay.turn_with(mut grab, mut state, mut window, mut scene, even
 }
 ```
 
-`turn` does the same for a `ui.App`. A window that `ui.app.Runner` opens can't have the picker, because the runner shows neither its events nor its scene.
+`turn` does the same for a `ui.App`. A window that Blood's `ui.app.Runner` opens can't have the picker, because the runner shows neither its events nor its scene. A library with its own runner can: `Hook` has what a runner calls for each window, and `veintap dev` adds those calls to the runner that it knows, nako-ui's.
 
 ## By hand, in a browser
 

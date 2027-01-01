@@ -1,0 +1,25 @@
+/// An app with Vein UI, by pyro-swift, whose engine gets the picker from `veintap dev`. It opens no window: a test in the copy hands the
+/// tree its events.
+namespace tools
+
+fn vein_ui_app(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let version = variable("BLOOD_VERSION", "")
+    let how = copied("vein_ui", !is_before(version, "0.0.26")?, version)? ?? fail Failed { message: "no Vein UI" }
+    let work = work_folder("vein-ui")?
+    let veintap = own_veintap(root, work)?
+    let app = std.path.join(work, "app")
+    for name in ["app", "app-dev"] { remove_if_there(std.path.join(work, name))? }
+    let _ = sync(fetch(work_folder("compat")?, how.url, how.revision)?, app, [".git", "/workspace.blood"], .Gone)?
+    prepare_vein_ui(app)?
+    std.sys.Fs.make_dir_all(std.path.join(app, "desk"))?
+    for (from, to) in [("desk.blood.in", "desk.blood"), ("package.blood.in", "package.blood")] { write(std.path.join(app, "desk/$to"), std.sys.Fs.read_text(std.path.join(root, "tests/sites/vein_ui/$from"))?)? }
+    let members: Vec<str> = ["desk"]
+    for member in how.members { members.push(member.clone()) }
+    write(std.path.join(app, "workspace.blood"), workspace_text(members, version, ""))?
+    step(["blood", "pkg", "lock"], app)?
+    dev(veintap, work, "app", [])?
+    let copy = std.path.join(work, "app-dev")
+    let _ = std.sys.Fs.copy_file(std.path.join(root, "tests/sites/vein_ui/picks_tests.blood.in"), std.path.join(copy, "desk/picks_tests.blood"))?
+    step(["blood", "pkg", "lock"], copy)?
+    step(["blood", "test", "desk"], copy)?
+}

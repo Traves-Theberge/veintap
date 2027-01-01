@@ -86,7 +86,7 @@ fn build_sample(root: str, name: str, cache: str, pages: str) needs { std.sys.En
         if s.app.contains("$gone(") { edit(s.at("packages/example/app.blood"), [("\\b${gone.replace(".", "\\.")}\\(mut v, [^()]*\\)", "instead(m, t, mut v)")])? }
     }
     if !s.how.url.is_empty() { let _ = vendored(root, name, s.how, cache, s.work, is_before("0.0.25", version)?, version)? }
-    let own: Option<OwnUi> = if s.how.own_ui.is_empty() { .None } else { .Some(OwnUi.read(s.at("vendor/${s.how.own_ui}"))?) }
+    let own: Option<veintap.fit.Ui> = if s.how.own_ui.is_empty() { .None } else { .Some(read_ui(s.at("vendor/${s.how.own_ui}"))?) }
     remove_if_there(s.at("packages/ui_web"))?
     if own is .Some(u) { s.fit_host(u)? }
     let members: Vec<str> = ["packages/*"]
@@ -121,14 +121,14 @@ fn blood_source(cache: str, version: str) -> str needs { std.sys.Env, std.sys.Fs
 }
 
 /// A library with its own copy of `ui` gets Blood's browser adapter, built against that copy. An older copy names some things otherwise.
-fn Sample.fit_host(s: Sample, u: OwnUi) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+fn Sample.fit_host(s: Sample, u: veintap.fit.Ui) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
     let _ = sync(std.path.join(s.blood, "pkg/ui/web"), s.at("packages/ui_web"), ["*_tests.blood", "js"], .All)?
     let changes: Vec<(str, str)> = []
     if !u.has("fn SemTree.name_bytes") { changes.push(("a11y\\.curr\\.name_bytes\\(\\)", "a11y.curr.bytes")) }
     if !u.has("fn Shown.live_row_len") { changes.push(("shown\\.live_row_len\\(\\)", "std.num.min<u64>(shown.presented.len(), shown.exiting_from.to_u64())")) }
     changes.push(if u.has("struct FieldSelection") { ("ui\\.doc\\.Selection \\{", "ui.FieldSelection {") } else { ("ui\\.FieldSelection \\{", "ui.doc.Selection {") })
     edit(s.at("packages/ui_web/surface.blood"), changes)?
-    u.fit(s.work)?
+    fit_packages(u, s.work)?
     for entry in std.sys.Fs.list(s.at("packages"))? { use_own_ui(s.at("packages/${entry.name}/package.blood"))? }
 }
 
@@ -196,7 +196,7 @@ fn as_text(text: str) -> str {
 }
 
 /// Puts the page together. It stops when a file of Blood isn't as it knows it.
-fn Sample.page(s: Sample, own: Option<OwnUi>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn Sample.page(s: Sample, own: Option<veintap.fit.Ui>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     std.sys.Fs.make_dir_all(s.out)?
     let _ = std.sys.Fs.copy_file(s.at("surface.wasm"), s.to("surface.wasm"))?
     for name in HOST { let _ = std.sys.Fs.copy_file(std.path.join(s.blood, "pkg/ui/web/js/$name.js"), s.to("$name.js"))? }

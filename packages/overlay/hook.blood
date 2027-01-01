@@ -1,0 +1,116 @@
+/// The overlay for a runner that polls, draws and presents its windows by itself. `veintap dev` puts the calls of `Hooked` in the
+/// `ui.app.Runner` of a library that brings its own.
+namespace veintap.overlay
+
+/// One per window.
+pub struct Hook {
+    pub grab: Grab
+    /// When the overlay needs the window's next frame, by the host's clock.
+    priv wakeup: ui.Wakeup = .Idle
+    /// The key that is down with Cmd or Ctrl. A browser sends each repeat of Ctrl+C as a new copy.
+    priv held: Option<i32> = .None
+}
+
+/// Without "Open": a runner opens no address.
+pub fn Hook.new(move grab: Grab) -> Hook {
+    let g = move grab
+    g.options.editor_url = ""
+    Hook { grab: move g }
+}
+
+/// Before the runner looks whether the window has to be drawn.
+pub fn Hook.before<Msg>(mut h: Hook, mut w: ui.Scene<Msg>, now_ns: u64) {
+    h.grab.before_step(mut w, now_ns)
+    h.wakeup = h.grab.after_step(w)
+}
+
+/// At the end of the app's own `draw`.
+pub fn Hook.paint<Msg>(h: Hook, mut v: ui.View<Msg>) { h.grab.paint(mut v) }
+
+/// After a frame was presented.
+pub fn Hook.after<Msg>(mut h: Hook, sh: ui.Window, mut w: ui.Scene<Msg>) needs { ui.WindowHost } {
+    h.grab.rest_scrolls(mut w)
+    h.wakeup = h.grab.after_step(w)
+    if h.grab.take_copy() is .Some(text) && !sh.clipboard_write(text) { h.grab.copy_failed(); h.wakeup = .Now }
+}
+
+/// The event that the app should get, with the app's time. `.None` when the overlay took it.
+pub fn Hook.hear<Msg>(mut h: Hook, sh: ui.Window, mut w: ui.Scene<Msg>, ev: ui.engine.HostEvent) -> Option<ui.engine.HostEvent> needs { ui.WindowHost } {
+    if outside_text(h.grab, sh, ev) is .Some(text) { let _ = h.grab.insert_text(text); return .None }
+    if h.grab.input(mut w, h.with_repeat(ev)) { return .None }
+    let t_ns = if ev.t_ns == 0 { 0 } else { h.grab.app_time(w, ev.t_ns) }
+    .Some(ui.engine.HostEvent { t_ns, ..ev })
+}
+
+fn Hook.with_repeat(mut h: Hook, ev: ui.engine.HostEvent) -> ui.engine.HostEvent {
+    if ev.kind == ui.engine.EV_KEY_UP || ev.kind == ui.engine.EV_BLUR { h.held = .None }
+    if ev.kind != ui.engine.EV_KEY || !ui.engine.mac_mods(ev.mods).cmd { return ev }
+    let is_held = h.held == .Some(ev.a)
+    h.held = .Some(ev.a)
+    if is_held { ui.engine.HostEvent { mods: ev.mods | ui.engine.MOD_REPEAT, ..ev } } else { ev }
+}
+
+/// How long the runner may wait for the next event, at most `most`.
+pub fn Hook.wait_ms(h: Hook, now_ns: u64, most: u64) -> u64 { std.num.min(ui.Wakeup.wait_ms(h.wakeup, now_ns, most), most) }
+
+/// When the app's next timer is due, by the host's clock. None is while the app is held still.
+pub fn Hook.deadline_ns<Msg>(h: Hook, w: ui.Scene<Msg>) -> Option<u64> {
+    if h.grab.freeze.is_still { return .None }
+    .Some(std.u64.saturating_add(w.next_deadline_ns()?, h.grab.freeze.behind_ns))
+}
+
+/// Whether what the user does is for the overlay. A page may tell its app about keys and the pointer in a way of its own.
+pub fn Hook.takes_input(h: Hook) -> bool { h.grab.is_active() || h.grab.has_open_menu() || h.grab.is_over_bar(h.grab.room) }
+
+/// A `Hook` for a struct that Blood has to know without it: inside a runner's window, the hook itself makes Blood refuse loans that it
+/// took before. It lasts as long as the program.
+@derive(Copy)
+pub struct Hooked { at: u64 }
+
+pub fn Hooked.new(move grab: Grab) -> Hooked { Hooked { at: std.hot.box_new<Hook>(Hook.new(move grab)) } }
+
+pub fn Hooked.before<Msg>(h: Hooked, mut w: ui.Scene<Msg>, now_ns: u64) {
+    let hook = std.hot.box_take<Hook>(h.at)
+    hook.before(mut w, now_ns)
+    std.hot.box_put<Hook>(h.at, move hook)
+}
+
+pub fn Hooked.paint<Msg>(h: Hooked, mut v: ui.View<Msg>) {
+    let hook = std.hot.box_take<Hook>(h.at)
+    hook.paint(mut v)
+    std.hot.box_put<Hook>(h.at, move hook)
+}
+
+pub fn Hooked.after<Msg>(h: Hooked, sh: ui.Window, mut w: ui.Scene<Msg>) needs { ui.WindowHost } {
+    let hook = std.hot.box_take<Hook>(h.at)
+    hook.after(sh, mut w)
+    std.hot.box_put<Hook>(h.at, move hook)
+}
+
+pub fn Hooked.hear<Msg>(h: Hooked, sh: ui.Window, mut w: ui.Scene<Msg>, ev: ui.engine.HostEvent) -> Option<ui.engine.HostEvent> needs { ui.WindowHost } {
+    let hook = std.hot.box_take<Hook>(h.at)
+    let heard = hook.hear(sh, mut w, ev)
+    std.hot.box_put<Hook>(h.at, move hook)
+    heard
+}
+
+pub fn Hooked.wait_ms(h: Hooked, now_ns: u64, most: u64) -> u64 {
+    let hook = std.hot.box_take<Hook>(h.at)
+    let ms = hook.wait_ms(now_ns, most)
+    std.hot.box_put<Hook>(h.at, move hook)
+    ms
+}
+
+pub fn Hooked.deadline_ns<Msg>(h: Hooked, w: ui.Scene<Msg>) -> Option<u64> {
+    let hook = std.hot.box_take<Hook>(h.at)
+    let due_ns = hook.deadline_ns(w)
+    std.hot.box_put<Hook>(h.at, move hook)
+    due_ns
+}
+
+pub fn Hooked.takes_input(h: Hooked) -> bool {
+    let hook = std.hot.box_take<Hook>(h.at)
+    let does = hook.takes_input()
+    std.hot.box_put<Hook>(h.at, move hook)
+    does
+}

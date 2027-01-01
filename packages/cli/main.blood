@@ -195,6 +195,7 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     let listed = without_generated(list_files(root)?)
     let apps = lyn_apps(root, listed)?
     let files = without_lyn_data(target, listed, apps)?
+    let brought: Option<OwnUi> = if picker is .Some(_) { own_ui(root, files)? } else { .None }
     if std.sys.Fs.exists(target)? {
         if !(std.sys.Fs.stat(target)?.kind is .Dir) { fail Failed { message: "$out is not a directory" } }
         if std.sys.Fs.list(target)?.len() > 0 && !std.sys.Fs.exists(std.path.join(target, MARKER))? {
@@ -241,7 +242,7 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     std.sys.Stdio.eprintln(if marked == 0 { "Copied ${files.len()} files to $out." } else { "Copied ${files.len()} files to $out and marked the elements in $marked of them." })
     for note in layouts.notes { std.sys.Stdio.eprintln(note) }
     if picker is .Some(settings) {
-        let drawn = add_ui_picker(root, target, files, settings)?
+        let drawn = add_ui_picker(root, target, files, settings, brought)?
         let has_pages = add_picker(target, files, settings, drawn.pages)?
         note_unused(settings, Targets { has_ui: drawn.is_found, has_pages: has_pages || layouts.is_found })
     }

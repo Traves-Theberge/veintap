@@ -1,0 +1,228 @@
+/// A library's own copy of `ui` can be older than 0.0.24, which added the scale of an element and a reader of its names, or have
+/// fewer roles. The copy of Veintap that is built against it does without.
+namespace veintap.fit
+
+/// What the picker can't do without, and how a `ui` declares it.
+const NEEDED: [(str, str); 6] = [
+    ("ui.Wakeup", "enum Wakeup")
+    ("ui.Scene", "struct Scene<")
+    ("ui.engine.button_from_mods", "fn button_from_mods(")
+    ("ui.engine.ev_needs_routes", "fn ev_needs_routes(")
+    ("ui.engine.mac_mods", "fn mac_mods(")
+    ("ui.Window.route_event_with", "fn Window.route_event_with<")
+]
+/// Roles that an older `ui` may not have.
+const ROLES: [str; 4] = ["RadioButton", "Image", "Dialog", "Heading"]
+
+/// The source of a `ui`.
+pub struct Ui { text: str }
+
+pub fn Ui.of(files: [str]) -> Ui {
+    let text = "\n"
+    for file in files { text.push(file); text.push("\n") }
+    Ui { text }
+}
+
+pub fn Ui.has(u: Ui, words: str) -> bool { u.text.contains(words) }
+
+/// What this `ui` lacks that the picker can't do without.
+pub fn Ui.missing(u: Ui) -> Vec<str> {
+    let out: Vec<str> = []
+    for (name, declared) in NEEDED { if !u.has(declared) { out.push(name.clone()) } }
+    out
+}
+
+/// Whether a line starts with `words` and has nothing of a longer name after them.
+fn Ui.has_line(u: Ui, words: str) -> bool {
+    let from: u64 = 0
+    let line = "\n$words"
+    while place_of(u.text, line, from) is .Some(at) {
+        let end = at + line.len()
+        if end >= u.text.len() || !is_word(u.text.byte(end)) { return true }
+        from = end
+    }
+    false
+}
+
+fn Ui.has_role(u: Ui, role: str) -> bool {
+    for line in u.text.split("\n") { if line.starts_with(" ") && (line.trim() == role || line.trim() == "$role,") { return true } }
+    false
+}
+
+/// A file of the picker's `package`, such as "overlay", made to fit this `ui`.
+pub fn Ui.fit(u: Ui, package: str, file: str, text: str) -> str {
+    if !file.ends_with(".blood") || file == "package.blood" { return text.clone() }
+    let has_scale = u.has("fn Shown.scale_at")
+    match package {
+        "veintap" => {
+            let out = text.clone()
+            if !u.has("fn SemTree.name_bytes") { out = out.replace(".name_bytes()", ".bytes") }
+            for role in ROLES { if !u.has_role(role) { out = without_role(out, role) } }
+            if !u.has_line("pub enum Glass") && !u.has_line("enum Glass") { out = out.replace(" || !(s.glass is ui.Glass.Flat)", "") }
+            if !u.has("const MARK_CLICK_LABEL") { out = out.replace("mark.extra != ui.engine.MARK_CLICK_LABEL", "true") }
+            if !u.has("    vibrancy: bool") { out = out.replace("|| s.vibrancy ", "") }
+            if !u.has("    frost: f32") { out = out.replace("|| s.frost > 0.0 ", "") }
+            if !has_scale {
+                for name in ["scale_at", "scale_y_at"] { out = without_call(out, "w.slab.shown.$name(", "1.0") }
+                out = replace_name(out, "item.scale", "1.0")
+            }
+            if file == "format.blood" && u.has_line("    Fit") { out = out.replace(".Surface { .. } => \"surface\"", ".Surface { .. } => \"surface\", .Fit { .. } => \"fit\"") }
+            out
+        }
+        "overlay" => {
+            let out = if u.has("stretch_finish_all") { text.clone() } else { without_lines(text, "w.eph.stretch_finish_all(") }
+            if has_scale { out } else { without_fields(out) }
+        }
+        _ => text.clone()
+    }
+}
+
+/// A `package.blood` that takes `ui` from its own workspace, where the library's copy is, in place of Blood's.
+pub fn own_deps(manifest: str) -> str {
+    let lines: Vec<str> = []
+    for line in manifest.split("\n") {
+        let is_ui = line.contains("name: \"ui\"")
+        if !is_ui && !line.contains("name: \"ui.web\"") { lines.push(line.clone()); continue }
+        let out = line.replace(" source: .Blood,", "")
+        if is_ui && place_of(out, ", allow_callbacks: [", 0) is .Some(at) && place_of(out, "]", at) is .Some(end) { out = "${out[0..at]}${out[end + 1..out.len()]}" }
+        lines.push(move out)
+    }
+    std.text.join(lines, "\n")
+}
+
+/// Where `word` is next, from `from` on.
+fn place_of(text: str, word: str, from: u64) -> Option<u64> {
+    let at = text[from..text.len()].find(word) catch { NotFound { .. } => return .None }
+    .Some(from + at)
+}
+
+/// Neither ` | .Role` in a pattern, nor a line that answers for it.
+fn without_role(text: str, role: str) -> str {
+    let kept: Vec<str> = []
+    for line in text.split("\n") { if !line.trim().starts_with(".$role => ") { kept.push(line.clone()) } }
+    replace_name(std.text.join(kept, "\n"), " | .$role", "")
+}
+
+/// `text` with `by` in place of `name`, but not where a longer name starts with it.
+fn replace_name(text: str, name: str, by: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    while place_of(text, name, from) is .Some(at) {
+        let end = at + name.len()
+        out.push(text[from..at])
+        out.push(if end < text.len() && is_word(text.byte(end)) { name } else { by })
+        from = end
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+/// `text` with `by` for each call that starts with `call`, whose arguments have no brackets.
+fn without_call(text: str, call: str, by: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    while place_of(text, call, from) is .Some(at) {
+        let end = place_of(text, ")", at) ?? break
+        out.push(text[from..at])
+        out.push(by)
+        from = end + 1
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+fn without_lines(text: str, part: str) -> str {
+    let kept: Vec<str> = []
+    for line in text.split("\n") { if !line.contains(part) { kept.push(line.clone()) } }
+    std.text.join(kept, "\n")
+}
+
+/// `text` without the fields `scale`, `anchor_x` and `anchor_y` of its struct literals.
+fn without_fields(text: str) -> str {
+    let bytes = std.bytes.of_str(text)
+    let out = ""
+    let kept: u64 = 0
+    let at: u64 = 0
+    while at < bytes.len() {
+        if is_one_of(bytes[at], ",\n") && field_end(bytes, at + 1) is .Some(end) {
+            out.push(text[kept..at])
+            kept = end
+            at = end
+        } else { at += 1 }
+    }
+    out.push(text[kept..text.len()])
+    out.replace(", scale }", " }")
+}
+
+/// Where the value of such a field ends, when one starts at `from`.
+fn field_end(bytes: [u8], from: u64) -> Option<u64> {
+    let at = from
+    while at < bytes.len() && is_one_of(bytes[at], " \n\t\r") { at += 1 }
+    let name_end: Option<u64> = .None
+    for name in ["scale: ", "anchor_x: ", "anchor_y: "] { if starts(bytes, at, name) { name_end = .Some(at + name.len()) } }
+    let start = name_end?
+    // A field that is declared, and not given a value.
+    if starts(bytes, start, "f32") || starts(bytes, start, "Option") { return .None }
+    at = start
+    let depth: u64 = 0
+    while at < bytes.len() {
+        let byte = bytes[at]
+        if is_one_of(byte, "({") { depth += 1 } else if depth == 0 && is_one_of(byte, ")},\n") { break } else if is_one_of(byte, ")}") { depth -= 1 }
+        at += 1
+    }
+    if at == start || at >= bytes.len() || is_one_of(bytes[at], ")") { .None } else { .Some(at) }
+}
+
+fn is_one_of(byte: u8, these: str) -> bool {
+    for i in 0..these.len() { if these.byte(i) == byte { return true } }
+    false
+}
+
+fn starts(bytes: [u8], at: u64, word: str) -> bool {
+    if at + word.len() > bytes.len() { return false }
+    for i in 0..word.len() { if bytes[at + i] != word.byte(i) { return false } }
+    true
+}
+
+fn is_word(byte: u8) -> bool { byte == 95u8 || (byte >= 48u8 && byte <= 57u8) || (byte >= 65u8 && byte <= 90u8) || (byte >= 97u8 && byte <= 122u8) }
+
+/// What is put in the `ui.app.Runner` of a library that brings its own, as lines that it has, how often, and what they become. No line moves.
+const RUNNER: [(str, u64, str); 7] = [
+    ("pub struct WindowSlot<WinId, Msg> {", 1, "pub struct WindowSlot<WinId, Msg> { pub veintap: veintap.overlay.Hooked = veintap.overlay.Hooked.new(veintap.setup.grab()),")
+    ("mut lw.session.scene.draft)\n", 2, "mut lw.session.scene.draft); lw.veintap.paint(mut lw.session.scene.draft)\n")
+    ("        if !r.live[ix].session.accepts_tick(ev) { continue }", 1, "        if veintap_hear(mut r.live[ix], ev) is .Some(heard) { ev = heard } else { continue }; if !r.live[ix].session.accepts_tick(ev) { continue }")
+    ("        if !r.live[ix].session.has_work() && !r.live[ix].opened_this_turn", 1, "        let veintap_ns = r.now_ns(); veintap_before(mut r.live[ix], veintap_ns); if !r.live[ix].session.has_work() && !r.live[ix].opened_this_turn")
+    ("present_slot(mut r.live[ix], kind)\n", 2, "present_slot(mut r.live[ix], kind); veintap_after(mut r.live[ix])\n")
+    ("        if r.live[i].session.has_work() || r.live[i].sh.has_pending_submit() {", 1, "        best = r.live[i].veintap.wait_ms(r.now_ns(), best); if r.live[i].session.has_work() || r.live[i].sh.has_pending_submit() {")
+    ("if r.live[i].session.scene.next_deadline_ns() is .Some(deadline_ns)", 1, "if r.live[i].veintap.deadline_ns(r.live[i].session.scene) is .Some(deadline_ns)")
+]
+
+/// Whether this is the file of `ui.app` that has the runner.
+pub fn is_runner(text: str) -> bool { text.contains("pub struct Runner<WinId, Msg> {") }
+
+/// The runner with the picker in each of its windows. `.None` when it isn't one that Veintap knows.
+pub fn fit_runner(text: str) -> Option<str> {
+    let out = text.clone()
+    for (line, count, by) in RUNNER {
+        if out.split(line).len() != count + 1 { return .None }
+        out = out.replace(line, by)
+    }
+    if !out.ends_with("\n") { out.push("\n") }
+    out.push("""
+
+        /// Whether the picker of a window takes what the user does.
+        pub fn Runner.veintap_takes_input<WinId, Msg>(r: ui.app.Runner<WinId, Msg>) -> bool {
+            for slot in r.live { if slot.veintap.takes_input() { return true } }
+            false
+        }
+
+        fn veintap_before<WinId, Msg>(mut slot: ui.app.WindowSlot<WinId, Msg>, now_ns: u64) { slot.veintap.before(mut slot.session.scene, now_ns) }
+
+        fn veintap_hear<WinId, Msg>(mut slot: ui.app.WindowSlot<WinId, Msg>, ev: ui.engine.HostEvent) -> Option<ui.engine.HostEvent> needs { ui.WindowHost } {
+            slot.veintap.hear(slot.sh, mut slot.session.scene, ev)
+        }
+
+        fn veintap_after<WinId, Msg>(mut slot: ui.app.WindowSlot<WinId, Msg>) needs { ui.WindowHost } { slot.veintap.after(slot.sh, mut slot.session.scene) }
+        """)
+    .Some(out)
+}

@@ -8,7 +8,7 @@ if ! command -v blood >/dev/null; then
   PATH="$HOME/toolchains/blood-$(sed -n 's/^ *toolchain: "\([^"]*\)".*/\1/p' "$VEINTAP_ROOT/workspace.blood"):$PATH"
 fi
 : "${BLOOD_VERSION:=$(blood -V | cut -d " " -f 2)}"
-sum="$(cat "$source"/*.blood | cksum)"
+sum="$(cat "$source"/*.blood "$source"/fit/*.blood | cksum)"
 home="$HOME/.cache/veintap-tools/$BLOOD_VERSION-${sum%% *}"
 if [ ! -x "$home/tools" ]; then
   # Built elsewhere, because Blood rejects WSL's Windows mounts.
@@ -16,6 +16,8 @@ if [ ! -x "$home/tools" ]; then
   work="$(mktemp -d "$home/build.XXXXXX")"
   trap 'rm -rf "$work"' EXIT
   cp "$source"/*.blood "$work/"
+  mkdir "$work/fit"
+  cp "$source"/fit/*.blood "$work/fit/"
   (
     if command -v flock >/dev/null; then exec 9>"$HOME/.cache/blood-build.lock"; flock 9; fi
     cd "$work"

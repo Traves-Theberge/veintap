@@ -7,15 +7,17 @@ $ErrorActionPreference = 'Stop'
 $env:VEINTAP_ROOT = Split-Path -Parent $PSScriptRoot
 if (-not $env:BLOOD_VERSION) { $env:BLOOD_VERSION = ((& blood --version | Select-Object -First 1) -split '\s+')[1] }
 $source = @(Get-ChildItem -File "$env:VEINTAP_ROOT\tools\*.blood" | Sort-Object Name)
-$sums = ($source | ForEach-Object { (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.Substring(0, 8) }) -join ''
+$fit = @(Get-ChildItem -File "$env:VEINTAP_ROOT\tools\fit\*.blood" | Sort-Object Name)
+$sums = ($source + $fit | ForEach-Object { (Get-FileHash -Algorithm SHA256 $_.FullName).Hash.Substring(0, 8) }) -join ''
 $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::ASCII.GetBytes($sums))
 $folder = Join-Path $env:LOCALAPPDATA "veintap-tools\$env:BLOOD_VERSION-$([BitConverter]::ToString($hash, 0, 8).Replace('-', ''))"
 $program = Join-Path $folder 'tools.exe'
 if (-not (Test-Path $program)) {
     $work = Join-Path $folder "build-$PID"
-    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    New-Item -ItemType Directory -Force -Path "$work\fit" | Out-Null
     try {
         $source | Copy-Item -Destination $work
+        $fit | Copy-Item -Destination "$work\fit"
         Push-Location $work
         try {
             foreach ($command in @('pkg', 'lock'), @('build', '.', '-o', 'built.exe')) {
