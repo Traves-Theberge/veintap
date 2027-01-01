@@ -15,7 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        blood: [0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29]
+        # These machines are few: a pull request tries the oldest and the newest Blood. Start this by hand before a release to try them all.
+        blood: ${{ fromJSON(github.event_name == 'pull_request' && '["0.0.25", "0.0.29"]' || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
     env:
       BLOOD_TOOLCHAIN: local
     steps:

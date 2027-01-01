@@ -70,7 +70,7 @@ The adapters for libraries with a renderer of their own each have a test, which 
 ./scripts/blood.sh native hemoui    # Blood 0.0.26 or newer
 ```
 
-CI also picks in real windows, on Linux under X11 and Wayland, on macOS and on Windows. `./scripts/tools.sh screen-apps` builds the apps, and `./scripts/tools.sh screen x11|wayland|mac|windows FOLDER` picks in them. [`tools/screen.blood`](tools/screen.blood) says what each needs. Those for macOS and Windows use your mouse and keyboard. A change to the adapter for Vein is also tried in [a real Mac app](packages/native-vein/README.md#try-it).
+CI also picks in real windows, on Linux under X11 and Wayland, on macOS and on Windows. On macOS and Windows a pull request is tried with the oldest and the newest Blood, and `main` with every version. `./scripts/tools.sh screen-apps` builds the apps, and `./scripts/tools.sh screen x11|wayland|mac|windows FOLDER` picks in them. [`tools/screen.blood`](tools/screen.blood) says what each needs. Those for macOS and Windows use your mouse and keyboard. A change to the adapter for Vein is also tried in [a real Mac app](packages/native-vein/README.md#try-it).
 
 The site builds to `dist/site`:
 
