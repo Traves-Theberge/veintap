@@ -139,7 +139,7 @@ fn State.react(mut s: State, host: u64, event: u64, kind: u64) -> bool needs { O
     if is_shortcut && s.picker.is_active {
         let _ = ObjC.ask_with(window, ObjC.selector(c"setAcceptsMouseMovedEvents:"), 1)
         let _ = s.picker.hear(shot, .Move { x, y }, under)
-        if s.is_listing { copy(listed(seen)) }
+        if s.is_listing { copy(listed(frame, seen)) }
     }
     if s.picker.take_copy() is .Some(text) { copy(text) }
     s.paint(window, frame, shot)
@@ -200,9 +200,9 @@ fn saw(thing: u64, frame: Area, id: u64, is_native: bool, mut out: Vec<veintap.b
     out.push(veintap.bloodkit.Seen { id: id.to_u32(), rect, label, is_native })
 }
 
-/// A line for each thing on the screen: number, place and words.
-fn listed(seen: [veintap.bloodkit.Seen]) -> str {
-    let out = ""
+/// The size of the window, and a line for each thing on the screen: number, place and words.
+fn listed(frame: Area, seen: [veintap.bloodkit.Seen]) -> str {
+    let out = "window\t${frame.w.to_i64()}\t${frame.h.to_i64()}\n"
     for each in seen {
         let words = each.label.replace("\n", " ").clone()
         out.push("${each.id}\t${each.rect.x.to_i64()}\t${each.rect.y.to_i64()}\t${each.rect.w.to_i64()}\t${each.rect.h.to_i64()}\t$words\n")

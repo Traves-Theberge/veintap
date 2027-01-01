@@ -7,7 +7,7 @@ const PATCH: str = "--- a/bed.txt\n+++ b/bed.txt\n@@ -1,2 +1,2 @@\n-dry\n+damp\n
 pub fn draw(mut data: Data, mut win: Win, mut app: bloodkit.App<Msg>) {
     app.title("Greenhouse")
     app.active_destination(mut win.page)
-    app.sidebar_footer("help", "Ask a Gardener", "questionmark.circle", .Press("help"))
+    app.sidebar_footer("help", "Ask a Gardener", "questionmark.circle", .Player(true))
     app.shortcut("n", bloodkit.MOD_CMD, "New Plant", .Press("new"))
     app.destination("controls", "Controls", "switch.2") { d =>
         d.count(3)
@@ -61,6 +61,7 @@ pub fn draw(mut data: Data, mut win: Win, mut app: bloodkit.App<Msg>) {
         }
     }
     app.destination("odd", "Odd", "questionmark") { d => odd(mut d) }
+    more(mut data, mut win, mut app)
     app.accessory { a =>
         a.title("Rain Sounds")
         a.subtitle("On the glass")

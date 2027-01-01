@@ -3,15 +3,15 @@
 namespace veintap.bloodkit.app
 
 const WIDE: f32 = 1200.0
-const HIGH: f32 = 1400.0
-/// Where the Mac's own parts are put: out of the way of the page.
-const BESIDE: f32 = 5000.0
+const HIGH: f32 = 3000.0
+/// Where the Mac's own parts are put: under the page.
+const BELOW: f32 = 4000.0
 const MAC: str = "mac:"
-const PICKED: u64 = 1
-const UNSEEN: str = ""
+const PICKED: u64 = 202
+const UNSEEN: str = "app.title app.shortcut m.option h.artwork h.title h.subtitle h.detail tile g.id g.symbol g.title g.text g.note g.foot i.id i.title a.title a.subtitle a.artwork sh.cancel sh.confirm_title c.title st.card r.id name_row r.cell r.context_action r.title r.subtitle r.icon g.image g.badge c.context_action q.edit q.remove b.text body s.text st.vstack st.hstack player q.dismiss n.title n.subtitle n.artwork"
 
 @derive(Copy, Eq)
-enum Over { Nothing, Sheet, Cover, Settings, Detail }
+enum Over { Nothing, Sheet, Cover, Settings, Detail, Player }
 
 /// The pages of `picks.txt`, with what to point at on each and the words of its line. What to point at is an id or the words on the screen;
 /// `mac:` is the Mac's own, and `gap:` has neither.
@@ -21,7 +21,7 @@ fn all_picks() -> Vec<(str, Over, Vec<(str, str)>)> {
     for line in PICKS.lines() {
         let cells = line.split("\t")
         if cells.len() != 4 { continue }
-        let over: Over = match cells[1] { "Sheet" => .Sheet, "Cover" => .Cover, "Settings" => .Settings, "Detail" => .Detail, _ => .Nothing }
+        let over: Over = match cells[1] { "Sheet" => .Sheet, "Cover" => .Cover, "Settings" => .Settings, "Detail" => .Detail, "Player" => .Player, _ => .Nothing }
         let page = "${cells[0]} ${cells[1]}"
         if page != last { out.push((cells[0].clone(), over, [])) }
         last = page
@@ -40,6 +40,7 @@ fn show(source: veintap.native.Source, page: str, over: Over, beside: [str]) -> 
     win.page = page.clone()
     win.has_sheet = over == .Sheet
     win.has_cover = over == .Cover
+    win.has_player = over == .Player
     provide { bloodkit.BkHost.Quiet } {
         let window = bloodkit.window_create(bloodkit.WindowConfig.headless("A", WIDE, HIGH))
         let ctx = bloodkit.RenderContext.new(window.handle)
@@ -63,11 +64,11 @@ fn show(source: veintap.native.Source, page: str, over: Over, beside: [str]) -> 
             seen.push(veintap.bloodkit.Seen { id: bloodkit.fnv1a_u32(hit.id), rect: veintap.native.Rect { x: hit.rect.x, y: hit.rect.y, w: hit.rect.w, h: hit.rect.h }, label: hit.label.clone() })
         }
         for i in 0..beside.len() {
-            let rect = veintap.native.Rect { x: BESIDE, y: 40.0 * i.to_f32(), w: 80.0, h: 20.0 }
+            let rect = veintap.native.Rect { x: 600.0, y: BELOW + 40.0 * i.to_f32(), w: 80.0, h: 20.0 }
             seen.push(veintap.bloodkit.Seen { id: bloodkit.fnv1a_u32(beside[i]), rect, label: beside[i].clone(), is_native: true })
         }
         let pane: veintap.bloodkit.Pane = match over { .Sheet => .Sheet, .Settings => .Settings, _ => .Main }
-        let all = veintap.native.Rect { x: 0.0, y: 0.0, w: 2.0 * BESIDE, h: HIGH }
+        let all = veintap.native.Rect { x: 0.0, y: 0.0, w: WIDE, h: 2.0 * BELOW }
         Shown { shot: veintap.bloodkit.frame(parts, seen, all, pane), seen }
     }
 }
@@ -75,16 +76,21 @@ fn show(source: veintap.native.Source, page: str, over: Over, beside: [str]) -> 
 fn source() -> veintap.native.Source { veintap.bloodkit.read(FILES) }
 
 /// The line with these words, found without Veintap.
-fn line_of(words: str) -> u32 {
-    let lines = FILES[0].1.lines()
-    let found: Vec<u64> = [i for i in 0..lines.len() if lines[i].contains(words)]
-    if found.len() == 1 { found[0].to_u32() + 1 } else { 0 }
+fn line_of(words: str) -> str {
+    let found: Vec<str> = []
+    for (file, text) in FILES {
+        let lines = text.lines()
+        for i in 0..lines.len() { if lines[i].contains(words) { found.push("${file}:${i + 1}") } }
+    }
+    if found.len() == 1 { found[0].clone() } else { "" }
 }
+
+fn line_at_site(source: veintap.native.Source, i: u32) -> str { let site = source.index.sites[i.to_u64()]; "${site.file}:${site.line}" }
 
 fn line_at(shot: veintap.native.Shot, source: veintap.native.Source, x: f32, y: f32) -> str {
     let next = shot.pick(x, y)
     while next is .Some(at) {
-        if !shot.items[at].sites.is_empty() { let site = source.index.sites[shot.items[at].sites[0].to_u64()]; return "${site.line} ${site.call}" }
+        if !shot.items[at].sites.is_empty() { let site = source.index.sites[shot.items[at].sites[0].to_u64()]; return "${site.file}:${site.line} ${site.call}" }
         next = shot.items[at].parent
     }
     "nothing"
@@ -102,10 +108,10 @@ test "every part is picked at its line" {
         for (what, words) in picks {
             let name = if what.starts_with(MAC) { what[MAC.len()..what.len()].clone() } else { what.replace("^", "\u{1e}").clone() }
             let want = line_of(words)
-            std.test.assert_eq("one line has $words", want > 0, true)
+            std.test.assert_eq("one line has $words", !want.is_empty(), true)
             let at: Option<veintap.native.Rect> = .None
             for one in shown.seen { if at is .None && (one.id == bloodkit.fnv1a_u32(name) || one.label == name) && one.rect.w > 0.0 { at = .Some(one.rect) } }
-            if what == "gap:" { for item in shown.shot.items { if !item.sites.is_empty() && source.index.sites[item.sites[0].to_u64()].line == want && item.rect.w > 0.0 { at = .Some(item.rect) } } }
+            if what == "gap:" { for item in shown.shot.items { if !item.sites.is_empty() && line_at_site(source, item.sites[0]) == want && item.rect.w > 0.0 { at = .Some(item.rect) } } }
             let .Some(r) = at else { wrong.push("$page: $what isn't on the screen"); continue }
             let got = line_at(shown.shot, source, r.x + r.w / 2.0, r.y + r.h / 2.0)
             count += 1
@@ -127,6 +133,7 @@ fn plain_plan(page: str, over: Over) -> str {
     win.page = page.clone()
     win.has_sheet = over == .Sheet
     win.has_cover = over == .Cover
+    win.has_player = over == .Player
     let inputs = bloodkit.UiFrameInputs.empty()
     let app = bloodkit.App.new<veintap.bloodkit.plain.Msg>(move inputs)
     veintap.bloodkit.plain.draw(mut data, mut win, mut app)
@@ -134,12 +141,13 @@ fn plain_plan(page: str, over: Over) -> str {
 }
 
 test "BloodKit sees the app's own plan, without a number" {
-    for (page, over) in [("controls", Over.Nothing), ("controls", Over.Sheet), ("controls", Over.Cover)] {
+    for (page, over) in [("controls", Over.Nothing), ("controls", Over.Sheet), ("controls", Over.Cover), ("controls", Over.Player)] {
         let data = init_data()
         let win = init_win()
         win.page = page.clone()
         win.has_sheet = over == .Sheet
         win.has_cover = over == .Cover
+    win.has_player = over == .Player
         let app = bloodkit.App.new<Msg>(bloodkit.UiFrameInputs.empty())
         draw(mut data, mut win, mut app)
         let numbered = bloodkit.plan_snapshot_json(bloodkit.plan_snapshot(app.plan))

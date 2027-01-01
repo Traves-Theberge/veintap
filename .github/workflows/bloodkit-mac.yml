@@ -3,16 +3,21 @@ name: BloodKit on a Mac
 # Builds and runs native code of a library that isn't ours, so it has no secrets, reads only, and is apart from CI.
 on:
   workflow_dispatch:
-  # Only until this file is on main, where it can be started by hand.
   push:
     branches: [bloodkit]
-    paths: [packages/native-bloodkit/**, tools/bloodkit.blood, .github/workflows/bloodkit-mac.yml]
+    paths: [packages/native-bloodkit/**, tools/bloodkit.blood, tests/screen/mac/**, .github/workflows/bloodkit-mac.yml]
 permissions:
   contents: read
 jobs:
-  probe:
+  pick:
+    name: macOS 27, Blood ${{ matrix.blood }}
+    # BloodKit needs the SDK of Xcode 27.
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        blood: ["0.0.29"]
     env:
       BLOOD_TOOLCHAIN: local
     steps:
@@ -21,24 +26,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/blood
         with:
-          version: 0.0.29
-      - name: Build an example of BloodKit itself
-        run: |
-          sw_vers; xcode-select -p; xcodebuild -version; xcrun --sdk macosx --show-sdk-version
-          git clone -q https://github.com/copey02/bloodkit "$RUNNER_TEMP/bloodkit"
-          cd "$RUNNER_TEMP/bloodkit"
-          git checkout -q 804e6f0a0b0c4b3ba0abd155cc4d69991f4e3ab0
-          sed -i '' 's/0\.0\.25/0.0.29/' workspace.blood
-          export BLOOD="$(command -v blood)"
-          blood pkg lock
-          ./scripts/build-mac.sh --app examples/plants --name Plants --bundle-id dev.veintap.plants
-          mkdir -p "$GITHUB_WORKSPACE/shots"
-          open -n --stderr "$GITHUB_WORKSPACE/shots/stderr.txt" build/Plants.app
-          sleep 8
-          screencapture -x "$GITHUB_WORKSPACE/shots/plants.png"
+          version: ${{ matrix.blood }}
+      - name: Build an app made with BloodKit and pick in its windows
+        run: ./scripts/tools.sh bloodkit-on-mac "$RUNNER_TEMP/bloodkit"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: probe
+          name: bloodkit-${{ matrix.blood }}
           path: shots/
           if-no-files-found: ignore

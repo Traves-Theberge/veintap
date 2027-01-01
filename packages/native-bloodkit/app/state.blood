@@ -20,6 +20,8 @@ pub struct Data {
     pub asked: str = ""
     pub sort: str = "Plant"
     pub is_up: bool = true
+    pub find: bloodkit.RichFind = bloodkit.RichFind.new()
+    pub is_finding: bool = true
 }
 
 pub struct Win {
@@ -30,10 +32,11 @@ pub struct Win {
     pub picked: bloodkit.SelectionSet = bloodkit.SelectionSet.new()
     pub has_sheet: bool = false
     pub has_cover: bool = false
+    pub has_player: bool = false
     pub pressed: str = ""
 }
 
-pub enum Msg { Press(str), Zoom(f32), Sheet(bool), Cover(bool), Flag(bool), Type(str), Move(f64) }
+pub enum Msg { Press(str), Zoom(f32), Sheet(bool), Cover(bool), Player(bool), Flag(bool), Type(str), Move(f64) }
 
 pub fn init_data() -> Data { Data {} }
 pub fn init_win() -> Win { Win {} }
@@ -44,6 +47,7 @@ pub fn on(mut data: Data, mut win: Win, move msg: Msg, mut _fx: bloodkit.Effects
         .Zoom(to) => data.zoom = to
         .Sheet(is_up) => win.has_sheet = is_up
         .Cover(is_up) => win.has_cover = is_up
+        .Player(is_up) => win.has_player = is_up
         .Flag(is_on) => data.is_on = is_on
         .Type(text) => data.name = text
         .Move(at) => data.every = at

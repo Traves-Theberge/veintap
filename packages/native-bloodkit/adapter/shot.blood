@@ -74,10 +74,9 @@ pub fn frame(parts: [Part], seen: [Seen], window: veintap.native.Rect, pane: Pan
         if low == high { owner[k] = low; own[low] = around(own[low], seen[k].rect) }
     }
     for i in 0..parts.len() { if here[i] && parts[i].canvas is .Some(size) { place_canvas(mut own, parts, i, size) } }
-    for i in 0..parts.len() { if here[i] && parts[i].is_silent && !is_somewhere(own[i]) { own[i] = gap(own, parts, i) } }
-    let whole = own.clone()
-    let i = parts.len()
-    while i > 0 { i -= 1; if parts[i].parent is .Some(outer) { whole[outer] = around(whole[outer], whole[i]) } }
+    let filled = filled_up(own, parts)
+    for i in 0..parts.len() { if here[i] && parts[i].is_silent && !is_somewhere(own[i]) { own[i] = gap(own, filled, parts, i) } }
+    let whole = filled_up(own, parts)
     let out = veintap.native.Shot { window }
     for i in 0..parts.len() {
         out.items.push(veintap.native.Item {
@@ -103,6 +102,14 @@ fn between(owner: [u64], k: u64, count: u64) -> (u64, u64) {
     while j > 0 { j -= 1; if owner[j] != NONE { low = owner[j]; break } }
     for j in k + 1..owner.len() { if owner[j] != NONE { high = owner[j]; break } }
     (low, high)
+}
+
+/// The places with those of the parts within.
+fn filled_up(own: [veintap.native.Rect], parts: [Part]) -> Vec<veintap.native.Rect> {
+    let out: Vec<veintap.native.Rect> = [r for r in own]
+    let i = parts.len()
+    while i > 0 { i -= 1; if parts[i].parent is .Some(outer) { out[outer] = around(out[outer], out[i]) } }
+    out
 }
 
 fn is_in(parts: [Part], at: u64, outer: u64) -> bool {
@@ -131,14 +138,19 @@ fn place_canvas(mut own: Vec<veintap.native.Rect>, parts: [Part], at: u64, size:
     }
 }
 
+const BARS: [str; 7] = ["toolbar", "tabs", "search", "path_bar", "banner", "scope_bar", "status_bar"]
+
+fn has_room_under(tag: str) -> bool { tag == "path_bar" || tag == "banner" || tag == "scope_bar" }
+
 /// A picture without a description fills the space between what is above and below it in its section.
-fn gap(own: [veintap.native.Rect], parts: [Part], at: u64) -> veintap.native.Rect {
+fn gap(own: [veintap.native.Rect], whole: [veintap.native.Rect], parts: [Part], at: u64) -> veintap.native.Rect {
     let above = if parts[at].parent is .Some(outer) { own[outer] } else { NOWHERE }
     let below = NOWHERE
     for i in 0..parts.len() {
         if i == at || parts[i].parent != parts[at].parent { continue }
-        if !is_somewhere(own[i]) { if parts[i].is_silent { return NOWHERE }; continue }
-        if i < at { above = own[i] } else if !is_somewhere(below) { below = own[i] }
+        if !is_somewhere(whole[i]) { if parts[i].is_silent { return NOWHERE }; continue }
+        // The bars of a page are read last, as they lie over it.
+        if i > at && veintap.native.has(BARS, parts[i].tag) { if whole[i].bottom() > above.bottom() && has_room_under(parts[i].tag) { above = whole[i] } } else if i < at { above = whole[i] } else if !is_somewhere(below) { below = whole[i] }
     }
     if !is_somewhere(above) || !is_somewhere(below) || below.y <= above.bottom() { return NOWHERE }
     let x = std.num.min(above.x, below.x)

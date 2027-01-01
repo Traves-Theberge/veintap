@@ -1,6 +1,7 @@
 /// Starts picking, points at X,Y of the app's front window and clicks. Photographs the screen. `hold` holds Cmd+C. `chord` presses
 /// Cmd+Shift+C once. `keys` does too, and takes the part around with Up and Return in place of the click. `click` only clicks, for the
-/// app to hear. It uses your mouse and keyboard.
+/// app to hear. `quiet` picks as `chord` does and `list` turns picking on and off, both without photographs. `scroll` turns the wheel, and `settings`
+/// presses Cmd+Comma. It uses your mouse and keyboard.
 namespace hands
 
 const SHORT_MS: i64 = 50
@@ -14,6 +15,9 @@ const KEY_COMMAND: u16 = 55
 const KEY_SHIFT: u16 = 56
 const KEY_UP: u16 = 126
 const KEY_RETURN: u16 = 36
+const KEY_COMMA: u16 = 43
+/// Down by this many points.
+const SCROLL: i32 = -240
 const COMMAND: u64 = 1_048_576
 const SHIFT: u64 = 131_072
 const IS_REPEAT: u32 = 8
@@ -38,6 +42,7 @@ extern service Screen {
     fn source(state: i32) -> u64 = "CGEventSourceCreate"
     fn mouse(source: u64, kind: u32, move at: Point, button: u32) -> u64 = "CGEventCreateMouseEvent"
     fn key(source: u64, code: u16, is_down: bool) -> u64 = "CGEventCreateKeyboardEvent"
+    fn wheel(source: u64, unit: u32, wheels: u32, down: i32, across: i32, third: i32) -> u64 = "CGEventCreateScrollWheelEvent2"
     fn hold(event: u64, flags: u64) = "CGEventSetFlags"
     fn mark(event: u64, field: u32, value: i64) = "CGEventSetIntegerValueField"
     fn post(tap: u32, event: u64) = "CGEventPost"
@@ -75,6 +80,16 @@ fn Hands.key(h: Hands, code: u16, is_down: bool, flags: u64, is_repeat: bool) ne
     Foundation.release(event)
 }
 
+fn Hands.chord(h: Hands) needs { Screen, Foundation, std.sys.Clock } {
+    h.key(KEY_COMMAND, true, COMMAND, false)
+    h.key(KEY_SHIFT, true, COMMAND | SHIFT, false)
+    h.key(KEY_C, true, COMMAND | SHIFT, false)
+    pause(SHORT_MS)
+    h.key(KEY_C, false, COMMAND | SHIFT, false)
+    h.key(KEY_SHIFT, false, COMMAND, false)
+    h.key(KEY_COMMAND, false, 0, false)
+}
+
 fn shoot(name: str) needs { std.sys.Process } fails { std.sys.IoError } {
     let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: true }
     let _ = std.sys.spawn_io(std.sys.argv_command(["/usr/sbin/screencapture", "-x", "$name.png"]), options)?.wait()?
@@ -109,20 +124,35 @@ fn window_of(app: str) -> Option<Area> needs { Screen, Foundation } {
 fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Clock, std.sys.Process } fails { std.sys.IoError } {
     h.mouse(MOVED, at)
     if mode == "click" { h.click(at); return }
+    if mode == "scroll" {
+        let event = Screen.wheel(h.source, 0, 1, SCROLL, 0, 0)
+        Screen.post(0, event)
+        Foundation.release(event)
+        return
+    }
+    if mode == "settings" {
+        h.key(KEY_COMMAND, true, COMMAND, false)
+        h.key(KEY_COMMA, true, COMMAND, false)
+        h.key(KEY_COMMA, false, COMMAND, false)
+        h.key(KEY_COMMAND, false, 0, false)
+        return
+    }
+    if mode == "list" || mode == "quiet" {
+        h.chord()
+        pause(MOMENT_MS)
+        if mode == "list" { h.chord(); return }
+        h.mouse(MOVED, Point { x: at.x + 2.0, y: at.y })
+        h.mouse(MOVED, at)
+        h.click(at)
+        return
+    }
     shoot("before")?
     if mode == "hold" {
         h.key(KEY_COMMAND, true, COMMAND, false)
         for i in 0..REPEATS { h.key(KEY_C, true, COMMAND, i > 0); pause(SHORT_MS) }
         h.key(KEY_C, false, COMMAND, false)
-    } else {
-        h.key(KEY_COMMAND, true, COMMAND, false)
-        h.key(KEY_SHIFT, true, COMMAND | SHIFT, false)
-        h.key(KEY_C, true, COMMAND | SHIFT, false)
-        pause(SHORT_MS)
-        h.key(KEY_C, false, COMMAND | SHIFT, false)
-        h.key(KEY_SHIFT, false, COMMAND, false)
-    }
-    h.key(KEY_COMMAND, false, 0, false)
+        h.key(KEY_COMMAND, false, 0, false)
+    } else { h.chord() }
     pause(MOMENT_MS)
     h.mouse(MOVED, Point { x: at.x + 2.0, y: at.y })
     h.mouse(MOVED, at)
@@ -138,7 +168,7 @@ fn work(h: Hands, at: Point, mode: str) needs { Screen, Foundation, std.sys.Cloc
 pub fn main() -> u8 {
     provide { std.sys.Host, Screen, Foundation } {
         let args = std.os.args()
-        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys or click"); return 2 }
+        if args.len() < 3 { std.sys.Stdio.eprintln("hands: give the name of an app, X, Y, and hold, chord, keys, click, quiet, list, scroll or settings"); return 2 }
         let .Some(area) = window_of(args[0]) else { std.sys.Stdio.eprintln("hands: ${args[0]} has no window"); return 1 }
         let at = Point { x: area.x + (std.num.parse_f64(args[1]) ?? 0.0), y: area.y + (std.num.parse_f64(args[2]) ?? 0.0) }
         // The state of the real keyboard and mouse.

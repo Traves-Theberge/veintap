@@ -131,11 +131,13 @@ fn Reading.push(mut r: Reading, move part: Part) -> u64 {
 }
 
 fn id(text: str) -> u32 { if text.is_empty() { 0 } else { bloodkit.fnv1a_u32(text) } }
-/// The app's part of an id: BloodKit puts the pane before it.
+/// The app's part of an id: BloodKit puts the pane before it, and a Mac's player a word more.
 fn key_of(text: str) -> str {
-    let at = text.rfind("\u{1f}") ?? return text.clone()
-    text[at + 1..text.len()].clone()
+    let from = (text.rfind("\u{1f}") ?? 0) + (if text.contains("\u{1f}") { 1 } else { 0 })
+    let key = text[from..text.len()].clone()
+    if key.starts_with(PLAYER) { key[PLAYER.len()..key.len()].clone() } else { key }
 }
+const PLAYER: str = "now/"
 fn words(all: [str]) -> Vec<str> { [each.trim().clone() for each in all if !each.trim().is_empty()] }
 
 /// Reads the plan of a frame after the app has drawn it. `shown` is the destination on the screen.
@@ -279,6 +281,7 @@ fn Reading.chips(mut r: Reading, around: Option<u64>, sites: [u32], scope: blood
 fn Reading.buttons(mut r: Reading, mut all: Vec<bloodkit.UiRowButtonPlan>, around: Option<u64>) {
     for i in 0..all.len() {
         let sites = taken(mut all[i].tooltip)
+        if sites.is_empty() { sites = r.inner(around, key_of(all[i].id)) }
         let _ = r.add(around, sites, Part { tag: "button", ids: [id(all[i].id)], texts: words([all[i].label.clone()]), is_control: true })
     }
 }
@@ -330,6 +333,7 @@ const CANVAS_TEXTS: [u32; 4] = [bloodkit.UI_CV_TEXT, bloodkit.UI_CV_TEXT_RIGHT, 
 
 fn Reading.control(mut r: Reading, mut c: bloodkit.UiControlPlan, around: Option<u64>) {
     let sites = taken(mut c.symbol)
+    if sites.is_empty() { sites = r.inner(around, key_of(c.id)) }
     if c.banner is .Some(banner) { let _ = r.banner(around, sites, banner); return }
     if c.chips is .Some(chips) { let _ = r.chips(around, sites, chips, "chips"); return }
     let is_canvas = c.kind == bloodkit.UI_CTRL_CANVAS
@@ -471,8 +475,8 @@ fn Reading.chat(mut r: Reading, mut c: bloodkit.UiChatPlan, controls: [bloodkit.
         let prompt = prompt.clone()
         let sites = taken(mut prompt.send.detail)
         let ids: Vec<u32> = [id(prompt.id), id(prompt.send.id)]
-        if prompt.control is .Some(k) && k < dock.len() { ids.push(id(dock[k].id)) }
         let at: Option<u64> = .Some(r.add(place, sites, Part { tag: "prompt", ids, texts: words([prompt.question.clone(), prompt.detail.clone()]) }))
+        if prompt.control is .Some(k) && k < dock.len() { let _ = r.add(at, r.inner(at, key_of(dock[k].id)), Part { tag: "answer", ids: [id(dock[k].id)], is_control: true }) }
         for choice in prompt.choices { let _ = r.add(at, r.inner(at, key_of(choice.id)), Part { tag: "choice", ids: [id(choice.id)], texts: words([choice.label.clone()]), is_control: true }) }
         c.prompt = .Some(prompt)
     }
@@ -521,7 +525,7 @@ fn Reading.cover(mut r: Reading, mut c: bloodkit.UiCoverPlan, from: [u32]) {
         let _ = r.add(at, sites, Part { tag: "hero_image", ids: [id("${c.id}_cover_hero"), id(hero.id)], texts: words([hero.label.clone()]), is_silent: hero.label.is_empty() })
         c.hero = .Some(hero)
     }
-    r.sections(mut c.form_sections, at)
+    r.player(mut c.form_sections, at)
     if c.now_playing is .Some(now) {
         let now = now.clone()
         let sites = taken(mut now.note)
@@ -535,6 +539,30 @@ fn Reading.cover(mut r: Reading, mut c: bloodkit.UiCoverPlan, from: [u32]) {
     }
     if !c.open { r.drop(count, last) }
 }
+
+/// On a Mac a player becomes a form, with its notes in a text of their own.
+fn Reading.player(mut r: Reading, mut all: Vec<bloodkit.UiFormSectionPlan>, around: Option<u64>) {
+    for i in 0..all.len() {
+        let did: Vec<u32> = []
+        let kept: Vec<bloodkit.UiControlPlan> = []
+        for each in move std.mem.take(mut all[i].controls) {
+            let control = each
+            let found = taken(mut control.label)
+            let _ = taken(mut control.text)
+            for site in found { did.push(site) }
+            if !found.is_empty() && control.label.is_empty() { continue }
+            for k in 0..control.buttons.len() {
+                let key = key_of(control.buttons[k].id)
+                for (id, name) in TRANSPORT { if key == id { for site in r.among(did, name) { stamp(mut control.buttons[k].tooltip, site) } } }
+            }
+            kept.push(move control)
+        }
+        all[i].controls = kept
+    }
+    r.sections(mut all, around)
+}
+
+const TRANSPORT: [(str, str); 4] = [("play", "play_button"), ("back", "back_button"), ("forward", "forward_button"), ("note", "notice")]
 
 /// The buttons of a player.
 fn Reading.items(mut r: Reading, mut all: Vec<bloodkit.UiNowItem>, around: Option<u64>) {

@@ -77,23 +77,246 @@ fn Bench.bloodkit(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Proc
     let _ = sync(std.path.join(b.root, BLOODKIT), b.at(BLOODKIT), ["package.lock", "/plain"])?
     for part in ["adapter", "marker", "app", "mac"] { b.members.push("$BLOODKIT/$part") }
     // Locations are looked up in the file as it was written, so the tests have that.
-    let file = "$BLOODKIT/app/draw.blood"
-    write(b.at("$BLOODKIT/app/source.blood"), embedded("veintap.bloodkit.app", b.root, [file.clone()])?)?
+    let files: Vec<str> = ["$BLOODKIT/app/draw.blood", "$BLOODKIT/app/more.blood"]
+    write(b.at("$BLOODKIT/app/source.blood"), embedded("veintap.bloodkit.app", b.root, files)?)?
     write(b.at("$BLOODKIT/app/table.blood"), "namespace veintap.bloodkit.app\n\nconst PICKS: str = r########\"${std.sys.Fs.read_text(std.path.join(b.root, "$BLOODKIT/app/picks.txt"))?}\"########\n")?
     // The same app without numbers, to compare the plans.
     std.sys.Fs.make_dir_all(b.at("$BLOODKIT/plain"))?
     write(b.at("$BLOODKIT/plain/package.blood"), "Package { name: \"veintap.bloodkit.plain\", caps: [], deps: [Dep { name: \"bloodkit\", allow_ffi: true }] }\n")?
-    for part in ["draw.blood", "state.blood"] {
+    for part in ["draw.blood", "more.blood", "state.blood"] {
         write(b.at("$BLOODKIT/plain/$part"), std.sys.Fs.read_text(std.path.join(b.root, "$BLOODKIT/app/$part"))?.replace("veintap.bloodkit.app", "veintap.bloodkit.plain"))?
     }
     b.members.push("$BLOODKIT/plain")
     b.start()?
-    b.blood(["run", "$BLOODKIT/marker", "--", file.clone(), std.path.join(b.root, file), "$file.new"])?
-    std.sys.Fs.rename(b.at("$file.new"), b.at(file))?
+    let command: Vec<str> = ["run", "$BLOODKIT/marker", "--"]
+    for file in files { for word in [file.clone(), std.path.join(b.root, file), file.clone()] { command.push(word.clone()) } }
+    b.blood(command)?
     b.blood(["check", "$BLOODKIT/adapter", "$BLOODKIT/marker", "$BLOODKIT/app", "$BLOODKIT/mac"])?
     b.blood(["lint", "$BLOODKIT/adapter", "$BLOODKIT/marker", "$BLOODKIT/mac"])?
     b.blood(["test", "$BLOODKIT/adapter"])?
-    let command: Vec<str> = ["test", "$BLOODKIT/app"]
-    for option in options { command.push(option.clone()) }
-    b.blood(command)?
+    let tests: Vec<str> = ["test", "$BLOODKIT/app"]
+    for option in options { tests.push(option.clone()) }
+    b.blood(tests)?
+}
+
+const GREENHOUSE: str = "Greenhouse"
+/// Under the toolbar, and over what floats at the foot of a page.
+const PAGE_TOP: i64 = 60
+const PAGE_FOOT: i64 = 90
+const MOST_SCROLLS: u64 = 10
+const SETTLING_MS: i64 = 900
+const FNV_START: u32 = 2166136261
+const FNV_PRIME: u32 = 16777619
+
+/// A thing on the screen, as the app lists it for the tests.
+struct OnScreen { id: u32, x: i64, y: i64, w: i64, h: i64, label: str }
+
+/// A line of picks.txt: where, what to point at, and the words of its line.
+struct Wanted { page: str, over: str, what: str, words: str }
+
+/// Builds the greenhouse of packages/native-bloodkit/app with the picker in it as a real Mac app, in a copy of BloodKit in `folder`, and picks
+/// each part that `picks.txt` names in its windows. It needs Xcode, and builds and runs BloodKit's native code, which `native bloodkit` doesn't.
+fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    std.sys.Fs.make_dir_all(folder)?
+    let work = std.sys.Fs.resolve(folder)?
+    let app = bloodkit_app(root, work)?
+    let program = hands(root, "mac", work)?
+    let shots = shots_folder("shots")?
+    let source = std.path.join(root, "$BLOODKIT/app")
+    let lines: Vec<(str, str)> = []
+    for name in ["draw.blood", "more.blood"] { lines.push((name.clone(), std.sys.Fs.read_text(std.path.join(source, name))?.replace("\r", ""))) }
+    let groups: Vec<Vec<Wanted>> = []
+    for line in std.sys.Fs.read_text(std.path.join(source, "picks.txt"))?.lines() {
+        let cells = line.split("\t")
+        if cells.len() != 4 { continue }
+        let one = Wanted { page: cells[0].clone(), over: cells[1].clone(), what: cells[2].clone(), words: cells[3].clone() }
+        let at = groups.len()
+        if at > 0 && groups[at - 1][0].page == one.page && groups[at - 1][0].over == one.over { groups[at - 1].push(one) } else { groups.push([one]) }
+    }
+    let wrong: Vec<str> = []
+    let absent: Vec<str> = []
+    let right: u64 = 0
+    for group in groups {
+        // Each page starts afresh, so that nothing is left over from the one before.
+        step(["open", "-n", "--env", "VEINTAP_LIST=1", "--stderr", std.path.join(shots, "stderr.txt"), app.clone()], shots)?
+        defer { let _ = try output(["pkill", "-x", GREENHOUSE], ".") }
+        pause(OPENING_MS)
+        let name = "${group[0].page}-${group[0].over}"
+        let m = Mac { program: program.clone(), shots: shots.clone() }
+        let went: Option<()> = try m.go_to(group[0].page, group[0].over, lines)
+        if went is .None { absent.push("$name: the page doesn't open"); continue }
+        pause(SETTLING_MS)
+        step(["screencapture", "-x", "$name.png"], shots)?
+        let left: Vec<u64> = [i for i in 0..group.len() if group[i].what != "gap:"]
+        let before = ""
+        for turn in 0..MOST_SCROLLS {
+            let (high, seen, text) = m.list()?
+            write(std.path.join(shots, "$name-$turn.txt"), text)?
+            let is_last = text == before || group[0].over != "Nothing"
+            before = text.clone()
+            let rest: Vec<u64> = []
+            for i in left {
+                let .Some(at) = place_of(seen, group[i].what, high, is_last) else { rest.push(i); continue }
+                copy_nothing()?
+                step([program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "quiet"], shots)?
+                pause(QUIET_MS)
+                let got = pasted()?.split("\n")[0].clone()
+                let want = place_in(lines, group[i].words)
+                if got.contains("$want:") { right += 1 } else { wrong.push("$name: ${group[i].what} at ${at.0},${at.1} is $got, not $want") }
+            }
+            left = rest
+            if left.is_empty() || is_last { break }
+            step([program.clone(), GREENHOUSE, "700", "400", "scroll"], shots)?
+            pause(SETTLING_MS)
+        }
+        for i in left { absent.push("$name: ${group[i].what}") }
+    }
+    // The outline, for a look at it.
+    step(["open", "-n", app.clone()], shots)?
+    defer { let _ = try output(["pkill", "-x", GREENHOUSE], ".") }
+    pause(OPENING_MS)
+    step([program.clone(), GREENHOUSE, "600", "200", "chord"], shots)?
+    let report = "$right picked at their line, ${wrong.len()} wrong, ${absent.len()} not on the screen\n\nwrong\n${std.text.join(wrong, "\n")}\n\nnot on the screen\n${std.text.join(absent, "\n")}\n"
+    write(std.path.join(shots, "report.txt"), report)?
+    std.sys.Stdio.eprintln(report)
+    if !wrong.is_empty() || !absent.is_empty() { fail Failed { message: "not every part was picked" } }
+}
+const QUIET_MS: i64 = 250
+
+/// Builds the app, and returns its path.
+fn bloodkit_app(root: str, work: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let version = output(["blood", "-V"], work)?.text.trim().split(" ")[1].clone()
+    let kit = std.path.join(work, "bloodkit")
+    remove_if_there(kit)?
+    let _ = sync(fetch(work, BLOODKIT_SOURCE.0, BLOODKIT_SOURCE.1)?, kit, [".git", "package.lock"])?
+    let packages = std.path.join(root, "packages")
+    for package in ["index", "term", "native-core", "native-bloodkit"] { let _ = sync(std.path.join(packages, package), std.path.join(kit, "packages/$package"), ["package.lock", "*_tests.blood", "/app"])? }
+    edit(std.path.join(kit, "workspace.blood"), [
+        ("toolchain: \"[^\"]*\"", "toolchain: \"$version\"")
+        ("members: \\[", "members: [\"packages/index\", \"packages/term\", \"packages/native-core\", \"$BLOODKIT/adapter\", \"$BLOODKIT/marker\", \"$BLOODKIT/mac\", \"apps/greenhouse\", ")
+    ])?
+    let app = std.path.join(kit, "apps/greenhouse")
+    std.sys.Fs.make_dir_all(std.path.join(app, "src"))?
+    std.sys.Fs.make_dir_all(std.path.join(work, "original"))?
+    write(std.path.join(app, "package.blood"), GREENHOUSE_PACKAGE)?
+    for name in ["draw", "more", "state"] {
+        let text = std.sys.Fs.read_text(std.path.join(root, "$BLOODKIT/app/$name.blood"))?.replace("namespace veintap.bloodkit.app", "namespace greenhouse")
+        write(std.path.join(app, "src/$name.blood"), text)?
+        write(std.path.join(work, "original/$name.blood"), text)?
+    }
+    step(["blood", "pkg", "lock"], kit)?
+    let id = "dev.veintap.greenhouse"
+    step(["scripts/gen-entry.sh", "apps/greenhouse", "greenhouse", GREENHOUSE, id.clone()], kit)?
+    let mark: Vec<str> = ["blood", "run", "$BLOODKIT/marker", "--"]
+    let entry: Vec<str> = mark.clone()
+    for word in ["--entry", "apps/greenhouse/src/bk_entry_gen.blood", "apps/greenhouse/src/bk_entry_gen.blood"] { entry.push(word.clone()) }
+    for name in ["draw", "more"] {
+        let original = std.path.join(work, "original/$name.blood")
+        for word in ["src/$name.blood", original.clone(), "apps/greenhouse/src/$name.blood"] { mark.push(word.clone()) }
+        for word in ["src/$name.blood", original.clone()] { entry.push(word.clone()) }
+    }
+    step(mark, kit)?
+    step(entry, kit)?
+    step(["env", "BLOOD=${which("blood")?}", "scripts/build-mac.sh", "--entry", "greenhouse.main", "--name", GREENHOUSE, "--bundle-id", id], kit)?
+    std.path.join(kit, "build/$GREENHOUSE.app")
+}
+
+const GREENHOUSE_PACKAGE: str = """
+Package {
+    name: "greenhouse"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "bloodkit", allow_ffi: true }
+        Dep { name: "veintap.bloodkit", allow_ffi: true }
+        Dep { name: "veintap.bloodkit.mac", allow_ffi: true }
+    ]
+    ffi: .Some { value: Ffi { symbols: ["bk_macos_live_tick", "bk_ios_app_*"] } }
+}
+"""
+
+/// The app on a real screen, with the program that is its hands.
+struct Mac { program: str, shots: str }
+
+/// What is in the front window: its height, the things in it, and the list as it came.
+fn Mac.list(m: Mac) -> (i64, Vec<OnScreen>, str) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    copy_nothing()?
+    step([m.program.clone(), GREENHOUSE, "400", "40", "list"], m.shots)?
+    pause(QUIET_MS)
+    let text = pasted()?
+    if !text.starts_with("window\t") { fail Failed { message: "the app listed nothing: $text" } }
+    let high: i64 = 0
+    let out: Vec<OnScreen> = []
+    for line in text.lines() {
+        let cells = line.split("\t")
+        if cells.len() == 3 { high = std.num.parse_i64(cells[2]) ?? 0; continue }
+        if cells.len() < 6 { continue }
+        let n: Vec<i64> = [std.num.parse_i64(cells[i]) ?? 0 for i in 0..5]
+        out.push(OnScreen { id: n[0].to_u32(), x: n[1], y: n[2], w: n[3], h: n[4], label: cells[5].clone() })
+    }
+    (high, out, text)
+}
+
+fn Mac.click(m: Mac, seen: [OnScreen], what: str, high: i64) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let at = place_of(seen, what, high, true) ?? fail Failed { message: "no $what to click" }
+    step([m.program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "click"], m.shots)?
+    pause(SETTLING_MS)
+}
+
+/// Opens a page, and what the picks want over it.
+fn Mac.go_to(m: Mac, page: str, over: str, files: [(str, str)]) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    if over == "Settings" { step([m.program.clone(), GREENHOUSE, "400", "40", "settings"], m.shots)?; pause(SETTLING_MS); return }
+    let (high, seen, _) = m.list()?
+    if page != "controls" { m.click(seen, title_of(files, page), high)? }
+    match over {
+        "Cover" => m.click(seen, "Open Player", high)?
+        "Player" => m.click(seen, "Ask a Gardener", high)?
+        "Detail" => { let (_, rows, _) = m.list()?; m.click(rows, "plants::plant_1", high)? }
+        "Sheet" => for _ in 0..MOST_SCROLLS {
+            let (_, now, _) = m.list()?
+            if place_of(now, "feed", high, false) is .Some(_) { m.click(now, "feed", high)?; break }
+            step([m.program.clone(), GREENHOUSE, "700", "400", "scroll"], m.shots)?
+            pause(SETTLING_MS)
+        }
+        _ => {}
+    }
+}
+
+/// The words in the sidebar for a page.
+fn title_of(files: [(str, str)], page: str) -> str {
+    for (_, text) in files {
+        let mark = "destination(\"$page\", \""
+        let at = text.find(mark) ?? continue
+        let rest = text[at + mark.len()..text.len()].clone()
+        return rest[0..rest.find("\"") ?? 0].clone()
+    }
+    ""
+}
+
+fn number_of(name: str) -> u32 {
+    let out = FNV_START
+    for byte in std.bytes.of_str(name) { out = (out ^ byte.to_u32()).wrapping_mul(FNV_PRIME) }
+    out
+}
+
+/// The middle of what `picks.txt` calls `what`. Unless it is the last look, only where nothing floats over the page.
+fn place_of(seen: [OnScreen], what: str, high: i64, is_last: bool) -> Option<(i64, i64)> {
+    let is_macs = what.starts_with("mac:")
+    let name = if is_macs { what[4..what.len()].clone() } else { what.replace("^", "\u{1e}").clone() }
+    let number = number_of(name)
+    for one in seen {
+        if one.id != number && one.label != name || one.w <= 0 || one.h <= 0 { continue }
+        let (x, y) = (one.x + one.w / 2, one.y + one.h / 2)
+        if y <= 0 || y >= high || !is_macs && one.id != 0 && !is_last && (y < PAGE_TOP || y > high - PAGE_FOOT) { continue }
+        return .Some((x, y))
+    }
+    .None
+}
+
+/// `src/draw.blood:12`, for the one line that has these words.
+fn place_in(files: [(str, str)], words: str) -> str {
+    for (name, text) in files {
+        let lines = text.lines()
+        for i in 0..lines.len() { if lines[i].contains(words) { return "src/$name:${i + 1}" } }
+    }
+    "no line has $words"
 }
