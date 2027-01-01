@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.5.0)
+
 ### Added
 
 - [ZrowUI](https://github.com/StringNick/zrowui), which draws with its own engine: [an adapter](packages/native-zrowui/README.md) for apps with a frame loop of their own, and a sample page with every component that a page can show. Apps that start with its `run` can't use it yet.
@@ -23,13 +27,21 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Changed
 
-- Blood 0.0.29 is supported, and tested with everything else. It wants `allow_ffi: true` on the library in your app's `deps`, if the library draws with `ui`.
+- Blood 0.0.29 is supported. Veintap is tested on 0.0.25 to 0.0.29, and its downloads and site are built with 0.0.29.
+- With Blood 0.0.29, a library that draws with `ui` needs `allow_ffi: true` in your app's `deps`. Older versions accept it too.
 - The web picker is all in Blood: a second program, `hands.wasm`, uses the page instead of JavaScript. What is left of `veintap.js` only starts it. `veintap` puts `hands.wasm` and `page.js` in your folder with the other files. If you serve the files yourself, copy these two as well.
 - For `ui` apps in a browser, the page's side of the picker is in Blood too: `overlay.js` only starts `overlay.wasm`. If your build copies `overlay.js`, copy `overlay.wasm` and `page.js` with it.
 - What draws charts and icons on the samples' pages is in Blood. Filled charts have no thin seams any more.
 - When picking was started to comment, it goes on after each comment, so that the next one can follow. Escape ends it.
 - On web pages, a drag around a group, such as a row of buttons or the squares of a board, copies each of them and not the container around them. A card with a title and a text stays one element. A small drag inside an element takes that element instead of nothing.
 - What a drag will take is outlined before you let go.
+- On web pages, `getText`, `getSource` and `copyElement` of `window.__VEINTAP__` need Chrome 119, Firefox 121 or Safari 17.4, or newer.
+- In a clone of Veintap, `./scripts/tools.sh try-terminal harbor` starts the terminal sample. It was `examples/terminal/run.sh`.
+
+### Known limits
+
+- Four components of libraries don't build on Blood 0.0.29: `textarea` of bloodcn and of Plasma, and `markdown_editor` and `text_editor` of SerumUI. An app without them does.
+- VeinJs is tested on Blood 0.0.25 and 0.0.26 only. Its versions from 0.15.0 on are made for Blood 0.0.28, and we haven't tried them yet.
 
 ## [0.4.0] - 2026-12-31
 
@@ -250,7 +262,8 @@ The first public version.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.4.0...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.5.0...main
+[0.5.0]: https://github.com/Traves-Theberge/veintap/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Traves-Theberge/veintap/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Traves-Theberge/veintap/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/Traves-Theberge/veintap/compare/v0.2.5...v0.3.0
