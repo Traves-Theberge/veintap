@@ -9,6 +9,7 @@ pub fn changes() -> Vec<Change> {
         Change { file: "tree.blood", after: "    priv epoch: u32 = 0\n", more: "    veintap: u32 = 0\n" }
         Change { file: "build.blood", after: "    priv epoch: u32 = 0\n", more: "    veintap: Trail = Trail { }\n" }
         Change { file: "build.blood", after: "].epoch = ui.epoch\n", more: "    ui.tree.nodes[n.to_u64()].veintap = ui.veintap.here\n" }
+        Change { file: "app.blood", after: "        app.ui.cursor = NIL\n", more: "        app.ui.veintap.start()\n" }
         Change { file: "app.blood", after: "        if parts.checks { app.paint_overflows() }\n", more: "        app.paint_pointed()\n" }
     ]
 }
@@ -42,6 +43,9 @@ pub struct Earlier { priv here: u32, priv within: u32 }
 
 /// A part to outline, with a label at a place of its own.
 pub struct Pointed { rect: Rect, label: str, x: f32, y: f32, high: f32 }
+
+/// Each build starts outside of every call, whatever happened in the one before.
+fn Trail.start(mut t: Trail) { t.here = 0; t.within = 0 }
 
 fn Trail.step(mut t: Trail, site: u32) -> u32 {
     let key = t.within.to_u64() << 32 | site.to_u64()
