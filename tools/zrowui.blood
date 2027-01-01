@@ -15,7 +15,7 @@ fn Bench.prepare_zrowui(mut b: Bench) needs { std.sys.Fs, std.sys.Process } fail
     }
     // Locations are looked up in the file as it was written, so the page has that one.
     let written = std.path.join(b.root, ZROWUI_SAMPLE)
-    for part in ["web", "test"] { write(b.at("$ZROWUI/$part/source.blood"), "namespace veintap.zrowui.$part\nconst PATH: str = \"$ZROWUI_SAMPLE\"\nconst SOURCE: str = \"${as_text(std.sys.Fs.read_text(written)?)}\"\n")? }
+    for part in ["web", "window", "test"] { write(b.at("$ZROWUI/$part/source.blood"), "namespace veintap.zrowui.$part\nconst PATH: str = \"$ZROWUI_SAMPLE\"\nconst SOURCE: str = \"${as_text(std.sys.Fs.read_text(written)?)}\"\n")? }
     b.start()?
     b.blood(["pkg", "fetch"])?
     b.blood(["run", "$ZROWUI/marker", "--", ZROWUI_SAMPLE, written, "$ZROWUI_SAMPLE.new"])?
@@ -28,17 +28,29 @@ fn Bench.boxed_blood(b: Bench, args: [str]) needs { std.sys.Env, std.sys.Fs, std
     step(boxed(b.work, std.path.join(variable("HOME", ""), ".cache/blood"), command)?, b.work)?
 }
 
-fn Bench.zrowui(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+/// What there is to test without running ZrowUI's C code.
+fn Bench.zrowui_check(mut b: Bench) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     b.prepare_zrowui()?
     for what in ["check", "lint"] {
         let command: Vec<str> = [what.clone()]
-        for part in ["mark", "marker", "adapter", "app", "web", "host", "test"] { command.push("$ZROWUI/$part") }
+        for part in ["mark", "marker", "adapter", "app", "web", "window", "host", "test"] { command.push("$ZROWUI/$part") }
         b.blood(command)?
     }
     b.blood(["test", "$ZROWUI/mark"])?
+}
+
+fn Bench.zrowui(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    b.zrowui_check()?
     let command: Vec<str> = ["test", "$ZROWUI/test"]
     for option in options { command.push(option.clone()) }
     b.boxed_blood(command)?
+}
+
+/// Picks in a window of ZrowUI's own, on a screen that nobody sees. Needs what the screen test for Wayland does, and a driver for Vulkan.
+fn Bench.zrowui_window(mut b: Bench) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    b.prepare_zrowui()?
+    b.boxed_blood(["build", "$ZROWUI/window", "--dev", "-o", "window.exe"])?
+    on_wayland(Tried { command: [b.at("window.exe")], title: "Blood bank", from_right: 660, y: 60, wanted: ZROWUI_SAMPLE, has_toolbar: false, box: .Some(b.work.clone()) })?
 }
 
 /// Builds the sample as a page in `out`. VEINTAP_BUILD_FLAGS can replace `--opt z`: `--dev --symbols` builds faster and names functions in a crash.

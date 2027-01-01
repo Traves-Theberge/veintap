@@ -59,7 +59,7 @@ fn screen(root: str, kind: str, folder: str) needs { std.sys.Clock, std.sys.Env,
     let app = std.path.join(apps, "prefs.exe")
     match kind {
         "x11" => on_x11(app)?
-        "wayland" => on_wayland(app)?
+        "wayland" => on_wayland(Tried { command: [app], title: "Prefs", from_right: SWITCH_FROM_RIGHT, y: SWITCH.1, wanted: COPY_HAS })?
         "mac" => on_mac(root, apps)?
         "windows" => on_windows(root, apps)?
         _ => fail Failed { message: "$kind is not x11, wayland, mac or windows" }
@@ -102,8 +102,21 @@ fn on_x11(app: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.
     is_right(s.says(["timeout", "5", "xclip", "-selection", "clipboard", "-o"])?, COPY_HAS)?
 }
 
+/// An app to pick in under Wayland: how it starts, the title of its window, where to click and what that copies.
+struct Tried {
+    command: Vec<str>
+    title: str
+    from_right: i64
+    y: i64
+    wanted: str
+    /// Whether picking shows a toolbar, before the mouse is on anything.
+    has_toolbar: bool = true
+    /// The folder that others' code is kept in, if the app has any.
+    box: Option<str> = .None
+}
+
 /// Under Wayland, on a sway of its own that nobody sees. Needs sway, wtype, wl-clipboard, grim and ImageMagick.
-fn on_wayland(app: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn on_wayland(app: Tried) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let run = temporary()?
     defer { let _ = try remove_if_there(run) }
     let s = Screen { words: ["env", "-u", "DISPLAY", "XDG_RUNTIME_DIR=$run", "WAYLAND_DISPLAY=wayland-1", "SWAYSOCK=$run/sway.sock"], shots: shots_folder("shots-wayland")? }
@@ -127,11 +140,18 @@ fn on_wayland(app: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.
     }
 
     s.does(["wl-copy", NOTHING])?
-    let child = started(s.command([app.clone()]), s.shots)?
+    let command = s.command(app.command)
+    if app.box is .Some(work) {
+        // Of this screen's folder it only needs the socket.
+        command = boxed(work, std.path.join(variable("HOME", ""), ".cache/blood"), [])?
+        for word in ["--bind", "$run/wayland-1", "$run/wayland-1", "--setenv", "XDG_RUNTIME_DIR", run.clone(), "--setenv", "WAYLAND_DISPLAY", "wayland-1"] { command.push(word.clone()) }
+        for word in app.command { command.push(word.clone()) }
+    }
+    let child = started(command, s.shots)?
     defer { (move child).abort() }
     let area = (0i64, 0i64, 0i64)
     for i in 0..=LOOKS {
-        if window_named(s.says(["swaymsg", "-r", "-t", "get_tree"])?, "Prefs") is .Some(found) { area = found; break }
+        if window_named(s.says(["swaymsg", "-r", "-t", "get_tree"])?, app.title) is .Some(found) { area = found; break }
         if i == LOOKS { fail Failed { message: "the app opened no window" } }
         pause(LOOK_MS)
     }
@@ -142,14 +162,16 @@ fn on_wayland(app: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.
         pause(LOOK_MS)
     }
     pause(SECOND_MS)
-    s.does(["swaymsg", "-q", "[title=\"Prefs\"] focus"])?
-    let at = (area.0 + area.2 - SWITCH_FROM_RIGHT, area.1 + SWITCH.1)
+    s.does(["swaymsg", "-q", "[title=\"${app.title}\"] focus"])?
+    let at = (area.0 + area.2 - app.from_right, area.1 + app.y)
     s.does(["swaymsg", "-q", "seat - cursor set ${at.0 - 2} ${at.1}"])?
     pause(SECOND_MS)
     s.does(["grim", "still.png"])?
-    s.does(["wtype", "-M", "ctrl", "-P", "c", "-s", "1600", "-p", "c", "-m", "ctrl"])?
+    // The keyboard is plugged in when this starts, and an app needs a moment to notice.
+    s.does(["wtype", "-s", "1000", "-M", "ctrl", "-P", "c", "-s", "1600", "-p", "c", "-m", "ctrl"])?
     // The picker then shows its toolbar, which a processor can take seconds to draw.
     for i in 0..=LOOKS {
+        if !app.has_toolbar { break }
         s.does(["grim", "picking.png"])?
         if output(s.command(["compare", "-metric", "AE", "still.png", "picking.png", "null:"]), s.shots)?.code == 1 { break }
         if i == LOOKS { fail Failed { message: "picking didn't start" } }
@@ -168,7 +190,7 @@ fn on_wayland(app: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.
         pause(LOOK_MS)
     }
     s.does(["grim", "copied.png"])?
-    is_right(copied, COPY_HAS)?
+    is_right(copied, app.wanted)?
 }
 
 /// The left, top and width of the window with this title in sway's tree.

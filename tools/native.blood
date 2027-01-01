@@ -12,8 +12,8 @@ struct Bench {
     members: Vec<str> = []
 }
 
-fn native(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
-    let b = Bench.new(root, if name == "vein" { "vein-atresnjo" } else { name })?
+fn native(root: str, name: str, options: [str]) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let b = Bench.new(root, if name == "vein" { "vein-atresnjo" } else if name.starts_with("zrowui") { "zrowui" } else { name })?
     match name {
         "hemlock" => b.hemlock(options)?
         "bloodcell" => b.bloodcell(options)?
@@ -21,6 +21,8 @@ fn native(root: str, name: str, options: [str]) needs { std.sys.Env, std.sys.Fs,
         "blood-native" => b.blood_native(options)?
         "vein" => b.vein(options)?
         "zrowui" => b.zrowui(options)?
+        "zrowui-check" => b.zrowui_check()?
+        "zrowui-window" => b.zrowui_window()?
         "hemoui" => b.hemoui(options)?
         "spectrin" => b.spectrin(options)?
         "mayil" => b.mayil(options)?
