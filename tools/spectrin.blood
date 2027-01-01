@@ -54,6 +54,7 @@ fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs,
     edit(b.at("library/gallery/package.blood"), [("(?m)^    entry:.*\\n", ""), (", Dep \\{ name: \"spectrin\\.run\", allow_ffi: true \\}", ", Dep { name: \"veintap.spectrin\" }"), ("(?m)^    ffi:.*\\n", "")])?
     edit(b.at("library/gallery/src/main.blood"), [("(?m)^pub fn main\\(\\)[\\s\\S]*", "")])?
     write(b.at("library/gallery/src/app_at.blood"), "$SPECTRIN_GALLERY\n")?
+    std.sys.Fs.make_dir_all(b.at("$SPECTRIN/window"))?
     write(b.at("$SPECTRIN/window/package.blood"), SPECTRIN_WINDOW)?
     write(b.at("$SPECTRIN/window/main.blood"), program_in(std.sys.Fs.read_text(std.path.join(b.root, "$SPECTRIN/README.md"))?, "veintap.spectrin.window")?)?
     for part in ["adapter", "marker", "app", "window"] { b.members.push("$SPECTRIN/$part") }

@@ -32,11 +32,14 @@ fn in_chrome(root: str, work: str, page: str, checks: str, move trial: Trial = T
     let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
     let version = pinned(settings)?
     let members: Vec<str> = ["chrome", "checks"]
+    let grants = ""
     if trial.server is .Some(server) {
         let _ = sync(std.path.join(root, server), std.path.join(folder, "server"), ["package.lock"])?
         members.push("server")
+        // A grant that no package needs is refused.
+        if std.sys.Fs.read_text(std.path.join(folder, "server/package.blood"))?.contains("name: \"http\"") { grants = grants_of(settings)? }
     }
-    write(std.path.join(folder, "workspace.blood"), workspace_text(members, version, if trial.server is .Some(_) { grants_of(settings)? } else { "" }))?
+    write(std.path.join(folder, "workspace.blood"), workspace_text(members, version, grants))?
     step(["blood", "pkg", "lock"], folder)?
     step(["blood", "build", "checks", "-o", "run-checks"], folder)?
 
