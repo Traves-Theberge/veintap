@@ -1,7 +1,7 @@
 /// Tests of the adapter with the sample, without a window.
 Package {
     name: "veintap.mayil.test"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: []
     deps: [
         Dep { name: "mayil" }

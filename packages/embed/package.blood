@@ -1,7 +1,7 @@
 /// For programs that show an app and want to say where an element is written, with a picker of their own.
 Package {
     name: "veintap.embed"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: []
     deps: [Dep { name: "veintap.index" }]
 }

@@ -1,7 +1,7 @@
 /// Numbers the calls of a Flodd app, in a development copy of its source and of Flodd's.
 Package {
     name: "veintap.flodd.mark"
-    version: "0.5.0"
+    version: "0.6.0"
     caps: []
     deps: [
         Dep { name: "veintap.index" }

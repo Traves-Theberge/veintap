@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.6.0)
+
 ### Added
 
 - [Serum](https://github.com/VM451/serum), by VM451, in the browser: `veintap dev` marks each node of the app and sets up Serum's web host. [How to use it](packages/native-serum/README.md).
@@ -300,7 +304,8 @@ The first public version.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.5.0...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.6.0...main
+[0.6.0]: https://github.com/Traves-Theberge/veintap/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Traves-Theberge/veintap/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Traves-Theberge/veintap/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/Traves-Theberge/veintap/compare/v0.3.0...v0.3.1
