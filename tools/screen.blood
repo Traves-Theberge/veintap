@@ -167,7 +167,8 @@ fn on_wayland(app: Tried) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sy
     s.does(["swaymsg", "-q", "seat - cursor set ${at.0 - 2} ${at.1}"])?
     pause(SECOND_MS)
     s.does(["grim", "still.png"])?
-    s.does(["wtype", "-M", "ctrl", "-P", "c", "-s", "1600", "-p", "c", "-m", "ctrl"])?
+    // The keyboard is plugged in when this starts, and an app needs a moment to notice.
+    s.does(["wtype", "-s", "1000", "-M", "ctrl", "-P", "c", "-s", "1600", "-p", "c", "-m", "ctrl"])?
     // The picker then shows its toolbar, which a processor can take seconds to draw.
     for i in 0..=LOOKS {
         if !app.has_toolbar { break }
