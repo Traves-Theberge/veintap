@@ -3,7 +3,7 @@
 /// It lies outside `packages/`, so that the workspace doesn't need batatui.
 Package {
     name: "veintap.batatui"
-    version: "0.5.0"
+    version: "0.6.0"
     ffi: Ffi {}
     deps: [
         Dep { name: "batatui", source: .Git { url: "https://github.com/orhun/batatui.git", rev: "95bb3ad728ccc5aeb2da0637367935da30db513e" }, caps: [], allow_ffi: true }
