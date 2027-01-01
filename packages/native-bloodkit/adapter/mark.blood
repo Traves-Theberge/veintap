@@ -1,0 +1,205 @@
+/// Numbers the calls of a BloodKit app, in a development copy of its source.
+namespace veintap.bloodkit
+
+pub struct File { pub name: str, pub text: str }
+
+/// What an app's functions draw in. A call is marked when it is a method of one of these or is given one.
+const SCOPES: [str; 30] = [
+    "App", "Destination", "Page", "Form", "Section", "ButtonRow", "Collection", "Row", "GridItem", "AdaptiveItem", "CanvasScope", "UiStackScope", "PageHeader", "PathBar"
+    "StatusBar", "Sheet", "Cover", "Accessory", "NowPlaying", "NowMenu", "Menu", "MenuBarScope", "SettingsWindowScope", "Chat", "ChatStep", "ChatPictures", "ChatQueued"
+    "ChatPrompt", "ChatComposer", "ChatChoices"
+]
+/// The methods that show something, of any of them.
+pub const DRAWS: [str; 198] = [
+    "destination", "page", "sheet", "cover", "accessory", "settings_window", "settings_panes", "sidebar_footer", "banner", "banner_ex", "banner_progress"
+    "hero_image", "hero_image_fit", "search", "search_changed", "tabs", "tabs_changed", "toolbar_button", "toolbar_button_disabled", "toolbar_menu", "collection"
+    "virtual_list", "form", "empty_state", "no_results", "empty_state_plain", "grid", "grid_with_selection", "canvas", "cards", "cards_with_selection", "chat"
+    "header", "outline", "outline_with_selection", "path_bar", "status_bar", "status_bar_ex", "adaptive_collection", "scope_bar", "scope_bar_ex", "scope_bar_changed"
+    "scope_bar_ex_changed", "scope_bar_multi", "scope_bar_multi_changed", "stack", "list", "detail", "pushed_page", "pages", "subtitle", "section", "section_ex"
+    "plain", "plain_ex", "disclosure", "disclosure_ex", "progress", "progress_ex", "progress_ring", "text", "value", "error", "paragraph", "loading", "photo_row"
+    "link_row", "switch", "picker", "segmented", "date_picker", "date_picker_calendar", "time_picker", "color_picker", "stepper", "slider", "switch_changed"
+    "picker_changed", "segmented_changed", "stepper_changed", "slider_changed", "slider_edit", "text_field_changed", "text_area_changed", "text_area_ex_changed"
+    "picker_value_changed", "field_error", "text_field", "text_field_escapes", "text_field_submit", "text_field_secure", "text_area", "text_area_ex", "text_area_submit"
+    "button", "destructive_button", "prominent_button", "prominent_button_tinted", "button_row", "image", "image_ex", "image_fit", "image_tex", "image_button"
+    "bar_chart", "bar_chart_ex", "markdown", "markdown_ex", "markdown_links", "code", "code_ex", "diff", "diff_ex", "chips", "chips_ex", "chips_changed"
+    "icon", "button_ex", "column", "column_right", "with_selection", "rows", "inline_button", "rect", "line", "circle", "mono_text", "text_right", "text_center"
+    "text_fit", "menu_button", "symbol", "tap_region", "drag_region", "drag_region_ex", "confirm", "confirm_title", "confirm_destructive", "cancel", "now_playing"
+    "title", "artwork", "artwork_tex", "primary_button", "secondary_button", "back_button", "forward_button", "times", "menu", "play_button", "notice", "volume"
+    "route_button", "more_menu", "position", "primary", "crumb", "current", "action", "zoom", "zoom_changed", "pane", "user", "assistant", "message", "aside"
+    "note", "divider", "working", "step", "thumbnails", "picture", "status", "status_action", "queued", "prompt", "composer", "completion", "find", "attachment"
+    "attachment_picture", "stop", "alternate", "choice", "choice_ex", "answer", "secret", "dismiss", "edit", "remove", "send_now", "item", "hstack", "vstack"
+    "card", "split_row", "metric", "badge"
+]
+
+const NONE: u64 = veintap.index.NONE
+
+pub fn dialect() -> veintap.native.Dialect {
+    veintap.native.Dialect { views: ["bloodkit.$name" for name in SCOPES], plain: [name.clone() for name in DRAWS], ignored: [], takes_view_late: true }
+}
+
+/// The token that starts at this byte, or the one after it.
+fn token_at(t: veintap.native.Tokens, byte: u64) -> u64 {
+    let low: u64 = 0
+    let high = t.all.len()
+    while low < high {
+        let middle = (low + high) / 2
+        if t.all[middle].lo < byte { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+/// Whether the brace at `open` starts a block with parameters.
+fn takes(t: veintap.native.Tokens, open: u64) -> bool {
+    if t.mark(open) != '{' || t.pairs[open] == NONE { return false }
+    let at = open + 1
+    while at < t.pairs[open] && (!t.word(at).is_empty() || t.mark(at) == ',') { at += 1 }
+    t.mark(at) == veintap.index.FAT_ARROW
+}
+
+/// The last token of the call that starts at `from` and whose arguments, or block when it has none, end at `end`.
+fn last_of(t: veintap.native.Tokens, from: u64, end: u64) -> u64 {
+    if t.mark(end) == '{' { return t.pairs[end] }
+    // The braces after what is matched on hold its arms.
+    let is_matched = from > 0 && t.word(from - 1) == "match"
+    if !is_matched && takes(t, end + 1) { t.pairs[end + 1] } else { end }
+}
+
+/// What the app's own functions need, by name.
+struct Known {
+    /// Parameters that are functions, such as the `body` of a component, and functions that need a service. They get no number.
+    unmarked: Vec<str> = []
+    functions: Vec<str> = []
+    /// Those that fail by themselves, and those that fail when their block does.
+    failing: Vec<str> = []
+    passing_on: Vec<str> = []
+}
+
+fn Known.read(mut known: Known, t: veintap.native.Tokens) {
+    for i in 0..t.all.len() {
+        if t.mark(i) == ':' && i > 0 && !t.word(i - 1).is_empty() && t.opens(i + 1, '(') && t.mark(t.pairs[i + 1] + 1) == veintap.index.ARROW { known.unmarked.push(t.word(i - 1).to_owned()) }
+        if t.word(i) != "fn" { continue }
+        let at = i + 1
+        let name = last_name(t.spelled(at, t.path_end(at)))
+        while at < t.all.len() && t.mark(at) != '(' { at += 1 }
+        if !t.opens(at, '(') { continue }
+        known.functions.push(name.clone())
+        at = t.pairs[at] + 1
+        while at < t.all.len() && t.mark(at) != '{' && t.word(at) != "fn" {
+            if t.word(at) == "needs" { known.unmarked.push(name.clone()) }
+            if t.word(at) == "fails" { if t.mark(at + 1) == '{' { known.failing.push(name.clone()) } else { known.passing_on.push(name.clone()) } }
+            // `needs { A } fails { B } {`
+            at = if (t.word(at) == "needs" || t.word(at) == "fails") && t.opens(at + 1, '{') { t.pairs[at + 1] + 1 } else { at + 1 }
+        }
+    }
+}
+
+/// Whether every bracket has its partner. Half-typed source doesn't compile, so there is nothing to mark.
+fn is_whole(t: veintap.native.Tokens) -> bool {
+    for i in 0..t.all.len() {
+        let mark = t.mark(i)
+        if (mark == '(' || mark == '[' || mark == '{' || mark == ')' || mark == ']' || mark == '}') && t.pairs[i] >= t.all.len() { return false }
+    }
+    true
+}
+
+/// The names of the files that `mark` leaves as they are, because a bracket or a text in them isn't closed.
+pub fn unread(files: [File]) -> Vec<str> { [file.name.clone() for file in files if !is_whole(veintap.native.Tokens.of(file.text))] }
+
+/// Whether the arguments from `from` to `end` can end the function around the call. A `try` around it would stop that. A block with
+/// parameters among them is a function already.
+fn escapes(t: veintap.native.Tokens, from: u64, end: u64) -> bool {
+    let at = from
+    while at < end {
+        if takes(t, at) { at = t.pairs[at] + 1; continue }
+        if veintap.native.has(["return", "break", "continue", "fail"], t.word(at)) { return true }
+        if t.mark(at) == '?' {
+            // `a ?? b` stays where it is.
+            if t.mark(at + 1) != '?' || t.all[at + 1].lo != t.all[at].hi { return true }
+            at += 1
+        }
+        at += 1
+    }
+    false
+}
+
+/// What goes around a call, and whether it needs a `?` in there. Nothing when it can't be marked.
+fn wrapping(t: veintap.native.Tokens, known: Known, name: str, is_component: bool, start: u64, last: u64) -> Option<(str, str, bool)> {
+    let care = t.care(start, last)
+    let is_failing = is_component && (veintap.native.has(known.failing, name) || veintap.native.has(known.passing_on, name))
+    match care {
+        .None => return .Some(("", "", false))
+        // This `?` is taken along, also when it is for an `Option`.
+        .Asked => return .Some(("", "", true))
+        // What is replaced may be an `Option`. When the function is from another package, there is no telling.
+        .Replaced => if !is_failing { return if is_component && !veintap.native.has(known.functions, name) { .None } else { .Some(("", "", false)) } }
+        .Tried | .Caught => {}
+    }
+    if escapes(t, start, last) { return .None }
+    let around = care.around()
+    .Some((around.0, around.1, true))
+}
+
+/// Reads the app's files into `source` and returns them with each call that draws in a block that notes its number.
+/// It is a plain block and no function, so what is in it can move values and leave the function around it. No line moves.
+pub fn mark(mut source: veintap.native.Source, files: [File]) -> Vec<str> {
+    let known = Known {}
+    for file in files { known.read(veintap.native.Tokens.of(file.text)) }
+    let out: Vec<str> = []
+    for file in files {
+        let from = source.index.sites.len()
+        source.scan(file.name, file.text, dialect())
+        out.push(marked(source, from, file.text, known))
+    }
+    out
+}
+
+/// What `mark` read, without the marked files.
+pub fn read(files: [(str, str)]) -> veintap.native.Source {
+    let source = veintap.native.Source {}
+    for file in files { source.scan(file.0, file.1, dialect()) }
+    source
+}
+
+fn marked(source: veintap.native.Source, from: u64, text: str, known: Known) -> str {
+    let t = veintap.native.Tokens.of(text)
+    if !is_whole(t) { return text.clone() }
+    let edits: Vec<veintap.native.Edit> = []
+    for i in from..source.index.sites.len() {
+        let is_component = source.index.sites[i].component
+        let name = last_name(source.index.sites[i].call)
+        if is_component && veintap.native.has(known.unmarked, name) { continue }
+        let start = token_at(t, source.calls_at[i])
+        let end = token_at(t, source.args_end[i])
+        let view = source.views[i].clone()
+        let last = last_of(t, start, end)
+        let .Some(around) = wrapping(t, known, name, is_component, start, last) else { continue }
+        let (before, after, is_asked) = around
+        let has_own = is_asked && before.is_empty()
+        let ask = if is_asked && !has_own { "?" } else { "" }
+        let end_at = t.all[if has_own { last + 1 } else { last }].hi
+        edits.push(veintap.native.Edit { at: t.all[start].lo, text: "${before}veintap.bloodkit.same({ let veintap_at = veintap.bloodkit.Scope.spot($view); let veintap_out = " })
+        edits.push(veintap.native.Edit { at: end_at, text: "$ask; veintap.bloodkit.Scope.note(mut $view, veintap_at, $i); veintap_out })$after" })
+    }
+    veintap.native.edited(text, mut edits)
+}
+
+const DRAW_CALL: str = "draw(mut d, mut w, mut a) }"
+const PROVIDED: str = "bloodkit.BkDbHost"
+
+/// What BloodKit's `gen-entry.sh` wrote, changed so that each `draw` also goes through Veintap. It brings the files as they were, to look
+/// up lines in. `.None` when the text isn't from that script.
+pub fn entry_with(text: str, files: [File]) -> Option<str> {
+    if !text.contains(DRAW_CALL) || !text.contains(PROVIDED) { return .None }
+    let fence = "########"
+    for file in files { while file.text.contains("\"$fence") { fence.push("#") } }
+    let all = ""
+    for file in files { all.push("    (\"${file.name}\", r$fence\"${file.text}\"$fence)\n") }
+    let called = text.replace(DRAW_CALL, "draw(mut d, mut w, mut a); veintap.bloodkit.mac.drawn(mut a, VEINTAP_FILES) }").replace(PROVIDED, "$PROVIDED, veintap.bloodkit.mac.ObjC")
+    .Some("$called\nconst VEINTAP_FILES: [(str, str); ${files.len()}] = [\n$all]\n")
+}
+
+/// `button` of `s.button`.
+fn last_name(call: str) -> str {
+    let at = call.rfind(".") ?? return call.clone()
+    call[at + 1..call.len()].clone()
+}

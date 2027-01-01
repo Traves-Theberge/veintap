@@ -1,0 +1,11 @@
+/// Writes the development copy of a BloodKit app, in which every call that draws knows its number.
+Package {
+    name: "veintap.bloodkit.marker"
+    version: "0.5.0"
+    entry: "veintap.bloodkit.marker.main"
+    caps: [.Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "veintap.native", caps: [] }
+        Dep { name: "veintap.bloodkit", caps: [] }
+    ]
+}

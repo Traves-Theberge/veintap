@@ -1,0 +1,126 @@
+/// The other ways to call the parts of BloodKit, such as those that tell the app of a change.
+namespace veintap.bloodkit.app
+
+fn more(mut data: Data, mut win: Win, mut app: bloodkit.App<Msg>) {
+    app.destination("forms", "Forms", "pencil") { d =>
+        d.form { f =>
+            f.section("Changes") { s => changes(mut data, mut s) }
+            f.section("Kinds") { s => kinds(mut data, mut s) }
+            f.plain_ex("Loose", "Under the loose part") { s => s.text("No box") }
+            f.disclosure_ex("fold", "Folded", "Under the fold", mut data.is_open) { s => s.text("In the fold") }
+        }
+    }
+    app.destination("bars", "Bars", "menubar.rectangle") { d =>
+        d.toolbar_button_disabled("frozen", "Frozen", "snowflake", .Plain, true, .Press("frozen"))
+        d.tabs_changed("faces", ["sun.max", "moon"], ["Day", "Night"], win.tab) { _ => .Press("faces") }
+        d.search_changed(win.search, "Search seeds") { _ => .Press("seeds") }
+        d.banner_ex("storm", .Warning, "Storm", "Close the roof.", "Close", .Some(.Press("close")), .Some(.Press("later")))
+        d.scope_bar_ex("size", ["Small", "Large"], ["leaf", "tree"], [2, 3], mut data.scope)
+        d.hero_image("", 120.0, "tree")
+        d.status_bar("Two seeds")
+        d.form { f => f.section("Seeds") { s => s.text("Under the bars") } }
+    }
+    app.destination("bars_two", "Bars Two", "menubar.rectangle") { d =>
+        d.banner_progress("moving", "Moving pots", 0.4)
+        d.scope_bar_changed("wet", ["Wet", "Dry"], data.scope) { _ => .Press("wet") }
+        d.status_bar_ex("Soil") { s => s.zoom_changed("near", "Nearness", data.zoom, 0.5, 2.0) { to => .Zoom(to) } }
+        d.outline_with_selection("tree", 2, mut win.picked) { r => r.id("branch_${r.index}"); r.title("Branch ${r.index}") }
+    }
+    app.destination("bars_three", "Bars Three", "menubar.rectangle") { d =>
+        d.scope_bar_ex_changed("tall", ["Low", "High"], ["leaf", "tree"], [1, 4], data.scope) { _ => .Press("tall") }
+        d.grid_with_selection("jars", 2, 120.0, mut win.picked) { g => g.id("jar_${g.index}"); g.title("Jar ${g.index}") }
+    }
+    app.destination("bars_four", "Bars Four", "menubar.rectangle") { d =>
+        d.scope_bar_multi("herbs", ["Mint", "Sage"], [1, 2], mut data.mask)
+        d.cards_with_selection("notes", 2, 200.0, 120.0, mut win.picked) { g => g.id("note_${g.index}"); g.title("Note ${g.index}") }
+    }
+    app.destination("bars_five", "Bars Five", "menubar.rectangle") { d =>
+        d.scope_bar_multi_changed("roots", ["Long", "Short"], [1, 2], data.mask) { _ => .Press("roots") }
+        d.virtual_list("drawers", 2) { r => r.id("drawer_${r.index}"); r.title("Drawer ${r.index}") }
+    }
+    app.destination("nested", "Nested", "square.stack") { d =>
+        d.pushed_page("inside", "Inside") { p => p.form { f => f.section("Drawer") { s => s.text("Inside a page") } } }
+    }
+    app.destination("board", "Board", "square") { d =>
+        d.form { f => f.section("Board") { s => s.canvas("drawn", 160.0, "") { cv => board(mut cv) }; s.stack("piled", "Piled") { st => st.vstack { st => st.hstack { st => st.text("Side") } } } } }
+    }
+    app.destination("talk_two", "Ask Two", "bubble") { d => d.chat("second") { c => second(mut data, mut c) } }
+    if win.has_player {
+        app.cover("songs") { c => c.on_dismiss(.Player(false)); c.now_playing { n => player(mut n) } }
+    }
+}
+
+fn changes(mut data: Data, mut s: bloodkit.Section<Msg>) {
+    s.switch_changed("lit", "Lit", data.is_on) { on => .Flag(on) }
+    s.stepper_changed("rows", "Rows", data.every, 1.0, 60.0, 1.0) { to => .Move(to) }
+    s.slider_changed("heat", "Heat", data.loud, 0.0, 1.0) { to => .Zoom(to) }
+    s.slider_edit("damp", "Damp", data.loud, 0.0, 1.0) { to, _ => .Zoom(to) }
+    s.picker_changed("bed", "Bed", data.room, ["One", "Two", "Three"]) { _ => .Press("bed") }
+    s.segmented_changed("side", "Side", data.light, ["North", "South", "East"]) { _ => .Press("side") }
+    s.text_field_changed("owner", "Owner", data.name, "Who") { text => .Type(text.clone()) }
+    s.text_area_changed("diary", "Diary", data.notes, 60.0) { text => .Type(text.clone()) }
+    s.chips_changed("marks", "Marks", ["Red", "Blue"], data.mask) { _ => .Press("marks") }
+}
+
+fn kinds(mut data: Data, mut s: bloodkit.Section<Msg>) {
+    s.date_picker_calendar("moved", "Moved", mut data.day)
+    s.text_field_escapes("nick", "Nickname", mut data.name, "Any")
+    s.text_field_submit("seek", "Seek", mut data.name, "What", .Press("seek"))
+    s.text_area_ex("letter", "Letter", mut data.notes, 60.0, bloodkit.TextAreaOptions.new())
+    s.text_area_submit("reply", "Reply", mut data.notes, 60.0, bloodkit.TextAreaOptions.new(), .Press("reply"))
+    s.progress_ex("filled", "Full", 0.5, .Green)
+    s.prominent_button_tinted("plant", "Plant", "leaf", .Green, .Press("plant"))
+    s.button_row { b => b.button_ex("trim", "Trim", "scissors", false, .Plain, "Trim it", false, .Press("trim")) }
+    s.image_ex("front", "", 60.0, 8.0, false, "photo", "Front")
+    s.bar_chart_ex("sunny", ["May", "June"], [4.0, 6.0], "h", .Orange, 90.0)
+    s.chips_ex("pots", "Pots", ["Clay", "Tin"], ["circle", "square"], [1, 2], mut data.mask)
+    s.banner_ex("bugs", .Error, "Bugs", "On the mint.", "Look", .Some(.Press("look")), .None)
+    s.banner_progress("drying", "Drying", 0.3)
+    s.markdown_ex("lore", "Mint **spreads**.", bloodkit.MarkdownOptions.new())
+    s.markdown_links("links", "See [mint](mint).", bloodkit.MarkdownOptions.new()) { to => .Press(to.clone()) }
+    s.code_ex("timer", "sh", "sleep 60", bloodkit.CodeOptions.new())
+    s.diff_ex("edit", PATCH, bloodkit.DiffOptions.new(), mut data.is_open)
+}
+
+fn board(mut cv: bloodkit.CanvasScope<Msg>) {
+    cv.line(10.0, 10.0, 90.0, 10.0, 2.0, .Green)
+    cv.mono_text("A1", 10.0, 20.0, 13.0, 400, .Default)
+    cv.text_center("Middle", 200.0, 20.0, 13.0, 400, .Default)
+    cv.text_right("Edge", 380.0, 20.0, 13.0, 400, .Default)
+    cv.text_fit("Fits in", 10.0, 60.0, 80.0, 13.0, 400, .Default)
+    cv.menu_button("tools", bloodkit.Rect.new(150.0, 60.0, 80.0, 30.0), "Tools") { m => m.option("Rake", false, .Press("rake")) }
+    cv.drag_region_ex("drag", 250.0, 60.0, 80.0, 30.0, "Drag here", bloodkit.CanvasDragOptions.new()) { drag => .Move(drag.x.to_f64()) }
+}
+
+fn second(mut data: Data, mut c: bloodkit.Chat<Msg>) {
+    c.find(mut data.find, mut data.is_finding)
+    c.message("said", .Assistant, "Sow in May.", bloodkit.ChatMessageOptions.new())
+    c.aside("apart", "Only if it is warm.")
+    c.step("steps", "Read the almanac", bloodkit.ChatStepOptions.new()) { st =>
+        let _ = st.expanded(mut data.is_open)
+        st.code_ex("ran", "sh", "almanac may", bloodkit.CodeOptions.new())
+    }
+    c.status("wifi", "Connected")
+    c.prompt("how", "How deep?") { q =>
+        q.choice_ex("deep", "Deep", "Ten centimetres", .Plain, .Press("deep"))
+        q.answer("other", mut data.asked, "Another depth", .Press("other"))
+        q.dismiss("Not now", .Press("no"))
+    }
+    c.composer("pen", .Press("send")) { b =>
+        b.text(mut data.asked, "Ask again")
+        b.menu("plus", "plus", "Add") { m => m.option("Picture", false, .Press("picture")) }
+        b.attachment_picture("snap", "snap.png", "", .Press("drop"))
+    }
+    c.completion("names") { l => l.item("aloe", "Aloe", "A plant", "leaf", .Press("aloe")) }
+}
+
+fn player(mut n: bloodkit.NowPlaying<Msg>) {
+    n.title("Rain Sounds")
+    n.subtitle("On the glass")
+    n.artwork("", "cloud.rain")
+    n.play_button(false, .Press("play"))
+    n.back_button("backward.fill", "Song Before", .Press("before"))
+    n.forward_button("forward.fill", "Song After", .Press("after"))
+    n.button("like", "heart", "Like", false, .Press("like"))
+    n.menu("speed", "speedometer", "", "Speed", false) { m => m.option("Fast", "", false, .Press("fast")) }
+}

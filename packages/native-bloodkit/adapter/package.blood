@@ -1,0 +1,11 @@
+/// Veintap for BloodKit.
+Package {
+    name: "veintap.bloodkit"
+    version: "0.5.0"
+    caps: []
+    deps: [
+        Dep { name: "veintap.index" }
+        Dep { name: "veintap.native" }
+        Dep { name: "bloodkit", allow_ffi: true }
+    ]
+}

@@ -1,0 +1,172 @@
+/// Finds where each part is on the screen. BloodKit tells VoiceOver of everything that it shows: where it is, its words and the
+/// number of its id. A part is known by its number, or else by its words and what stands before and after it.
+namespace veintap.bloodkit
+
+/// Something on the screen, as VoiceOver hears of it.
+pub struct Seen {
+    pub id: u32 = 0
+    pub rect: veintap.native.Rect
+    pub label: str = ""
+    /// Shown by AppKit, such as what is in the toolbar.
+    pub is_native: bool = false
+}
+
+/// A window of the app.
+@derive(Copy, Eq)
+pub enum Pane { Main, Sheet, Settings }
+
+const NOWHERE: veintap.native.Rect = veintap.native.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+
+fn around(a: veintap.native.Rect, b: veintap.native.Rect) -> veintap.native.Rect {
+    if a.w <= 0.0 || a.h <= 0.0 { return b }
+    if b.w <= 0.0 || b.h <= 0.0 { return a }
+    let x = std.num.min(a.x, b.x)
+    let y = std.num.min(a.y, b.y)
+    veintap.native.Rect { x, y, w: std.num.max(a.right(), b.right()) - x, h: std.num.max(a.bottom(), b.bottom()) - y }
+}
+
+fn is_somewhere(r: veintap.native.Rect) -> bool { r.w > 0.0 && r.h > 0.0 }
+
+fn pane_of(parts: [Part], at: u64) -> Pane {
+    let root = at
+    while parts[root].parent is .Some(outer) { root = outer }
+    match parts[root].tag { "settings" => .Settings, "sheet" => .Sheet, _ => .Main }
+}
+
+fn named(part: Part, text: str) -> bool { for each in part.texts { if each == text { return true } }; false }
+
+/// The frame of one window. Parts that aren't found have no size, so nothing can point at them.
+pub fn frame(parts: [Part], seen: [Seen], window: veintap.native.Rect, pane: Pane) -> veintap.native.Shot {
+    let here: Vec<bool> = [pane_of(parts, i) == pane for i in 0..parts.len()]
+    let own: Vec<veintap.native.Rect> = [NOWHERE for _ in parts]
+    // Which part each thing that is seen belongs to.
+    let owner: Vec<u64> = [NONE for _ in seen]
+    let numbers: Map<u32, u64> = Map.new()
+    let natives: Map<u32, u64> = Map.new()
+    for i in 0..parts.len() { if here[i] { for number in parts[i].ids { if number == 0 { continue }; if parts[i].is_native { natives.insert(number, i) } else { numbers.insert(number, i) } } } }
+    for k in 0..seen.len() { let plain = numbers.get(seen[k].id) ?? NONE; let native = natives.get(seen[k].id) ?? NONE; let i = if plain == NONE || seen[k].is_native && native != NONE { native } else { plain }; if i == NONE { continue }; owner[k] = i; own[i] = around(own[i], seen[k].rect) }
+    // What AppKit shows in the place of something with a number and the same words is that.
+    for k in 0..seen.len() {
+        if owner[k] != NONE || !seen[k].is_native { continue }
+        let (x, y) = (seen[k].rect.x + seen[k].rect.w / 2.0, seen[k].rect.y + seen[k].rect.h / 2.0)
+        let best = NONE
+        for j in 0..seen.len() {
+            let r = seen[j].rect
+            if seen[j].is_native || seen[j].id == 0 || owner[j] == NONE || !r.contains(x, y) || seen[j].label != seen[k].label { continue }
+            if best == NONE || r.w * r.h < seen[best].rect.w * seen[best].rect.h { best = j }
+        }
+        if best != NONE { owner[k] = owner[best]; own[owner[best]] = around(own[owner[best]], seen[k].rect) }
+    }
+    let is_by_words: Vec<bool> = [false for _ in seen]
+    let is_numbered: Vec<bool> = [is_somewhere(r) for r in own]
+    for k in 0..seen.len() {
+        if owner[k] != NONE || seen[k].label.trim().is_empty() { continue }
+        let text = seen[k].label.trim().clone()
+        let found: Vec<u64> = [i for i in 0..parts.len() if here[i] && named(parts[i], text)]
+        if found.is_empty() { continue }
+        if found.len() > 1 {
+            let same: Vec<u64> = [j for j in 0..seen.len() if seen[j].label.trim() == text && (owner[j] == NONE || is_by_words[j])]
+            // One that has its number on the screen may have no words there.
+            if same.len() != found.len() {
+                let rest: Vec<u64> = [i for i in found if !is_numbered[i]]
+                if same.len() == rest.len() { found = rest }
+            }
+            if same.len() == found.len() { for n in 0..same.len() { if same[n] == k { owner[k] = found[n] } } } else {
+                let (low, high) = between(owner, k, parts.len())
+                let near: Vec<u64> = [i for i in found if (low == NONE || i >= low) && i <= high]
+                if near.len() == 1 { owner[k] = near[0] }
+            }
+        } else { owner[k] = found[0] }
+        if owner[k] != NONE { is_by_words[k] = true; own[owner[k]] = around(own[owner[k]], seen[k].rect) }
+    }
+    // What has no name and stands between two things of one part is that part's, such as the value of a stepper.
+    for k in 0..seen.len() {
+        if owner[k] != NONE || seen[k].is_native { continue }
+        let (low, high) = between(owner, k, parts.len())
+        if low == high { owner[k] = low; own[low] = around(own[low], seen[k].rect) }
+    }
+    for i in 0..parts.len() { if here[i] && parts[i].canvas is .Some(size) { place_canvas(mut own, parts, i, size) } }
+    let filled = filled_up(own, parts)
+    for i in 0..parts.len() { if here[i] && parts[i].is_silent && !is_somewhere(own[i]) { own[i] = gap(own, filled, parts, i) } }
+    let whole = filled_up(own, parts)
+    let out = veintap.native.Shot { window }
+    for i in 0..parts.len() {
+        out.items.push(veintap.native.Item {
+            id: i + 1,
+            parent: parts[i].parent,
+            rect: whole[i],
+            is_painted: is_somewhere(own[i]),
+            is_control: parts[i].is_control,
+            is_hidden: !here[i],
+            tag: parts[i].tag.clone(),
+            label: if parts[i].texts.is_empty() { "" } else { first_line(parts[i].texts[0]) },
+            sites: if parts[i].site is .Some(site) { [site] } else { [] },
+        })
+    }
+    out
+}
+
+fn first_line(text: str) -> str { text[0..text.find("\n") ?? text.len()].clone() }
+
+/// The parts that are known right before and after what is seen at `k`.
+fn between(owner: [u64], k: u64, count: u64) -> (u64, u64) {
+    let low = NONE
+    let high = count
+    let j = k
+    while j > 0 { j -= 1; if owner[j] != NONE { low = owner[j]; break } }
+    for j in k + 1..owner.len() { if owner[j] != NONE { high = owner[j]; break } }
+    (low, high)
+}
+
+/// The places with those of the parts within.
+fn filled_up(own: [veintap.native.Rect], parts: [Part]) -> Vec<veintap.native.Rect> {
+    let out: Vec<veintap.native.Rect> = [r for r in own]
+    let i = parts.len()
+    while i > 0 { i -= 1; if parts[i].parent is .Some(outer) { out[outer] = around(out[outer], out[i]) } }
+    out
+}
+
+fn is_in(parts: [Part], at: u64, outer: u64) -> bool {
+    let next = parts[at].parent
+    while next is .Some(i) { if i == outer { return true }; next = parts[i].parent }
+    false
+}
+
+/// BloodKit tells of a canvas only if it has a description. Otherwise a text or a region in it tells where it begins.
+fn place_canvas(mut own: Vec<veintap.native.Rect>, parts: [Part], at: u64, size: veintap.native.Rect) {
+    let start: Option<(f32, f32)> = .None
+    if is_somewhere(own[at]) { start = .Some((own[at].x, own[at].y)) }
+    for is_region in [true, false] {
+        for i in at + 1..parts.len() {
+            if start is .Some(_) || !is_in(parts, i, at) { continue }
+            let .Some(drawn) = parts[i].drawn else { continue }
+            if (parts[i].ids.is_empty()) == is_region || !is_somewhere(own[i]) { continue }
+            start = .Some((own[i].x - drawn.x, own[i].y - drawn.y))
+        }
+    }
+    let .Some((x, y)) = start else { return }
+    own[at] = veintap.native.Rect { x, y, w: size.w, h: size.h }
+    for i in at + 1..parts.len() {
+        if !is_in(parts, i, at) || is_somewhere(own[i]) { continue }
+        if parts[i].drawn is .Some(drawn) { own[i] = veintap.native.Rect { x: x + drawn.x, y: y + drawn.y, w: drawn.w, h: drawn.h } }
+    }
+}
+
+const BARS: [str; 7] = ["toolbar", "tabs", "search", "path_bar", "banner", "scope_bar", "status_bar"]
+
+fn has_room_under(tag: str) -> bool { tag == "path_bar" || tag == "banner" || tag == "scope_bar" }
+
+/// A picture without a description fills the space between what is above and below it in its section.
+fn gap(own: [veintap.native.Rect], whole: [veintap.native.Rect], parts: [Part], at: u64) -> veintap.native.Rect {
+    let above = if parts[at].parent is .Some(outer) { own[outer] } else { NOWHERE }
+    let below = NOWHERE
+    for i in 0..parts.len() {
+        if i == at || parts[i].parent != parts[at].parent { continue }
+        if !is_somewhere(whole[i]) { if parts[i].is_silent { return NOWHERE }; continue }
+        // The bars of a page are read last, as they lie over it.
+        if i > at && veintap.native.has(BARS, parts[i].tag) { if whole[i].bottom() > above.bottom() && has_room_under(parts[i].tag) { above = whole[i] } } else if i < at { above = whole[i] } else if !is_somewhere(below) { below = whole[i] }
+    }
+    if !is_somewhere(above) || !is_somewhere(below) || below.y <= above.bottom() { return NOWHERE }
+    let x = std.num.min(above.x, below.x)
+    veintap.native.Rect { x, y: above.bottom(), w: std.num.max(above.right(), below.right()) - x, h: below.y - above.bottom() }
+}

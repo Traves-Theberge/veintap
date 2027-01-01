@@ -6,7 +6,7 @@ Package {
     caps: [.Clock, .Env, .Fs, .Process, .Stdio]
     ffi: Ffi {
         symbols: [
-            "CGWindowListCopyWindowInfo", "CGRectMakeWithDictionaryRepresentation", "CGEventSourceCreate", "CGEventCreateMouseEvent", "CGEventCreateKeyboardEvent"
+            "CGWindowListCopyWindowInfo", "CGRectMakeWithDictionaryRepresentation", "CGEventSourceCreate", "CGEventCreateMouseEvent", "CGEventCreateKeyboardEvent", "CGEventCreateScrollWheelEvent2"
             "CGEventSetFlags", "CGEventSetIntegerValueField", "CGEventPost", "CFArrayGetCount", "CFArrayGetValueAtIndex", "CFDictionaryGetValue"
             "CFStringCreateWithCString", "CFStringGetCString", "CFNumberGetValue", "CFRelease"
         ]
