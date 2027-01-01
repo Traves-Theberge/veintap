@@ -146,7 +146,7 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
         defer { let _ = try output(["pkill", "-x", GREENHOUSE], ".") }
         pause(OPENING_MS)
         let name = "${group[0].page}-${group[0].over}"
-        let m = Mac { program: program.clone(), shots: shots.clone() }
+        let m = Mac { program: program.clone(), shots: shots.clone(), app: app.clone() }
         let went: Option<()> = try m.go_to(group[0].page, group[0].over, lines)
         if went is .None {
             absent.push("$name: the page doesn't open")
@@ -188,7 +188,7 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
     step(["open", "-n", "--env", "VEINTAP_LIST=1", app.clone()], shots)?
     defer { let _ = try output(["pkill", "-x", GREENHOUSE], ".") }
     pause(OPENING_MS)
-    let m = Mac { program: program.clone(), shots: shots.clone() }
+    let m = Mac { program: program.clone(), shots: shots.clone(), app: app.clone() }
     let (high, seen, _) = m.settled("Species", "controls")?
     let at = place_of(seen, "Species", "controls", high, true) ?? fail Failed { message: "no row to pick with the keys" }
     copy_nothing()?
@@ -204,6 +204,7 @@ fn bloodkit_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, s
 /// How often to look whether the app has answered, and for how long.
 const ANSWER_MS: i64 = 50
 const MOST_ANSWERS: u64 = 200
+const ASK_EVERY: u64 = 40
 /// How many frames to wait for one in which nothing moves.
 const MOST_FRAMES: u64 = 20
 
@@ -259,7 +260,7 @@ Package {
 """
 
 /// The app on a real screen, with the program that is its hands.
-struct Mac { program: str, shots: str }
+struct Mac { program: str, shots: str, app: str }
 
 /// What is in the front window: its height, the things in it, and the list as it came.
 fn Mac.list(m: Mac) -> (i64, Vec<OnScreen>, str) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
@@ -293,8 +294,23 @@ fn heard(start: str) -> str needs { std.sys.Clock, std.sys.Process } fails { std
     ""
 }
 
+/// Waits until the app is in front, since keys go to whatever is. When an app ends, the Mac may put Finder before the next one. That leaves a picture.
+fn Mac.to_front(m: Mac) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    for i in 0..MOST_ANSWERS {
+        let front = output(["lsappinfo", "front"], ".")?.text.trim().clone()
+        if output(["lsappinfo", "info", "-only", "name", front], ".")?.text.contains("\"$GREENHOUSE\"") { return }
+        if i % ASK_EVERY == 0 {
+            step(["screencapture", "-x", "behind.png"], m.shots)?
+            step(["open", m.app.clone()], m.shots)?
+        }
+        pause(ANSWER_MS)
+    }
+    fail Failed { message: "the app doesn't come to the front" }
+}
+
 /// Turns picking on or off with the mouse at a point. When it goes on, the app copies the list of the frame that the picker has read.
 fn Mac.press(m: Mac, at: (i64, i64)) -> str needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    m.to_front()?
     copy_nothing()?
     step([m.program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "press"], m.shots)?
     heard("window\t")?
