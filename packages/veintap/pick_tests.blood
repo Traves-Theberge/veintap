@@ -159,3 +159,20 @@ test "a container without a size is where what it holds is" {
     assert veintap.visible_rect(w, (d.find(root.child("empty")) ?? 0u32).to_u64()) is .None
     assert veintap.visible_rect(w, (d.find(root.child("closed")) ?? 0u32).to_u64()) is .None
 }
+
+fn corner_of(w: ui.Scene<Msg>, id: ui.Id) -> f32 {
+    for node in 0..w.slab.v.decl.id.len() { if w.slab.v.decl.id[node] == id { return veintap.visible_corners(w, node).tl } }
+    -1.0
+}
+
+test "the outline of what only holds a round part is as round as that part" {
+    let w = scene({ _s, mut v =>
+        let round = v.style(ui.Style { bg: .Some(ui.Color.srgb(200, 0, 0, 1.0)), radius: 12.0 })
+        v.col("root", box(200.0, 200.0)) { mut v =>
+            v.stack("holder", box(60.0, 30.0)) { mut v => v.rect("face", ui.Box { style: round, ..box(60.0, 30.0) }) }
+            v.stack("wider", box(80.0, 30.0)) { mut v => v.rect("part", ui.Box { style: round, ..box(60.0, 30.0) }) }
+        }
+    })
+    assert corner_of(w, ui.key("root").child("holder")) == 12.0
+    assert corner_of(w, ui.key("root").child("wider")) == 0.0
+}

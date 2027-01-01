@@ -29,14 +29,14 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
 
 fn buttons(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             bloodlineui.action(mut v, "default", "Default", t, bloodlineui.Action { kind: .Primary }, .Click)
             bloodlineui.action(mut v, "secondary", "Secondary", t, bloodlineui.Action {}, .Click)
             outline_button(look, mut v)
             bloodlineui.action(mut v, "ghost", "Ghost", t, bloodlineui.Action { kind: .Ghost }, .Click)
             bloodlineui.action(mut v, "danger", "Danger", t, bloodlineui.Action { kind: .Danger }, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", THREES) { mut v =>
             ui.kit.icon_button(mut v, "settings", "Settings", "gearshape", .Md, .Secondary, .Dark, .Click)
             icon_text_button("New project", look, mut v)
             bloodlineui.action(mut v, "off", "Disabled", t, bloodlineui.Action { disabled: true }, .Click)
@@ -116,7 +116,7 @@ fn table(m: Model, t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
 
 fn openers(t: bloodlineui.Theme, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             bloodlineui.action(mut v, "dialog", "Open dialog", t, bloodlineui.Action {}, .Open { layer: .Dialog })
             bloodlineui.action(mut v, "menu", "Open menu", t, bloodlineui.Action {}, .Open { layer: .Menu })
             bloodlineui.action(mut v, "tip", "Show tip", t, bloodlineui.Action {}, .Open { layer: .Tip })

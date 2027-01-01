@@ -41,7 +41,8 @@ const REMOVE: u64 = 2000
 fn draw(m: Model, mut v: ui.View<vein_ui_engine.Message>) {
     if m.ticks == 0 { start(mut v, .Action { action: TICK }) }
     let shown = vein_ui_engine.Shown {}
-    shown.set(tree(m))
+    // A phone has no room for the whole table, nor for four openers on a line.
+    shown.set(tree(m, v.vp().w < 480.0))
     shown.draw(mut v)
 }
 
@@ -96,8 +97,9 @@ fn faint() -> ui.Color { ui.Color.srgb(190, 160, 158, 1.0) }
 fn accent() -> ui.Color { ui.Color.srgb(225, 29, 46, 1.0) }
 fn panel() -> ui.Color { ui.Color.srgb(44, 12, 16, 1.0) }
 
-fn tree(m: Model) -> Vec<vein_ui_engine.Node> {
-    let roots: Vec<vein_ui_engine.Node> = [vein_ui_engine.Node { key: "page", kind: .Scroll, layout: ui.Box { w: .Fill, h: .Fill, gap: 28.0, pad: ui.Insets { left: 24.0, top: 24.0, right: 24.0, bottom: 90.0 } }, paint: vein_ui_engine.NodePaint { bg: .Some(ui.Color.srgb(13, 3, 4, 1.0)) }, container_name: .Some("page"), children: [
+fn tree(m: Model, is_narrow: bool) -> Vec<vein_ui_engine.Node> {
+    let side: f32 = if is_narrow { 16.0 } else { 24.0 }
+    let roots: Vec<vein_ui_engine.Node> = [vein_ui_engine.Node { key: "page", kind: .Scroll, layout: ui.Box { w: .Fill, h: .Fill, gap: 28.0, pad: ui.Insets { left: side, top: 24.0, right: side, bottom: 90.0 } }, paint: vein_ui_engine.NodePaint { bg: .Some(ui.Color.srgb(13, 3, 4, 1.0)) }, container_name: .Some("page"), children: [
         section("Buttons", buttons(m))
         section("Badges", [line("badges", [badge("default", "Default badge"), badge("danger", "Overdue"), badge("live", "Live")])])
         section("Live data", live(m))
@@ -105,8 +107,8 @@ fn tree(m: Model) -> Vec<vein_ui_engine.Node> {
         section("Loading", loading(m))
         section("Form", form(m))
         section("Tabs", tabs(m))
-        section("Table", [table()])
-        section("Overlays", [line("openers", [
+        section("Table", [table(is_narrow)])
+        section("Overlays", [opener_line(is_narrow, [
             button("dialog", "Open dialog", 110.0, OPEN_DIALOG), button("menu", "Open menu", 110.0, OPEN_MENU)
             button("tip", "Show tip", 100.0, OPEN_TIP), button("toast", "Show toast", 100.0, OPEN_TOAST)
         ])])
@@ -132,6 +134,13 @@ fn line(key: str, move children: Vec<vein_ui_engine.Node>) -> vein_ui_engine.Nod
     vein_ui_engine.Node { key: key.clone(), kind: .Row, layout: ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center }, children: move children }
 }
 
+fn opener_line(is_narrow: bool, move children: Vec<vein_ui_engine.Node>) -> vein_ui_engine.Node {
+    if !is_narrow { return line("openers", move children) }
+    vein_ui_engine.Node { key: "openers", kind: .Grid { plan: ui.GridPlan {
+        columns: [ui.GridColumn.fr(1.0), ui.GridColumn.fr(1.0)], cells: [ui.GridCell { row: ix / 2, col: ix % 2 } for ix in 0..children.len()]
+    } }, layout: ui.Box { w: .Fill, h: .Hug, gap: 10.0 }, children: move children }
+}
+
 fn button(key: str, label: str, width: f32, action: u64) -> vein_ui_engine.Node {
     vein_ui_engine.Node { key: key.clone(), kind: .Button { label: label.clone(), action }, layout: ui.Box.fixed(width, 32.0), paint: vein_ui_engine.NodePaint { bg: .Some(panel()), color: .Some(ink()), radius: 7.0 } }
 }
@@ -142,7 +151,7 @@ fn words(key: str, text: str, width: f32, color: ui.Color) -> vein_ui_engine.Nod
 
 fn badge(key: str, text: str) -> vein_ui_engine.Node {
     // A text has no background, so it stands in a box that has one.
-    vein_ui_engine.Node { key: key.clone(), kind: .Column, layout: ui.Box { w: .Fixed(110.0), h: .Hug, pad: ui.Insets { left: 6.0, top: 2.0, right: 6.0, bottom: 2.0 } }, paint: vein_ui_engine.NodePaint { bg: .Some(accent()), radius: 6.0 }, children: [
+    vein_ui_engine.Node { key: key.clone(), kind: .Column, layout: ui.Box { w: .Fixed(100.0), h: .Hug, pad: ui.Insets { left: 6.0, top: 2.0, right: 6.0, bottom: 2.0 } }, paint: vein_ui_engine.NodePaint { bg: .Some(accent()), radius: 6.0 }, children: [
         vein_ui_engine.Node { key: "text", kind: .Text { label: text.clone() }, layout: ui.Box { w: .Fill, h: .Fixed(18.0) }, paint: vein_ui_engine.NodePaint { color: .Some(ink()) }, typography: .Some(vein_ui_engine.NodeTypography { size_pt: .Some(12.0), align: .Center }) }
     ] }
 }
@@ -162,7 +171,7 @@ fn live(m: Model) -> Vec<vein_ui_engine.Node> {
 }
 
 fn counter(key: str, label: str, value: str) -> vein_ui_engine.Node {
-    vein_ui_engine.Node { key: key.clone(), kind: .Column, layout: ui.Box { w: .Fill, h: .Hug, gap: 4.0, pad: ui.Insets.all(12.0) }, paint: vein_ui_engine.NodePaint { bg: .Some(panel()), radius: 8.0 }, children: [words("label", label, 90.0, faint()), words("value", value, 90.0, ink())] }
+    vein_ui_engine.Node { key: key.clone(), kind: .Column, layout: ui.Box { w: .Fill, h: .Hug, gap: 4.0, pad: ui.Insets.all(12.0) }, paint: vein_ui_engine.NodePaint { bg: .Some(panel()), radius: 8.0 }, children: [words("label", label, 80.0, faint()), words("value", value, 80.0, ink())] }
 }
 
 fn player(m: Model) -> vein_ui_engine.Node {
@@ -216,18 +225,19 @@ fn tabs(m: Model) -> Vec<vein_ui_engine.Node> {
     ]
 }
 
-fn table() -> vein_ui_engine.Node {
+fn table(is_narrow: bool) -> vein_ui_engine.Node {
     vein_ui_engine.Node { key: "table", kind: .Column, layout: ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.all(8.0) }, paint: vein_ui_engine.NodePaint { bg: .Some(panel()), radius: 8.0 }, children: [
-        invoice("INV-0042", "Acme Corp", "Paid", "$$1,250.00")
-        invoice("INV-0043", "Monsters Inc", "Pending", "$$864.00")
-        invoice("INV-0044", "Stark Industries", "Paid", "$$3,120.00")
-        invoice("INV-0045", "Wayne Enterprises", "Overdue", "$$540.00")
+        invoice("INV-0042", "Acme Corp", "Paid", "$$1,250.00", is_narrow)
+        invoice("INV-0043", "Monsters Inc", "Pending", "$$864.00", is_narrow)
+        invoice("INV-0044", "Stark Ltd", "Paid", "$$3,120.00", is_narrow)
+        invoice("INV-0045", "Wayne Ltd", "Overdue", "$$540.00", is_narrow)
     ] }
 }
 
-fn invoice(number: str, customer: str, status: str, amount: str) -> vein_ui_engine.Node {
+fn invoice(number: str, customer: str, status: str, amount: str, is_narrow: bool) -> vein_ui_engine.Node {
+    let widths: [f32; 4] = if is_narrow { [74.0, 96.0, 66.0, 80.0] } else { [90.0, 150.0, 90.0, 90.0] }
     vein_ui_engine.Node { key: number.clone(), kind: .Row, layout: ui.Box { w: .Fill, h: .Fixed(32.0), align: .Center }, children: [
-        words("number", number, 90.0, faint()), words("customer", customer, 150.0, ink()), words("status", status, 90.0, faint()), words("amount", amount, 90.0, ink())
+        words("number", number, widths[0], faint()), words("customer", customer, widths[1], ink()), words("status", status, widths[2], faint()), words("amount", amount, widths[3], ink())
     ] }
 }
 
@@ -235,7 +245,7 @@ fn tasks(m: Model) -> Vec<vein_ui_engine.Node> {
     let rows: Vec<vein_ui_engine.Node> = []
     for task in m.tasks {
         rows.push(vein_ui_engine.Node { key: "task${task.id}", kind: .Row, layout: ui.Box { w: .Fill, h: .Fixed(36.0), gap: 8.0, align: .Center }, children: [
-            words("name", task.name, 180.0, ink())
+            words("name", task.name, 150.0, ink())
             button("up", "Move up", 80.0, UP + task.id)
             button("remove", "Remove", 80.0, REMOVE + task.id)
         ] })
@@ -245,7 +255,7 @@ fn tasks(m: Model) -> Vec<vein_ui_engine.Node> {
 }
 
 fn card(key: str, title: str, move body: vein_ui_engine.Node) -> vein_ui_engine.Node {
-    vein_ui_engine.Node { key: key.clone(), kind: .Column, layout: ui.Box { w: .Fill, h: .Hug, gap: 8.0, pad: ui.Insets.all(12.0) }, paint: vein_ui_engine.NodePaint { bg: .Some(panel()), radius: 8.0 }, children: [words("title", title, 200.0, faint()), move body] }
+    vein_ui_engine.Node { key: key.clone(), kind: .Column, layout: ui.Box { w: .Fill, h: .Hug, gap: 8.0, pad: ui.Insets.all(12.0) }, paint: vein_ui_engine.NodePaint { bg: .Some(panel()), radius: 8.0 }, children: [words("title", title, 80.0, faint()), move body] }
 }
 
 fn nesting() -> Vec<vein_ui_engine.Node> {
@@ -261,8 +271,8 @@ fn cards() -> vein_ui_engine.Node {
     vein_ui_engine.Node { key: "cards", kind: .Grid { plan: ui.GridPlan {
         columns: [ui.GridColumn.fr(1.0), ui.GridColumn.fr(2.0)], cells: [ui.GridCell { row: 0, col: 0 }, ui.GridCell { row: 0, col: 1 }]
     } }, layout: ui.Box { w: .Fill, h: .Hug, gap: 10.0 }, children: [
-        card("one", "One part", words("note", "A third of the width", 160.0, ink()))
-        card("two", "Two parts", words("note", "The rest of it", 160.0, ink()))
+        card("one", "One part", words("note", "A third", 80.0, ink()))
+        card("two", "Two parts", words("note", "The rest of it", 100.0, ink()))
     ] }
 }
 

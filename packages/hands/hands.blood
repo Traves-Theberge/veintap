@@ -5,7 +5,7 @@ namespace veintap.hands
 enum Msg {
     // The picker.
     Arrived, Wheel, Press, PressEnd, Move, PointerCancel, KeyDown, KeyUp, WindowBlur, WindowFocus, Visibility, PageCopy, FrameLoad, Scroll, View
-    Frame, Next, Probed, Fill, Tried, Late, Content, Opened, Unopened, Heard, Loaded, Mounted, Failed, OuterReady, Api(Asked)
+    Frame, Next, Probed, Fill, Tried, Late, Content, Opened, Unopened, Heard, Loaded, Mounted, Failed, OuterReady, Dialogs, Api(Asked)
     // A scripted demo.
     Demo(Play)
     // The guard.
@@ -123,6 +123,7 @@ fn on_picker(mut p: Picker, mut calls: veintap.page.Callbacks<Msg>, msg: Msg, ar
         .View => p.on_view()?
         .Frame => p.on_frame()?
         .Next => p.on_next()?
+        .Dialogs => p.on_dialogs(first)?
         .Probed => p.on_probed(first)?
         .Fill => p.on_fill(first)?
         .Tried => p.on_tried(first)?
