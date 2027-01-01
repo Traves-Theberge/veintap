@@ -10,8 +10,8 @@ Package {
         Dep { name: "veintap.index" }
         Dep { name: "veintap.overlay", allow_ffi: true }
         Dep { name: "vein_ui_engine", allow_ffi: true }
-        Dep { name: "ui", source: .Blood, allow_ffi: true }
+        Dep { name: "ui", allow_ffi: true }
         Dep { name: "ui.authority" }
-        Dep { name: "ui.web", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.web", allow_ffi: true }
     ]
 }

@@ -12,6 +12,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Changed
 
+- `veintap`, `veintap.cli`, `veintap.index` and `veintap.term` have a README of their own.
 - The samples fit a phone: their columns, tables and labels follow the width of the window. The pages of HemoUI and ZrowUI do too.
 - Flodd's sample has a page with a button for each of its dialogs, sheets, drawers and menus.
 - bloodcn's sample has a field for notes again, built from another part of bloodcn with the Blood versions that refuse its own.
