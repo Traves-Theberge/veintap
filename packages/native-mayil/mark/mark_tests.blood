@@ -1,0 +1,92 @@
+namespace veintap.mayil.mark
+
+const APP: str = """
+namespace shop
+
+struct Screen { canvas: mayil.Canvas, count: u32 }
+
+pub fn frame(s: State) -> mayil.Canvas fails { mayil.Error } {
+    let c = mayil.Canvas.new(390u32, 844u32, mayil.BLACK)?
+    let inner = mayil.draw_m3_card(mut c, s.ctx, CARD, "Cart (3)", "", .Filled).deeper_glass()
+    row_of(mut c, inner, "Apples")?
+    parts.note(inner, mut c)
+    c.draw_text(
+        1, 2, "later", 1u32, mayil.WHITE,
+    )
+    c
+}
+
+fn row_of(mut c: mayil.Canvas, ctx: mayil.MayilContext, name: str) fails { mayil.Error } {
+    match ctx.platform { .Material => mayil.draw_m3_chip(mut c, ctx, ROW, name, true), .Cupertino => mayil.draw_ai_glyph(mut c, ctx, 1.0f32, 2.0f32, 9.0f32, .Done) }
+    let avg = c.sample_region_avg(ROW)
+}
+
+fn shown(mut s: Screen) {
+    s.canvas.fill_rect(ROW, mayil.WHITE)
+    mayil.Canvas.fill_rect(mut s.canvas, ROW, mayil.WHITE)
+    let _ = row_of(mut s.canvas, CTX, "a") ?? ()
+    let _ = try row_of(mut s.canvas, CTX, "b")
+    row_of(mut s.canvas, CTX, "c") catch { _ => return }
+    let other = frame(START)
+    other.fill_rect(ROW, mayil.WHITE)
+    s.brush.fill_rect(ROW, mayil.WHITE)
+    s.count.store(mut s.count)
+}
+"""
+
+const PARTS: str = """
+namespace shop.parts
+
+pub fn note(ctx: mayil.MayilContext, mut c: mayil.Canvas) { mayil.draw_adaptive_button(mut c, ctx, NOTE, "Note", true) }
+"""
+
+fn marked(mut source: veintap.native.Source) -> Vec<str> { mark(mut source, [File { name: "src/shop.blood", text: APP }, File { name: "src/parts.blood", text: PARTS }]) }
+
+fn line_of(text: str, words: str) -> str {
+    for line in text.lines() { if line.contains(words) { return line.trim().clone() } }
+    ""
+}
+
+test "numbers each call that draws, and moves no line" {
+    let source = veintap.native.Source {}
+    let out = marked(mut source)
+    let calls = ""
+    for site in source.index.sites { calls.push("${site.file}:${site.line}:${site.col} ${site.call} ${site.component}\n") }
+    std.test.assert_eq("the calls are\n$calls", calls, """
+src/shop.blood:7:17 mayil.draw_m3_card true
+src/shop.blood:8:5 row_of true
+src/shop.blood:9:5 parts.note true
+src/shop.blood:10:5 c.draw_text false
+src/shop.blood:17:39 mayil.draw_m3_chip true
+src/shop.blood:17:102 mayil.draw_ai_glyph true
+src/shop.blood:22:5 s.canvas.fill_rect false
+src/shop.blood:23:5 mayil.Canvas.fill_rect false
+src/shop.blood:26:5 row_of true
+src/shop.blood:28:5 other.fill_rect false
+src/parts.blood:3:61 mayil.draw_adaptive_button true
+
+""")
+    assert out[0].lines().len() == APP.lines().len()
+    assert line_of(out[0], "Cart (3)") == "let inner = { veintap.mayil.begin(mut c, 0u32); let veintap_drawn = mayil.draw_m3_card(mut c, s.ctx, CARD, \"Cart (3)\", \"\", .Filled).deeper_glass(); veintap.mayil.end(mut c, 0u32); veintap_drawn }"
+    assert line_of(out[0], "\"Apples\"") == "{ veintap.mayil.begin(mut c, 1u32); let veintap_drawn = row_of(mut c, inner, \"Apples\")?; veintap.mayil.end(mut c, 1u32); veintap_drawn }"
+    assert line_of(out[0], "veintap.mayil.draw_text") == "veintap.mayil.draw_text(3u32, mut c,"
+    assert line_of(out[0], "CTX, \"c\"").contains("catch { _ => return }; veintap.mayil.end(mut s.canvas, 8u32)")
+    assert line_of(out[0], "mayil.fill_rect(6u32") == "veintap.mayil.fill_rect(6u32, mut s.canvas, ROW, mayil.WHITE)"
+    assert line_of(out[0], "mayil.fill_rect(7u32") == "veintap.mayil.fill_rect(7u32, mut s.canvas, ROW, mayil.WHITE)"
+}
+
+test "leaves what can't be put in a block, and what is no canvas" {
+    let source = veintap.native.Source {}
+    let out = marked(mut source)
+    for line in ["let _ = row_of(mut s.canvas, CTX, \"a\") ?? ()", "let _ = try row_of(mut s.canvas, CTX, \"b\")", "s.brush.fill_rect(ROW, mayil.WHITE)", "s.count.store(mut s.count)", "let avg = c.sample_region_avg(ROW)"] {
+        assert line_of(out[0], line) == line
+    }
+}
+
+test "knows the words of a call and its function" {
+    let source = veintap.native.Source {}
+    let _ = marked(mut source)
+    assert source.index.sites[0].texts == ["Cart (3)"]
+    assert source.index.sites[0].owner == "shop.frame"
+    assert source.index.sites[10].owner == "shop.parts.note"
+}

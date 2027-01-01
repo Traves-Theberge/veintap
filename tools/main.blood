@@ -19,7 +19,7 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools terminal NAME [WHAT]     tests a picker for apps in a terminal
        tools try-terminal NAME        builds a terminal sample and runs it: harbor, tui, eddatui or batatui
        tools blood PROJECT site       builds the project's site into dist/site
-       tools sites NAME               builds sites and picks in them in Chrome: guide follows docs/guide.md, and blood_clot, oxy_webview and veinjs are libraries
+       tools sites NAME               builds sites and picks in them in Chrome: guide follows docs/guide.md, and blood_clot, oxy_webview, veinjs and mayil are libraries
        tools ui [apps|page|chrome]    the same for apps made with `ui`, for a page of theirs, and picks in that page
        tools page                     tests packages/page in Chrome
        tools check-box                tries to get out of the sandbox that others' C code runs in

@@ -1,0 +1,115 @@
+/// What a marked copy of an app calls. It notes in the canvas's list which call draws what.
+namespace veintap.mayil
+
+/// What the roles of our notes start with. The label of a note is the call's number.
+const NOTE: str = "veintap "
+const BEGIN: str = "veintap begin"
+const END: str = "veintap end"
+/// One call that drew one thing, at the note's place. Its state is what it says.
+const DRAWN: str = "veintap drawn"
+/// The same, but only an edge, as wide as the note's depth.
+const EDGED: str = "veintap edged"
+const NOWHERE: mayil.Rect = mayil.Rect { x: 0, y: 0, w: 0u32, h: 0u32 }
+/// A letter's height at scale 1.
+const LETTER_PX: u32 = 7
+
+pub fn begin(mut c: mayil.Canvas, site: u32) { c.record_semantic(BEGIN, "$site", "", NOWHERE, 0u32) }
+pub fn end(mut c: mayil.Canvas, site: u32) { c.record_semantic(END, "$site", "", NOWHERE, 0u32) }
+
+fn drawn(mut c: mayil.Canvas, site: u32, text: str, place: mayil.Rect) { c.record_semantic(DRAWN, "$site", text, place, 0u32) }
+fn edged(mut c: mayil.Canvas, site: u32, place: mayil.Rect, width: f32) { c.record_semantic(EDGED, "$site", "", place, std.num.max(width, 0.0f32).ceil().to_u32()) }
+
+/// The place, or none when nothing of it shows.
+fn shown(place: mayil.Rect, color: mayil.Rgba) -> mayil.Rect { if color.a == 0u8 { NOWHERE } else { place } }
+
+fn round(cx: f32, cy: f32, radius: f32) -> mayil.Rect {
+    if radius <= 0.0f32 { return NOWHERE }
+    let size = (radius * 2.0f32).ceil().to_u32()
+    mayil.Rect { x: (cx - radius).floor().to_i32(), y: (cy - radius).floor().to_i32(), w: size, h: size }
+}
+
+pub fn blend_pixel(site: u32, mut c: mayil.Canvas, x: i32, y: i32, src: mayil.Rgba) {
+    drawn(mut c, site, "", shown(mayil.Rect { x, y, w: 1u32, h: 1u32 }, src))
+    c.blend_pixel(x, y, src)
+}
+
+pub fn fill_rect(site: u32, mut c: mayil.Canvas, rect: mayil.Rect, fill: mayil.Rgba) {
+    drawn(mut c, site, "", shown(rect, fill))
+    c.fill_rect(rect, fill)
+}
+
+pub fn fill_gradient_v(site: u32, mut c: mayil.Canvas, rect: mayil.Rect, top: mayil.Rgba, bottom: mayil.Rgba) {
+    drawn(mut c, site, "", if top.a == 0u8 { shown(rect, bottom) } else { rect })
+    c.fill_gradient_v(rect, top, bottom)
+}
+
+pub fn fill_rounded_rect(site: u32, mut c: mayil.Canvas, rect: mayil.Rect, radius: f32, squircle: bool, fill: mayil.Rgba) {
+    drawn(mut c, site, "", shown(rect, fill))
+    c.fill_rounded_rect(rect, radius, squircle, fill)
+}
+
+pub fn stroke_rounded_rect(site: u32, mut c: mayil.Canvas, rect: mayil.Rect, radius: f32, squircle: bool, stroke_w: f32, stroke: mayil.Rgba) {
+    edged(mut c, site, if stroke_w > 0.0f32 { shown(rect, stroke) } else { NOWHERE }, stroke_w)
+    c.stroke_rounded_rect(rect, radius, squircle, stroke_w, stroke)
+}
+
+pub fn fill_circle(site: u32, mut c: mayil.Canvas, cx: f32, cy: f32, radius: f32, fill: mayil.Rgba) {
+    drawn(mut c, site, "", shown(round(cx, cy, radius), fill))
+    c.fill_circle(cx, cy, radius, fill)
+}
+
+pub fn stroke_ring(site: u32, mut c: mayil.Canvas, cx: f32, cy: f32, radius: f32, thickness: f32, progress: f32, track: mayil.Rgba, fill: mayil.Rgba) {
+    edged(mut c, site, if radius > 0.0f32 && thickness > 0.0f32 { round(cx, cy, radius + thickness * 0.5f32) } else { NOWHERE }, thickness)
+    c.stroke_ring(cx, cy, radius, thickness, progress, track, fill)
+}
+
+pub fn blit_rgba(site: u32, mut c: mayil.Canvas, dst_x: i32, dst_y: i32, src_w: u32, src_h: u32, src: [u8]) {
+    drawn(mut c, site, "", mayil.Rect { x: dst_x, y: dst_y, w: src_w, h: src_h })
+    c.blit_rgba(dst_x, dst_y, src_w, src_h, src)
+}
+
+fn lettered(x: i32, y: i32, text: str, scale: u32, fill: mayil.Rgba) -> mayil.Rect { shown(mayil.Rect { x, y, w: mayil.measure_text(text, scale), h: LETTER_PX * scale }, fill) }
+
+pub fn draw_text(site: u32, mut c: mayil.Canvas, x: i32, y: i32, text: str, scale: u32, fill: mayil.Rgba) {
+    drawn(mut c, site, text, lettered(x, y, text, scale, fill))
+    c.draw_text(x, y, text, scale, fill)
+}
+
+pub fn draw_unicode_text(site: u32, mut c: mayil.Canvas, x: i32, y: i32, text: str, scale: u32, fill: mayil.Rgba) {
+    drawn(mut c, site, text, lettered(x, y, text, scale, fill))
+    mayil.draw_unicode_text(mut c, x, y, text, scale, fill)
+}
+
+pub fn draw_glass_surface(site: u32, mut c: mayil.Canvas, ctx: mayil.MayilContext, rect: mayil.Rect, radius: f32, squircle: bool, spec: mayil.GlassSpec, fallback_solid: mayil.Rgba) {
+    drawn(mut c, site, "", rect)
+    mayil.draw_glass_surface(mut c, ctx, rect, radius, squircle, spec, fallback_solid)
+}
+
+pub fn draw_ai_glyph(site: u32, mut c: mayil.Canvas, ctx: mayil.MayilContext, cx: f32, cy: f32, size: f32, state: mayil.AiState) {
+    drawn(mut c, site, state.label(), round(cx, cy, size * 0.5f32))
+    mayil.draw_ai_glyph(mut c, ctx, cx, cy, size, state)
+}
+
+pub fn blit_media_fit(site: u32, mut c: mayil.Canvas, dst: mayil.Rect, frame: mayil.MediaFrame) {
+    drawn(mut c, site, "", fitted(dst, frame))
+    mayil.blit_media_fit(mut c, dst, frame)
+}
+
+/// Where a picture lies that keeps its shape in the middle of `within`.
+fn fitted(within: mayil.Rect, frame: mayil.MediaFrame) -> mayil.Rect {
+    if frame.width == 0u32 || frame.height == 0u32 { return NOWHERE }
+    let scale = std.num.min(within.w.to_f64() / frame.width.to_f64(), within.h.to_f64() / frame.height.to_f64())
+    let w = std.num.max((frame.width.to_f64() * scale).round().to_u32(), 1u32)
+    let h = std.num.max((frame.height.to_f64() * scale).round().to_u32(), 1u32)
+    if within.w == 0u32 || within.h == 0u32 { NOWHERE } else { mayil.Rect { x: within.x + (within.w.to_i32() - w.to_i32()) / 2, y: within.y + (within.h.to_i32() - h.to_i32()) / 2, w, h } }
+}
+
+/// The canvas is the call's own, so all that is on it is, too.
+pub fn render_figma_json(site: u32, json_text: str, ctx: mayil.MayilContext) -> mayil.Canvas fails { mayil.Error } {
+    let c = mayil.render_figma_json(json_text, ctx)?
+    let nodes = std.mem.replace<Vec<mayil.SemanticNode>>(mut c.semantics, [])
+    begin(mut c, site)
+    c.semantics.append_move(move nodes)
+    end(mut c, site)
+    c
+}

@@ -1,0 +1,195 @@
+namespace veintap.mayil.test
+
+struct Shown {
+    app: veintap.mayil.sample.State = veintap.mayil.sample.State {}
+    veintap: veintap.mayil.Veintap = veintap.mayil.Veintap.of([veintap.mayil.mark.File { name: PATH, text: SOURCE }])
+}
+
+/// A frame as a host would show it.
+fn show(mut s: Shown) -> mayil.Canvas fails { mayil.Error } {
+    let c = veintap.mayil.sample.frame(s.app)?
+    s.veintap.draw(mut c)
+    c
+}
+
+/// Presses there as a host would, first for Veintap and then for the app.
+fn click(mut s: Shown, x: f32, y: f32) fails { mayil.Error } {
+    let _ = s.veintap.hear(.Move { x, y })
+    if !s.veintap.hear(.Down { x, y }) { veintap.mayil.sample.press(mut s.app, x.to_i32(), y.to_i32()) }
+    let _ = s.veintap.hear(.Up)
+    let _ = show(mut s)?
+}
+
+/// The front item with this label.
+fn item_of(s: Shown, label: str) -> u64 needs { std.test.Asserts } {
+    let found: Option<u64> = .None
+    for i in 0..s.veintap.shot.items.len() { if s.veintap.shot.items[i].label == label && s.veintap.shot.items[i].is_painted { found = .Some(i) } }
+    std.test.assert_eq("$label shows", found is .Some(_), true)
+    found ?? 0
+}
+
+fn click_on(mut s: Shown, label: str) needs { std.test.Asserts } fails { mayil.Error } {
+    let r = s.veintap.shot.items[item_of(s, label)].rect
+    click(mut s, r.x + r.w / 2.0, r.y + r.h / 2.0)?
+}
+
+fn line_of(words: str) -> str {
+    let lines = SOURCE.lines()
+    for i in 0..lines.len() { if lines[i].contains(words) { return "$PATH:${i + 1}:" } }
+    "no line has $words"
+}
+
+/// All that draws. Each is somewhere in the sample.
+const COMPONENTS: [str; 41] = [
+    "blend_pixel", "blit_media_fit", "blit_rgba", "draw_adaptive_button", "draw_adaptive_card", "draw_adaptive_nav_bar", "draw_adaptive_slider", "draw_adaptive_switch", "draw_adaptive_text_field"
+    "draw_ai_glyph", "draw_ai_indicator", "draw_cupertino_alert", "draw_cupertino_button", "draw_cupertino_card", "draw_cupertino_nav_bar", "draw_cupertino_segmented", "draw_cupertino_slider"
+    "draw_cupertino_switch", "draw_cupertino_tab_bar", "draw_cupertino_text_field", "draw_dynamic_island", "draw_glass_surface", "draw_m3_button", "draw_m3_card", "draw_m3_chip", "draw_m3_dialog"
+    "draw_m3_fab", "draw_m3_nav_bar", "draw_m3_progress_circular", "draw_m3_progress_linear", "draw_m3_slider", "draw_m3_switch", "draw_m3_text_field", "draw_text", "draw_unicode_text", "fill_circle"
+    "fill_gradient_v", "fill_rect", "fill_rounded_rect", "stroke_ring", "stroke_rounded_rect"
+]
+const VIEWS: [(veintap.mayil.sample.Screen, veintap.mayil.sample.Over); 8] = [
+    (.Material, .Nothing), (.Material, .Dialog), (.Cupertino, .Nothing), (.Cupertino, .Alert), (.Shared, .Nothing), (.Shared, .Island), (.Paint, .Nothing), (.Figma, .Nothing)
+]
+
+test "every part can be picked, on each screen and over it" {
+    let picked: Set<str> = Set.new()
+    let seen: u64 = 0
+    let covered: u64 = 0
+    for (screen, over) in VIEWS {
+        let s = Shown {}
+        s.app.screen = screen
+        s.app.over = over
+        let _ = show(mut s)?
+        let survey = s.veintap.shot.survey(s.veintap.picker.source, { x, y => s.veintap.under(x, y) })
+        std.test.assert_eq("$screen: missed ${std.text.join(survey.missed, ", ")}", survey.missed.len(), 0)
+        if over is .Nothing { std.test.assert_eq("$screen: covered ${std.text.join(survey.covered, ", ")}", survey.covered.len(), 0) }
+        std.test.assert_eq("$screen: with a place", survey.known, survey.picked)
+        seen += survey.seen
+        covered += survey.covered.len()
+        for item in s.veintap.shot.items { if item.is_painted { let _ = picked.insert(item.tag.clone()) } }
+    }
+    let absent: Vec<str> = []
+    for name in COMPONENTS { if !picked.contains(name) { absent.push(name.clone()) } }
+    if !picked.contains("render_figma_json") { absent.push("render_figma_json") }
+    std.test.assert_eq("not on a screen: ${std.text.join(absent, " ")}", absent.len(), 0)
+    std.test.assert_eq("parts on all screens: $seen", seen, PARTS)
+    std.test.assert_eq("covered by a dialog, an alert or the open island: $covered", covered, COVERED)
+}
+const PARTS: u64 = 120
+const COVERED: u64 = 1
+
+/// Clicks on a part of a screen, and what the first line of the copy must hold: the call, and words of its line.
+const COPIES: [(veintap.mayil.sample.Screen, veintap.mayil.sample.Over, str, str, str); 16] = [
+    (.Material, .Nothing, "Book a visit", "[<mayil.draw_m3_button \"Book a visit\"> in veintap.mayil.sample.material (at ", "\"Book a visit\"")
+    (.Material, .Nothing, "B positive", "[<mayil.draw_m3_chip \"B positive\">", "group, x == 20")
+    (.Material, .Nothing, "Add a donor", "[<mayil.draw_m3_fab", "\"Add a donor\"")
+    (.Material, .Dialog, "Later", "[<m3.button \"Later\"> in item 1 inside <mayil.draw_m3_dialog>", "\"Give blood?\"")
+    (.Cupertino, .Nothing, "Find a clinic", "[<mayil.draw_cupertino_text_field", "\"Find a clinic\"")
+    (.Cupertino, .Alert, "Leave", "[<cupertino.button \"Leave\"> in item 2 inside <mayil.draw_cupertino_alert>", "\"Leave the queue?\"")
+    (.Shared, .Nothing, "Searching", "[<mayil.draw_ai_indicator", "\"Searching\"")
+    (.Shared, .Nothing, "Done", "[<mayil.draw_ai_glyph", "36.0f32, .Done")
+    (.Shared, .Island, "Call", "inside <mayil.draw_dynamic_island>", "draw_dynamic_island(")
+    (.Shared, .Island, "Bus to York", "inside <mayil.draw_dynamic_island>", "draw_dynamic_island(")
+    (.Paint, .Nothing, "Bags this week", "[<draw_text \"Bags this week\"> in veintap.mayil.sample.paint (at ", "\"Bags this week\"")
+    (.Paint, .Nothing, "110", "[<draw_text \"110\"> in veintap.mayil.sample.bar (at ", "\"$$height\"")
+    (.Paint, .Nothing, "Кровь 血 இரத்தம்", "[<mayil.draw_unicode_text", "draw_unicode_text(")
+    (.Figma, .Nothing, "Renew card", "inside <mayil.render_figma_json> in veintap.mayil.sample.frame (at ", "render_figma_json(")
+    (.Figma, .Nothing, "Your donor card", "[<figma.text \"Your donor card\">", "render_figma_json(")
+    (.Figma, .Nothing, "Design", "[<mayil.draw_adaptive_nav_bar", "draw_adaptive_nav_bar(")
+]
+
+test "a click copies the line of the call that drew a part, and the app doesn't hear it" {
+    for (screen, over, label, call, words) in COPIES {
+        let s = Shown {}
+        s.app.screen = screen
+        s.app.over = over
+        let _ = show(mut s)?
+        assert s.veintap.key("c", true)
+        click_on(mut s, label)?
+        let copy = s.veintap.take_copy() ?? ""
+        let first = if copy.is_empty() { "" } else { copy.lines()[0].clone() }
+        std.test.assert_eq("$label: $call at ${line_of(words)}\n$copy", first.contains(call) && first.contains(line_of(words)), true)
+        assert s.app.presses == 0 && s.app.over == over && s.app.screen == screen
+    }
+}
+
+test "without the picker the app hears the click" {
+    let s = Shown {}
+    let _ = show(mut s)?
+    click_on(mut s, "Book a visit")?
+    assert s.app.presses == 1
+    assert s.veintap.take_copy() is .None
+    assert !s.veintap.key("Escape", false)
+}
+
+test "a copy also says what a part lies on and what called it" {
+    let s = Shown {}
+    s.app.screen = .Paint
+    let _ = show(mut s)?
+    let _ = s.veintap.key("c", true)
+    click_on(mut s, "110")?
+    let lines = (s.veintap.take_copy() ?? "").lines()
+    assert lines.len() == 4
+    assert lines[1].contains("in veintap.mayil.sample.paint bar (at ${line_of("bar(mut c, 40")}")
+    assert lines[2].contains("in veintap.mayil.sample.paint mayil.draw_glass_surface (at ${line_of("mayil.draw_glass_surface")}")
+    assert lines[3].contains("in veintap.mayil.sample.frame paint (at ${line_of("paint(mut c, ctx)?")}")
+}
+
+test "the arrow keys go to the card around a button, to the button beside it and back" {
+    let s = Shown {}
+    let _ = show(mut s)?
+    let _ = s.veintap.key("c", true)
+    let book = s.veintap.shot.items[item_of(s, "Book a visit")].rect
+    let _ = s.veintap.hear(.Move { x: book.x + 5.0, y: book.y + 5.0 })
+    let ways: Vec<str> = []
+    for name in ["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowUp", "Enter"] {
+        assert s.veintap.key(name, false)
+        let _ = show(mut s)?
+        if s.veintap.picker.target is .Some(id) && s.veintap.shot.find(id) is .Some(at) { ways.push("${s.veintap.shot.items[at].tag} ${s.veintap.shot.items[at].label}") }
+    }
+    assert ways == ["draw_m3_button Give blood", "draw_m3_button Book a visit", "draw_m3_card Next visit", "material "]
+    assert (s.veintap.take_copy() ?? "").starts_with("[<material> in veintap.mayil.sample.frame (at ${line_of("material(mut c, ctx, s)")}")
+}
+
+fn pixel(c: mayil.Canvas, x: u64, y: u64) -> [u8; 3] {
+    let at = (y * c.width.to_u64() + x) * 4
+    [c.pixels[at], c.pixels[at + 1], c.pixels[at + 2]]
+}
+
+test "the outline is around the part, over the app, and gone after Escape" {
+    let s = Shown {}
+    let plain = show(mut s)?
+    let _ = s.veintap.key("c", true)
+    let r = s.veintap.shot.items[item_of(s, "Your name")].rect
+    let _ = s.veintap.hear(.Move { x: r.x + 30.0, y: r.y + 30.0 })
+    let with_outline = show(mut s)?
+    let left = r.x.to_u64()
+    let bottom = r.bottom().to_u64() - 1
+    assert pixel(with_outline, left + 100, r.y.to_u64()) == [0xd3u8, 0x13u8, 0x2cu8]
+    assert pixel(with_outline, left + 100, bottom) == [0xd3u8, 0x13u8, 0x2cu8]
+    assert pixel(plain, left + 100, bottom) != [0xd3u8, 0x13u8, 0x2cu8]
+    // Its label is below it.
+    assert pixel(with_outline, left + 3, bottom + 10) == [0xd3u8, 0x13u8, 0x2cu8]
+    assert s.veintap.key("Escape", false)
+    assert show(mut s)?.pixels == plain.pixels
+}
+
+test "the app's list of what it drew has none of our notes" {
+    let s = Shown {}
+    let c = show(mut s)?
+    assert c.semantics.len() == NODES
+    for node in c.semantics { assert !node.role.starts_with("veintap") }
+}
+const NODES: u64 = 14
+
+test "a frame gives each part the number that it had before" {
+    let s = Shown {}
+    let _ = show(mut s)?
+    let before = [item.id for item in s.veintap.shot.items]
+    s.app.presses = 7
+    let _ = show(mut s)?
+    assert before == [item.id for item in s.veintap.shot.items]
+    let distinct: Set<u64> = Set.new()
+    for id in before { let _ = distinct.insert(id) }
+    assert distinct.len() == before.len()
+}
