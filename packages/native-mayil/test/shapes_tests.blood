@@ -1,0 +1,90 @@
+namespace veintap.mayil.test
+
+const WIDTH: u32 = 390
+const HEIGHT: u32 = 844
+
+fn blank() -> mayil.Canvas fails { mayil.Error } { mayil.Canvas.new(WIDTH, HEIGHT, mayil.BLACK)? }
+
+fn shapes() -> veintap.mayil.Veintap { veintap.mayil.Veintap.of([veintap.mayil.mark.File { name: SHAPES_PATH, text: SHAPES }]) }
+
+fn has_note(c: mayil.Canvas) -> bool {
+    for node in c.semantics { if node.role.starts_with("veintap") { return true } }
+    false
+}
+
+fn tags(v: veintap.mayil.Veintap) -> Vec<str> { [item.tag.clone() for item in v.shot.items] }
+
+test "a marked call works wherever a value can be" {
+    let c = blank()?
+    let said = forms(mut c)
+    std.test.assert_eq(said, said, "if not and else while 3 match 2 is 3 for 7 for 8 or")
+}
+
+test "a call over several lines draws and is picked" {
+    let b = Board { canvas: blank()? }
+    split(mut b)
+    let v = shapes()
+    assert v.key("c", true)
+    v.draw(mut b.canvas)
+    assert tags(v) == ["fill_rect", "draw_text"]
+}
+
+test "without the picker a frame of pixels costs only its drawing" {
+    let v = shapes()
+    let c = blank()?
+    pixels(mut c, WIDTH.to_i32(), HEIGHT.to_i32())
+    std.test.assert_eq("${c.semantics.len()} notes", c.semantics.len(), 2)
+    v.draw(mut c)
+    assert v.shot.items.is_empty()
+    assert !has_note(c)
+}
+
+test "with the picker the pixels of a call are one part" {
+    let v = shapes()
+    assert v.key("c", true)
+    let c = blank()?
+    pixels(mut c, WIDTH.to_i32(), HEIGHT.to_i32())
+    v.draw(mut c)
+    assert !has_note(c)
+    assert tags(v) == ["blend_pixel", "blend_pixel"]
+    assert v.shot.items[0].rect == veintap.native.Rect { x: 0.0, y: 0.0, w: WIDTH.to_f32(), h: HEIGHT.to_f32() }
+    assert v.hear(.Move { x: 389.5, y: 843.5 })
+    assert v.picker.target == .Some(v.shot.items[0].id)
+}
+
+test "a part of pixels is as large as all that show, and ends where something else is drawn" {
+    let v = shapes()
+    assert v.key("c", true)
+    let c = blank()?
+    stars(mut c)
+    v.draw(mut c)
+    let rects = [item.rect for item in v.shot.items]
+    let wanted: Vec<veintap.native.Rect> = [
+        veintap.native.Rect { x: 10.0, y: 20.0, w: 1.0, h: 1.0 }, veintap.native.Rect { x: 30.0, y: 20.0, w: 21.0, h: 21.0 }
+        veintap.native.Rect { x: 0.0, y: 0.0, w: 5.0, h: 5.0 }, veintap.native.Rect.zero()
+    ]
+    assert rects == wanted
+}
+
+test "a frame of very many calls is read at once, and each has a number of its own" {
+    let v = shapes()
+    assert v.key("c", true)
+    let c = blank()?
+    dots(mut c, WIDTH.to_i32(), 100)
+    v.draw(mut c)
+    assert v.shot.items.len() == 78_000
+    let distinct: Set<u64> = Set.new()
+    for item in v.shot.items { let _ = distinct.insert(item.id) }
+    assert distinct.len() == v.shot.items.len()
+}
+
+test "the picker starts with the next frame, not with an old one" {
+    let v = shapes()
+    assert v.key("c", true)
+    let c = blank()?
+    stars(mut c)
+    v.draw(mut c)
+    assert v.key("c", true)
+    assert v.key("c", true)
+    assert v.under(2.0, 2.0) is .None
+}

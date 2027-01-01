@@ -90,3 +90,28 @@ test "knows the words of a call and its function" {
     assert source.index.sites[0].owner == "shop.frame"
     assert source.index.sites[10].owner == "shop.parts.note"
 }
+
+const BROKEN: str = """
+namespace shop
+
+struct Screen { canvas: mayil.Canvas }
+
+fn shown(mut s: Screen) {
+    s.canvas
+        .fill_rect(ROW, mayil.WHITE)
+    s
+        .canvas // The rows.
+        .fill_rect(
+            ROW, mayil.WHITE,
+        )
+    s.canvas.fill_rect(LAST, mayil.WHITE)
+}
+"""
+
+test "keeps the line breaks in what it replaces" {
+    let source = veintap.native.Source {}
+    let out = mark(mut source, [File { name: "src/shop.blood", text: BROKEN }])[0].lines()
+    let written = BROKEN.lines()
+    std.test.assert_eq("${out.len()} lines", out.len(), written.len())
+    for i in 0..written.len() { if written[i].contains("ROW") || written[i].contains("LAST") { std.test.assert_eq("line ${i + 1} is ${out[i]}", out[i].contains("ROW") || out[i].contains("LAST"), true) } }
+}

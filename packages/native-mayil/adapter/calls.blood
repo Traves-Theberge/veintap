@@ -9,6 +9,8 @@ const END: str = "veintap end"
 const DRAWN: str = "veintap drawn"
 /// The same, but only an edge, as wide as the note's depth.
 const EDGED: str = "veintap edged"
+/// All pixels that one call blends, until something else is drawn. Its depth is the call's number, too.
+const PIXELS: str = "veintap pixels"
 const NOWHERE: mayil.Rect = mayil.Rect { x: 0, y: 0, w: 0u32, h: 0u32 }
 /// A letter's height at scale 1.
 const LETTER_PX: u32 = 7
@@ -28,8 +30,31 @@ fn round(cx: f32, cy: f32, radius: f32) -> mayil.Rect {
     mayil.Rect { x: (cx - radius).floor().to_i32(), y: (cy - radius).floor().to_i32(), w: size, h: size }
 }
 
+/// The smallest place that holds both.
+fn around(a: mayil.Rect, b: mayil.Rect) -> mayil.Rect {
+    if a.w == 0u32 { return b }
+    if b.w == 0u32 { return a }
+    let x = std.num.min(a.x, b.x)
+    let y = std.num.min(a.y, b.y)
+    let right = std.num.max(a.x + a.w.to_i32(), b.x + b.w.to_i32())
+    let bottom = std.num.max(a.y + a.h.to_i32(), b.y + b.h.to_i32())
+    mayil.Rect { x, y, w: (right - x).to_u32(), h: (bottom - y).to_u32() }
+}
+
+/// A picture can have hundreds of thousands of pixels, so they share a note.
+fn dotted(mut c: mayil.Canvas, site: u32, x: i32, y: i32, color: mayil.Rgba) {
+    let is_on = x >= 0 && y >= 0 && x < c.width.to_i32() && y < c.height.to_i32()
+    let place = if is_on { shown(mayil.Rect { x, y, w: 1u32, h: 1u32 }, color) } else { NOWHERE }
+    let at = c.semantics.len()
+    while at > 0 && c.semantics[at - 1].role == PIXELS {
+        at -= 1
+        if c.semantics[at].depth == site { c.semantics[at].bounds = around(c.semantics[at].bounds, place); return }
+    }
+    c.record_semantic(PIXELS, "$site", "", place, site)
+}
+
 pub fn blend_pixel(site: u32, mut c: mayil.Canvas, x: i32, y: i32, src: mayil.Rgba) {
-    drawn(mut c, site, "", shown(mayil.Rect { x, y, w: 1u32, h: 1u32 }, src))
+    dotted(mut c, site, x, y, src)
     c.blend_pixel(x, y, src)
 }
 

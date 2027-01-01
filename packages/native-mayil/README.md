@@ -45,17 +45,18 @@ let veintap = veintap.mayil.Veintap.of([veintap.mayil.mark.File { name: "src/app
 
 Places are pixels of the canvas. Draw each frame on a new canvas, or paint all of it again and clear `c.semantics`: the outline is drawn on it. [`web/main.blood`](web/main.blood) does all of this.
 
-`draw` takes Veintap's notes out of `c.semantics`, so what is left is what the app's own frame has.
+`draw` takes Veintap's notes out of `c.semantics`, so what is left is what the app's own frame has. It reads them only while the picker is on, so `veintap.shot` is the last frame that was drawn while picking.
 
 ## What is picked
 
 - Every function of Mayil that draws, and everything that a `Canvas` paints with, such as `c.fill_rect` and `c.draw_text`. A function of your app that gets the canvas is a part, too, around all that it draws.
 - What lies on a card or a glass surface is in it for the arrow keys and in the copied text.
+- The pixels that one call of `c.blend_pixel` paints in a loop are one part, as large as the smallest rectangle around them all. It ends where something else is drawn or a marked function of your app returns.
 - The buttons of a dialog or an alert, and what Mayil notes in the island and in a Figma frame, are parts of their own. They lead to the line of the whole call.
 
 ## Tested
 
-With Mayil `1171bfc` and Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29. `./scripts/blood.sh native mayil` runs the tests without a window. They point at the 120 parts that the sample shows on its five screens and with the dialog, the alert or the island open, and pick 119 of them. The last one lies wholly under the open dialog, alert or island. `./scripts/blood.sh sites mayil` builds the page and uses it in Chrome.
+With Mayil `1171bfc` and Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29. `./scripts/blood.sh native mayil` runs the tests without a window. They point at the 113 parts that the sample shows on its five screens and with the dialog, the alert or the island open, and pick 112 of them. The last one lies wholly under the open dialog, alert or island. `./scripts/blood.sh sites mayil` builds the page and uses it in Chrome.
 
 ## Missing
 
