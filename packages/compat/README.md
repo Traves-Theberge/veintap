@@ -79,7 +79,7 @@ Libraries with native views or a renderer of their own are tested beside their p
 
 | Library | Revision | How | Result |
 |---|---|---|---|
-| [Vein](https://github.com/atresnjo/vein), by atresnjo | `3fee6eb` | as published on 0.0.26, changed copy on 0.0.25, in its own test host | 140 of 142 components, 13 of 13 tests, on all five versions. [What fails or isn't tested](../native-vein/README.md) |
+| [Vein](https://github.com/atresnjo/vein), by atresnjo | `3fee6eb` | as published on 0.0.26, changed copy on 0.0.25, in its own test host | 142 of 142 components, all tests, on all five versions. [What fails or isn't tested](../native-vein/README.md) |
 
 ## Known faults of Veintap
 

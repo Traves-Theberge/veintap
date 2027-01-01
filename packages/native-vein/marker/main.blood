@@ -1,0 +1,48 @@
+/// `marker NAMESPACE FOLDER FILE..`: writes each file of an app into `FOLDER` with a number at each call that draws, and beside them
+/// `sources.blood`, which brings the files as they were to the picker. In the copy the app's namespace is `NAMESPACE`.
+namespace veintap.native_vein.marker
+
+const SOURCES: str = "sources.blood"
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { run(std.os.args()) }
+}
+
+fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    if args.len() < 3 { std.sys.Stdio.eprintln("usage: marker NAMESPACE FOLDER FILE.."); return 2 }
+    try { write(args[0], args[1], args[2..])? } catch {
+        std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("marker: $path: ${kind.message()}"); 1 }
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("marker: a file isn't UTF-8"); 1 }
+    }
+}
+
+fn write(space: str, folder: str, paths: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let files: Vec<veintap.native_vein.mark.File> = []
+    let names: Vec<str> = []
+    for path in paths {
+        let parts = path.split("/")
+        let name = parts[parts.len() - 1].clone()
+        // The copy is flat, so a second file of the same name would take the place of the first.
+        if name == SOURCES || names.contains(name) { std.sys.Stdio.eprintln("marker: there can be only one $name"); return 1 }
+        names.push(move name)
+        files.push(veintap.native_vein.mark.File { name: path.clone(), text: std.sys.Fs.read_text(path)? })
+    }
+    // The compiler then shows where.
+    for name in veintap.native_vein.mark.unread(files) { std.sys.Stdio.eprintln("marker: $name: a bracket or a text isn't closed, so its calls have no numbers") }
+    let own = veintap.native_vein.mark.namespace_of(files[0].text)
+    let marked = veintap.native_vein.mark.marked(files)
+    std.sys.Fs.make_dir_all(folder)?
+    for i in 0..files.len() { std.sys.Fs.write("$folder/${names[i]}", std.bytes.of_str(veintap.native_vein.mark.moved(marked[i], own, space)))? }
+    std.sys.Fs.write("$folder/$SOURCES", std.bytes.of_str(sources(space, files)))?
+    0
+}
+
+/// A Blood file that holds the text of each file, for an app that can't read them from a disk.
+fn sources(space: str, files: [veintap.native_vein.mark.File]) -> str {
+    let fence = "########"
+    for file in files { while file.text.contains("\"$fence") { fence.push("#") } }
+    let out = "namespace $space.sources\n\n/// Each file of the app, and what it says.\npub const FILES: [(str, str); ${files.len()}] = [\n"
+    for file in files { out.push("    (\"${file.name}\", r$fence\"${file.text}\"$fence)\n") }
+    out.push("]\n")
+    out
+}

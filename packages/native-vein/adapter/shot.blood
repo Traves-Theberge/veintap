@@ -94,6 +94,7 @@ pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: v
     let far: Vec<bool> = []
     // Where the content of each node starts, and how much that is enlarged.
     let origins: Vec<Offset> = []
+    let notes = if calls.reads_notes { noted(f) } else { Vec.filled<Option<u32>>(f.nodes.len(), .None) }
     for i in 0..f.nodes.len() {
         let node = f.nodes[i]
         let parent: Option<u64> = if node.parent == NONE { .None } else { .Some(node.parent.to_u64()) }
@@ -124,6 +125,12 @@ pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: v
             }
             is_part = is_owned
         }
+        let note: Option<u32> = .None
+        if notes[i] is .Some(site) && site.to_u64() < source.index.sites.len() {
+            note = .Some(site)
+            // The rest of what one call draws, such as the parts of a component, is in its first node.
+            is_part = parent is .Some(p) && notes[p] == note
+        }
         let is_here = if surface_of(f, i) is .Some(at) { surface == .Some(at) } else { surface is .None }
         // A floating node starts its own space, and its layout place in the parent means nothing.
         let rect = veintap.native.Rect { x: 0.0, y: 0.0, w: node.w, h: node.h }
@@ -132,7 +139,7 @@ pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: v
         if node.kind == vein.K_SCROLL { for each in scrolls { if each.id == node.id { inside.x -= each.x; inside.y -= each.y; inside.zoom *= each.zoom } } }
         origins.push(inside)
         owned.push(is_owned)
-        let found = if is_part || is_item || is_ours(node) { Found {} } else { calls.find(source, node, said_by(f, i), sites_around(out, parent), owner_before(source, out, parent)) }
+        let found = if is_part || is_ours(node) { Found {} } else if note is .Some(site) { Found { sites: [site] } } else if is_item { Found {} } else { calls.find(source, node, said_by(f, i), sites_around(out, parent), owner_before(source, out, parent)) }
         far.push(found.is_far)
         out.items.push(veintap.native.Item {
             id: node.id, parent, rect: if is_here { rect } else { veintap.native.Rect.zero() }, clip: if is_here { clip } else { .None }

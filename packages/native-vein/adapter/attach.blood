@@ -127,6 +127,7 @@ fn cover_surface<S, Msg>(mut v: vein.View<Msg>, s: Inspected<S>, root: u64, has_
     cover(mut v, s, id, has_keys)
     v.open.truncate(v.open.len() - 1); v.counts.truncate(v.counts.len() - 1)
     let count = v.frame.nodes.len() - start
+    shift_notes(mut v.frame, end, count)
     // Nodes stand right behind their parent, so the new ones move to where the surface ends.
     for i in 0..count {
         let node = v.frame.nodes[start + i]

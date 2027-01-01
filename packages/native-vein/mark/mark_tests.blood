@@ -1,0 +1,43 @@
+namespace veintap.native_vein.mark
+
+const PAGE: str = """
+namespace shop.pages
+
+pub fn view(s: shop.pages.State, mut v: vein.View<Msg>) {
+    v.col("page", vein.Style {}) { mut v => heading(mut v, s.shop); v.words(vein.Style {}, vein.Type {}) { mut w => w.say("Hi") } }
+    let gone = v.overlay("menu", vein.Style {}, vein.Overlay {}) { mut v => shop.pages.row(mut v, shop.name) }
+    v.access("Shop", vein.Access {})
+}
+"""
+
+fn noted(call: str, site: u64) -> str {
+    "veintap.native_vein.same({ let veintap_at = veintap.native_vein.spot(mut v); let veintap_out = $call; veintap.native_vein.note(mut v, veintap_at, $site); veintap_out })"
+}
+
+test "each call that draws notes its number, and no line moves" {
+    let out = marked([File { name: "a.blood", text: "" }, File { name: "page.blood", text: PAGE }])[1].clone()
+    std.test.assert_eq("lines", out.split("\n").len(), PAGE.split("\n").len())
+    let words = noted("v.words(vein.Style {}, vein.Type {}) { mut w => w.say(\"Hi\") }", 2)
+    let wants: Vec<(u64, str)> = [
+        (3, "    ${noted("v.col(\"page\", vein.Style {}) { mut v => ${noted("heading(mut v, s.shop)", 1)}; $words }", 0)}")
+        (4, "    let gone = ${noted("v.overlay(\"menu\", vein.Style {}, vein.Overlay {}) { mut v => ${noted("shop.pages.row(mut v, shop.name)", 4)} }", 3)}")
+        (5, "    v.access(\"Shop\", vein.Access {})")
+    ]
+    for (line, want) in wants { std.test.assert_eq("line $line", out.split("\n")[line].clone(), want) }
+}
+
+test "the copy gets a namespace of its own" {
+    std.test.assert_eq("from", namespace_of(PAGE), "shop.pages")
+    let out = moved(PAGE, "shop.pages", "dev")
+    std.test.assert_eq("namespace", out.contains("namespace dev\n"), true)
+    std.test.assert_eq("a type", out.contains("view(s: dev.State, mut v: vein.View<Msg>)"), true)
+    std.test.assert_eq("a call, and a field of something else", out.contains("dev.row(mut v, shop.name)"), true)
+    std.test.assert_eq("a field", out.contains("heading(mut v, s.shop)"), true)
+    std.test.assert_eq("the same name", moved(PAGE, "shop.pages", "shop.pages"), PAGE)
+}
+
+test "half-typed source is left as it is" {
+    let text = "fn view(mut v: vein.View<Msg>) { v.col(\"a\", vein.Style {}) { mut v =>"
+    std.test.assert_eq("marked", marked([File { name: "a.blood", text: text.clone() }])[0].clone(), text)
+    std.test.assert_eq("named", unread([File { name: "a.blood", text: text.clone() }]), ["a.blood"])
+}

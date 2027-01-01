@@ -1,0 +1,53 @@
+/// What a marked copy of an app goes through, so that the picker knows which call made a node.
+namespace veintap.native_vein
+
+/// Each call leaves the nodes that it added as a range: where it starts, how many, and the call's number. It stands among the frame's
+/// facets, but belongs to no node, so Vein never sends it to the host.
+const NOTE: u32 = 0x7665_696e
+
+/// Gives back what it is given. A line that starts with a bracket could be read as part of the one above it.
+pub fn same<T>(move value: T) -> T { value }
+
+/// How many nodes there are before a call. Vein can take back nodes that it just made, in `words_with`; their notes go too.
+pub fn spot<Msg>(mut v: vein.View<Msg>) -> u64 {
+    let count = v.frame.nodes.len()
+    let k = v.frame.facets.len()
+    while k > 0 {
+        k -= 1
+        let each = v.frame.facets[k]
+        if each.id != NOTE { continue }
+        if (each.at + each.len).to_u64() <= count { break }
+        v.frame.facets[k].len = 0
+        v.frame.facets[k].at = 0
+    }
+    count
+}
+
+pub fn note<Msg>(mut v: vein.View<Msg>, from: u64, site: u32) {
+    let count = v.frame.nodes.len()
+    if count > from { v.frame.facets.push(vein.Facet { id: NOTE, at: from.to_u32(), len: (count - from).to_u32(), next: site }) }
+}
+
+/// The call that made each node of a frame, where the app is a marked copy.
+pub fn noted(f: vein.Frame) -> Vec<Option<u32>> {
+    let out = Vec.filled<Option<u32>>(f.nodes.len(), .None)
+    // A call within another left its note first, and has the last word.
+    let k = f.facets.len()
+    while k > 0 {
+        k -= 1
+        let each = f.facets[k]
+        if each.id != NOTE { continue }
+        for i in each.at..std.num.min(each.at + each.len, f.nodes.len().to_u32()) { out[i.to_u64()] = .Some(each.next) }
+    }
+    out
+}
+
+/// Keeps the notes right when `count` nodes are put in at `end`.
+fn shift_notes(mut f: vein.Frame, end: u64, count: u64) {
+    for k in 0..f.facets.len() {
+        let each = f.facets[k]
+        if each.id != NOTE { continue }
+        let more = count.to_u32()
+        if each.at.to_u64() >= end { f.facets[k].at += more } else if (each.at + each.len).to_u64() > end { f.facets[k].len += more }
+    }
+}
