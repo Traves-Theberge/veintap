@@ -60,7 +60,18 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
     if is_plain {
         step(["blood", "pkg", "lock"], app)?
         step(["blood", "build", "harbor.main", "-o", "../harbor"], app)?
-        if what == "terminal" { in_tmux(work, b.app)? }
+        step(["blood", "pkg", "lock"], source)?
+        publishes_clean(source, app, "harbor.main")?
+        if what == "terminal" {
+            in_tmux(work, b.app)?
+            // The same, with the command that builds and shows the app.
+            let command = std.path.join(work, "veintap-cli")
+            step([command.clone(), "init", source.clone(), "--build", "blood build harbor.main -o shown.exe", "--run", "./shown.exe"], work)?
+            let script = std.path.join(work, "harbor-start")
+            write(script, "#!/bin/sh\nexec '$command' start '$source'\n")?
+            step(["chmod", "+x", script.clone()], work)?
+            step([std.path.join(work, "harbor-terminal"), script, "source/main.blood"], work)?
+        }
         return
     }
     let _ = std.sys.Fs.copy_file(std.path.join(written, tests), std.path.join(app, tests))?
