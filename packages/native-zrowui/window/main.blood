@@ -10,9 +10,9 @@ impl zrowui_ui.App<veintap.zrowui.sample.Msg> for Sample {
     fn settle(mut s: Sample, mut session: zrowui_ui.AppSession<veintap.zrowui.sample.Msg>) -> bool { veintap.zrowui.sample.settle(mut s.page, mut session) }
 }
 
-pub fn main() -> i32 {
+pub fn main() -> u8 {
     let picker = veintap.zrowui.Veintap.of([veintap.zrowui.mark.File { name: PATH, text: SOURCE }])
     provide { zrowui_ui.Native, std.sys.Host } {
-        veintap.zrowui.run_of<Sample, veintap.zrowui.sample.Msg>(zrowui_ui.AppConfig.default_with("Blood bank", 760, 800), Sample {}, move picker, .Press)
+        veintap.zrowui.run_of<Sample, veintap.zrowui.sample.Msg>(zrowui_ui.AppConfig.default_with("Blood bank", 760, 800), Sample {}, move picker, .Press).to_u8()
     }
 }
