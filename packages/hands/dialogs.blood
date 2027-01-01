@@ -1,0 +1,49 @@
+/// The page's modal dialogs. A browser lets nothing outside the one on top be clicked, so the picker moves into it while it is open.
+namespace veintap.hands
+
+fn is_modal(el: veintap.page.Value) -> bool needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    // An older browser doesn't know the selector, and throws.
+    el.is_there() && el.get("localName")?.is(veintap.page.text("dialog")) && el.get("isConnected")?.flag() && (try el.call("matches", [veintap.page.text(":modal")])).ok() is .Some(found) && found.flag()
+}
+
+/// The one on top, for a page that has opened some before we watched.
+fn last_modal() -> veintap.page.Value needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let out = veintap.page.NONE
+    for el in veintap.page.WINDOW.get("document")?.call("querySelectorAll", [veintap.page.text("dialog[open]")])?.items() { if is_modal(el)? { out = el } }
+    out
+}
+
+fn Picker.watch_dialogs(mut p: Picker, callback: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if p.is_demo { return }
+    p.dialogs = veintap.page.WINDOW.get("MutationObserver")?.make([callback])?.keep()
+    p.move_into(last_modal()?)?
+    p.look_for_dialogs()?
+}
+
+/// The page can also take away the dialog that we are in, or all that it holds.
+fn Picker.look_for_dialogs(p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    let _ = p.dialogs.call("observe", [veintap.page.WINDOW.get("document")?, veintap.page.object([
+        ("subtree", veintap.page.flag(true)), ("childList", veintap.page.flag(p.dialog.is_there())), ("attributeFilter", veintap.page.names(["open"])?)
+    ])?])?
+}
+
+fn Picker.on_dialogs(mut p: Picker, records: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if !p.app.is_there() { return }
+    // The last one that opened is on top.
+    let top = veintap.page.NONE
+    for record in records.items() {
+        if record.get("type")?.is(veintap.page.text("attributes")) && is_modal(record.get("target")?)? { top = record.get("target")? }
+    }
+    if !top.is_there() { top = if is_modal(p.dialog)? { p.dialog } else { last_modal()? } }
+    p.move_into(top)?
+}
+
+/// Into a dialog, or back to the page when there is none.
+fn Picker.move_into(mut p: Picker, dialog: veintap.page.Value) needs { veintap.page.Page } fails { veintap.page.Thrown } {
+    if dialog.is(p.dialog) && p.host.get("isConnected")?.flag() { return }
+    p.dialog.forget()
+    p.dialog = if dialog.is_there() { dialog.keep() } else { veintap.page.NONE }
+    let _ = (if dialog.is_there() { dialog } else { veintap.page.WINDOW.get("document")?.get("documentElement")? }).call("append", [p.host])?
+    p.look_for_dialogs()?
+    p.raise()?
+}

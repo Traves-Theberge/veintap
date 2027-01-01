@@ -103,6 +103,7 @@ fn Picker.on_mounted(mut p: Picker, app: veintap.page.Value, mut calls: veintap.
     p.shared.set("app", app)?
     p.raise()?
     p.listen_to_page(mut calls)?
+    p.watch_dialogs(calls.add(.Dialogs))?
     if !p.is_demo {
         let _ = try p.restore_comments()
         veintap.page.WINDOW.set("__VEINTAP__", p.api)?

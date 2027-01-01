@@ -6,6 +6,7 @@ fn page_checks(mut h: Hand) needs { veintap.chrome.Driven, std.sys.Stdio } {
     if h.begins("reaches into open shadow roots") { h.ends(try reaches_shadow_roots(mut h)) }
     if h.begins("clicks over a frame do not reach it") { h.ends(try covers_frames(mut h)) }
     if h.begins("stays above a modal dialog") { h.ends(try stays_above_dialogs(mut h)) }
+    if h.begins("the toolbar works over a modal dialog, and after it") { h.ends(try reaches_toolbar_over_dialogs(mut h)) }
     if h.begins("a picker that breaks frees the page") { h.ends(try breaks(mut h)) }
     if h.begins("honours reduced motion and the start options") { h.ends(try honours_options(mut h)) }
     if h.begins("the page's styles do not reach the picker, and it cleans up after itself") { h.ends(try cleans_up(mut h)) }
@@ -39,6 +40,40 @@ fn stays_above_dialogs(mut h: Hand) needs { veintap.chrome.Driven } fails { vein
     h.start()?
     h.click("#modal")?
     h.copied("[<p id=\"modal\">Modal</p> in counter.modal (at src/main.blood:30:1)]")?
+}
+
+/// What the picker is in.
+const IN: str = "(({ id, localName }) => id || localName)(document.querySelector('veintap-picker').parentElement)"
+
+fn reaches_toolbar_over_dialogs(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("for (const name of ['first', 'second']) { const dialog = document.body.appendChild(document.createElement('dialog')); dialog.id = name; dialog.innerHTML = '<p>Modal</p>'; dialog.dataset.veintap = 'src/main.blood:30:1|counter.' + name }")?
+    h.run("first.showModal()")?
+    h.is(IN, "first")?
+    h.shown()
+    h.click_ui("#toggle")?
+    h.is_picking(true)?
+    h.click("#first")?
+    h.copied("[<p>Modal</p> inside <dialog id=\"first\" open> in counter.first (ancestor's source, at src/main.blood:30:1)]")?
+    h.run("second.showModal()")?
+    h.is(IN, "second")?
+    h.click_ui("#toggle")?
+    h.is_picking(true)?
+    h.click_ui("#toggle")?
+    h.is_picking(false)?
+    // One closes, and the page takes the other away.
+    h.run("second.close()")?
+    h.is(IN, "first")?
+    h.click_ui("#toggle")?
+    h.is_picking(true)?
+    h.click_ui("#toggle")?
+    h.is_picking(false)?
+    h.run("first.remove()")?
+    h.is(IN, "html")?
+    h.click_ui("#toggle")?
+    h.is_picking(true)?
+    h.click("#reset")?
+    h.says_copied()?
+    h.clean()?
 }
 
 fn breaks(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
