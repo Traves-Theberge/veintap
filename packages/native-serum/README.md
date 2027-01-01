@@ -20,8 +20,9 @@ veintap serve adapters/web
 Open <http://localhost:8000>, hold **Ctrl+C** or **Cmd+C**, and click a part:
 
 ```txt
-[<button class="serum-btn serum-role-primary serum-emphasis-normal">Book</button> in ward.today (at apps/ward/app/view.blood:70:9)]
-  in ward.today <div> (at apps/ward/app/view.blood:73:15)
+[<button class="serum-btn serum-role-primary serum-emphasis-normal">Book</button> in ward.today (at apps/ward/app/view.blood:54:9)]
+  in ward.today <div> (at apps/ward/app/view.blood:57:15)
+  in ward.today <div> (at apps/ward/app/view.blood:59:5)
 ```
 
 The keys, the toolbar and the comments are those of [the web picker](../web/README.md). `serum.reference.abi` is the app that Serum itself comes with. Your own checkout isn't changed. Build what you ship from that, never from the copy.
@@ -58,3 +59,4 @@ With Serum `71b3371`, and Blood 0.0.26, 0.0.27, 0.0.28 and 0.0.29. Serum's `abi`
 - A copied text names the function that has the call, not who called that function.
 - In the copy, the host's "Inspect" also shows the places.
 - The hosts for macOS, iOS, Windows, Linux and Android.
+- When a text field gets the focus, Serum's page draws again without end and stops answering. That is so without Veintap too, with Serum `71b3371`. Picking a field works, because the page doesn't hear that click.
