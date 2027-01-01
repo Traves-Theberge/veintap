@@ -48,8 +48,53 @@ jobs:
           path: dist/
           if-no-files-found: error
 
-  attach:
+  # The command as people get it, on an app made with `ui`: the copy has to build.
+  try:
     needs: build
+    name: Try ${{ matrix.name }}, Blood ${{ matrix.blood }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [linux-x86_64, macos-arm64, windows-x86_64]
+        blood: [0.0.25, 0.0.29]
+        include:
+          - { name: linux-x86_64, system: ubuntu-24.04 }
+          - { name: macos-arm64, system: macos-15 }
+          - { name: windows-x86_64, system: windows-2025 }
+    env:
+      BLOOD_TOOLCHAIN: local
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: ${{ matrix.blood }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ runner.temp }}/try
+      - name: Unpack it, and build the copy that it makes
+        run: |
+          # Outside of this repository, whose workspace.blood would count for the app too.
+          cp -r tests/ui/prefs "$RUNNER_TEMP/try/app" && cd "$RUNNER_TEMP/try" && rm app/*.in
+          if command -v sha256sum >/dev/null; then sha256sum --check ./*.sha256; else shasum -a 256 --check ./*.sha256; fi
+          if [ -e ./*.zip ]; then 7z x ./*.zip >/dev/null; else tar xzf ./*.tar.gz; fi
+          PATH="$(cd veintap-*/ && pwd):$PATH"
+          (cd app && blood pkg lock)
+          veintap dev app
+          test -d app-dev
+          cd app-dev && blood build
+
+  attach:
+    needs: [build, try]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
