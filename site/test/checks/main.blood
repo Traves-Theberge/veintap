@@ -4,7 +4,7 @@ const BEFORE_GROUPS: u64 = 4
 
 pub fn main() -> u8 {
     // Only for its type: the browser is on this computer, and is reached without TLS.
-    provide { std.sys.Host, tls.Unaudited } {
+    provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() <= BEFORE_GROUPS {
             std.sys.Stdio.eprintln("give the address of the browser and of the page, the folders of the repository and of the built site, and what to check")

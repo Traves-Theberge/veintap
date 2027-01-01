@@ -1,6 +1,9 @@
 /// Runs the code of others apart from this computer.
 namespace tools
 
+/// More programs than this can only be those of the computer.
+const MAX_PROGRAMS: u64 = 9
+
 /// The words that start a command in a sandbox. It sees only `work`, the toolchain, system files and a package cache, `packages`,
 /// and has no network, session or home. That cache has to be filled first, because the sandbox can't download.
 fn boxed(work: str, packages: str, command: [str]) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { Failed, std.sys.IoError } {
@@ -89,23 +92,46 @@ fn check_box() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio }
     let secret = std.path.join(base, "secret.txt")
     std.sys.Fs.write(secret, std.bytes.of_str("secret"))?
     let toolchain = parent(followed(which("blood")?))
+    let packages = std.path.join(base, "packages")
     // First what has to work, or the rest would say nothing. What it writes beside its folder must not reach the disk.
-    step(boxed(work, std.path.join(base, "packages"), ["sh", "-c", "touch inside && touch ../outside && blood -V >/dev/null"])?, work)?
+    for file in ["inside", "../outside"] { step(boxed(work, packages, ["touch", file.clone()])?, work)? }
+    let _ = said_in_box(work, packages, ["blood", "-V"])?
+    let devices = said_in_box(work, packages, ["cat", "/proc/net/dev"])?
+    let programs: u64 = 0
+    for name in said_in_box(work, packages, ["ls", "/proc"])?.lines() { if is_number(name) { programs += 1 } }
+    let ways: Vec<(str, bool)> = [
+        ("reads a file of the home folder", output(boxed(work, packages, ["cat", secret])?, work)?.code == 0)
+        ("changes the toolchain", output(boxed(work, packages, ["touch", "$toolchain/changed"])?, work)?.code == 0)
+        ("has a network", has_network(devices))
+        ("sees the environment", said_in_box(work, packages, ["env"])?.contains("VEINTAP_ROOT"))
+        ("sees other programs", programs > MAX_PROGRAMS)
+        ("sees the disks of Windows", output(boxed(work, packages, ["ls", "/mnt"])?, work)?.code == 0)
+    ]
     let open: u64 = 0
-    for (what, command) in [
-        ("reads a file of the home folder", "cat $secret")
-        ("changes the toolchain", "touch $toolchain/changed")
-        ("has a network", "tail -n +3 /proc/net/dev | grep -v ' lo:'")
-        ("sees the environment", "env | grep VEINTAP_ROOT")
-        ("sees other programs", "test \"$$(ls /proc | grep -c '^[0-9]')\" -gt 9")
-        ("sees the disks of Windows", "ls /mnt")
-    ] {
-        let said = output(boxed(work, std.path.join(base, "packages"), ["sh", "-c", command.clone()])?, work)?
-        if said.code == 0 { open += 1 }
-        std.sys.Stdio.write_out("${if said.code == 0 { "OPEN" } else { "closed" }}: $what\n")?
+    for (what, is_open) in ways {
+        if is_open { open += 1 }
+        std.sys.Stdio.write_out("${if is_open { "OPEN" } else { "closed" }}: $what\n")?
     }
     if std.sys.Fs.exists(std.path.join(base, "outside"))? { fail Failed { message: "the sandbox wrote beside its folder" } }
     if open > 0 { fail Failed { message: "the sandbox is open in $open ways" } }
+}
+
+/// What a command that has to work says in the sandbox.
+fn said_in_box(work: str, packages: str, command: [str]) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, std.sys.IoError } {
+    let said = output(boxed(work, packages, command)?, work)?
+    if said.code != 0 { fail Failed { message: "${command[0]} doesn't work in the sandbox:\n${said.text}" } }
+    said.text
+}
+
+/// Whether the table of network devices has one besides the computer's own loop.
+fn has_network(devices: str) -> bool {
+    for line in devices.lines() { if line.contains(":") && !line.trim().starts_with("lo:") { return true } }
+    false
+}
+
+fn is_number(text: str) -> bool {
+    for i in 0..text.len() { if text[i..i + 1] < "0" || text[i..i + 1] > "9" { return false } }
+    !text.is_empty()
 }
 
 /// The file that a command's name stands for.

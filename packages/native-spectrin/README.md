@@ -12,7 +12,7 @@ From the root of this repository, on Linux or in WSL, with Blood in `~/toolchain
 ./scripts/blood.sh native spectrin
 ```
 
-This downloads spectrin and runs the tests. There is no sample in the browser, because spectrin has no page. [`window/main.blood`](window/main.blood) shows our sample in a window. The tests only check that it compiles.
+This downloads spectrin and runs the tests. There is no sample in the browser, because spectrin has no page. The program below shows our sample in a window. The tests only check that it compiles.
 
 ## Add it to your app
 
@@ -30,13 +30,23 @@ blood run packages/native-spectrin/marker -- src/main.blood src/main.blood copy/
 let picker = veintap.spectrin.Veintap.of([veintap.spectrin.File { name: "src/main.blood", text: SOURCE }])
 ```
 
-**3. Call it before and after your view.**
+**3. Call it before and after your view.** This is our sample as a whole program:
 
 ```blood
-while win.frame() {
-    picker.hear(mut win.ui)
-    view(mut app, mut win.ui)
-    picker.draw(mut win.ui)
+namespace veintap.spectrin.window
+
+// spectrin's windows ask for `std.Unsafe`: they call the system's graphics. Veintap itself needs neither.
+pub fn main() { provide { std.Unsafe } { provide { sp.Native } { run() } } }
+
+fn run() needs { sp.Native, std.Unsafe } {
+    let state = veintap.spectrin.app.State {}
+    let picker = veintap.spectrin.Veintap.of([veintap.spectrin.File { name: veintap.spectrin.app.PATH, text: veintap.spectrin.app.SOURCE }])
+    let win = sp.open(title: "Blood bank", w: 1000.0, h: 760.0)
+    while win.frame() {
+        picker.hear(mut win.ui)
+        veintap.spectrin.app.view(mut state, mut win.ui)
+        picker.draw(mut win.ui)
+    }
 }
 ```
 

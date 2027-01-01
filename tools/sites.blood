@@ -33,11 +33,11 @@ fn clot_checkout() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fai
 
 /// `veintap instrument`, which must not change what it copies.
 fn instrumented(veintap: str, source: str, copy: str, options: [str] = []) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
-    let before = sums(source)?
+    let before = contents(source)?
     let command: Vec<str> = [veintap.clone(), "instrument", source.clone(), "-o", copy.clone()]
     for option in options { command.push(option.clone()) }
     step(command, parent(source))?
-    if sums(source)? != before { fail Failed { message: "veintap instrument changed $source" } }
+    if contents(source)? != before { fail Failed { message: "veintap instrument changed $source" } }
 }
 
 /// Two apps of blood-clot: our board, and the library's own counter.

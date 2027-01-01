@@ -10,6 +10,12 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 - [Serum](https://github.com/VM451/serum), by VM451, in the browser: `veintap dev` marks each node of the app and sets up Serum's web host. [How to use it](packages/native-serum/README.md).
 
+### Security
+
+- The repository's tools start every program with a list of arguments. Two of them used a shell.
+- The browser tests no longer bring in Blood's TLS, which nobody has audited.
+- [SECURITY.md](SECURITY.md) says what a scanner finds here, and why it is there.
+
 ## [0.5.0] - 2026-12-31
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.5.0)

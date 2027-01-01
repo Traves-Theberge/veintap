@@ -2,6 +2,9 @@
 /// because they run before there is anything of Veintap on the computer.
 namespace tools
 
+/// A SHA-256 written out.
+const SUM_LENGTH: u64 = 64
+
 const DOM_SUM: str = "ee7a888f44edfa51099a4505876afb41029f27dbbcd28f45e6d875e64fe4b393"
 
 /// A new empty folder. Whoever asks for it removes it with `defer`.
@@ -64,16 +67,24 @@ fn workspace_text(members: [str], version: str, grants: str) -> str {
     "Workspace {\n    members: [$list]\n    toolchain: \"$version\"\n$grants\n}\n"
 }
 
-fn sum_of(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
-    let out = ""
-    for byte in std.crypto.sha256(std.sys.Fs.read(path)?) {
-        for half in [byte / 16, byte % 16] { let at = half.to_u64(); out.push("0123456789abcdef"[at..at + 1]) }
+/// The SHA-256 of a file, from the system's own program: Blood's is not audited.
+fn sum_of(path: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, std.sys.IoError } {
+    let linux: Option<str> = try which("sha256sum")
+    let command: Vec<str> = if std.os.windows() { ["certutil", "-hashfile", path.clone(), "SHA256"] }
+        else if linux is .Some(_) { ["sha256sum", path.clone()] }
+        else { ["shasum", "-a", "256", path.clone()] }
+    let said = output(command, ".")?
+    if said.code == 0 {
+        for line in said.text.lines() {
+            let word = line.trim().split(" ")[0].clone()
+            if word.len() == SUM_LENGTH { return word }
+        }
     }
-    out
+    fail Failed { message: "${command[0]} gives no SHA-256 of $path:\n${said.text}" }
 }
 
 /// Downloads a file unless the one that is there has this SHA-256.
-fn download(url: str, sum: str, to: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+fn download(url: str, sum: str, to: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     if std.sys.Fs.exists(to)? && sum_of(to)? == sum { return }
     step(["curl", "-fsSL", "--retry", "4", "-o", to.clone(), url.clone()], ".")?
     if sum_of(to)? != sum { fail Failed { message: "$url is not the file that Veintap expects" } }

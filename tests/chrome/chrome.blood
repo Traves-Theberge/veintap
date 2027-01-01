@@ -1,7 +1,7 @@
 namespace veintap.chrome
 
 /// What it takes to drive a browser.
-pub layer Driven = { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random, tls.Tls }
+pub layer Driven = { std.sys.Clock, std.sys.Net }
 
 const ANSWER_MS: u64 = 20_000
 /// Room for a large picture in Base64.
@@ -13,7 +13,7 @@ const WAIT_STEPS: u64 = 400
 pub struct Failed { pub message: str }
 
 pub struct Page {
-    priv socket: http.WsConn
+    priv wire: Wire
     priv session: str = ""
     priv commands: u64 = 0
     priv tab: str = ""
@@ -56,7 +56,7 @@ pub enum Button { Left, Right }
 
 /// Opens `url` in a new tab of a Chrome that was started with `--remote-debugging-port`. `browser` is
 /// its address, `ws://127.0.0.1:PORT/devtools/browser/ID`.
-pub fn Page.open(browser: str, url: str) -> Page needs { Driven, std.sys.TlsRoots } fails { Failed } {
+pub fn Page.open(browser: str, url: str) -> Page needs { Driven } fails { Failed } {
     let page = Page.blank(browser)?
     page.go(url) catch { Failed { message } => {
         page.close()
@@ -68,10 +68,9 @@ pub fn Page.open(browser: str, url: str) -> Page needs { Driven, std.sys.TlsRoot
 pub fn Page.go(mut page: Page, url: str) needs { Driven } fails { Failed } { let _ = page.call("Page.navigate", "{\"url\":${std.json.encode(url)}}")? }
 
 /// An empty tab, for what has to be set before the page loads. It may use the clipboard.
-pub fn Page.blank(browser: str) -> Page needs { Driven, std.sys.TlsRoots } fails { Failed } {
-    let config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true, client: http.WsClientConfig { max_frame_bytes: ANSWER_MAX_BYTES, max_message_bytes: ANSWER_MAX_BYTES } }
-    let socket = provide { http.LiteralLookup } { try { http.WsConn.connect(browser, [], .None, config)? } catch { problem => fail Failed { message: "can't reach Chrome: $problem" } } }
-    let page = Page { socket }
+pub fn Page.blank(browser: str) -> Page needs { Driven } fails { Failed } {
+    let wire = Wire.dial(browser, std.sys.Clock.now() + ANSWER_MS * 1_000_000)?
+    let page = Page { wire }
     page.fresh() catch { Failed { message } => {
         page.close()
         fail Failed { message }
@@ -119,9 +118,9 @@ pub fn Page.start_with(mut page: Page, script: str) needs { Driven } fails { Fai
 /// Sets what the page can ask of a person's settings, as `prefers-reduced-motion` to `reduce`.
 pub fn Page.prefer(mut page: Page, name: str, value: str) needs { Driven } fails { Failed } { let _ = page.call("Emulation.setEmulatedMedia", "{\"features\":[{\"name\":\"$name\",\"value\":\"$value\"}]}")? }
 
-pub fn Page.close(move page: Page) needs { std.sys.Clock, std.sys.Net, std.sys.Poll, tls.Tls } {
-    let Page { socket, .. } = move page
-    socket.abort()
+pub fn Page.close(move page: Page) needs { std.sys.Clock, std.sys.Net } {
+    let Page { wire, .. } = move page
+    (move wire).close()
 }
 
 /// Closes the tab too, for a browser that goes on.
@@ -206,7 +205,7 @@ fn Page.send_to(mut page: Page, to: str, method: str, params: str) needs { Drive
     page.commands += 1
     let session = if to.is_empty() { "" } else { ",\"sessionId\":${std.json.encode(to)}" }
     let deadline = std.sys.Clock.now() + ANSWER_MS * 1_000_000
-    page.socket.send_text("{\"id\":${page.commands},\"method\":\"$method\",\"params\":$params$session}", deadline) catch { problem => fail Failed { message: "$method: $problem" } }
+    page.wire.send_text("{\"id\":${page.commands},\"method\":\"$method\",\"params\":$params$session}", deadline) catch { Failed { message } => fail Failed { message: "$method: $message" } }
 }
 
 /// Sends a command and returns its result, both as JSON.
@@ -216,8 +215,7 @@ pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { Driven
     let id = page.commands
     let deadline = std.sys.Clock.now() + ANSWER_MS * 1_000_000
     try {
-        while page.socket.next_event(deadline)? is .Some(event) {
-            let .Message(.Text(answer)) = event else { continue }
+        while page.wire.next_text(deadline)? is .Some(answer) {
             let said = std.json.Cursor.new(std.bytes.of_str(answer))
             // Events have no id.
             if said.opt_str("method")? is .Some(event) {
@@ -232,7 +230,6 @@ pub fn Page.call(mut page: Page, method: str, params: str) -> str needs { Driven
     } catch {
         Failed { message } => fail Failed { message },
         std.json.Bad { .. } => fail Failed { message: "$method: Chrome's answer isn't JSON" },
-        problem => fail Failed { message: "$method: $problem" },
     }
     fail Failed { message: "$method: Chrome closed the connection" }
 }
