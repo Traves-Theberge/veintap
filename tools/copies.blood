@@ -21,6 +21,7 @@ struct Copied {
 
 const SIZE_NAME: (str, str) = ("\\bui\\.app\\.Size\\b", "ui.Size")
 const DEPS: str = "deps: ["
+const ICHOR_BOUND: str = "$${1}Msg: std.Clone + std.Storable$${2}"
 
 /// How the library `name` is copied, or nothing when it is tested as published.
 fn copied(name: str, is_newer: bool, version: str) -> Option<Copied> fails { Failed } {
@@ -28,7 +29,7 @@ fn copied(name: str, is_newer: bool, version: str) -> Option<Copied> fails { Fai
         "bloody" => .Some(Copied { url: "https://github.com/hackrlabsinc/bloody-ui", revision: "6e3c4cf4d4d8f5dd2d22c388d48aae439732d8d2", members: ["lib"] })
         "buk" => .Some(Copied { url: "https://github.com/NoxLoveYa/blood-ui-kit", revision: "04e93ffa46e459d35316af36ac104e5e0c6fbcba", members: ["kit"], is_boxed: true, does_declare: is_newer })
         "cosmospan" => .Some(Copied { url: "https://github.com/cosmospan/vein", revision: "8faace1d04fc8ca39e1b8612f278a78dae5e0fd3", members: ["cosmospan"] })
-        "ichor" => .Some(Copied { url: "https://github.com/flazouh/ichor", revision: "1349c1507cfced91e7134d9c83af800c10b611b1", members: ["ichor"], is_boxed: true, does_declare: is_newer })
+        "ichor" => .Some(Copied { url: "https://github.com/flazouh/ichor", revision: "8f6be54cb6130252dc6e45cf6756153bfd97622e", members: ["ichor"], is_boxed: true, does_declare: is_newer, slow: "veintap.compat.ichor.pages.tests.every icon and every day of the calendar on their pages" })
         "nako" => .Some(Copied {
             url: "https://github.com/QuillDev/nako-ui"
             // Its newest code, which Nako Native has too, is for Blood 0.0.27. For older ones, the commit of our update.
@@ -70,12 +71,7 @@ fn change(root: str, name: str, at: str, is_newer: bool, version: str) needs { s
             add_dep(std.path.join(at, "kit"), "Dep { name: \"ui.doc\", source: .Blood }")?
         }
         "cosmospan" => change_cosmospan(at, version)?
-        "ichor" => {
-            rename_motion(std.path.join(at, "ichor"))?
-            // `Rig`, its tool for tests, keeps the scene to itself, and an inspector has to see that.
-            edit(std.path.join(at, "ichor/core/rig.blood"), [("pub struct Rig<S, Msg> \\{ priv w: ", "pub struct Rig<S, Msg> { pub w: ")])?
-            if is_newer { edit_all(std.path.join(at, "ichor"), "", [SIZE_NAME])? }
-        }
+        "ichor" => change_ichor(std.path.join(at, "ichor"), is_newer)?
         "nako" => if is_newer {
             // Blood 0.0.26 refuses these two without the bound: https://github.com/anomalyco/blood/issues/11549
             edit(std.path.join(at, "ui/controls.blood"), [("(?m)^pub fn press_at<Msg>", "pub fn press_at<Msg: std.Storable>")])?
@@ -90,6 +86,25 @@ fn change(root: str, name: str, at: str, is_newer: bool, version: str) needs { s
         "vein" => change_vein(at)?
         "vein_ui" => change_vein_ui(root, at)?
         _ => fail Failed { message: "no changes for $name" }
+    }
+}
+
+/// ichor is written for Blood 0.0.19. Newer ones want to know that a message can be copied and stored, and then refuse only four
+/// functions, which move a message into a closure or lend one twice.
+fn change_ichor(at: str, is_newer: bool) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    rename_motion(at)?
+    edit_all(at, ".blood", [
+        ("(?m)^((?:pub |priv )?fn [\\w.]+<(?:\\w+(?:: \\w+(?:<\\w+>)?)?, )*)Msg(?:: std\\.\\w+(?: \\+ std\\.\\w+)?)?([,>])", ICHOR_BOUND)
+        ("(?m)^(impl<(?:\\w+(?:: \\w+(?:<\\w+>)?)?, )*)Msg(?:: std\\.\\w+(?: \\+ std\\.\\w+)?)?([,>])", ICHOR_BOUND)
+    ])?
+    edit(std.path.join(at, "components/forms.blood"), [("look, move toggle\\)", "look, toggle.clone())"), ("(raw_button_box\\(mut v, \"hit\", if copied .*), move msg\\)", "$${1}, msg.clone())")])?
+    edit(std.path.join(at, "review/merge.blood"), [("p, send, move act\\)\\n", "p, send, act.clone())\n"), ("ButtonSpec \\{\\}, move act\\) \\} else \\{ let _ = move act \\}", "ButtonSpec {}, act.clone()) }")])?
+    edit(std.path.join(at, "components/surfaces.blood"), [("    sheet\\(mut v, key, open, \\.Small, \\.Middle, \\.Xl, close\\.clone\\(\\)\\)([\\s\\S]*?)\"Close\", close\\.clone", "    let again = close.clone()\n    sheet(mut v, key, open, .Small, .Middle, .Xl, move close)$${1}\"Close\", again.clone")])?
+    // `Rig`, its tool for tests, keeps the scene to itself, and an inspector has to see that.
+    edit(std.path.join(at, "core/rig.blood"), [("pub struct Rig<S, Msg> \\{ priv w: ", "pub struct Rig<S, Msg> { pub w: ")])?
+    if is_newer {
+        edit_all(at, ".blood", [SIZE_NAME])?
+        edit(std.path.join(at, "core/page.blood"), [("!(p\\.v\\.decl\\.marks\\[at - 1\\]\\.)input_handler", "$${1}input_mask == 0u16")])?
     }
 }
 

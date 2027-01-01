@@ -1,0 +1,232 @@
+namespace veintap.compat.ichor.pages.tests
+
+const FILE: str = "packages/compat/ichor/pages.blood"
+
+/// The component on each page.
+const CALLS: [str; 303] = [
+    "ichor.about_panel", "ichor.accordion", "ichor.account_chip", "ichor.account_menu", "ichor.account_row", "ichor.add_account",
+    "ichor.agent_mark", "ichor.agent_pointer", "ichor.agent_rows", "ichor.allowance", "ichor.answer", "ichor.app_rail",
+    "ichor.app_update", "ichor.approval", "ichor.ask_questions", "ichor.asked", "ichor.attachment", "ichor.autocomplete",
+    "ichor.avatar", "ichor.avatar_stack", "ichor.badge", "ichor.banner", "ichor.bar_list", "ichor.bar_menu",
+    "ichor.breadcrumb", "ichor.browser_view", "ichor.button", "ichor.button_group", "ichor.button_keys", "ichor.calendar",
+    "ichor.candle_chart", "ichor.card", "ichor.card_off", "ichor.card_row", "ichor.carousel", "ichor.carousel_dots",
+    "ichor.changed_files", "ichor.changelog", "ichor.changes_review", "ichor.chat_message", "ichor.check_list", "ichor.checkbox",
+    "ichor.checkbox_group", "ichor.chip", "ichor.chip_link", "ichor.chips", "ichor.choice_card", "ichor.code_block",
+    "ichor.code_editor", "ichor.code_entry", "ichor.color_panel", "ichor.color_picker", "ichor.column", "ichor.column_chart",
+    "ichor.columns", "ichor.combobox", "ichor.command_dialog", "ichor.command_menu", "ichor.commit_list", "ichor.composer",
+    "ichor.confirm_delete", "ichor.confirmation", "ichor.conflict_view", "ichor.connector_catalogue", "ichor.connector_page", "ichor.connector_row",
+    "ichor.context_area", "ichor.context_meter", "ichor.conversation", "ichor.corner_specimen", "ichor.cross", "ichor.data_table",
+    "ichor.date_picker", "ichor.details_panel", "ichor.dialog", "ichor.dictation", "ichor.dictations", "ichor.dismiss_layer",
+    "ichor.dock", "ichor.donut_chart", "ichor.download_row", "ichor.drop_target", "ichor.dropdown", "ichor.emblem",
+    "ichor.empty_page", "ichor.empty_state", "ichor.exact", "ichor.facts", "ichor.failure", "ichor.feedback",
+    "ichor.field", "ichor.file_diff", "ichor.file_page", "ichor.file_tabs", "ichor.file_tree", "ichor.filter_bar",
+    "ichor.first_run", "ichor.flow_chart", "ichor.folded_run", "ichor.foot_tabs", "ichor.formatted", "ichor.formatted_pick",
+    "ichor.frame", "ichor.framework_specimen", "ichor.gathering", "ichor.goal_card", "ichor.group_box", "ichor.group_head",
+    "ichor.heading", "ichor.helpers", "ichor.hover_card", "ichor.icon", "ichor.icon_button", "ichor.icon_row",
+    "ichor.icon_specimen", "ichor.icon_tabs", "ichor.in_line", "ichor.indent", "ichor.input", "ichor.input_copy",
+    "ichor.input_group", "ichor.input_message", "ichor.input_search", "ichor.input_secret", "ichor.insert_undo", "ichor.inspector",
+    "ichor.item_card", "ichor.item_row", "ichor.jobs", "ichor.join_machine", "ichor.kbd", "ichor.key_moves",
+    "ichor.key_parts", "ichor.key_recorder", "ichor.key_row", "ichor.key_sources", "ichor.keymap", "ichor.keys",
+    "ichor.language_specimen", "ichor.licence_panel", "ichor.line_chart", "ichor.line_counts", "ichor.link", "ichor.locked_feature",
+    "ichor.logo_specimen", "ichor.long_list", "ichor.machine_lines", "ichor.machine_picker", "ichor.machine_row", "ichor.meeting_library",
+    "ichor.meeting_recorder", "ichor.meeting_view", "ichor.menu_strip", "ichor.merge_box", "ichor.message_finder", "ichor.message_scroller",
+    "ichor.microphone_list", "ichor.model_list", "ichor.model_picker", "ichor.motion_specimen", "ichor.nav", "ichor.network_calls",
+    "ichor.news", "ichor.notice", "ichor.number_field", "ichor.number_unit", "ichor.open_project", "ichor.out_of_credit",
+    "ichor.output_block", "ichor.overlay", "ichor.overlay_styles", "ichor.page_card", "ichor.page_lead", "ichor.page_part",
+    "ichor.page_split", "ichor.page_title", "ichor.pagination", "ichor.palette_specimen", "ichor.panes", "ichor.part_of",
+    "ichor.passing_code", "ichor.passkey_card", "ichor.passkeys", "ichor.permission", "ichor.permission_line", "ichor.person_row",
+    "ichor.picture", "ichor.picture_specimen", "ichor.player", "ichor.popover", "ichor.problem_report", "ichor.progress",
+    "ichor.progress_ring", "ichor.project_badge", "ichor.project_chip", "ichor.project_picker", "ichor.prose", "ichor.pull_page",
+    "ichor.pull_row", "ichor.queued_stack", "ichor.quit_confirm", "ichor.quota_ring", "ichor.quotable", "ichor.radar_chart",
+    "ichor.radio_group", "ichor.range", "ichor.rating", "ichor.recent_projects", "ichor.reveal", "ichor.review_thread",
+    "ichor.rolling", "ichor.row", "ichor.run_settings", "ichor.scroll", "ichor.scroll_list", "ichor.secret_area",
+    "ichor.select", "ichor.select_quiet", "ichor.selectable_text", "ichor.separator", "ichor.server_calls", "ichor.server_form",
+    "ichor.server_import", "ichor.session_bar", "ichor.session_card", "ichor.session_digest", "ichor.session_head", "ichor.session_list",
+    "ichor.session_message", "ichor.setting_choice", "ichor.setting_row", "ichor.setting_spot", "ichor.settings_nav", "ichor.settings_view",
+    "ichor.setup_page", "ichor.setup_window", "ichor.sheet", "ichor.shell_line", "ichor.shimmer", "ichor.shown_file",
+    "ichor.side", "ichor.side_nav", "ichor.side_tree", "ichor.side_wide", "ichor.sidebar", "ichor.skeleton",
+    "ichor.sky_specimen", "ichor.slider", "ichor.space_specimen", "ichor.spark", "ichor.split_button", "ichor.square_code",
+    "ichor.stage", "ichor.stage_mark", "ichor.standing", "ichor.status_bar", "ichor.status_control", "ichor.steps",
+    "ichor.suggestions", "ichor.surface_specimen", "ichor.switch", "ichor.table", "ichor.table_of_contents", "ichor.tabs",
+    "ichor.tag", "ichor.task_board", "ichor.task_card", "ichor.task_page", "ichor.task_row", "ichor.terminal",
+    "ichor.text", "ichor.text_area", "ichor.theme_picker", "ichor.theme_preview", "ichor.thing_head", "ichor.thinking_indicator",
+    "ichor.thinking_row", "ichor.thinking_steps", "ichor.tile_grid", "ichor.time_field", "ichor.timeline", "ichor.tint_specimen",
+    "ichor.tip", "ichor.title_bar", "ichor.toasts", "ichor.todo_card", "ichor.toggle", "ichor.tone",
+    "ichor.tool_call", "ichor.toolbar", "ichor.tooltip", "ichor.touch_area", "ichor.touch_bar", "ichor.transcript",
+    "ichor.type_specimen", "ichor.usage_panel", "ichor.value_row", "ichor.voice_meter", "ichor.voice_setup", "ichor.voice_trail",
+    "ichor.window_border", "ichor.word_list", "ichor.working_row",
+]
+
+/// Picks everything on the pages from `from` to `to`.
+fn audit(from: u64, to: u64) needs { std.sys.Fs, std.test.Asserts } fails { std.sys.IoError, std.Malformed } {
+    let source = std.sys.Fs.read_text(FILE)?
+    let judge = veintap.compat.Judge.new(FILE, source)
+    judge.page = ui.key("root").child("page")
+    judge.inside = "ichor.text"
+    let report = veintap.compat.Report {}
+    for page in from..std.num.min(to, CALLS.len()) {
+        let r = ichor.Rig.new<veintap.compat.ichor.pages.Pages, veintap.compat.ichor.pages.Msg>(veintap.compat.ichor.pages.Pages { page }, 900.0, 900.0)
+        r.turn()
+        // `column` also holds every page.
+        judge.audit_call(r.w, mut report, CALLS[page], "${CALLS[page]}(mut v, \"the_", "draw", 0)
+    }
+    std.test.assert_eq(report.text(), report.wrong_calls(), "")
+}
+
+/// These two have the most parts, so this test may take longer: see `slow` in tools/copies.blood.
+test "every icon and every day of the calendar on their pages" { provide { std.sys.Host } {
+    audit(114, 115)?
+    audit(29, 30)?
+} }
+
+test "every component is named, wherever it is picked: from about_panel to account_menu" { provide { std.sys.Host } { audit(0, 4)? } }
+
+test "every component is named, wherever it is picked: from account_row to agent_pointer" { provide { std.sys.Host } { audit(4, 8)? } }
+
+test "every component is named, wherever it is picked: from agent_rows to app_rail" { provide { std.sys.Host } { audit(8, 12)? } }
+
+test "every component is named, wherever it is picked: from app_update to asked" { provide { std.sys.Host } { audit(12, 16)? } }
+
+test "every component is named, wherever it is picked: from attachment to avatar_stack" { provide { std.sys.Host } { audit(16, 20)? } }
+
+test "every component is named, wherever it is picked: from badge to bar_menu" { provide { std.sys.Host } { audit(20, 24)? } }
+
+test "every component is named, wherever it is picked: from breadcrumb to button_group" { provide { std.sys.Host } { audit(24, 28)? } }
+
+test "every component is named, wherever it is picked: button_keys" { provide { std.sys.Host } { audit(28, 29)? } }
+
+test "every component is named, wherever it is picked: from candle_chart to card_row" { provide { std.sys.Host } { audit(30, 34)? } }
+
+test "every component is named, wherever it is picked: from carousel to changelog" { provide { std.sys.Host } { audit(34, 38)? } }
+
+test "every component is named, wherever it is picked: from changes_review to checkbox" { provide { std.sys.Host } { audit(38, 42)? } }
+
+test "every component is named, wherever it is picked: from checkbox_group to chips" { provide { std.sys.Host } { audit(42, 46)? } }
+
+test "every component is named, wherever it is picked: from choice_card to code_entry" { provide { std.sys.Host } { audit(46, 50)? } }
+
+test "every component is named, wherever it is picked: from color_panel to column_chart" { provide { std.sys.Host } { audit(50, 54)? } }
+
+test "every component is named, wherever it is picked: from columns to command_menu" { provide { std.sys.Host } { audit(54, 58)? } }
+
+test "every component is named, wherever it is picked: from commit_list to confirmation" { provide { std.sys.Host } { audit(58, 62)? } }
+
+test "every component is named, wherever it is picked: from conflict_view to connector_row" { provide { std.sys.Host } { audit(62, 66)? } }
+
+test "every component is named, wherever it is picked: from context_area to corner_specimen" { provide { std.sys.Host } { audit(66, 70)? } }
+
+test "every component is named, wherever it is picked: from cross to details_panel" { provide { std.sys.Host } { audit(70, 74)? } }
+
+test "every component is named, wherever it is picked: from dialog to dismiss_layer" { provide { std.sys.Host } { audit(74, 78)? } }
+
+test "every component is named, wherever it is picked: from dock to drop_target" { provide { std.sys.Host } { audit(78, 82)? } }
+
+test "every component is named, wherever it is picked: from dropdown to empty_state" { provide { std.sys.Host } { audit(82, 86)? } }
+
+test "every component is named, wherever it is picked: from exact to feedback" { provide { std.sys.Host } { audit(86, 90)? } }
+
+test "every component is named, wherever it is picked: from field to file_tabs" { provide { std.sys.Host } { audit(90, 94)? } }
+
+test "every component is named, wherever it is picked: from file_tree to flow_chart" { provide { std.sys.Host } { audit(94, 98)? } }
+
+test "every component is named, wherever it is picked: from folded_run to formatted_pick" { provide { std.sys.Host } { audit(98, 102)? } }
+
+test "every component is named, wherever it is picked: from frame to goal_card" { provide { std.sys.Host } { audit(102, 106)? } }
+
+test "every component is named, wherever it is picked: from group_box to helpers" { provide { std.sys.Host } { audit(106, 110)? } }
+
+test "every component is named, wherever it is picked: from hover_card to icon_row" { provide { std.sys.Host } { audit(110, 114)? } }
+
+test "every component is named, wherever it is picked: from icon_tabs to input" { provide { std.sys.Host } { audit(115, 119)? } }
+
+test "every component is named, wherever it is picked: from input_copy to input_search" { provide { std.sys.Host } { audit(119, 123)? } }
+
+test "every component is named, wherever it is picked: from input_secret to item_card" { provide { std.sys.Host } { audit(123, 127)? } }
+
+test "every component is named, wherever it is picked: from item_row to kbd" { provide { std.sys.Host } { audit(127, 131)? } }
+
+test "every component is named, wherever it is picked: from key_moves to key_row" { provide { std.sys.Host } { audit(131, 135)? } }
+
+test "every component is named, wherever it is picked: from key_sources to language_specimen" { provide { std.sys.Host } { audit(135, 139)? } }
+
+test "every component is named, wherever it is picked: from licence_panel to link" { provide { std.sys.Host } { audit(139, 143)? } }
+
+test "every component is named, wherever it is picked: from locked_feature to machine_lines" { provide { std.sys.Host } { audit(143, 147)? } }
+
+test "every component is named, wherever it is picked: from machine_picker to meeting_recorder" { provide { std.sys.Host } { audit(147, 151)? } }
+
+test "every component is named, wherever it is picked: from meeting_view to message_finder" { provide { std.sys.Host } { audit(151, 155)? } }
+
+test "every component is named, wherever it is picked: from message_scroller to model_picker" { provide { std.sys.Host } { audit(155, 159)? } }
+
+test "every component is named, wherever it is picked: from motion_specimen to news" { provide { std.sys.Host } { audit(159, 163)? } }
+
+test "every component is named, wherever it is picked: from notice to open_project" { provide { std.sys.Host } { audit(163, 167)? } }
+
+test "every component is named, wherever it is picked: from out_of_credit to overlay_styles" { provide { std.sys.Host } { audit(167, 171)? } }
+
+test "every component is named, wherever it is picked: from page_card to page_split" { provide { std.sys.Host } { audit(171, 175)? } }
+
+test "every component is named, wherever it is picked: from page_title to panes" { provide { std.sys.Host } { audit(175, 179)? } }
+
+test "every component is named, wherever it is picked: from part_of to passkeys" { provide { std.sys.Host } { audit(179, 183)? } }
+
+test "every component is named, wherever it is picked: from permission to picture" { provide { std.sys.Host } { audit(183, 187)? } }
+
+test "every component is named, wherever it is picked: from picture_specimen to problem_report" { provide { std.sys.Host } { audit(187, 191)? } }
+
+test "every component is named, wherever it is picked: from progress to project_chip" { provide { std.sys.Host } { audit(191, 195)? } }
+
+test "every component is named, wherever it is picked: from project_picker to pull_row" { provide { std.sys.Host } { audit(195, 199)? } }
+
+test "every component is named, wherever it is picked: from queued_stack to quotable" { provide { std.sys.Host } { audit(199, 203)? } }
+
+test "every component is named, wherever it is picked: from radar_chart to rating" { provide { std.sys.Host } { audit(203, 207)? } }
+
+test "every component is named, wherever it is picked: from recent_projects to rolling" { provide { std.sys.Host } { audit(207, 211)? } }
+
+test "every component is named, wherever it is picked: from row to scroll_list" { provide { std.sys.Host } { audit(211, 215)? } }
+
+test "every component is named, wherever it is picked: from secret_area to selectable_text" { provide { std.sys.Host } { audit(215, 219)? } }
+
+test "every component is named, wherever it is picked: from separator to server_import" { provide { std.sys.Host } { audit(219, 223)? } }
+
+test "every component is named, wherever it is picked: from session_bar to session_head" { provide { std.sys.Host } { audit(223, 227)? } }
+
+test "every component is named, wherever it is picked: from session_list to setting_row" { provide { std.sys.Host } { audit(227, 231)? } }
+
+test "every component is named, wherever it is picked: from setting_spot to setup_page" { provide { std.sys.Host } { audit(231, 235)? } }
+
+test "every component is named, wherever it is picked: from setup_window to shimmer" { provide { std.sys.Host } { audit(235, 239)? } }
+
+test "every component is named, wherever it is picked: from shown_file to side_tree" { provide { std.sys.Host } { audit(239, 243)? } }
+
+test "every component is named, wherever it is picked: from side_wide to sky_specimen" { provide { std.sys.Host } { audit(243, 247)? } }
+
+test "every component is named, wherever it is picked: from slider to split_button" { provide { std.sys.Host } { audit(247, 251)? } }
+
+test "every component is named, wherever it is picked: from square_code to standing" { provide { std.sys.Host } { audit(251, 255)? } }
+
+test "every component is named, wherever it is picked: from status_bar to suggestions" { provide { std.sys.Host } { audit(255, 259)? } }
+
+test "every component is named, wherever it is picked: from surface_specimen to table_of_contents" { provide { std.sys.Host } { audit(259, 263)? } }
+
+test "every component is named, wherever it is picked: from tabs to task_card" { provide { std.sys.Host } { audit(263, 267)? } }
+
+test "every component is named, wherever it is picked: from task_page to text" { provide { std.sys.Host } { audit(267, 271)? } }
+
+test "every component is named, wherever it is picked: from text_area to thing_head" { provide { std.sys.Host } { audit(271, 275)? } }
+
+test "every component is named, wherever it is picked: from thinking_indicator to tile_grid" { provide { std.sys.Host } { audit(275, 279)? } }
+
+test "every component is named, wherever it is picked: from time_field to tip" { provide { std.sys.Host } { audit(279, 283)? } }
+
+test "every component is named, wherever it is picked: from title_bar to toggle" { provide { std.sys.Host } { audit(283, 287)? } }
+
+test "every component is named, wherever it is picked: from tone to tooltip" { provide { std.sys.Host } { audit(287, 291)? } }
+
+test "every component is named, wherever it is picked: from touch_area to type_specimen" { provide { std.sys.Host } { audit(291, 295)? } }
+
+test "every component is named, wherever it is picked: from usage_panel to voice_setup" { provide { std.sys.Host } { audit(295, 299)? } }
+
+test "every component is named, wherever it is picked: from voice_trail to working_row" { provide { std.sys.Host } { audit(299, 303)? } }

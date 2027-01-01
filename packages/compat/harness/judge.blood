@@ -14,6 +14,10 @@ pub struct Judge {
     resolver: veintap.Resolver
     pub file: str
     pub source: str
+    /// The box that holds the component of a page.
+    pub page: ui.Id = ui.key("page")
+    /// What draws the "Inside" text in a component's block, where that isn't the `text` of `ui`.
+    pub inside: str = "text"
 }
 
 pub fn Judge.new(file: str, source: str) -> Judge {
@@ -174,7 +178,7 @@ pub fn Judge.audit<Msg>(j: Judge, w: ui.Scene<Msg>, mut report: Report, call: st
 /// app's boxes between it and the page.
 pub fn Judge.audit_call<Msg>(j: Judge, w: ui.Scene<Msg>, mut report: Report, call: str, needle: str, owner: str, depth: u64) {
     let d = w.slab.v.decl
-    let page = ui.key("page")
+    let page = j.page
     let own = j.line_of(needle, 0)
     // "file:line:", because a call may have more than one block.
     let line = own[0..(own.rfind(":") ?? 0) + 1]
@@ -198,7 +202,7 @@ pub fn Judge.audit_call<Msg>(j: Judge, w: ui.Scene<Msg>, mut report: Report, cal
         let said = text.lines()[0].clone()
         // With a library's source, the second line says where in it the part is drawn.
         if text.lines().len() > (if text.contains("\n  drawn at ") { 2 } else { 1 }) { add(mut problems, move text); continue }
-        if said.starts_with("[<text \"Inside\"") {
+        if said.starts_with("[<text \"Inside\"") || said.starts_with("[<${j.inside} \"Inside\"") {
             if !said.contains("(at $line") { add(mut problems, move said) }
             continue
         }

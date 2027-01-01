@@ -28,6 +28,13 @@ test "an older PoraUI, in every place" {
     std.test.assert_eq("line", tools.older_pora("$line\n$line"), "Git { url: \"https://github.com/Traves-Theberge/PoraUI\", rev: \"df1297535fd05c4af4bb57a6b9ee688d0b00427e\", path\nGit { url: \"https://github.com/Traves-Theberge/PoraUI\", rev: \"df1297535fd05c4af4bb57a6b9ee688d0b00427e\", path")
 }
 
+test "an older VeinJs, only where the newest doesn't build" {
+    let name = "packages/compat/veinjs/app/web/package.blood"
+    let line = "Git { url: \"https://github.com/tsiresymila1/vein.git\", rev: \"8b38\", path"
+    std.test.assert_eq("on 0.0.25", tools.Pins.new("0.0.29", "0.0.25")?.apply(name, line), "Git { url: \"https://github.com/tsiresymila1/vein.git\", rev: \"d9f42f86831452349bf740ab92b81e0435c6be13\", path")
+    std.test.assert_eq("on 0.0.26", tools.Pins.new("0.0.29", "0.0.26")?.apply(name, line), line)
+}
+
 test "a copy is pinned, and only what changed is copied again" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("/a/.git")?

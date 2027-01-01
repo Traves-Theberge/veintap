@@ -48,7 +48,7 @@ Measured on 31 December 2026, on Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29
 | [Dracula](https://github.com/sinhong2011/dracula) | `40e9636` | as published | 58 of 58 | 5 of 5 | From Blood 0.0.26: it needs `ui.InputMask` |
 | [Bloody UI](https://github.com/hackrlabsinc/bloody-ui) | `6e3c4cf` | changed copy, without its C code | 83 of 84 | 6 of 6 | From Blood 0.0.26: it needs `ui.InputMask`. `collapsible` can't be called from the `draw` of a `ui.App` (`view_escapes`), so only its sample has it |
 | [Vein](https://github.com/cosmospan/vein), by cosmospan | `8faace1` | the files that its tool copies into an app, as a package | 130 of 130 | 15 of 15 | From Blood 0.0.26: it needs `View.describe_label` |
-| [ichor](https://github.com/flazouh/ichor) | `1349c15` | changed copy, in the sandbox | no pages | 3 of 3 | Its scene is private: the copy makes it public |
+| [ichor](https://github.com/flazouh/ichor) | `8f6be54`, 0.5.0 | changed copy, in the sandbox | 303 of 303 | 80 of 80 | Left out: `live_region`, `on_shortcut` and `space`, which draw nothing to see, and `as_under_camera`, which takes no key. Its scene is private: the copy makes it public. Its own windows aren't tested |
 | [nako-ui](https://github.com/QuillDev/nako-ui) | `805b777`; before Blood 0.0.27, `e61dc90` | with its own `ui`, in the sandbox; changed copy from 0.0.26 | 24 of 24, and what is written on a `Paper` | 6 of 6 | `drag_window` and `window_edges` draw nothing. A text on a `Paper` that comes from another variable leads to `show` |
 | [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift | `53584d2` | changed copy: its patches on Blood 0.0.26's `ui`, and [our addition](vein_ui/embed/README.md) to its engine | every kind of node | 7 of 7 | One test runs the picker in a `Tree` of the engine. A row of a `KeyedList` leads to where the list is opened. Its own hosts for Linux, macOS and Windows aren't tested |
 | [Vein](https://github.com/jersco/vein), by jersco | `35647d4` | with its own `ui`, in the sandbox, without the overlay | 149 of 150 | 3 of 3 | 3: `move_buttons`. Only on Blood 0.0.25: from 0.0.26 its own `ui` doesn't build |
@@ -61,8 +61,8 @@ fails. So a red test is always news. GitHub runs all of this every week, on all 
 The changed copies of Blood UI Kit and nako-ui from 0.0.26 follow what that version renamed, and give the message type of a few
 functions the bound `std.Storable`, because of [a fault in Blood 0.0.26](https://github.com/anomalyco/blood/issues/11549).
 
-The changed copy of ichor renames `ui.motion.X` to `motion.X`, which Blood 0.0.24
-moved.
+The changed copy of ichor renames `ui.motion.X` to `motion.X`, which Blood 0.0.24 moved, and what Blood 0.0.26 renamed. It gives
+every message type the bounds `std.Clone` and `std.Storable`, and four functions copy a message where they moved or lent it twice.
 
 HTML templates, `.bloodx` and `.lynb` files are tested by `blood_clot`, `oxy_webview`, `veinjs` and `lyn`:
 
@@ -70,7 +70,7 @@ HTML templates, `.bloodx` and `.lynb` files are tested by `blood_clot`, `oxy_web
 |---|---|---|---|
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | `afe99ef` | as published | 5 of 5 browser tests. It has no loops or child components |
 | Oxy, webview | `99cca4e` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
-| [VeinJs](https://github.com/tsiresymila1/vein) | `f0f979e` | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. From 0.0.27 this version of VeinJs doesn't build. VeinJs 0.15.0 and newer are made for 0.0.28, and aren't tested yet. Its package `react`, which is C, and `.tsx` components are untested |
+| [VeinJs](https://github.com/tsiresymila1/vein) | `8b389ca`, 0.15.4; on Blood 0.0.25, `d9f42f8`, 0.14.2 | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 to 0.0.28: layouts, loops, conditions, a form, a client component, navigation and an edit. It doesn't build on 0.0.29, where `http.DetachedConn.into_fd` gives a `Result`. Its package `react`, which is C, and `.tsx` components are untested |
 | [Lyn](https://github.com/lynjsx/lyn-blood) | `05fcc4b` | changed copy, in the sandbox | 7 of 7 browser tests, on its own server, with all five versions of Blood: loops, conditions, a component, a layout, navigation, a change of state, an answer of the server and an edit. Lyn also compiles the copies of its own three examples. The change is [our update](https://github.com/lynjsx/lyn-blood/pull/1), with the version that runs. `live`, a database, and `"navigation": "mpa"` are untested in the browser |
 
 nako-ui, blood-clot and cosmospan's Vein have no licence file for their own code, so none of it is copied here.

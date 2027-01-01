@@ -19,7 +19,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | --- | --- | --- |
 | [blood-web](https://github.com/anomalyco/blood-web) | **Works** | |
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | **Works** | HTML templates |
-| [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. Tested on Blood 0.0.25 and 0.0.26; the version that we test doesn't build on newer ones. On 0.0.26, its package `auth` needs VeinJs 0.14.2 or newer. VeinJs 0.15.0 and newer are made for Blood 0.0.28, and we haven't tried them yet |
+| [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. Tested with VeinJs 0.15.4 on Blood 0.0.26 to 0.0.28, and with VeinJs 0.14.2 on 0.0.25. VeinJs 0.15.4 doesn't build on 0.0.29 |
 | [Oxy](https://github.com/mysbryce/oxy), web pages | Tested | HTML files. Not tried in Oxy's own window yet |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | In progress | Its `html"…"` pages have no source yet |
 | [Lyn](https://github.com/lynjsx/lyn-blood) | Tested | `.lynb` and `.lblood` files. [How to set it up](guide.md#a-lyn-app). Needs [an update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet: as published, Lyn takes only 0.0.23. With the same change for each newer version, it passes our tests up to 0.0.29. Lyn's own pages, such as Studio and Admin, have no picker |
@@ -78,7 +78,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [Serum](https://github.com/VM451/serum), by VM451 | Tested | In the browser, with Serum's own web host. `veintap dev` sets it up: [how to use it](../packages/native-serum/README.md). Every component but `spacer`, which has no height on the page; a row of a list leads to the whole list. Not in its hosts for macOS, iOS, Windows, Linux and Android. From Blood 0.0.26, because Serum doesn't build with 0.0.25. This isn't SerumUI |
 | [Hematite](https://github.com/Morphexe/hematite) | Planned | HTML and CSS for games |
 | [BloodBane](https://github.com/dmuso/bloodbane) | Planned | For games. The app does the drawing |
-| [ichor](https://github.com/flazouh/ichor), by flazouh | In progress | Our tests pass on a changed copy. Needs [changes](https://github.com/Traves-Theberge/veintap/issues/7) for Blood 0.0.25 |
+| [ichor](https://github.com/flazouh/ichor), by flazouh | In progress | Version 0.5.0 builds on no Blood that Veintap supports: it is written for 0.0.19, and needs [changes](https://github.com/Traves-Theberge/veintap/issues/7). On a copy with those changes, every component that draws something is picked, but we didn't test `as_under_camera`. Not tried in its own windows, which keep their scene to themselves |
 | [Oxy](https://github.com/mysbryce/oxy), native windows | In progress | From Oxy 0.7.16, which runs on Blood 0.0.25 |
 | [clots](https://github.com/devagrawal09/clots) | Planned | Needs [an update](https://github.com/devagrawal09/clots/pull/1) for Blood 0.0.25 and [line numbers](https://github.com/Traves-Theberge/veintap/issues/1) |
 | [SaltyUI](https://github.com/KVoltNeon/SaltyUI) | Planned | |
