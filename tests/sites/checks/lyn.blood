@@ -80,7 +80,8 @@ fn Hand.goes_to_lyn_tasks(mut h: Hand) needs { veintap.chrome.Driven } fails { v
 fn lyn_navigation(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
     let app = lyn_sources(sites)?
     h.goes_to_lyn_tasks()?
-    let _ = h.picks_lyn(app, ".tasks h1", TASKS, "<h1>", "<h1>2 tasks</h1> $IN_TASKS")?
+    // Lyn moves the focus to the heading of the new page, and gives it the attribute for that.
+    let _ = h.picks_lyn(app, ".tasks h1", TASKS, "<h1>", "<h1 tabindex=\"-1\">2 tasks</h1> $IN_TASKS")?
     let copy = h.picks_lyn(app, "ol strong", TASKS, "<strong>", "<strong>Test</strong> $IN_TASKS")?
     same("what is around it", context(copy), "$IN_TASKS <li>\n$IN_TASKS <ol>\n$IN_TASKS <main>")?
     let _ = are_marks_right(mut h, app)?
