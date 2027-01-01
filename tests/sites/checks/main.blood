@@ -24,6 +24,7 @@ pub fn main() -> u8 {
                 "veinjs" => veinjs(sites, mut h)
                 "zrowui" => zrowui(sites, mut h)
                 "mayil" => mayil(sites, mut h)
+                "serum" => serum(sites, mut h)
                 _ => { std.sys.Stdio.eprintln("FAIL there are no checks called ${args[i]}"); h.failed += 1 }
             }
         }
