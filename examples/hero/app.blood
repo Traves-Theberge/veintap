@@ -153,7 +153,8 @@ fn moving(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
         }
     }
     let at = m.ticks % NEWS.len()
-    poraui.code(mut v, "ticker", "${NEWS[at..NEWS.len()]}${NEWS[0..at]}"[0..if is_narrow(v) { 36 } else { 48 }], t)
+    let shown: u64 = if is_narrow(v) { 36 } else { 48 }
+    poraui.code(mut v, "ticker", "${NEWS[at..NEWS.len()]}${NEWS[0..at]}"[0..shown], t)
 }
 
 fn media(m: Model, t: poraui.theme.Theme, mut v: ui.View<Msg>) {
