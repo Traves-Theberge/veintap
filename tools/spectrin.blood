@@ -20,6 +20,22 @@ pub fn app_at(page: u64, open: str) -> App {
 }
 """
 
+/// For the program in the adapter's README, which the tests only check: it needs a desktop and the system's graphics.
+const SPECTRIN_WINDOW: str = """
+Package {
+    name: "veintap.spectrin.window"
+    version: "0.1.0"
+    entry: "veintap.spectrin.window.main"
+    deps: [
+        Dep { name: "spectrin" }
+        Dep { name: "spectrin.run", allow_ffi: true }
+        Dep { name: "veintap.spectrin" }
+        Dep { name: "veintap.spectrin.app" }
+    ]
+    ffi: Ffi {}
+}
+"""
+
 fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let from = b.library("https://github.com/emmachase/spectrin", "82580b07bd9f134d8cc1717c155604e79dd97305")?
     b.packages(["index", "term", "native-core"])?
@@ -38,6 +54,9 @@ fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs,
     edit(b.at("library/gallery/package.blood"), [("(?m)^    entry:.*\\n", ""), (", Dep \\{ name: \"spectrin\\.run\", allow_ffi: true \\}", ", Dep { name: \"veintap.spectrin\" }"), ("(?m)^    ffi:.*\\n", "")])?
     edit(b.at("library/gallery/src/main.blood"), [("(?m)^pub fn main\\(\\)[\\s\\S]*", "")])?
     write(b.at("library/gallery/src/app_at.blood"), "$SPECTRIN_GALLERY\n")?
+    std.sys.Fs.make_dir_all(b.at("$SPECTRIN/window"))?
+    write(b.at("$SPECTRIN/window/package.blood"), SPECTRIN_WINDOW)?
+    write(b.at("$SPECTRIN/window/main.blood"), program_in(std.sys.Fs.read_text(std.path.join(b.root, "$SPECTRIN/README.md"))?, "veintap.spectrin.window")?)?
     for part in ["adapter", "marker", "app", "window"] { b.members.push("$SPECTRIN/$part") }
     for part in ["core", "gallery"] { b.members.push("library/$part") }
     for part in SPECTRIN_REST { b.members.push("library/$part") }
@@ -73,4 +92,14 @@ fn Bench.number_spectrin(b: Bench, files: [(str, str)]) needs { std.sys.Fs, std.
     for file in files { command.push(file.0.clone()); command.push(file.1.clone()); command.push("${file.1}.new") }
     b.blood(command)?
     for file in files { std.sys.Fs.rename(b.at("${file.1}.new"), b.at(file.1))? }
+}
+
+/// The program with this namespace among the code of a page.
+fn program_in(page: str, space: str) -> str fails { Failed } {
+    let mark = "```blood\nnamespace $space\n"
+    let text = page.replace("\r\n", "\n")
+    let start = text.find(mark) ?? fail Failed { message: "no program $space in the page" }
+    let code = text[start + "```blood\n".len()..text.len()].clone()
+    let end = code.find("\n```") ?? fail Failed { message: "the program $space has no end" }
+    "${code[0..end]}\n"
 }

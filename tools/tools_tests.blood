@@ -87,3 +87,15 @@ test "the packages of a lock file" {
     std.test.assert_eq("how many", locked.len(), 2)
     std.test.assert_eq("the first", "${locked[0].name} ${locked[0].url} ${locked[0].hash}", "a u 12")
 }
+
+test "a network besides the computer's own loop is seen" {
+    let head = "Inter-|   Receive\n face |bytes\n    lo:       0       0\n"
+    assert !tools.has_network(head)
+    assert tools.has_network("$head  eth0:     120       1\n")
+}
+
+test "only digits are the number of a program" {
+    assert tools.is_number("4711")
+    assert !tools.is_number("self")
+    assert !tools.is_number("")
+}

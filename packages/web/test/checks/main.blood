@@ -2,7 +2,7 @@ namespace checks
 
 pub fn main() -> u8 {
     // Only for its type: the browser is on this computer, and is reached without TLS.
-    provide { std.sys.Host, tls.Unaudited } {
+    provide { std.sys.Host } {
         let args = std.os.args()
         if args.len() < 3 {
             std.sys.Stdio.eprintln("give the address of the browser and of the page, and what to check")
