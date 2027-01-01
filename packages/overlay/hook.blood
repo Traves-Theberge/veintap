@@ -27,10 +27,18 @@ pub fn Hook.before<Msg>(mut h: Hook, mut w: ui.Scene<Msg>, now_ns: u64) {
 /// At the end of the app's own `draw`.
 pub fn Hook.paint<Msg>(h: Hook, mut v: ui.View<Msg>) { h.grab.paint(mut v) }
 
-/// After a frame was presented.
-pub fn Hook.after<Msg>(mut h: Hook, sh: ui.Window, mut w: ui.Scene<Msg>) needs { ui.WindowHost } {
+/// Whether the frame just laid out has to be drawn again before it is shown.
+pub fn Hook.wants_redraw<Msg>(mut h: Hook, mut w: ui.Scene<Msg>) -> bool { h.grab.wants_redraw(mut w) }
+
+/// After a frame was laid out, for a runner that presents it later.
+pub fn Hook.rest<Msg>(mut h: Hook, mut w: ui.Scene<Msg>) {
     h.grab.rest_scrolls(mut w)
     h.wakeup = h.grab.after_step(w)
+}
+
+/// After a frame was presented.
+pub fn Hook.after<Msg>(mut h: Hook, sh: ui.Window, mut w: ui.Scene<Msg>) needs { ui.WindowHost } {
+    h.rest(mut w)
     if h.grab.take_copy() is .Some(text) && !sh.clipboard_write(text) { h.grab.copy_failed(); h.wakeup = .Now }
 }
 
@@ -52,6 +60,11 @@ fn Hook.with_repeat(mut h: Hook, ev: ui.engine.HostEvent) -> ui.engine.HostEvent
 
 /// How long the runner may wait for the next event, at most `most`.
 pub fn Hook.wait_ms(h: Hook, now_ns: u64, most: u64) -> u64 { std.num.min(ui.Wakeup.wait_ms(h.wakeup, now_ns, most), most) }
+
+/// When the overlay needs the next frame, by the host's clock.
+pub fn Hook.wakes_ns(h: Hook, now_ns: u64) -> Option<u64> {
+    match h.wakeup { .Now => .Some(now_ns), .Idle => .None, .At { deadline_ns } => .Some(deadline_ns) }
+}
 
 /// When the app's next timer is due, by the host's clock. None is while the app is held still.
 pub fn Hook.deadline_ns<Msg>(h: Hook, w: ui.Scene<Msg>) -> Option<u64> {

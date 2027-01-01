@@ -1,0 +1,91 @@
+/// Picks in a window of Vein UI's own, by pyro-swift, in an app that only `veintap dev` has changed. Each host needs the `ui` that the
+/// library makes for it from one version of Blood with its patches, and is built at the commit that has those.
+namespace tools
+
+const BLOOD_22: str = "0d07ddcf89721ce27cff19f8a346029fc0f28937"
+/// The last commit of Vein UI whose engine and hosts stand on Blood 0.0.22's `ui`.
+const VEIN_UI_22: str = "d9ca396dce89a8abe72f283d24856e9f27085314"
+const VEIN_UI_26: str = "53584d2f967403f4595b2697ddeea80cd24dc83e"
+const SAVE: str = "\"Save\""
+const SAVE_AT: (i64, i64) = (150, 90)
+/// A lone window fills sway's screen, which is this wide.
+const SWAY_WIDTH: i64 = 1280
+
+struct VeinUiHost {
+    revision: str
+    blood: str
+    version: str
+    patches: Vec<str>
+    /// The folder and the package of the host.
+    folder: str
+    session: str
+    service: str
+    event: str
+}
+
+fn vein_ui_host(system: str) -> VeinUiHost fails { Failed } {
+    let event = "ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 }"
+    let common: Vec<str> = ["flow", "anchors", "planned-grid", "composite", "environment"]
+    match system {
+        "linux" => {
+            for name in ["linux-host", "linux-ime-atspi"] { common.push(name.clone()) }
+            VeinUiHost { revision: VEIN_UI_22, blood: BLOOD_22, version: "0.0.22", patches: common, folder: "host_linux", session: "vein_host_linux.LinuxSession", service: "ui.LinuxHost", event }
+        }
+        "windows" => {
+            for name in ["wheel-residual", "live-resize", "win-host", "win-present-witness", "win-uia-ime", "win-input-authority"] { common.push(name.clone()) }
+            VeinUiHost { revision: VEIN_UI_22, blood: BLOOD_22, version: "0.0.22", patches: common, folder: "host_win", session: "vein_host_win.WinSession", service: "ui.WinReceiptHost", event: "vein_host_win.empty_win_host_event()" }
+        }
+        "mac" => VeinUiHost { revision: VEIN_UI_26, blood: BLOOD_26, version: "0.0.26", patches: ["composite", "layout-environment", "mac-receipts"], folder: "host_mac", session: "vein_host_mac.MacSession", service: "ui.MacReceiptHost", event }
+        _ => fail Failed { message: "$system is not linux, mac or windows" }
+    }
+}
+
+fn vein_ui_window(root: str, system: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let host = vein_ui_host(system)?
+    let work = work_folder("vein-ui-window")?
+    let veintap = own_veintap(root, work)?
+    let app = std.path.join(work, "app")
+    for name in ["app", "app-dev"] { remove_if_there(std.path.join(work, name))? }
+    for folder in ["engine", host.folder.clone(), "patches"] { let _ = sync(std.path.join(fetch(work_folder("compat")?, "https://github.com/pyro-swift/vein-ui", host.revision)?, folder), std.path.join(app, folder), [])? }
+    let blood = fetch(work_folder("examples")?, BLOOD_URL, host.blood)?
+    for name in ["ui", "abi", "color", "gpu", "motion", "verify"] {
+        let from = std.path.join(blood, "pkg/$name")
+        if std.sys.Fs.exists(from)? { let _ = sync(from, std.path.join(app, "pkg/$name"), [], .All)? }
+    }
+    // As in `prepare_vein_ui`.
+    for name in host.patches { step(["env", "GIT_CEILING_DIRECTORIES=${parent(app)}", "git", "apply", "--whitespace=nowarn", "patches/blood-v${host.version}-$name.patch"], app)? }
+    remove_if_there(std.path.join(app, "patches"))?
+    // Newer Blood asks for the packages whose types a package names.
+    let engine = std.path.join(app, "engine/package.blood")
+    for name in ["ui.authority", "ui.doc", "ui.render_plan", "ui.tokens"] { if !std.sys.Fs.read_text(engine)?.contains("\"$name\"") { add_dep(std.path.join(app, "engine"), "Dep { name: \"$name\" }")? } }
+
+    let source = std.sys.Fs.read_text(std.path.join(root, "tests/sites/vein_ui/window.blood.in"))?
+    write_prefs(app, source.replace("HOST_SESSION", host.session).replace("HOST_SERVICE", host.service).replace("HOST_EVENT", host.event), host)?
+    let members: Vec<str> = ["prefs", "engine", host.folder.clone()]
+    for name in ["abi", "color", "gpu", "motion", "verify", "ui", "ui/authority", "ui/doc", "ui/handoff", "ui/render_plan", "ui/tokens"] { if std.sys.Fs.exists(std.path.join(app, "pkg/$name/package.blood"))? { members.push("pkg/$name") } }
+    write(std.path.join(app, "workspace.blood"), workspace_text(members, output(["blood", "-V"], work)?.text.trim().split(" ")[1], ""))?
+    step(["blood", "pkg", "lock"], app)?
+    dev(veintap, work, "app", [])?
+    let copy = std.path.join(work, "app-dev")
+    if std.sys.Fs.read_text(std.path.join(copy, "prefs/window.blood"))? != std.sys.Fs.read_text(std.path.join(app, "prefs/window.blood"))? { fail Failed { message: "veintap dev changed the app itself" } }
+    step(["blood", "pkg", "lock"], copy)?
+    let program = std.path.join(work, "prefs.exe")
+    step(["blood", "build", "prefs", "-o", program.clone()], copy)?
+
+    let (x, y) = SAVE_AT
+    match system {
+        "linux" => {
+            on_x11(program, SAVE_AT, SAVE)?
+            on_wayland(Tried { command: [program], title: "Prefs", from_right: SWAY_WIDTH - x, y, wanted: SAVE })?
+        }
+        "mac" => pick_on_mac(hands(root, "mac", work)?, program, SAVE_AT, SAVE)?
+        _ => step([hands(root, "windows", work)?, program, "$x", "$y", "window", SAVE, shots_folder("shots-window")?], ".")?
+    }
+}
+
+fn write_prefs(app: str, source: str, host: VeinUiHost) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let folder = std.path.join(app, "prefs")
+    std.sys.Fs.make_dir_all(folder)?
+    write(std.path.join(folder, "window.blood"), source)?
+    write(std.path.join(folder, "package.blood"), "Package {\n    name: \"prefs\"\n    version: \"0.1.0\"\n    entry: \"prefs.main\"\n    caps: [.Stdio]\n    deps: [Dep { name: \"ui\", allow_ffi: true }, Dep { name: \"ui.tokens\" }, Dep { name: \"vein_ui_engine\" }, Dep { name: \"vein_${host.folder}\", allow_ffi: true }]\n}\n")?
+}

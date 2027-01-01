@@ -4,7 +4,7 @@ namespace tools
 /// Installs Veintap in `work`, and returns the command.
 fn own_veintap(root: str, work: str) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     install(root, std.path.join(work, "local"))?
-    std.path.join(work, "local/bin/veintap")
+    std.path.join(work, if std.os.windows() { "local/veintap.exe" } else { "local/bin/veintap" })
 }
 
 /// `veintap dev`, which must not change what it copies.

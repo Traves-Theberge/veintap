@@ -222,11 +222,13 @@ For that, Veintap reads the libraries in your `package.lock` from Blood's packag
 
 **A library with its own copy of `ui`,** such as nako-ui, works the same way. See [below](#an-app-with-nako-ui). If the picker can't be fitted to that `ui`, the command says what it lacks and writes nothing.
 
-**An engine of its own around `ui`:** for pyro-swift's [Vein UI](https://github.com/pyro-swift/vein-ui), the command adds the picker to the engine, and you add a few lines to your loop. See [below](#an-app-with-vein-ui).
+**An engine of its own around `ui`:** for pyro-swift's [Vein UI](https://github.com/pyro-swift/vein-ui), the command adds the picker to the engine and to the library's own windows. See [below](#an-app-with-vein-ui).
 
 **Libraries that draw with an engine of their own,** such as HemoUI, Mayil, Flodd and BloodKit, aren't set up by this command either. [The list](libraries.md) links the page that says how to add Veintap to each.
 
 **Windows opened with `ui.app.Runner`, and loops of your own,** are left as they are. The command prints what to call instead, and [veintap.overlay](../packages/overlay/README.md) shows how.
+
+**Lines for the copy only:** a line of your source that starts with `// veintap: ` is code in the copy, without those words. So what you add by hand is still there after the next `veintap dev`.
 
 The copy is a workspace, with the picker's packages in its `veintap` folder. Nothing is added to your own app.
 
@@ -252,24 +254,28 @@ Build the copy as you build your app. For the browser, that is Nako Native's `sc
 
 ### An app with Vein UI
 
-Your workspace has the engine of [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift, and the `ui` that it patches. Give `veintap dev` the folder that holds your `workspace.blood`:
+Your workspace has the engine of [Vein UI](https://github.com/pyro-swift/vein-ui), by pyro-swift, its host for your system, and the `ui` that it patches. Give `veintap dev` the folder that holds your `workspace.blood`:
 
 ```txt
-Copied 348 files to my-app-dev.
+Copied 367 files to my-app-dev.
 Added the picker to each Tree of Vein UI's engine, in engine/identity.blood.
+Added it to the windows of LinuxSession.
 ```
 
-Each `Tree` in the copy now has the picker. Your app runs its own loop, so add this to it, in the copy:
+Build the copy as you build your app. In windows that you open with `LinuxSession`, `MacSession` or `WinSession`, you add nothing.
+
+**A loop of your own** has to let the picker hear the events first. Add this line to your own source, after each poll, with your names for the tree, the window and the events:
 
 ```blood
-if !tree.hear(event) { /* give the event to the tree, as before */ }
-if tree.take_copy() is .Some(text) { let _ = window.clipboard_write(text) }
+let count = window.poll(16, mut events)
+// veintap: count = tree.hear_all(window, mut events, count)
 ```
 
-- **The next `veintap dev`** writes your files again, without these lines. Add them again then.
-- **Vein UI's own sessions,** such as `LinuxSession` and `MacSession`, keep their tree to themselves, so these lines can't be added around them.
-- **A changed engine:** when the command doesn't find the places that it changes, it says so and writes nothing. It is made for commit `53584d2`.
-- **Not tried** in a real window of Vein UI.
+In your app it is a comment. `veintap dev` makes it code in the copy, each time. The line also writes what you copy to the clipboard. If your loop waits longer for events, `tree.wait_for_veintap(wait_ms)` gives the time that the picker leaves it, in another such line.
+
+- **A changed engine or session:** when the command doesn't find the places that it changes, it says so and writes nothing. It is made for commit `53584d2`.
+- **Tried** in one small app, in windows on Linux (X11 and Wayland), macOS and Windows. Vein UI makes the `ui` of its Linux and Windows hosts from Blood 0.0.22's, so those two were tried at its commit `d9ca396`, which is made for that one.
+- **Not set up:** `WinStrictSession`, which takes no input.
 
 ## Terminal apps
 

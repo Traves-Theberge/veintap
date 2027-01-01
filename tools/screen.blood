@@ -58,7 +58,7 @@ fn screen(root: str, kind: str, folder: str) needs { std.sys.Clock, std.sys.Env,
     let apps = std.sys.Fs.resolve(folder)?
     let app = std.path.join(apps, "prefs.exe")
     match kind {
-        "x11" => on_x11(app)?
+        "x11" => on_x11(app, SWITCH, COPY_HAS)?
         "wayland" => on_wayland(Tried { command: [app], title: "Prefs", from_right: SWITCH_FROM_RIGHT, y: SWITCH.1, wanted: COPY_HAS })?
         "mac" => on_mac(root, apps)?
         "windows" => on_windows(root, apps)?
@@ -67,7 +67,7 @@ fn screen(root: str, kind: str, folder: str) needs { std.sys.Clock, std.sys.Env,
 }
 
 /// On the X11 screen that DISPLAY names. Needs xdotool, xclip and ImageMagick.
-fn on_x11(app: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+fn on_x11(app: str, at: (i64, i64), wanted: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
     let s = Screen { words: ["env", "-u", "WAYLAND_DISPLAY"], shots: shots_folder("shots-x11")? }
     let nothing = std.path.join(s.shots, "nothing.txt")
     std.sys.Fs.write(nothing, std.bytes.of_str(NOTHING))?
@@ -87,19 +87,19 @@ fn on_x11(app: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.
         pause(LOOK_MS)
     }
     pause(SECOND_MS)
-    s.does(["xdotool", "mousemove", "--window", window.clone(), "${SWITCH.0 - 2}", "${SWITCH.1}"])?
+    s.does(["xdotool", "mousemove", "--window", window.clone(), "${at.0 - 2}", "${at.1}"])?
     s.does(["import", "-window", "root", "before.png"])?
     s.does(["xdotool", "keydown", "ctrl"])?
     for _ in 0..REPEATS { s.does(["xdotool", "keydown", "c"])?; pause(REPEAT_MS) }
     s.does(["xdotool", "keyup", "c", "keyup", "ctrl"])?
     pause(LOOK_MS)
-    s.does(["xdotool", "mousemove", "--window", window.clone(), "${SWITCH.0}", "${SWITCH.1}"])?
+    s.does(["xdotool", "mousemove", "--window", window.clone(), "${at.0}", "${at.1}"])?
     pause(SECOND_MS)
     s.does(["import", "-window", "root", "picking.png"])?
     s.does(["xdotool", "click", "1"])?
     pause(SECOND_MS)
     s.does(["import", "-window", "root", "copied.png"])?
-    is_right(s.says(["timeout", "5", "xclip", "-selection", "clipboard", "-o"])?, COPY_HAS)?
+    is_right(s.says(["timeout", "5", "xclip", "-selection", "clipboard", "-o"])?, wanted)?
 }
 
 /// An app to pick in under Wayland: how it starts, the title of its window, where to click and what that copies.

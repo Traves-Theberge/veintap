@@ -31,6 +31,28 @@ test "a runner that isn't known is left alone" {
     assert veintap.fit.fit_runner("pub struct Runner<WinId, Msg> {\n}\n") is .None
 }
 
+test "a session's poll lets the picker hear first, and no line moves" {
+    let linux = veintap.fit.host_of("vein_host_linux") ?? fail std.Malformed { at: 0 }
+    let poll = "pub fn LinuxSession.poll_events(mut s: LinuxSession) {\n    s.window.poll(wait_ms, mut ev)\n}\n"
+    let fitted = linux.fit(poll) ?? ""
+    std.test.assert_eq("linux: $fitted", fitted.contains("; s.tree.hear_all(s.window, mut ev, count)\n}\n") && fitted.contains("s.tree.wait_for_veintap(wait_ms)"), true)
+    std.test.assert_eq("lines", fitted.split("\n").len(), poll.split("\n").len())
+    assert linux.fit(poll.replace("wait_ms,", "wait,")) is .None
+    assert linux.fit("$poll$poll") is .None
+    let win = veintap.fit.host_of("vein_host_win") ?? fail std.Malformed { at: 0 }
+    let windows = win.fit("pub fn WinSession.poll_events(mut s: WinSession, wait_ms: u64, mut ev: [ui.WinHostEvent]) -> u64 needs { ui.WinReceiptHost } {\n    ui.WinReceiptHost.input_poll(s.host_handle, wait_ms, mut ev)\n}\n") ?? ""
+    std.test.assert_eq("windows: $windows", windows.contains("needs { ui.WindowHost, ui.WinReceiptHost }") && windows.contains("s.tree.rest_in(s.window); kept\n}\n"), true)
+    assert veintap.fit.host_of("host") is .None
+}
+
+test "a comment that starts with `veintap:` is code in the copy" {
+    let text = "a\n    // veintap: b(1)\n\tc // veintap: d\n"
+    std.test.assert_eq("kept", veintap.fit.with_kept(text) ?? "", "a\n    b(1)\n\tc // veintap: d\n")
+    assert veintap.fit.with_kept("a // veintap: b\n") is .None
+    assert !veintap.fit.names_overlay("// veintap: veintap.overlay.step()\n")
+    assert veintap.fit.names_overlay("veintap.overlay.step() // veintap: b\n")
+}
+
 test "an engine that isn't known is left alone, and no line of its file moves" {
     assert veintap.fit.fit_engine("struct Model { }\n") is .None
     std.test.assert_eq("deps", veintap.fit.engine_deps("deps: [Dep { name: \"ui\" }]", ["veintap.setup"]) ?? "", "deps: [Dep { name: \"veintap.overlay\", allow_ffi: true }, Dep { name: \"veintap.index\" }, Dep { name: \"veintap.setup\" }, Dep { name: \"ui\" }]")
