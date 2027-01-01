@@ -370,7 +370,7 @@ test "a part is found after a failure that the app handles" {
         rt.end_frame()?
         v.over(mut rt)
         let shot = veintap.hemoui.frame_of(rt, v.picker.source).shot
-        for (label, line) in [("Spare", 7), ("Caught", 9), ("Tried", 11)] {
+        for (label, line) in [("Spare", 7u64), ("Caught", 9u64), ("Tried", 11u64)] {
             let rect = veintap.native.Rect.zero()
             for i in 0..shot.items.len() { if shot.items[i].label == label && shot.visible(i) is .Some(found) { rect = found } }
             let _ = v.hear(.KeyDown { window: WINDOW, key: .Character { ch: 'c' }, mods: .ctrl_only(), repeat: false })
