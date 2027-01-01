@@ -47,6 +47,30 @@ jobs:
       - name: Use a page from Blood, in Chrome
         run: ./scripts/blood.sh page
 
+  # The project's own site, used as a visitor would. It is only built with one version.
+  site:
+    name: Site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: 0.0.29
+      - run: ./scripts/blood.sh site
+      # One group at a time: a runner has no graphics card, so the processor draws the blood, and four pages at once starve each other.
+      - run: ./scripts/blood.sh site-tests home
+      - run: ./scripts/blood.sh site-tests demo
+        if: ${{ !cancelled() }}
+      - run: ./scripts/blood.sh site-tests guide
+        if: ${{ !cancelled() }}
+      - run: ./scripts/blood.sh site-tests fit
+        if: ${{ !cancelled() }}
+
   # The command on the other systems that Blood has releases for.
   systems:
     name: ${{ matrix.system }}, Blood ${{ matrix.blood }}

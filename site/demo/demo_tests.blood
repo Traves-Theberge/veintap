@@ -204,3 +204,24 @@ test "each use case is acted out once the hand is there, and only after a real c
         }
     }
 }
+
+test "a comment is sent once its last letter is in, however slow the computer is" {
+    let u = veintap.demo.new_state("use\ncomment").use_
+    let s = veintap.demo.new_state("story\n").story
+    let cmds = web.Cmds.new<veintap.demo.Msg>()
+    for text in ["here", "ready"] {
+        let _ = u.told(text, mut cmds)
+        let _ = s.told(text, mut cmds)
+    }
+    for _ in 0..250 {
+        let _ = u.advance(20.0, mut cmds)
+        if s.beat != .Write { let _ = s.advance(20.0, mut cmds) }
+    }
+    let _ = s.advance(4000.0, mut cmds)
+    assert u.doing() == "write make this wider" && s.beat == .Write
+    let _ = u.told(veintap.demo.WRITTEN, mut cmds)
+    let _ = s.told(veintap.demo.WRITTEN, mut cmds)
+    let _ = u.advance(20.0, mut cmds)
+    let _ = s.advance(20.0, mut cmds)
+    assert u.doing() == "key Enter" && s.beat == .Copy
+}

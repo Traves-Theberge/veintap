@@ -1,0 +1,289 @@
+/// The demo page, with the real picker on it.
+namespace checks
+
+const SHAPES: [str; 3] = ["Knot", "Blood drop", "Red blood cell"]
+const OPEN_POPUP: str = "document.querySelector('.popup.is-open')"
+/// The choice of an open popup that the keyboard is on.
+const ACTIVE: str = "document.getElementById(document.activeElement.getAttribute('aria-activedescendant'))?.textContent.trim()"
+/// Times between 61 frames, from short to long.
+const PACE: str = "new Promise((done) => {
+    const times = []
+    const next = (now) => (times.push(now), times.length < 61 ? requestAnimationFrame(next) : done(times.slice(1).map((time, i) => time - times[i]).sort((a, b) => a - b)))
+    requestAnimationFrame(next)
+})"
+/// A point where a shape is now, from its own outline.
+const POINT_ON: str = "((el) => {
+    const box = el.getBoundingClientRect()
+    for (let step = 1; step < 400; step++) {
+        const [x, y] = [box.left + box.width * ((step * 0.618) % 1), box.top + box.height * ((step * 0.367) % 1)]
+        const near = [[0, 0], [6, 0], [-6, 0], [0, 6], [0, -6]]
+        if (near.every(([dx, dy]) => document.elementsFromPoint(x + dx, y + dy).find((other) => other.localName !== 'veintap-picker') === el)) return Math.round(x) + ' ' + Math.round(y)
+    }
+    throw Error('no point')
+})"
+
+fn demo(project: Project, mut h: Hand) needs { Used } {
+    h.takes("the button starts the picker, and a click copies the true place")
+    h.ends(try button_starts(project, mut h))
+    h.takes("held Ctrl+C starts it, Escape stops it, and ordinary copying is left alone")
+    h.ends(try keys_start(mut h))
+    h.takes("each shape of the moving scene stands still while picking and can be picked, and the space between can't")
+    h.ends(try shapes_are_picked(project, mut h))
+    h.takes("a click or a key changes a shape's material, and the scene survives a lost context")
+    h.ends(try shapes_change(mut h))
+    h.takes("the select and the menu work by mouse")
+    h.ends(try popups_by_mouse(mut h))
+    h.takes("the select and the menu work by keyboard")
+    h.ends(try popups_by_keyboard(mut h))
+    h.takes("an open select can be picked")
+    h.ends(try open_select_is_picked(mut h))
+    h.takes("the player, the form, the tabs, the dialog and the tooltip work")
+    h.ends(try controls_work(mut h))
+}
+
+fn button_starts(project: Project, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let title = "site.one([...document.querySelectorAll('h1')])"
+    h.opens_demo()?
+    h.picks_with_button()?
+    let at = h.spot(title)?
+    h.page.move_to(at)?
+    h.appears("#label")?
+    let again = h.spot(title)?
+    h.page.click(again)?
+    let text = h.new_copy()?
+    is_like(text, "^\\[<h1.*Demo.* in veintap\\.site\\.page_header \\(at ")?
+    let place = project.written(first_line(text), "v.h1 {")?
+    is_like(h.js("${only_one(".readout__links a")}.getAttribute('href')")?, "/veintap/blob/[^/]+/${place.file}#L${place.row}$$")?
+    h.is_tidy()?
+}
+
+fn keys_start(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.opens_demo()?
+    h.hold(SITE_HOLD_MS)?
+    h.is_picking(true)?
+    h.page.press("Escape")?
+    h.is_picking(false)?
+    h.run("getSelection().selectAllChildren(${only_one(".page-header p")})")?
+    h.page.press("Control+c")?
+    h.is_picking(false)?
+    h.clipboard("Veintap is live on this page.")?
+    h.is("document.querySelectorAll('#copied').length", "0")?
+    h.is_tidy()?
+}
+
+fn show_scene(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.scrolls_to(only_one(".scene"))?
+    h.waits(seen("document.querySelector('.scene.is-drawn')"))?
+}
+
+fn point_on(mut h: Hand, name: str) -> (i64, i64) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { place(h.js("$POINT_ON(${button(name)})")?)? }
+
+fn shapes_are_picked(project: Project, mut h: Hand) needs { Used } fails { veintap.chrome.Failed } {
+    h.opens_demo()?
+    show_scene(mut h)?
+    let lit = h.pixels(".scene__canvas", "lit")?
+    if lit <= 15000.0 { fail bad("only $lit pixels are lit") }
+    let knot = "${button("Knot")}.getAttribute('style')"
+    let start = h.js(knot)?
+    let pace = h.js(PACE)?
+    let median = number(h.js("$pace[30]")?)?
+    std.sys.Stdio.eprintln("     scene: median frame $median ms, 95% ${h.js("$pace[56]")?} ms")
+    if median >= 40.0 && h.has_card()? { fail bad("a frame of the scene takes $median ms") }
+    if h.js(knot)? == start { fail bad("the knot doesn't move") }
+    let last = ""
+    for name in SHAPES {
+        let style = "${button(name)}.getAttribute('style')"
+        h.picks_with_button()?
+        let held = h.js(style)?
+        let at = point_on(mut h, name)?
+        h.page.move_to(at)?
+        h.appears("rect.line")?
+        pause(100)
+        h.is(style, held)?
+        if name == SHAPES[1] { project.shot(mut h, "scene-picked")? }
+        let again = point_on(mut h, name)?
+        h.page.click(again)?
+        last = h.new_copy(last)?
+        is_like(last, "^\\[<button.*$name.* in veintap\\.demo\\.floating_")?
+        let place = project.written(first_line(last), "v.button {")?
+        same("the file of $name", place.file, "site/demo/scene.blood")?
+        if !project.line(place.file, place.row + 2)?.contains("\"$name\"") { fail bad("$name isn't written at ${place.file}:${place.row + 2}") }
+        // A pick does not press.
+        h.is("${button(name)}.getAttribute('aria-pressed')", "false")?
+        h.page.press("Escape")?
+    }
+    h.is("(({ x, y, height }) => document.elementFromPoint(x + 6, y + height / 2).className)(${only_one(".scene")}.getBoundingClientRect())", "scene__canvas")?
+    h.is_tidy()?
+}
+
+fn shapes_change(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.opens_demo(View { is_still: true })?
+    show_scene(mut h)?
+    pause(200)
+    let still = h.picture_of(".scene")?
+    pause(200)
+    if h.picture_of(".scene")? != still { fail bad("the scene moves") }
+    for name in SHAPES {
+        let at = point_on(mut h, name)?
+        h.page.click(at)?
+        h.is("${button(name)}.getAttribute('aria-pressed')", "true")?
+    }
+    if h.picture_of(".scene")? == still { fail bad("the scene looks as before") }
+    h.run("${button("Knot")}.focus()")?
+    h.page.press(" ")?
+    h.is("${button("Knot")}.getAttribute('aria-pressed')", "false")?
+    let lit = h.pixels(".scene__canvas", "lit")?
+    h.run("
+        const loss = ${only_one(".scene__canvas")}.getContext('webgl2').getExtension('WEBGL_lose_context')
+        loss.loseContext()
+        await hand.wait(100)
+        loss.restoreContext()
+    ")?
+    pause(400)
+    let after = h.pixels(".scene__canvas", "lit")?
+    if after <= lit * 0.9 { fail bad("$after pixels are lit after a lost context, and $lit before") }
+}
+
+fn popup_opens(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.waits(seen(OPEN_POPUP))? }
+fn popup_goes(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } { h.waits("!document.querySelector('.popup')")? }
+fn choice(role: str, name: str) -> str { "site.one(site.named('$role', '$name', false))" }
+
+fn popups_by_mouse(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let designer = choice("option", "Designer")
+    h.opens_demo()?
+    h.clicks(only_one("#role"))?
+    popup_opens(mut h)?
+    h.is("document.querySelector('#role').getAttribute('aria-expanded')", "true")?
+    let at = h.spot(designer, true)?
+    h.page.move_to(at)?
+    h.is(ACTIVE, "Designer")?
+    h.clicks(designer)?
+    popup_goes(mut h)?
+    h.is(text_of("#role-value"), "Designer")?
+    h.is(FOCUSED, "role")?
+    h.clicks(only_one("#role"))?
+    popup_opens(mut h)?
+    h.is(text_of("[role=option][aria-selected=true]"), "Designer")?
+    h.clicks(choice("heading", "Form controls"))?
+    popup_goes(mut h)?
+    h.clicks(only_one("#actions"))?
+    popup_opens(mut h)?
+    h.clicks(choice("menuitem", "Settings"))?
+    popup_goes(mut h)?
+    h.is(FOCUSED, "actions")?
+    h.clicks(only_one("#actions"))?
+    popup_opens(mut h)?
+    // Whatever lies over it.
+    let actions = h.spot(only_one("#actions"))?
+    h.page.click(actions)?
+    popup_goes(mut h)?
+    h.is_tidy()?
+}
+
+fn popups_by_keyboard(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.opens_demo()?
+    h.scrolls_to(only_one("#role"))?
+    h.is_alive("form")?
+    h.run("document.querySelector('#role').focus()")?
+    h.page.press("ArrowDown")?
+    popup_opens(mut h)?
+    for (key, name) in [("End", "Product"), ("ArrowUp", "Designer"), ("Home", "Engineer"), ("p", "Product")] {
+        h.page.press(key)?
+        same("the choice after $key", h.js(ACTIVE)?, name)?
+    }
+    h.page.press("Enter")?
+    popup_goes(mut h)?
+    h.is(text_of("#role-value"), "Product")?
+    h.scrolls_to(only_one("#actions"))?
+    h.is_alive("overlays")?
+    h.run("document.querySelector('#actions').focus()")?
+    h.page.press("Enter")?
+    popup_opens(mut h)?
+    h.is(ACTIVE, "Duplicate")?
+    h.page.press("ArrowDown")?
+    h.is(ACTIVE, "Settings")?
+    h.page.press("Escape")?
+    popup_goes(mut h)?
+    h.is(FOCUSED, "actions")?
+    h.is_tidy()?
+}
+
+fn open_select_is_picked(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.opens_demo()?
+    h.clicks(only_one("#role"))?
+    popup_opens(mut h)?
+    h.hold(SITE_HOLD_MS)?
+    h.is_picking(true)?
+    let at = h.spot(choice("option", "Designer"))?
+    h.page.click(at)?
+    let text = h.new_copy()?
+    is_like(text, "^\\[<div id=\"role-1\".* in veintap\\.demo\\.draw_popup \\(at site/demo/popup\\.blood")?
+    h.is(text_of("#role-value"), "Select a role")?
+    h.is_tidy()?
+}
+
+fn field(name: str) -> str { "site.one(site.labelled('$name'))" }
+
+/// Puts a text in a field instead of what is there.
+fn Hand.fills(mut h: Hand, name: str, words: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    h.run("const el = site.scroll(${field(name)}); el.focus(); el.select()")?
+    h.page.insert(words)?
+    h.is("${field(name)}.value", words)?
+}
+
+fn controls_work(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let track = text_of(".card__about")
+    let invoices = "site.saying('View invoices, update').length"
+    h.opens_demo()?
+    h.scrolls_to(only_one(".card__about"))?
+    h.is_alive("player")?
+    let first = h.js(track)?
+    h.clicks(button("Next track"))?
+    h.holds("$track !== ${std.json.encode(first)}", track)?
+    h.clicks(button("Previous track"))?
+    h.is(track, first)?
+    h.clicks(button("Pause"))?
+    h.waits(seen(first_button("Play")))?
+    h.is("document.querySelectorAll('.equalizer.is-paused').length", "1")?
+
+    h.scrolls_to(field("Email"))?
+    h.is_alive("form")?
+    h.fills("Email", "ada@lovelace.dev")?
+    h.fills("Feedback", "Sharp.")?
+    for name in ["Accept terms", "Notifications"] {
+        h.is("${field(name)}.checked", "true")?
+        h.clicks(field(name))?
+        h.is("${field(name)}.checked", "false")?
+    }
+    h.is("${field("Notifications")}.computedRole", "switch")?
+    h.run("const el = ${field("Volume")}; el.focus(); el.value = '20'; for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }))")?
+    h.is("${field("Volume")}.style.getPropertyValue('--value')", "20")?
+
+    h.clicks("site.one(site.named('tab', 'Billing', false))")?
+    h.waits("$invoices === 1")?
+    h.page.press("ArrowRight")?
+    h.waits("site.saying('Invite teammates').length === 1")?
+    h.is(invoices, "0")?
+
+    let dialog = "site.named('dialog', 'Delete project', false)"
+    h.clicks(button("Open dialog"))?
+    h.waits("$dialog.length === 1")?
+    h.clicks("site.one(site.named('button', 'Cancel', false).filter((el) => $dialog[0].contains(el)))")?
+    h.waits("$dialog.length === 0")?
+    h.clicks(button("Open dialog"))?
+    h.waits("$dialog.length === 1")?
+    h.page.press("Escape")?
+    h.waits("$dialog.length === 0")?
+
+    let tip = "site.named('tooltip', '', false).length"
+    let more = h.spot(button("More options"), true)?
+    h.page.move_to(more)?
+    h.waits("$tip === 1")?
+    h.page.move_to((0, 0))?
+    h.waits("!document.querySelector('[role=tooltip]')")?
+    h.run("${button("More options")}.focus()")?
+    h.waits("$tip === 1")?
+    h.page.press("Escape")?
+    h.waits("!document.querySelector('[role=tooltip]')")?
+    h.is_tidy()?
+}

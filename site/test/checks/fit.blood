@@ -1,0 +1,237 @@
+/// Every page at every size and in both themes: nothing moves, is cut off or is hard to read.
+namespace checks
+
+const COUNT_SHIFT: str = "
+    window.shift = 0
+    new PerformanceObserver((list) => list.getEntries().forEach((entry) => (window.shift += entry.value))).observe({ type: 'layout-shift', buffered: true })
+"
+/// What is cut off, out of reach, or torn from the text that it belongs to.
+const CUT_OFF: str = """
+(() => {
+  const scrolls = (el) => ["auto", "scroll"].includes(getComputedStyle(el).overflowX);
+  const found = [];
+  for (const el of document.querySelectorAll("th, td, pre, code, .commands, .command")) {
+    if (!el.checkVisibility() || el.closest("thead")?.clientWidth === 1) continue;
+    const scroller = scrolls(el) ? el : el.parentElement.closest("pre, .command__text, .table-scroll");
+    if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth && !scrolls(el) && !el.matches(".command, .commands")) found.push(el.textContent);
+    const { right } = el.getBoundingClientRect();
+    const frame = scroller && scrolls(scroller) ? scroller : document.documentElement;
+    const canReach = frame === document.documentElement ? right <= innerWidth : frame.tabIndex >= 0 || right <= frame.getBoundingClientRect().right + 1;
+    if (!canReach) found.push("out of reach: " + el.textContent);
+  }
+  // The guide's tables fit by themselves.
+  for (const el of document.querySelectorAll(".guide .table-scroll")) if (el.scrollWidth > el.clientWidth) found.push("table: " + el.scrollWidth);
+  // Code and the text after it are one paragraph.
+  for (const chip of document.querySelectorAll(".table--text .chip")) {
+    const next = chip.nextSibling;
+    if (next?.nodeType !== 3 || !/^[,.;:]/.test(next.data)) continue;
+    const range = document.createRange();
+    range.setStart(next, 0);
+    range.setEnd(next, 1);
+    const [a, b] = [chip.getClientRects(), range.getBoundingClientRect()];
+    if (Math.abs(a[a.length - 1].bottom - b.bottom) > 8) found.push("apart: " + chip.textContent + next.data);
+  }
+  return found;
+})()
+"""
+/// Every text in the window, with its colour.
+const TEXTS: str = """
+(() => {
+  const found = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const element = walker.currentNode.parentElement;
+    // The headline is under its own blood, and the title is a picture in its letters: both have tests of their
+    // own. A screen is a picture of a terminal, described in words.
+    if (!walker.currentNode.data.trim() || element.closest(".headline, .title, .screen, .sr-only, .scene__none, script, style")) continue;
+    if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+    const range = document.createRange();
+    range.selectNodeContents(walker.currentNode);
+    for (const { x, y, width, height } of range.getClientRects()) {
+      const middle = document.elementFromPoint(x + width / 2, y + height / 2);
+      const frame = element.closest(".ticker, .table-scroll, .command__line, .sideways")?.getBoundingClientRect();
+      if (frame && (x < frame.left || x + width > frame.right)) continue;
+      if (width < 2 || x < 0 || y < 0 || x + width > innerWidth || y + height > innerHeight) continue;
+      if (!middle || !(element.contains(middle) || middle.contains(element))) continue;
+      found.push({ text: walker.currentNode.data.trim().slice(0, 30), box: [x, y, width, height].map(Math.round), rgb: site.rgb(getComputedStyle(element).color) });
+    }
+  }
+  return found;
+})()
+"""
+/// What an open popup covers can't be read, so only the rest of such a line is judged.
+const COVERS: str = "[...document.querySelectorAll('.popup.is-open')].map((el) => {
+    const { x, y, right, bottom } = el.getBoundingClientRect()
+    return { texts: el.textContent, area: [x, y, right, bottom] }
+})"
+/// The texts whose contrast with what is behind them in the picture is under WCAG AA.
+const HARD_TO_READ: str = """
+(async (image, texts, covers) => {
+  const pen = await site.picture(image);
+  const light = ([r, g, b]) => [r, g, b].reduce((sum, v, i) => sum + [0.2126, 0.7152, 0.0722][i] * ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), 0);
+  const low = [];
+  for (const { text, box, rgb } of texts) {
+    const { data } = pen.getImageData(...box);
+    const ratios = [];
+    for (let i = 0; i < data.length; i += 4) {
+      const [x, y] = [box[0] + ((i / 4) % box[2]), box[1] + Math.floor(i / 4 / box[2])];
+      if (covers.some(({ texts, area }) => !texts.includes(text) && x >= area[0] && x < area[2] && y >= area[1] && y < area[3])) continue;
+      const [a, b] = [light(rgb), light(data.subarray(i, i + 3))].sort((x, y) => y - x);
+      ratios.push((a + 0.05) / (b + 0.05));
+    }
+    // A few pixels may be a border or an icon.
+    const worst = ratios.sort((x, y) => x - y)[Math.floor(ratios.length * 0.05)];
+    if (worst < 4.5) low.push(worst.toFixed(2) + " " + text);
+  }
+  return low;
+})
+"""
+/// The contrast between the lightest and the darkest pixel of a picture.
+const CONTRAST: str = "(async (image) => {
+    const { data } = await site.pictureData(image)
+    const light = []
+    for (let i = 0; i < data.length; i += 4) light.push([0, 1, 2].reduce((sum, c) => sum + [0.2126, 0.7152, 0.0722][c] * ((data[i + c] / 255 + 0.055) / 1.055) ** 2.4, 0))
+    return (Math.max(...light) + 0.05) / (Math.min(...light) + 0.05)
+})"
+/// Hides every text but not what is behind it.
+const HIDE_TEXT: str = "
+    const style = document.head.appendChild(document.createElement('style'))
+    style.id = 'hides-text'
+    style.textContent = '* { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important }'
+    site.setPicker('0')
+"
+
+fn fit(project: Project, mut h: Hand) needs { Used } {
+    h.takes("nothing on the page moves as it loads")
+    h.ends(try nothing_moves(mut h))
+    h.takes("nothing is cut off, and no page scrolls sideways")
+    h.ends(try nothing_is_cut_off(mut h))
+    h.takes("the title and the link beside it fit, and its letters stand out")
+    h.ends(try titles_fit(mut h))
+    for (width, height) in [(390u32, 844u32), (1280u32, 900u32)] {
+        for theme in ["dark", "light"] {
+            h.takes("$width px, $theme: both pages fit and read")
+            h.ends(try pages_fit(project, mut h, View { width, height, is_phone: width == 390, is_still: true, theme: theme.clone() }))
+        }
+    }
+}
+
+fn nothing_moves(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for width in [390u32, 1280u32] {
+        for path in ["", "demo/", "guide/", "guide/#open-menu"] {
+            h.opens(View { path: path.clone(), width, before: COUNT_SHIFT })?
+            pause(1200)
+            let shift = number(h.js("window.shift")?)?
+            if shift >= 0.01 { fail bad("${page_name(path)} at $width moves by $shift") }
+        }
+    }
+}
+
+fn nothing_is_cut_off(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for width in [390u32, 768u32, 1440u32] {
+        for path in PAGES {
+            h.opens(View { path: path.clone(), width, is_still: true })?
+            pause(300)
+            let place = "${page_name(path)} at $width"
+            same("the width of $place", h.js("document.documentElement.scrollWidth")?, "$width")?
+            same("what is cut off on $place", h.js(CUT_OFF)?, "[]")?
+            // A command is on one line for each of its lines.
+            let tall = h.js("[...document.querySelectorAll('pre')].map((el) => ({ lines: el.textContent.split('\\n').length, height: el.firstChild.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight) })).filter(({ lines, height }) => !(height <= lines + 0.1))")?
+            same("the commands that take more lines on $place", tall, "[]")?
+            h.is_tidy()?
+        }
+    }
+}
+
+fn titles_fit(mut h: Hand) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    for theme in ["dark", "light"] {
+        for width in [320u32, 390u32, 1280u32] {
+            for path in PAGES {
+                h.opens(View { path: path.clone(), theme: theme.clone(), width, height: 800, is_still: true })?
+                h.run("await document.fonts.ready")?
+                let place = "${page_name(path)} at $width, $theme"
+                h.holds("((title, icon) => title.x >= 0 && title.right <= icon.x && icon.right <= $width)(${only_one("h1")}.getBoundingClientRect(), ${only_one(".github")}.getBoundingClientRect())", "'the title does not fit: $place'")?
+                // A row of pixels through the upper half of the letters, where no blood stands.
+                let cut = h.js("(({ x, y, width, height }) => Math.max(0, Math.round(x + scrollX)) + ' ' + Math.round(y + scrollY + height * 0.3) + '|' + Math.round(width) + ' 1')(${only_one("h1")}.getBoundingClientRect())")?
+                let image = h.cut_out(cut)?
+                let most = number(h.js("$CONTRAST('$image')")?)?
+                // The logo is red, and large text: WCAG asks for 3.
+                if most <= (if path.is_empty() { 3.0 } else { 7.0 }) { fail bad("the title has a contrast of $most: $place") }
+            }
+        }
+    }
+}
+
+/// Every text in the window can be read. What is behind it, blood included, is read from a picture without the text.
+fn is_readable(mut h: Hand, place: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
+    let texts = h.js(TEXTS)?
+    let covers = h.js(COVERS)?
+    h.run(HIDE_TEXT)?
+    let image = h.window()?
+    h.run("document.querySelector('#hides-text').remove(); site.setPicker('1')")?
+    same("what is hard to read $place", h.js("($HARD_TO_READ)('$image', $texts, $covers)")?, "[]")?
+}
+
+/// Goes down the page, a window at a time.
+fn fits(project: Project, mut h: Hand, view: View) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    h.is("document.documentElement.scrollWidth", "${view.width}")?
+    let end = number(h.js(HEIGHT)?)?
+    let title = h.js("document.title.split(':')[0]")?
+    let step = view.height - 100
+    let i: u32 = 0
+    while true {
+        let top = i * step
+        h.run("scrollTo(0, $top)")?
+        pause(150)
+        project.shot(mut h, "${view.width}-${view.theme}-$title-$i")?
+        is_readable(mut h, "at $top of $title")?
+        if (top + view.height).to_f64() >= end { break }
+        i += 1
+    }
+    h.run("scrollTo(0, 0)")?
+    h.is("[...[...document.querySelectorAll('main button:not(.shape)')].filter(site.isSeen), ...document.querySelectorAll('.back, .github')].filter((el) => Math.min(el.getBoundingClientRect().height, el.getBoundingClientRect().width) < 24).map((el) => el.outerHTML)", "[]")?
+}
+
+/// The same view, of another page.
+fn View.at(view: View, path: str) -> View { View { path: path.clone(), width: view.width, height: view.height, is_phone: view.is_phone, is_still: view.is_still, theme: view.theme.clone() } }
+
+fn pages_fit(project: Project, mut h: Hand, view: View) needs { veintap.chrome.Driven, std.sys.Fs } fails { veintap.chrome.Failed } {
+    let named = "${view.width}-${view.theme}"
+    h.opens(view.at("guide/"))?
+    pause(500)
+    fits(project, mut h, view)?
+    h.is_tidy()?
+
+    h.opens(view.at(""))?
+    h.waits(seen(first_button("Play")))?
+    pause(300)
+    fits(project, mut h, view)?
+    h.is_tidy()?
+
+    h.opens_demo(view)?
+    h.run("for (const part of document.querySelectorAll('section')) { site.scroll(part); await hand.drawn() }")?
+    h.waits(seen("document.querySelector('.scene.is-drawn')"))?
+    h.is_alive("overlays")?
+    fits(project, mut h, view)?
+    for id in ["role", "actions"] {
+        h.clicks(only_one("#$id"))?
+        popup_opens(mut h)?
+        h.page.press("ArrowDown")?
+        pause(150)
+        h.holds("((box) => box.x >= 4 && box.right <= ${view.width} - 4 && box.y >= 0 && box.bottom <= ${view.height})($OPEN_POPUP.getBoundingClientRect())", "$OPEN_POPUP.getBoundingClientRect()")?
+        is_readable(mut h, "with the popup of $id")?
+        project.shot(mut h, "$named-$id")?
+        h.page.press("Escape")?
+        popup_goes(mut h)?
+    }
+    h.run("${button("More options")}.focus()")?
+    h.waits("site.named('tooltip', '', false).length === 1")?
+    pause(150)
+    project.shot(mut h, "$named-tooltip")?
+    h.clicks(button("Open dialog"))?
+    h.waits("site.named('dialog', '', false).length === 1")?
+    pause(200)
+    project.shot(mut h, "$named-dialog")?
+    is_readable(mut h, "with the dialog")?
+    h.is_tidy()?
+}
