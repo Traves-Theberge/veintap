@@ -1,0 +1,46 @@
+enum Kind { Bug, Wish }
+
+struct Task { id: u64, title: str, kind: Kind, done: bool = false }
+
+fn first_tasks() -> Vec<Task> {
+    [Task { id: 1, title: "Write", kind: .Wish, done: true }, Task { id: 2, title: "Test", kind: .Bug }]
+}
+
+fn save(count: u64) -> str { "$count saved" }
+
+fn Index() -> Node {
+    Page.title("Tasks")
+    let tasks = state(first_tasks())
+    let next = state(3u64)
+    let draft = state("")
+    let said = state("")
+
+    return (
+        <main class="tasks">
+            <h1>{tasks.len()} tasks</h1>
+            <form class="add" onSubmit={(e) => {
+                e.preventDefault()
+                if draft == "" { return }
+                tasks.push(Task { id: next, title: draft, kind: .Wish })
+                next += 1
+                draft = ""
+            }}>
+                <input placeholder="What next?" value={draft} onInput={(e) => draft = e.target.value} />
+                <button type="submit">Add</button>
+            </form>
+            <ol>
+                {for i in 0..tasks.len() {
+                    let task = tasks[i]
+                    <li key={task.id}>
+                        <button class="done" type="button" onClick={() => tasks[i].done = !tasks[i].done}>{if task.done { "Undo" } else { "Done" }}</button>
+                        {if task.done { <del>{task.title}</del> } else { <strong>{task.title}</strong> }}
+                        {match task.kind { .Bug => <b>bug</b>, .Wish => <i>wish</i> }}
+                    </li>
+                }}
+            </ol>
+            {if tasks.len() > 2 { <p class="high">That is a lot</p> } else { <p class="low">Go on</p> }}
+            <button class="save" type="button" onClick={() => said = save(tasks.len())}>Save</button>
+            {if said != "" { <p class="said">{said}</p> }}
+        </main>
+    )
+}

@@ -10,8 +10,8 @@ Usage:
       can also say where the library draws a part. Give it once for each library.
   veintap dev <dir> [-o <outdir>] [--no-picker] [--option <name>=<value>]
       Make a development copy of <dir>, in <dir>-dev or <outdir>. In it, each blood-web
-      element, and each element of an .html page or template or of a .bloodx file, also
-      sets data-veintap to its file, line and column.
+      element, and each element of an .html page or template or of a .bloodx or .lynb file,
+      also sets data-veintap to its file, line and column.
       In an app made with Serum by VM451, so does each node on its web page.
       In a package that depends on veintap.tui, veintap.batatui or veintap.eddatui,
       each call that draws also says where it is.
@@ -192,7 +192,9 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     let target = std.sys.Fs.resolve(out)?
     if overlap(root, target) { fail Failed { message: "$out and $dir overlap: choose an output directory outside the source" } }
     // Listed before anything is written, so an unreadable source leaves no half-made copy.
-    let files = without_generated(list_files(root)?)
+    let listed = without_generated(list_files(root)?)
+    let apps = lyn_apps(root, listed)?
+    let files = without_lyn_data(target, listed, apps)?
     if std.sys.Fs.exists(target)? {
         if !(std.sys.Fs.stat(target)?.kind is .Dir) { fail Failed { message: "$out is not a directory" } }
         if std.sys.Fs.list(target)?.len() > 0 && !std.sys.Fs.exists(std.path.join(target, MARKER))? {
@@ -219,9 +221,9 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
             let copy = veintap.term.instrument(file, veintap.index.instrument(file, if hosts.is_empty() { text.clone() } else { veintap.serum.instrument(file, text) }), terminal_adapters(root, file, files)?, own)
             if copy != text { marked += 1 }
             write_in(target, file, copy)?
-        } else if veintap.html.is_markup(file) {
+        } else if veintap.html.is_markup(file) || veintap.html.is_lyn(file) {
             let text = read_source(from)?
-            let copy = veintap.html.instrument_markup(file, text)
+            let copy = veintap.html.instrument_markup(file, text, lyn_app_of(apps, file) ?? "")
             if copy != text { marked += 1 }
             markup.push(Change { file: file.clone(), text: copy })
         } else if veintap.html.is_html(file) && mark_html(root, file, files)? is .Some(copy) {
@@ -230,6 +232,11 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
         } else if hosts.find_index({ host => host.file == file }) is .Some(at) { write_in(target, file, hosts[at].text)? } else { copy_in(from, target, file)? }
     }
     let layouts = if picker is .Some(settings) { add_layout_picker(target, files, mut markup, settings)? } else { Layouts {} }
+    if picker is .Some(settings) {
+        let lyn = add_lyn_picker(target, files, apps, mut markup, settings)?
+        layouts.is_found = layouts.is_found || lyn.is_found
+        for note in lyn.notes { layouts.notes.push(note.clone()) }
+    }
     for change in markup { write_in(target, change.file, change.text)? }
     std.sys.Stdio.eprintln(if marked == 0 { "Copied ${files.len()} files to $out." } else { "Copied ${files.len()} files to $out and marked the elements in $marked of them." })
     for note in layouts.notes { std.sys.Stdio.eprintln(note) }

@@ -1,0 +1,113 @@
+namespace veintap.cli
+
+const LYN_LAYOUT: str = "fn Layout(children: Node) -> Node {\n    return <main>{children}</main>\n}\n"
+const LYN_PAGE: str = "fn Index() -> Node { <h1>Hi</h1> }\n"
+
+test "a Lyn app: its markup is marked, and its layout loads the picker" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/shop/web/lyn.json", "{\"sources\": [\"ui\"], \"database\": \"database/app.sqlite\"}")?
+        put("/shop/web/ui/pages/Layout.lynb", LYN_LAYOUT)?
+        put("/shop/web/ui/pages/Index.lynb", LYN_PAGE)?
+        put("/shop/web/ui/pages/teas/Layout.lynb", LYN_LAYOUT)?
+        put("/shop/web/public/site.css", "")?
+        put("/shop/web/.lyn-cache/blood/app/x.blood", "made")?
+        let before = files("/shop")?
+        assert run(["dev", "/shop"]) == 0
+        std.test.assert_eq("page", std.sys.Fs.read_text("/shop-dev/web/ui/pages/Index.lynb")?, LYN_PAGE.replace("<h1>", "<h1 data-veintap=\"web/ui/pages/Index.lynb:1:22|ui.pages.Index\">"))
+        std.test.assert_eq("layout", std.sys.Fs.read_text("/shop-dev/web/ui/pages/Layout.lynb")?, LYN_LAYOUT.replace("<main>", "<main data-veintap=\"web/ui/pages/Layout.lynb:2:12|ui.pages.Layout\">").replace("{children}", "{children}$PICKER_TAG"))
+        assert !std.sys.Fs.read_text("/shop-dev/web/ui/pages/teas/Layout.lynb")?.contains("veintap.js")
+        for name in PICKER_FILES { assert std.sys.Fs.exists("/shop-dev/web/public/veintap/$name")? }
+        assert !std.sys.Fs.exists("/shop-dev/web/.lyn-cache")?
+        assert files("/shop")? == before
+        assert said()?.contains("every page of the Lyn app, in web/ui/pages/Layout.lynb.")
+    }
+}
+
+test "a Lyn app without a layout gets one in the copy" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/web/lyn.json", "{\"pages\": \"./site/\", \"public\": \"static\"}")?
+        put("/web/site/Index.lynb", LYN_PAGE)?
+        assert run(["dev", "/web", "--option", "toolbar=off"]) == 0
+        std.test.assert_eq("layout", std.sys.Fs.read_text("/web-dev/site/Layout.lynb")?, "fn Layout(children: Node) -> Node { <>{children}<script type=\"module\" src=\"/veintap/veintap.js\" data-toolbar=\"off\"></script></> }\n")
+        assert std.sys.Fs.exists("/web-dev/static/veintap/veintap.js")?
+        assert !std.sys.Fs.exists("/web/site/Layout.lynb")?
+    }
+}
+
+test "Lyn's layout can stand in another folder, or have another name in its own file" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/a/lyn.json", "{}")?
+        put("/a/ui/pages/Index.lynb", LYN_PAGE)?
+        put("/a/ui/parts/Frame.lynb", LYN_LAYOUT)?
+        put("/b/lyn.json", "{}")?
+        put("/b/ui/pages/Index.lynb", LYN_PAGE)?
+        put("/b/ui/pages/Layout.lblood", LYN_LAYOUT.replace("Layout", "Shell"))?
+        assert run(["dev", "/a"]) == 0
+        assert run(["dev", "/b"]) == 0
+        assert std.sys.Fs.read_text("/a-dev/ui/parts/Frame.lynb")?.contains("{children}$PICKER_TAG")
+        assert std.sys.Fs.read_text("/b-dev/ui/pages/Layout.lblood")?.contains("{children}$PICKER_TAG")
+        for made in ["/a-dev", "/b-dev"] { assert !std.sys.Fs.exists("$made/ui/pages/Layout.lynb")? }
+    }
+}
+
+test "what a Lyn app can't be given is said" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/a/lyn.json", "{}")?
+        put("/a/ui/pages/Layout.lynb", "fn Layout(children: Node) -> Node { <main></main> }")?
+        assert run(["dev", "/a"]) == 0
+        assert said()?.contains("ui/pages/Layout.lynb has no {children}")
+        put("/b/ui/pages/Index.lynb", LYN_PAGE)?
+        assert run(["dev", "/b"]) == 0
+        assert said()?.contains("there is no lyn.json around it")
+        assert std.sys.Fs.read_text("/b-dev/ui/pages/Index.lynb")?.contains("data-veintap=")
+        put("/c/lyn.json", "{\"pages\": false}")?
+        put("/c/ui/Api.lynb", "fn ping() -> str { \"<p>\" }")?
+        assert run(["dev", "/c"]) == 0
+        assert !std.sys.Fs.exists("/c-dev/public")?
+        put("/d/lyn.json", "{")?
+        put("/d/ui/Api.lynb", "")?
+        assert refused(["dev", "/d"], "lyn.json can't be read")?
+        put("/e/lyn.json", "{")?
+        assert run(["dev", "/e"]) == 0
+    }
+}
+
+test "a Lyn app keeps the picker that it has, and gets none when asked" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/web/lyn.json", "{}")?
+        put("/web/ui/pages/Layout.lynb", LYN_LAYOUT)?
+        assert run(["dev", "/web", "-o", "/plain", "--no-picker"]) == 0
+        assert !std.sys.Fs.read_text("/plain/ui/pages/Layout.lynb")?.contains("veintap.js")
+        assert !std.sys.Fs.exists("/plain/public")?
+        put("/web/ui/pages/Layout.lynb", LYN_LAYOUT.replace("{children}", "{children}<script src=\"/x/veintap.js\"></script>"))?
+        assert run(["dev", "/web", "-o", "/hand"]) == 0
+        assert said()?.contains("ui/pages/Layout.lynb already names veintap.js")
+        assert !std.sys.Fs.exists("/hand/public")?
+    }
+}
+
+test "the copy of a Lyn app keeps the data that it wrote itself" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/web/lyn.json", "{\"database\": \"database/app.sqlite\"}")?
+        put("/web/ui/pages/Index.lynb", LYN_PAGE)?
+        for file in ["database/app.sqlite", "storage/a.txt"] { put("/web/$file", "first")? }
+        assert run(["dev", "/web"]) == 0
+        for file in ["database/app.sqlite", "storage/a.txt"] {
+            assert std.sys.Fs.read_text("/web-dev/$file")? == "first"
+            put("/web-dev/$file", "the copy's")?
+        }
+        put("/web/database/app.sqlite-wal", "the app's")?
+        put("/web/database/migrations/1.sql", "new")?
+        put("/web/storage-notes/a.txt", "new")?
+        assert run(["dev", "/web"]) == 0
+        for file in ["database/app.sqlite", "storage/a.txt"] { assert std.sys.Fs.read_text("/web-dev/$file")? == "the copy's" }
+        assert !std.sys.Fs.exists("/web-dev/database/app.sqlite-wal")?
+        for file in ["database/migrations/1.sql", "storage-notes/a.txt"] { assert std.sys.Fs.read_text("/web-dev/$file")? == "new" }
+    }
+}

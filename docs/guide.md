@@ -10,7 +10,7 @@ You work on a development copy. For websites and most apps made with `ui`, your 
 - [Blood](https://github.com/anomalyco/blood) 0.0.25 or newer as `blood` on your `PATH`.
 - Clang, `wasm-ld`, Git and curl. On Ubuntu: `sudo apt install clang lld git curl`. On macOS: Xcode's Command Line Tools, and `brew install llvm lld`, because Apple's Clang builds no WebAssembly.
 - On Windows itself: Git, [LLVM](https://github.com/llvm/llvm-project/releases), and Visual Studio Build Tools with the C++ desktop workload and a Windows SDK.
-- One of these: a site made with [blood-web](https://github.com/anomalyco/blood-web) or [blood-clot](https://github.com/ChandlerBaskins/blood-clot), a [VeinJs](https://github.com/tsiresymila1/vein) app, plain `.html` pages, an app made with Blood's `ui`, or a terminal app. [Every library](libraries.md) has its status in our list.
+- One of these: a site made with [blood-web](https://github.com/anomalyco/blood-web) or [blood-clot](https://github.com/ChandlerBaskins/blood-clot), a [VeinJs](https://github.com/tsiresymila1/vein) or [Lyn](https://github.com/lynjsx/lyn-blood) app, plain `.html` pages, an app made with Blood's `ui`, or a terminal app. [Every library](libraries.md) has its status in our list.
 - For web pages, Chrome. Veintap is tested there.
 
 On WSL, keep Veintap and your site in your Linux home folder, not under `/mnt/c`. Blood does not build there.
@@ -91,7 +91,7 @@ veintap serve dist
 
 A small toolbar appears at the bottom of the page. Hold **Ctrl+C** (**⌘C** on a Mac) for a moment, point at an element, and click. Its source is on your clipboard.
 
-`veintap dev` does not copy `dist`, `target`, `.git`, `.blood`, `*_tests.blood` or symbolic links, nor VeinJs's own `gen`, `out` and `.vein`. Files that your build expects in `dist` or `target` must be built again in the copy.
+`veintap dev` does not copy `dist`, `target`, `.git`, `.blood`, `*_tests.blood` or symbolic links, nor VeinJs's own `gen`, `out` and `.vein`, nor Lyn's cache. Files that your build expects in `dist` or `target` must be built again in the copy.
 
 ## Other kinds of Blood site
 
@@ -103,6 +103,7 @@ The command is the same for each. It prints what it did, and what it left alone.
 | `.html` files | Each page gets the picker, from a `veintap` folder beside it | Serve the copy |
 | blood-clot | Its templates are marked, and its page gets the picker | Build and serve the copy |
 | VeinJs | Its `.bloodx` files are marked, and its root layout gets the picker | Run `vein dev` in the copy. [See below](#a-veinjs-app) |
+| Lyn | Its `.lynb` files are marked, and its root layout gets the picker | Run `lynb serve` in the copy. [See below](#a-lyn-app) |
 | [Serum](https://github.com/VM451/serum), by VM451 | Each node is marked, and Serum's web host puts the marks on the page and gets the picker | Build the wasm file of the copy and serve `adapters/web`. [How](../packages/native-serum/README.md#use-it) |
 | `web.Document`, written by your own server | Each `web.Head.new(..)` gets the picker's script | Also serve the copy's `veintap` folder as `/veintap/` |
 | HTML that you write as text in Blood | No page is found | Serve the copy's `veintap` folder as `/veintap/`, and add the line below |
@@ -153,6 +154,36 @@ Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app
 - **Proxy:** if `proxy.blood` answers requests, let those for `/veintap/` through.
 - **No line of their own:** `<vein.Image>`, `<vein.Field>`, pages in Markdown, React components in `.tsx` files, and `html"..."` in `.blood` files. You get the element around them.
 - What you copy names functions, not tags: `<TodoRow />` is `app.todos.todo_row`.
+
+## A Lyn app
+
+Lyn, as it is published, takes only Blood 0.0.23, and Veintap needs 0.0.25 or newer. So build Lyn with [our update](https://github.com/lynjsx/lyn-blood/pull/1), which its author hasn't merged yet. It names Blood 0.0.25 in Lyn's `Makefile` and in `server/lyn_lang.h`. We also test with newer versions, up to 0.0.29, named in the same two places.
+
+Give `veintap dev` the folder that holds `lyn.json`, or one around it:
+
+```sh
+veintap dev my-app
+```
+
+```txt
+Copied 7 files to my-app-dev and marked the elements in 5 of them.
+Added the picker to every page of the Lyn app, in ui/pages/Layout.lynb.
+```
+
+Then run the copy, and leave it running:
+
+```sh
+lynb migrate my-app-dev    # if your app has a database
+lynb serve my-app-dev
+```
+
+Open <http://127.0.0.1:8080>, or the port that your `lyn.json` names. After an edit in `my-app`, run `veintap dev my-app` again: the open page changes in place and keeps its state.
+
+- **Layout:** the picker's script goes after `{children}` in your root layout. An app without a root layout gets one in the copy. If your layout has no `{children}` of its own, the command prints the line to add.
+- **Data:** the first copy gets your database, and the files in `storage`. After that the copy keeps its own.
+- **No picker:** pages that Lyn writes itself: Studio, Admin, the page for a mistake in your source, and the page for a wrong address when you have no `NotFound.lynb`.
+- **No line of their own:** components, as they are no elements. `<Card />` leads to the element that `Card` draws, and the function is named with its folder: `ui.components.Card`.
+- After a link, Lyn gives the heading of the new page `tabindex="-1"`, so what you copy has that too.
 
 ## Apps made with `ui`
 

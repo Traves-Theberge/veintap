@@ -1,0 +1,141 @@
+/// Lyn apps: the picker's files go into their public folder, and its script into the layout around every page.
+namespace veintap.cli
+
+/// An app, and where its `lyn.json` says that its parts are.
+struct LynApp {
+    folder: str
+    /// `.None` for an app without pages.
+    pages: Option<str>
+    public: str
+    /// What Lyn makes of the source. A copy makes its own.
+    cache: str
+    /// The file of its database, or ``.
+    database: str
+}
+
+/// What an app writes while it runs, beside its database. `data` is the older name.
+priv const WRITTEN: [str; 2] = ["storage", "data"]
+
+/// The Lyn apps in `files`, each a folder with a `lyn.json` and `.lynb` files.
+fn lyn_apps(root: str, files: Vec<str>) -> Vec<LynApp> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let out: Vec<LynApp> = []
+    for file in files {
+        if file != "lyn.json" && !file.ends_with("/lyn.json") { continue }
+        let folder = std.path.parent(file) ?? ""
+        if folder == "." { folder = "" }
+        if files.find_index({ one => veintap.html.is_lyn(one) && one.starts_with(in_app(folder, "")) }).is_none() { continue }
+        let settings = read_source(std.path.join(root, file))?
+        out.push(lyn_app(folder, settings, files) catch { std.json.Bad { .. } => fail Failed { message: "$file can't be read: it is no JSON" } })
+    }
+    out
+}
+
+priv fn lyn_app(folder: str, settings: str, files: Vec<str>) -> LynApp fails { std.json.Bad } {
+    let keys = std.json.Cursor.new(std.bytes.of_str(settings))
+    let pages: Option<str> = .Some(lyn_folder(keys, "pages", "ui/pages")?)
+    if keys.opt_field("pages")? is .Some(value) { if value.kind()? is .Bool { pages = .None } } else {
+        // As Lyn finds them in older apps.
+        for name in ["src/pages", "ui/Pages", "ui/pages"] { if has_folder(files, in_app(folder, name)) { pages = .Some(name.clone()) } }
+    }
+    let database = lyn_folder(keys, "database", lyn_folder(keys, "db", "")?)?
+    LynApp { folder: folder.clone(), pages, public: lyn_folder(keys, "public", "public")?, cache: lyn_folder(keys, "cache", ".lyn-cache")?, database }
+}
+
+/// A path that `lyn.json` gives, below the app. What isn't a text is no path to Lyn either.
+priv fn lyn_folder(keys: std.json.Cursor, key: str, usual: str) -> str fails { std.json.Bad } {
+    let .Some(value) = keys.opt_field(key)? else { return usual.clone() }
+    if !(value.kind()? is .Str) { return usual.clone() }
+    let path = value.as_str()?
+    while path.starts_with("./") { path = path[2..path.len()].clone() }
+    while path.ends_with("/") { path = path[0..path.len() - 1].clone() }
+    if path.is_empty() { usual.clone() } else { path }
+}
+
+priv fn has_folder(files: Vec<str>, folder: str) -> bool {
+    for file in files { if file.starts_with("$folder/") { return true } }
+    false
+}
+
+/// The folder of the app that `file` belongs to, the nearest one around it.
+fn lyn_app_of(apps: Vec<LynApp>, file: str) -> Option<str> {
+    let found: Option<str> = .None
+    for app in apps {
+        if !app.folder.is_empty() && !file.starts_with("${app.folder}/") { continue }
+        if (found ?? "").len() <= app.folder.len() { found = .Some(app.folder.clone()) }
+    }
+    found
+}
+
+/// Leaves out what Lyn makes of the source, and from the second copy on what the app wrote: that of the copy is in use.
+fn without_lyn_data(target: str, files: Vec<str>, apps: Vec<LynApp>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let folders: Vec<str> = []
+    let databases: Vec<str> = []
+    for app in apps {
+        folders.push("${in_app(app.folder, app.cache)}/")
+        if !std.sys.Fs.exists(std.path.join(target, in_app(app.folder, "lyn.json")))? { continue }
+        for name in WRITTEN { folders.push("${in_app(app.folder, name)}/") }
+        if !app.database.is_empty() { databases.push(in_app(app.folder, app.database)) }
+    }
+    let out: Vec<str> = []
+    for file in files {
+        let is_kept = true
+        for folder in folders { if file.starts_with(folder) { is_kept = false } }
+        // SQLite keeps files beside a database, such as `app.sqlite-wal`.
+        for database in databases { if file == database || file.starts_with("$database-") { is_kept = false } }
+        if is_kept { out.push(file.clone()) }
+    }
+    out
+}
+
+/// Adds the picker to the Lyn apps: its files to `target`, and its script to `markup`, their marked files.
+///
+/// Lyn writes `<html>` and `<body>` itself, and draws one layout around every page: the function `Layout` beside the pages,
+/// or in a folder that isn't of a page. The layouts of single folders stand inside of it.
+fn add_lyn_picker(target: str, files: Vec<str>, apps: Vec<LynApp>, mut markup: Vec<Change>, settings: Vec<Setting>) -> Layouts needs { std.sys.Fs, std.sys.Process } fails { Failed, std.sys.IoError } {
+    let done = Layouts { is_found: !apps.is_empty() }
+    if apps.is_empty() {
+        for change in markup { if veintap.html.is_lyn(change.file) { done.notes.push("veintap: ${change.file} belongs to no Lyn app, because there is no lyn.json around it, so it gets no picker"); break } }
+        return done
+    }
+    if named_in(markup) is .Some(note) { done.notes.push(note.clone()); return done }
+    let tag = script_tag("/veintap/veintap.js", page_attributes(settings))
+    for app in apps {
+        let .Some(below) = app.pages else { continue }
+        let pages = in_app(app.folder, below)
+        if !has_folder(files, pages) { continue }
+        if app.public.starts_with("/") || app.public.starts_with("..") {
+            done.notes.push("veintap: the public folder of the Lyn app is outside of it, so the pages get no picker")
+            continue
+        }
+        add_picker_files(target, files, in_app(app.folder, app.public))?
+
+        let changed: Vec<str> = []
+        let others: Vec<str> = []
+        for i in 0..markup.len() {
+            let file = markup[i].file.clone()
+            if !veintap.html.is_lyn(file) || lyn_app_of(apps, file) != .Some(app.folder.clone()) { continue }
+            if file.starts_with("$pages/") && file[pages.len() + 1..file.len()].contains("/") { continue }
+            let is_any = is_layout_file(file, pages)
+            if !is_any && !veintap.html.has_layout(markup[i].text) { continue }
+            if veintap.html.add_to_layout(markup[i].text, tag, is_any) is .Some(copy) {
+                markup[i].text = copy.clone()
+                changed.push(file)
+            } else { others.push(file) }
+        }
+        if changed.is_empty() && others.is_empty() {
+            let layout = "$pages/Layout.lynb"
+            markup.push(Change { file: layout.clone(), text: "fn Layout(children: Node) -> Node { <>{children}$tag</> }\n" })
+            changed.push(layout)
+        }
+        done.notes.push(if changed.is_empty() {
+            "veintap: ${std.text.join(others, ", ")} has no {children}, so the pages get no picker. Add this to your layout:\n  $tag"
+        } else { "Added the picker to every page of the Lyn app, in ${std.text.join(changed, ", ")}." })
+    }
+    done
+}
+
+/// `Layout.lynb` beside the pages is a layout whatever its function is called.
+priv fn is_layout_file(file: str, pages: str) -> bool {
+    for end in ["lynb", "lblood"] { if std.text.eq_ignore_ascii_case(file, "$pages/layout.$end") { return true } }
+    false
+}

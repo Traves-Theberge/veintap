@@ -1,0 +1,10 @@
+fn Layout(children: Node) -> Node {
+    Page.stylesheet("/harbor.css")
+    return (
+        <div class="harbor">
+            <nav><a class="to-home" href="/">Harbor</a> <a class="to-tasks" href="/tasks">Tasks</a></nav>
+            {children}
+            <footer>Made with <em>Lyn</em></footer>
+        </div>
+    )
+}

@@ -143,7 +143,18 @@ fn back_and_lost(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.s
 fn after_edit(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.Fs, std.sys.Process } fails { veintap.chrome.Failed } {
     h.goes_to_tasks()?
     let was = app_sources(sites)?.place(TASKS_PAGE, "<h1>")?
-    let path = std.path.join(sites.folder, "app/web/app/tasks/page.bloodx")
+    edited(sites, "web/app/tasks/page.bloodx")?
+    let app = app_sources(sites)?
+    let now = app.place(TASKS_PAGE, "<h1>")?
+    if now == was { fail bad("the edit moved nothing") }
+    h.follows(now)?
+    let _ = app.picks(mut h, ".tasks h1", TASKS_PAGE, "<h1>", "<h1>Tasks</h1> in app.tasks.page", Aim {})?
+    h.is("window.isSame", "true")?
+}
+
+/// Writes two lines before `file` of the app, and makes its copy again.
+fn edited(sites: Sites, file: str) needs { std.sys.Fs, std.sys.Process } fails { veintap.chrome.Failed } {
+    let path = std.path.join(sites.folder, "app/$file")
     try {
         let text = std.sys.Fs.read_text(path)?
         std.sys.Fs.write(path, std.bytes.of_str("// One line more.\n// And another.\n$text"))?
@@ -153,9 +164,10 @@ fn after_edit(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.
         std.sys.IoError { path, kind } => fail bad("the edit failed: $path: ${kind.message()}")
         std.Malformed { .. } => fail bad("$path isn't text")
     }
-    let app = app_sources(sites)?
-    let now = app.place(TASKS_PAGE, "<h1>")?
-    if now == was { fail bad("the edit moved nothing") }
+}
+
+/// Waits until the open page of the tasks has its heading at this place.
+fn Hand.follows(mut h: Hand, now: str) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
     for i in 0..=BUILD_ATTEMPTS {
         if i == BUILD_ATTEMPTS { fail bad("the page doesn't follow the edit") }
         if (try h.wait("document.querySelector('.tasks h1[data-veintap^=\"$now|\"]')")) is .Ok(_) { break }
@@ -163,6 +175,4 @@ fn after_edit(sites: Sites, mut h: Hand) needs { veintap.chrome.Driven, std.sys.
     // A request that met the old server as it stopped.
     for problem in h.page.problems { if !problem.contains("Failed to load resource") && !problem.contains("ERR_") { fail bad(problem) } }
     h.page.problems.clear()
-    let _ = app.picks(mut h, ".tasks h1", TASKS_PAGE, "<h1>", "<h1>Tasks</h1> in app.tasks.page", Aim {})?
-    h.is("window.isSame", "true")?
 }

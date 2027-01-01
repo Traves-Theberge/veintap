@@ -95,7 +95,7 @@ test "attributes: what names the element, then its kind, then the rest, eight at
 }
 
 test "attributes that a framework added are left out, and the author's stay" {
-    for name in ["data-b", "data-b-ignore", "data-bw-on", "data-bw-island", "data-bw-hydrated", "data-c", "data-wb-branch", "data-v-on", "data-e-click", "data-vein-link", "data-veintap", "data-veintap-ignore"] {
+    for name in ["data-b", "data-b-ignore", "data-bw-on", "data-bw-island", "data-bw-hydrated", "data-c", "data-wb-branch", "data-v-on", "data-e-click", "data-vein-link", "data-pe-e", "data-veintap", "data-veintap-ignore"] {
         assert Frame { tag: "p", attrs: [attr(name, "11")] }.show() == "<p />"
     }
     assert Frame { tag: "p", attrs: [attr("data-c", "c0"), attr("data-host", "c0"), attr("data-kind", "k")] }.show() == "<p data-kind=\"k\" />"
