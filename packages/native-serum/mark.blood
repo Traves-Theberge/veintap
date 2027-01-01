@@ -1,0 +1,68 @@
+/// Makes each call that builds a node of Serum, by VM451, also say where it is.
+namespace veintap.serum
+
+/// The functions of `serum.core` that give a `Node`.
+pub const MAKES: [str; 23] = [
+    "root", "text", "button", "button_shortcut", "text_field", "secure_field", "toggle", "picker", "list", "stack", "spacer", "scroll"
+    "image", "progress", "progress_indeterminate", "dialog", "sheet", "toolbar_item", "toolbar", "menu_item", "menu", "navigation", "custom"
+]
+
+/// The property that carries the place. Serum's core passes on properties that it doesn't know.
+pub const PROP: str = "veintap"
+
+const NONE: u64 = veintap.index.NONE
+
+/// `text` with each node in a plain block that adds `file:line:col|owner` to it. A block is no function, so what is in it can move
+/// values and leave the function around it. No line moves. Source with an open bracket is returned as it is.
+pub fn instrument(file: str, text: str) -> str {
+    let t = veintap.native.Tokens.of(text)
+    if !is_whole(t) { return text.clone() }
+    let edits: Vec<veintap.native.Edit> = []
+    let space = ""
+    let owner = ""
+    for i in 0..t.len() {
+        let word = t.word(i)
+        if word == "namespace" && !t.word(i + 1).is_empty() { space = t.spelled(i + 1, t.path_end(i + 1)) }
+        if word == "fn" && !t.word(i + 1).is_empty() { owner = "$space.${t.spelled(i + 1, t.path_end(i + 1))}" }
+        if word != "serum" || i > 0 && t.mark(i - 1) == '.' { continue }
+        let last = t.path_end(i)
+        let end = made_to(t, i, last, t.spelled(i, last))
+        // `serum.core.text(..).props` gives no node.
+        if end == NONE || t.mark(end + 1) == '.' { continue }
+        let (line, col) = veintap.native.line_col(text, t.all[i].lo)
+        edits.push(veintap.native.Edit { at: t.all[i].lo, text: "{ let veintap_node = " })
+        edits.push(veintap.native.Edit { at: t.all[end].hi, text: "; veintap_node.props.add_str(\"$PROP\", \"${literal("$file:$line:$col|$owner")}\"); veintap_node }" })
+    }
+    veintap.native.edited(text, mut edits)
+}
+
+/// The last token of the node that `path`, from `at` to `last`, builds, or `NONE`.
+fn made_to(t: veintap.native.Tokens, at: u64, last: u64, path: str) -> u64 {
+    let open = last + 1
+    if path == "serum.core.Node" && t.opens(open, '{') { return if is_value(t, at, open) { t.pairs[open] } else { NONE } }
+    if !t.opens(open, '(') || !path.starts_with("serum.core.") { return NONE }
+    let name = path["serum.core.".len()..path.len()].clone()
+    if name == "Node.make" || veintap.native.has(MAKES, name) { t.pairs[open] } else { NONE }
+}
+
+/// Whether `serum.core.Node { .. }` is a value, not the type before a function's body or a pattern.
+fn is_value(t: veintap.native.Tokens, at: u64, open: u64) -> bool {
+    let close = t.pairs[open]
+    if t.word(open + 1).is_empty() || t.mark(open + 2) != ':' && t.mark(open + 2) != ',' { return false }
+    if at > 0 && (t.mark(at - 1) == veintap.index.ARROW || t.word(at - 1) == "let" || t.word(at - 1) == "is") { return false }
+    if t.mark(close + 1) == '=' || t.mark(close + 1) == veintap.index.FAT_ARROW { return false }
+    for i in open + 1..close { if t.mark(i) == veintap.index.RANGE && t.is_own(open, i) { return false } }
+    true
+}
+
+/// Whether every bracket has its partner.
+fn is_whole(t: veintap.native.Tokens) -> bool {
+    for i in 0..t.len() {
+        let mark = t.mark(i)
+        if (mark == '(' || mark == '[' || mark == '{' || mark == ')' || mark == ']' || mark == '}') && t.pairs[i] >= t.len() { return false }
+    }
+    true
+}
+
+/// The inside of a Blood text that has this value.
+fn literal(value: str) -> str { value.replace("\\", "\\\\").replace("\"", "\\\"").replace("$$", "$$$$") }

@@ -1,0 +1,50 @@
+/// Lets Serum's web host put the place of a node on its element. Its own files are edited in the development copy.
+namespace veintap.serum
+
+/// What is replaced in `renderer.js` and in `validate.js`. Each has to be there once.
+const RENDERER: [(str, str); 2] = [
+    ("const renderNode = (node) => {", "const renderNode = (node) => veintapMark(node, veintapDraw(node)); const veintapDraw = (node) => {")
+    ("this.syncModal(dialog ?? sheet ?? null, renderNode);", "this.syncModal(dialog ?? sheet ?? null, renderNode); veintapFrame(this, frame.root, toolbar, menu, dialog ?? sheet);")
+]
+/// The host refuses properties that it doesn't know.
+const VALIDATE: [(str, str); 1] = [("if (allowed && !allowed.has(key)) {", "if (key !== \"veintap\" && allowed && !allowed.has(key)) {")]
+
+/// The title, the toolbar, the menu and the modal aren't drawn by `renderNode`.
+const MARKING: str = """
+
+// Added by veintap dev: each element says where the app wrote it.
+function veintapMark(node, el) {
+    const place = node?.props.get("veintap")?.value;
+    if (place && el?.dataset) el.dataset.veintap = place;
+    return el;
+}
+function veintapFrame({ headerEl, dialogEl }, root, toolbar, menu, modal) {
+    const mark = (node, css, at = 0) => veintapMark(node, headerEl.querySelectorAll(css)[at]);
+    mark(root, ".serum-brand");
+    mark(toolbar, ".serum-header-actions");
+    toolbar?.children.forEach((item, at) => mark(item, ".serum-toolbar-btn", at));
+    mark(menu, ".serum-menu");
+    menu?.children.forEach((item, at) => mark(item, ".serum-menu-item", at));
+    veintapMark(modal, dialogEl);
+}
+
+"""
+
+/// `renderer.js` and `validate.js` of a host, or `.None` when they aren't as Veintap knows them.
+pub fn instrument_host(renderer: str, validate: str) -> Option<(str, str)> {
+    let .Some(drawn) = changed(renderer, RENDERER) else { return .None }
+    let .Some(checked) = changed(validate, VALIDATE) else { return .None }
+    .Some(("$drawn$MARKING", checked))
+}
+
+/// Whether this is the `renderer.js` of a web host of Serum, changed by the app or not.
+pub fn is_host(renderer: str) -> bool { renderer.contains("class WebRenderer") && renderer.contains("serum-") }
+
+fn changed(text: str, edits: [(str, str)]) -> Option<str> {
+    let out = text.clone()
+    for (from, to) in edits {
+        if out.split(from).len() != 2 { return .None }
+        out = out.replace(from, to)
+    }
+    .Some(out)
+}

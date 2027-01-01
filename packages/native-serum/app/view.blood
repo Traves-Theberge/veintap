@@ -1,0 +1,97 @@
+/// The ward's page, with every function of Serum that gives a node, called in the ways that apps call them.
+namespace ward
+
+struct Unknown { key: str }
+
+const DONORS: [(str, str); 3] = [("d1", "Ada, 0-"), ("d2", "Linus, A+"), ("d3", "Grace, B-")]
+
+pub fn view(s: State) -> serum.core.Node {
+    let kids: Vec<serum.core.Node> = [tools(), actions()]
+    let sections: Vec<serum.core.Choice> = [serum.core.Choice { key: "home", label: "Today" }, serum.core.Choice { key: "donors", label: "Donors" }]
+    let page = if s.path == "donors" { donors(s) } else { today(s) }
+    kids.push(serum.core.navigation(serum.core.on_navigation("nav"), sections, [s.path.clone()], move page))
+    if over(s) is .Some(modal) { kids.push(move modal) }
+    serum.core.root("Blood ward", s.appearance, "en-GB", move kids)
+}
+
+fn tools() -> serum.core.Node {
+    let add = serum.core.toolbar_item(serum.core.on_press("tool.add"), "Add bag", "CmdOrCtrl+N")
+    serum.core.toolbar("tools", [move add, serum.core.toolbar_item(serum.core.on_press("tool.help"), "Help", "")])
+}
+
+fn actions() -> serum.core.Node {
+    serum.core.menu("actions", [
+        serum.core.menu_item(serum.core.on_press("menu.book"), "Book a visit", "")
+    ])
+}
+
+/// A dialog or a sheet, or nothing.
+fn over(s: State) -> Option<serum.core.Node> {
+    if s.open == "dialog" {
+        let answers: Vec<serum.core.DialogAction> = [
+            serum.core.DialogAction { key: "no", label: "Not now", role: .Normal }
+            serum.core.DialogAction { key: "book", label: "Book it", role: .Primary }
+        ]
+        return .Some(serum.core.dialog(serum.core.on_dialog("sure"), "Book a visit?", "Monday at nine.", answers))
+    }
+    if s.open != "sheet" { return .None }
+    .Some(serum.core.sheet(serum.core.on_sheet("about"), "Before you give", [serum.core.text("about.eat", "Eat and drink first.", .Body)]))
+}
+
+fn today(s: State) -> serum.core.Node {
+    let kids: Vec<serum.core.Node> = []
+    kids.push(serum.core.text("title", "Today", .Title))
+    kids.push(serum.core.image("logo", "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E", "A drop"))
+    for (key, label) in [("full", "Full bags"), ("empty", "Empty bags")] {
+        kids.push(level(key, label) catch { Unknown { key } => serum.core.text("none.$key", "No $label", .Caption) })
+    }
+    kids.push(serum.core.progress_indeterminate("counting", "Counting"))
+    let extra = serum.core.Props.new()
+    extra.add_str("detail", s.said)
+    let row: Vec<serum.core.Node> = [
+        serum.core.custom("state", "reference.status", "State", extra)
+        serum.core.spacer("gap")
+        serum.core.button(serum.core.on_press("book"), "Book", .Primary, .Normal)
+        serum.core.button_shortcut(serum.core.on_press("help"), "What to know", "CmdOrCtrl+H", .Normal, .Quiet)
+    ]
+    kids.push(serum.core.stack("row", .Horizontal, 2, move row))
+    kids.push(form(s))
+    serum.core.stack("screen.today", .Vertical, 3, move kids)
+}
+
+/// How much there is of something, or `Unknown`.
+fn level(key: str, label: str) -> serum.core.Node fails { Unknown } { serum.core.progress("level.$key", label, amount(key)?) }
+
+fn amount(key: str) -> u64 fails { Unknown } { if key == "full" { 70 } else { fail Unknown { key: key.clone() } } }
+
+fn form(s: State) -> serum.core.Node {
+    let groups: Vec<serum.core.Choice> = [serum.core.Choice { key: "0-", label: "0 negative" }, serum.core.Choice { key: "A+", label: "A positive" }]
+    serum.core.stack("form", .Vertical, 2, [
+        serum.core.text_field(serum.core.on_text_field("name"), "Name", s.name, s.name_revision, "Your name")
+        serum.core.secure_field(serum.core.on_secure_field("pin"), "PIN", s.pin_revision)
+        serum.core.toggle(serum.core.on_toggle("remind"), "Remind me", s.is_reminded)
+        serum.core.picker(serum.core.on_picker("group"), "Blood group", groups, s.group)
+    ])
+}
+
+fn donors(s: State) -> serum.core.Node {
+    let rows: Vec<serum.core.ListRow> = []
+    for (key, label) in DONORS { rows.push(serum.core.ListRow { key: key.clone(), label: label.clone() }) }
+    let kids: Vec<serum.core.Node> = [
+        titled("who", "Donors")
+        serum.core.list(serum.core.on_list("donors"), "Donors", DONORS.len(), 0, rows, s.donor)
+        by_hand("note", "Ask before you call.")
+    ]
+    for (key, label) in DONORS { kids.push(titled("card.$key", label)) }
+    serum.core.scroll("screen.donors", serum.core.stack("all", .Vertical, 2, move kids))
+}
+
+/// A helper that is given its key, as apps have.
+fn titled(key: str, title: str) -> serum.core.Node { serum.core.stack("$key.box", .Vertical, 1, [serum.core.text("$key.title", title, .Headline)]) }
+
+fn by_hand(id: str, words: str) -> serum.core.Node {
+    let props = serum.core.Props.new()
+    props.add_str("text", words)
+    props.add_str("style", "caption")
+    serum.core.Node { id: id.clone(), kind: .Text, props, children: [], events: [] }
+}
