@@ -39,4 +39,4 @@ Only the attribute is added, and no line moves. Files that aren't UTF-8 are copi
     CHROME=/path/to/chrome BLOOD_VERSION=0.0.25 ./scripts/blood.sh sites veinjs
     CHROME=/path/to/chrome ./scripts/blood.sh sites lyn
 
-The last four fetch the library, build sites with it, and pick in them in Chrome. The VeinJs that we test doesn't build with a Blood after 0.0.26. Lyn's server needs the headers of SQLite.
+The last four fetch the library, build sites with it, and pick in them in Chrome. The VeinJs that we test doesn't build with Blood 0.0.29. Lyn's server needs the headers of SQLite.
