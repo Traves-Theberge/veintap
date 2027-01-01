@@ -39,12 +39,12 @@ On a Mac with Xcode, Blood and Clang, this builds the small shop from [`app`](ap
 
 Do this in a package for development, so that what you publish has nothing of Veintap.
 
-1. Add the packages `veintap.index`, `veintap.term`, `veintap.native`, and the folders `mark`, `marker` and `adapter` from here to your workspace. Add `veintap.native` and `veintap.native_vein` to the `deps` of your package for development, the last with `allow_ffi: true`.
+1. Add the packages `veintap.index`, `veintap.term`, `veintap.native`, and the folders `mark` and `adapter` from here to your workspace. Add `veintap.native` and `veintap.native_vein` to the `deps` of your package for development, the last with `allow_ffi: true`.
 
-2. Copy your app's files into that package, marked. Name the package and its folder first, and then all files that draw:
+2. Copy your app's files into that package, marked. From the root of your workspace, name the package and its folder first, and then all files that draw:
 
    ```sh
-   blood run packages/native-vein/marker -- shopdev apps/shopdev apps/shop/app.blood apps/shop/page.blood
+   ../veintap/scripts/tools.sh mark-vein shopdev apps/shopdev apps/shop/app.blood apps/shop/page.blood
    ```
 
    In the copy, the namespace of your app is `shopdev`. Beside it stands `sources.blood` with the files as you wrote them, because an app on a phone can't read them from your disk. Do this again after each change.

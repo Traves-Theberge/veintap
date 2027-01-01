@@ -56,16 +56,15 @@ fn vein_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.s
     edit(std.path.join(vein, "bin/vein"), [("(?m)^BLOOD=0\\.0\\.26", "BLOOD=$version")])?
     std.sys.Fs.make_dir_all(std.path.join(vein, "build"))?
     let packages = std.path.join(root, "packages")
-    for package in ["index", "term", "native-core", "native-vein"] { let _ = sync(std.path.join(packages, package), std.path.join(vein, "packages/$package"), ["package.lock", "*_tests.blood", "/app"])? }
+    for package in ["index", "term", "native-core", "native-vein"] { let _ = sync(std.path.join(packages, package), std.path.join(vein, "packages/$package"), ["package.lock", "*_tests.blood", "/app", "/marker"])? }
     let app = std.path.join(vein, "apps/$SHOP")
     let _ = sync(std.path.join(packages, "native-vein/mac"), app, [])?
-    let _ = std.sys.Fs.copy_file(std.path.join(packages, "native-vein/app/app.blood"), std.path.join(vein, "app.blood"))?
+    mark_vein(root, std.path.join(packages, "native-vein/app"), SHOP, app, ["app.blood"])?
     edit(std.path.join(vein, "workspace.blood"), [
-        ("\"apps/\\*\\*\"", "\"apps/**\", \"packages/index\", \"packages/term\", \"packages/native-core\", \"packages/native-vein/adapter\", \"packages/native-vein/mark\", \"packages/native-vein/marker\"")
+        ("\"apps/\\*\\*\"", "\"apps/**\", \"packages/index\", \"packages/term\", \"packages/native-core\", \"packages/native-vein/adapter\", \"packages/native-vein/mark\"")
         ("(?m)^Workspace \\{ ", "Workspace { toolchain: \"$version\", ")
     ])?
     step(["blood", "pkg", "lock"], vein)?
-    step(["blood", "run", "packages/native-vein/marker", "--", SHOP, "apps/$SHOP", "app.blood"], vein)?
     let said = output(["env", "VEIN_BLOOD=$toolchain", "bin/vein", "build", SHOP], vein)?
     std.sys.Stdio.eprintln(said.text)
     if said.code != 0 { fail Stopped { code: said.code } }
