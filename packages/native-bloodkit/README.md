@@ -61,8 +61,25 @@ After a change, do steps 2 to 4 again.
 
 ## Tested
 
-TESTED
+With BloodKit `804e6f0`, of version 0.7.0, and Blood 0.0.25 to 0.0.29:
+
+- **Without a window,** on Linux. The tests use a sample with every public component, and BloodKit's own layout. Each part must lead to its line, which the tests find without Veintap. They also check that BloodKit gets the plan that your app made, without a number in it.
+- **In a real Mac app,** on macOS 27. The same sample is built with BloodKit's own scripts. The test points at 199 parts on its 27 pages and windows, clicks, and reads the clipboard.
+
+CI runs the second for a change to this adapter, [apart from the rest](../../.github/workflows/bloodkit-mac.yml).
+
+`app/picks.txt` lists each part and its line. BloodKit changes daily, so a newer one may need a newer adapter.
 
 ## Missing
 
-MISSING
+- iPhone and iPad. BloodKit's web prototypes. A Mac with an Intel processor, which BloodKit doesn't support either.
+- A call that only changes another part leads to that part: the title, icon or cell of a row, what stands on a card of a grid, the words of a header or a player, and `card`, `hstack` and `vstack`.
+- Menus, their options and the keys for them: a menu that is open gets the mouse itself. `cancel` in a sheet, and the buttons to edit or remove a queued message, lead to the sheet and the message.
+- A picture without a description has no place of its own. Veintap takes the space between its neighbours. We tested that without a window only.
+- A shape in a canvas is found by a text, a region or a description in the same canvas. Without any of them, none of its parts can be picked.
+- Two windows of the same size share what was drawn last in either.
+- Two parts with the same words and no id, one of which isn't on the screen, may not be found.
+- A function of yours that `needs` a service, and one that you pass on as a value, aren't numbered. What is drawn in them is.
+- A call isn't numbered if something has to be done about its failure and its arguments hold `?`, `return`, `break`, `continue` or `fail`. What is drawn in it is.
+- A file in which a bracket or a text isn't closed is left without numbers, and `marker` names it.
+- Selecting several parts, dragging and comments, which Veintap has on web pages and in `ui` apps.

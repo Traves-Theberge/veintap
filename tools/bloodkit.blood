@@ -275,16 +275,22 @@ fn Mac.click(m: Mac, seen: [OnScreen], what: str, page: str, high: i64) needs { 
     pause(SETTLING_MS)
 }
 
-/// Clicks a page in the sidebar, which scrolls.
+/// Clicks a page in the sidebar, which scrolls. The first click may only wake the app, so this looks whether the page changed.
 fn Mac.open_page(m: Mac, title: str) needs { std.sys.Clock, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    let before = ""
     for _ in 0..MOST_SCROLLS {
-        let (high, seen, _) = m.list()?
+        let (high, seen, text) = m.list()?
+        if !before.is_empty() && text != before { return }
+        let place: Option<(i64, i64)> = .None
         for one in seen {
             let y = one.y + one.h / 2
-            if one.label != title || one.id != 0 || one.x > SIDEBAR_WIDE || y < PAGE_TOP || y > high - SIDEBAR_FOOT { continue }
-            step([m.program.clone(), GREENHOUSE, "${one.x + one.w / 2}", "$y", "click"], m.shots)?
+            if one.label == title && one.id == 0 && one.x <= SIDEBAR_WIDE && y >= PAGE_TOP && y <= high - SIDEBAR_FOOT { place = .Some((one.x + one.w / 2, y)); break }
+        }
+        if place is .Some(at) {
+            step([m.program.clone(), GREENHOUSE, "${at.0}", "${at.1}", "click"], m.shots)?
             pause(SETTLING_MS)
-            return
+            before = text.clone()
+            continue
         }
         step([m.program.clone(), GREENHOUSE, "120", "400", "scroll"], m.shots)?
         pause(SETTLING_MS)
