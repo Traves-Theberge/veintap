@@ -281,6 +281,9 @@ fn draw(mut v: ui.View<Msg>) {
 }
 """, mut index)
     std.test.assert_eq("components", std.text.join([site.call.clone() for site in index.sites if site.component], " "), "hero.button card")
+    let used = Index {}
+    scan("a.blood", "namespace app fn draw(mut v: ui.View<Msg>) { let s = kit.hold(mut v, e, \"go\", \"Talk\"); let n = kit.size(mut v, e, 2) }", mut used)
+    std.test.assert_eq("with a theme before the key", std.text.join(["${site.call} ${site.key}" for site in used.sites], " "), "kit.hold go")
 }
 
 /// The sites of `body` with their key and other texts.
