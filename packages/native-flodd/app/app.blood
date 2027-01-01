@@ -75,6 +75,7 @@ fn on(mut s: State, move m: Msg, mut _w: flodd.Work<Msg>) {
 
 fn view(s: State, mut ui: flodd.Ui<Msg>) {
     let th = flodd.Theme.light()
+    try { checked(s, mut ui)? } catch { Unfinished { .. } => {}, Missing { .. } => {} }
     ui.stack(flodd.Style { w: .Fill, h: .Fill, bg: th.page }) { mut ui =>
         ui.screens(s.routes, th.page, .Back) { mut ui, route =>
             match route { .Home => home(s, th, mut ui), .Detail => detail(th, mut ui) }
