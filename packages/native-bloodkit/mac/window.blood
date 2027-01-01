@@ -150,7 +150,7 @@ fn State.react(mut s: State, host: u64, event: u64, kind: u64) -> bool needs { O
 fn State.shot_of(s: State, window: u64, frame: Area, seen: [veintap.bloodkit.Seen]) -> veintap.native.Shot needs { ObjC } {
     let home = window
     let pane: veintap.bloodkit.Pane = .Main
-    if ask(window, c"sheetParent") != 0 { pane = .Sheet; home = ask(window, c"sheetParent") } else if ask(window, c"titleVisibility") == 0 { pane = .Settings }
+    if ask(window, c"sheetParent") != 0 { pane = .Sheet; home = ask(window, c"sheetParent") } else if ask(window, c"titlebarAppearsTransparent") & 1 == 0 { pane = .Settings }
     let size = ObjC.area(ask(home, c"contentView"), ObjC.selector(c"frame"))
     let best = 0
     for i in 0..s.draws.len() { if (s.draws[i].width - size.w.to_f32()).abs() < 1.0 { best = i; break } }
@@ -163,20 +163,32 @@ fn State.shot_of(s: State, window: u64, frame: Area, seen: [veintap.bloodkit.See
 fn look(window: u64, frame: Area) -> Vec<veintap.bloodkit.Seen> needs { ObjC } {
     let out: Vec<veintap.bloodkit.Seen> = []
     let count = 0
+    canvases(ask(window, c"contentView"), frame, 0, mut count, mut out)
+    count = 0
     walk(window, frame, 0, mut count, mut out)
     out
+}
+
+/// What BloodKit draws itself, with BloodKit's own numbers. VoiceOver gets only the things in a canvas, and AppKit's own in place of
+/// some of them, so the canvas is found among the views.
+fn canvases(view: u64, frame: Area, depth: u64, mut count: u64, mut out: Vec<veintap.bloodkit.Seen>) needs { ObjC } {
+    count += 1
+    if view == 0 || depth > DEEPEST || count > MOST_SEEN || ask(view, c"isHidden") & 1 != 0 { return }
+    let canvas = class_named(c"BKCanvasView")
+    if canvas != 0 && is_a(view, canvas) && ObjC.variable(ObjC.class_of(view), c"_axCache") != 0 {
+        // The list is made when it is asked for.
+        let _ = answer(view, c"accessibilityChildren")
+        let all = ObjC.ask_with(view, ObjC.selector(c"valueForKey:"), text_of(c"axCache"))
+        for i in 0..size_of(all) { saw(at(all, i), frame, ask(at(all, i), c"bkId") & 0xffffffff, false, mut out) }
+    }
+    let inner = ask(view, c"subviews")
+    for i in 0..size_of(inner) { canvases(at(inner, i), frame, depth + 1, mut count, mut out) }
 }
 
 fn walk(thing: u64, frame: Area, depth: u64, mut count: u64, mut out: Vec<veintap.bloodkit.Seen>) needs { ObjC } {
     count += 1
     if depth > DEEPEST || count > MOST_SEEN { return }
     let children = answer(thing, c"accessibilityChildren")
-    let canvas = class_named(c"BKCanvasView")
-    if canvas != 0 && is_a(thing, canvas) && ObjC.variable(ObjC.class_of(thing), c"_axCache") != 0 {
-        // These have BloodKit's own numbers, also where AppKit shows the control itself.
-        let all = ObjC.ask_with(thing, ObjC.selector(c"valueForKey:"), text_of(c"axCache"))
-        for i in 0..size_of(all) { saw(at(all, i), frame, ask(at(all, i), c"bkId") & 0xffffffff, false, mut out) }
-    }
     let element = class_named(c"BKAxElement")
     for i in 0..size_of(children) {
         let child = at(children, i)
