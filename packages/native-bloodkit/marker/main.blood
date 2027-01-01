@@ -1,0 +1,40 @@
+/// `marker NAME IN OUT [NAME IN OUT]..`: `NAME` is the path that locations show. All files of an app go in at once,
+/// because the numbers go on from one file to the next.
+///
+/// `marker --entry IN OUT NAME FILE [NAME FILE]..`: puts Veintap in the entry that BloodKit's gen-entry.sh wrote. The files are
+/// those of the app as you wrote them, in the same order.
+namespace veintap.bloodkit.marker
+
+const USAGE: str = "usage: marker NAME IN OUT [NAME IN OUT]..\n       marker --entry IN OUT NAME FILE [NAME FILE].."
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } { run(std.os.args()) }
+}
+
+fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let is_entry = !args.is_empty() && args[0] == "--entry"
+    if args.len() < 3 || (if is_entry { args.len() < 5 || args.len() % 2 == 0 } else { args.len() % 3 != 0 }) { std.sys.Stdio.eprintln(USAGE); return 2 }
+    try { if is_entry { entry(args)? } else { mark(args)? } } catch {
+        std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("marker: $path: ${kind.message()}"); 1 }
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("marker: a file isn't UTF-8"); 1 }
+    }
+}
+
+fn mark(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let files: Vec<veintap.bloodkit.File> = []
+    for i in 0..args.len() / 3 { files.push(veintap.bloodkit.File { name: args[i * 3].clone(), text: std.sys.Fs.read_text(args[i * 3 + 1])? }) }
+    // The compiler then shows where.
+    for name in veintap.bloodkit.unread(files) { std.sys.Stdio.eprintln("marker: $name: a bracket or a text isn't closed, so its calls have no numbers") }
+    let source = veintap.native.Source {}
+    let marked = veintap.bloodkit.mark(mut source, files)
+    for i in 0..marked.len() { std.sys.Fs.write(args[i * 3 + 2], std.bytes.of_str(marked[i]))? }
+    0
+}
+
+fn entry(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let files: Vec<veintap.bloodkit.File> = []
+    for i in 1..args.len() / 2 { files.push(veintap.bloodkit.File { name: args[i * 2 + 1].clone(), text: std.sys.Fs.read_text(args[i * 2 + 2])? }) }
+    let .Some(out) = veintap.bloodkit.entry_with(std.sys.Fs.read_text(args[1])?, files) else { std.sys.Stdio.eprintln("marker: ${args[1]} isn't from BloodKit's gen-entry.sh"); return 1 }
+    std.sys.Fs.write(args[2], std.bytes.of_str(out))?
+    0
+}

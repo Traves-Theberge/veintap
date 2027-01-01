@@ -1,0 +1,275 @@
+/// What a call of the marked copy goes through, so that the parts it adds keep its number.
+///
+/// BloodKit collects what `draw` asks for in a plan, and nothing in the plan says which call put it there. But each part of a plan
+/// has a text that no call reads back. The number goes behind a mark at its end, and `take` removes it before BloodKit sees the plan.
+namespace veintap.bloodkit
+
+const MARK: str = "\u{1}"
+
+/// How much there was before the call.
+@derive(Copy)
+pub struct Spot { a: u64 = 0, b: u64 = 0, c: u64 = 0 }
+
+/// What a call of BloodKit draws in.
+pub trait Scope {
+    fn spot(s: Self) -> Spot
+    /// Notes `site` for everything that was added since `from`.
+    fn note(mut s: Self, from: Spot, site: u32)
+}
+
+/// Gives back what it is given. A line that starts with a bracket could be read as part of the one above it.
+pub fn same<T>(move value: T) -> T { value }
+
+fn stamp(mut text: str, site: u32) { text.push("$MARK$site") }
+
+/// What a scope notes about itself, where its parts have no text of their own: `mark kind place number number..`
+fn entry(kind: str, place: u64, site: u32) -> str { "$MARK$kind $place $site" }
+/// The kind for a call that added nothing that can be counted.
+const DID: str = "did"
+
+fn stamp_controls(mut all: Vec<bloodkit.UiControlPlan>, from: u64, site: u32) { for i in from..all.len() { stamp(mut all[i].symbol, site) } }
+fn stamp_sections(mut all: Vec<bloodkit.UiFormSectionPlan>, from: u64, site: u32) { for i in from..all.len() { stamp(mut all[i].footer, site) } }
+
+// A page. Its own notes are blocks that adapt to the width, with a name that no list has.
+
+fn note_entry(mut p: bloodkit.UiPagePlan, text: str) { p.adaptive.push(bloodkit.UiAdaptivePlan { block_id: text.clone(), min_tile_w: 0.0, as_rows: false }) }
+
+/// The lists of a page whose parts have no text to put a number in.
+fn counts(p: bloodkit.UiPagePlan) -> [u64; 4] { [p.collections.len(), p.grids.len(), p.toolbar.len(), p.chats.len()] }
+const LISTS: [str; 4] = ["collection", "grid", "toolbar", "chat"]
+const BITS: u64 = 16
+const LOW: u64 = 0xffff
+
+fn page_spot(p: bloodkit.UiPagePlan) -> Spot {
+    let all = counts(p)
+    Spot { a: p.adaptive.len(), b: all[0] | (all[1] << BITS) | (all[2] << (2 * BITS)) | (all[3] << (3 * BITS)), c: p.form_sections.len() }
+}
+
+fn page_note(mut p: bloodkit.UiPagePlan, from: Spot, site: u32) {
+    let is_noted = p.form_sections.len() > from.c
+    stamp_sections(mut p.form_sections, from.c, site)
+    let last = p.adaptive.len()
+    for i in from.a..last {
+        if p.adaptive[i].block_id.starts_with(MARK) { p.adaptive[i].block_id.push(" $site"); is_noted = true }
+    }
+    let now = counts(p)
+    for k in 0..4 {
+        for place in (from.b >> (BITS * k)) & LOW..now[k] {
+            is_noted = true
+            let start = "$MARK${LISTS[k]} $place "
+            let is_known = false
+            for i in from.a..last { if p.adaptive[i].block_id.starts_with(start) { is_known = true } }
+            if !is_known { note_entry(mut p, entry(LISTS[k], place, site)) }
+        }
+    }
+    if !is_noted { note_entry(mut p, entry(DID, 0, site)) }
+}
+
+impl<Msg> Scope for bloodkit.Page<Msg> {
+    fn spot(s: bloodkit.Page<Msg>) -> Spot { page_spot(s.plan) }
+    fn note(mut s: bloodkit.Page<Msg>, from: Spot, site: u32) { page_note(mut s.plan, from, site) }
+}
+
+/// A destination draws on its first page. The pages that it opens have their own notes.
+impl<Msg> Scope for bloodkit.Destination<Msg> {
+    fn spot(s: bloodkit.Destination<Msg>) -> Spot { page_spot(s.root.plan) }
+    fn note(mut s: bloodkit.Destination<Msg>, from: Spot, site: u32) { page_note(mut s.root.plan, from, site) }
+}
+
+// The app. Its own notes are shortcuts without a key.
+
+fn app_entry(mut p: bloodkit.UiPlan, text: str) { p.shortcuts.push(bloodkit.UiShortcutPlan { id: "", key: "", mods: 0, menu_title: text.clone(), menu_id: 0 }) }
+
+impl<Msg> Scope for bloodkit.App<Msg> {
+    fn spot(s: bloodkit.App<Msg>) -> Spot { Spot { a: s.plan.shortcuts.len(), b: s.plan.destinations.len() } }
+    fn note(mut s: bloodkit.App<Msg>, from: Spot, site: u32) {
+        let is_noted = s.plan.destinations.len() > from.b
+        for i in from.b..s.plan.destinations.len() { stamp(mut s.plan.destinations[i].detail_placeholder, site) }
+        for i in from.a..s.plan.shortcuts.len() {
+            if s.plan.shortcuts[i].menu_title.starts_with(MARK) { s.plan.shortcuts[i].menu_title.push(" $site"); is_noted = true }
+        }
+        if !is_noted { app_entry(mut s.plan, entry(DID, 0, site)) }
+    }
+}
+
+impl<Msg> Scope for bloodkit.Form<Msg> {
+    fn spot(s: bloodkit.Form<Msg>) -> Spot { Spot { a: s.sections.len() } }
+    fn note(mut s: bloodkit.Form<Msg>, from: Spot, site: u32) { stamp_sections(mut s.sections, from.a, site) }
+}
+
+impl<Msg> Scope for bloodkit.Section<Msg> {
+    fn spot(s: bloodkit.Section<Msg>) -> Spot { Spot { a: s.plan.controls.len() } }
+    fn note(mut s: bloodkit.Section<Msg>, from: Spot, site: u32) { stamp_controls(mut s.plan.controls, from.a, site) }
+}
+
+fn stamp_buttons(mut all: Vec<bloodkit.UiRowButtonPlan>, from: u64, site: u32) { for i in from..all.len() { stamp(mut all[i].tooltip, site) } }
+
+impl<Msg> Scope for bloodkit.ButtonRow<Msg> {
+    fn spot(s: bloodkit.ButtonRow<Msg>) -> Spot { Spot { a: s.buttons.len() } }
+    fn note(mut s: bloodkit.ButtonRow<Msg>, from: Spot, site: u32) { stamp_buttons(mut s.buttons, from.a, site) }
+}
+
+impl<Msg> Scope for bloodkit.PageHeader<Msg> {
+    fn spot(s: bloodkit.PageHeader<Msg>) -> Spot { Spot { a: s.plan.buttons.len() } }
+    fn note(mut s: bloodkit.PageHeader<Msg>, from: Spot, site: u32) { stamp_buttons(mut s.plan.buttons, from.a, site) }
+}
+
+impl<Msg> Scope for bloodkit.PathBar<Msg> {
+    fn spot(s: bloodkit.PathBar<Msg>) -> Spot { Spot { a: s.plan.items.len() } }
+    fn note(mut s: bloodkit.PathBar<Msg>, from: Spot, site: u32) { for i in from.a..s.plan.items.len() { stamp(mut s.plan.items[i].symbol, site) } }
+}
+
+impl<Msg> Scope for bloodkit.StatusBar<Msg> {
+    fn spot(s: bloodkit.StatusBar<Msg>) -> Spot { Spot { a: s.plan.buttons.len(), b: s.plan.slider_id.len() } }
+    fn note(mut s: bloodkit.StatusBar<Msg>, from: Spot, site: u32) {
+        stamp_buttons(mut s.plan.buttons, from.a, site)
+        if from.b == 0 && !s.plan.slider_id.is_empty() { stamp(mut s.plan.slider_label, site) }
+    }
+}
+
+fn row_count(p: bloodkit.UiCollectionPlan) -> u64 {
+    let count: u64 = 0
+    for part in p.sections { count += part.rows.len() }
+    count
+}
+
+impl<Msg> Scope for bloodkit.Collection<Msg> {
+    fn spot(s: bloodkit.Collection<Msg>) -> Spot { Spot { a: row_count(s.plan), b: s.plan.columns.len(), c: s.plan.lifted_ids.len() } }
+    fn note(mut s: bloodkit.Collection<Msg>, from: Spot, site: u32) {
+        let count: u64 = 0
+        for i in 0..s.plan.sections.len() {
+            for k in 0..s.plan.sections[i].rows.len() {
+                if count >= from.a { stamp(mut s.plan.sections[i].rows[k].drag_payload, site) }
+                count += 1
+            }
+        }
+        for i in from.c..s.plan.lifted_ids.len() { if s.plan.lifted_ids[i].starts_with(MARK) { s.plan.lifted_ids[i].push(" $site") } }
+        let has_notes = s.plan.lifted_ids.len() > from.c
+        if !has_notes { for i in from.b..s.plan.columns.len() { s.plan.lifted_ids.push(entry("column", i, site)) } }
+    }
+}
+
+impl<Msg> Scope for bloodkit.Row<Msg> {
+    fn spot(s: bloodkit.Row<Msg>) -> Spot { Spot { a: s.plan.inline_btn_id.len() } }
+    fn note(mut s: bloodkit.Row<Msg>, from: Spot, site: u32) { if from.a == 0 && !s.plan.inline_btn_id.is_empty() { stamp(mut s.plan.inline_btn_symbol, site) } }
+}
+
+impl<Msg> Scope for bloodkit.CanvasScope<Msg> {
+    fn spot(s: bloodkit.CanvasScope<Msg>) -> Spot { Spot { a: s.cmds.len(), b: s.regions.len(), c: s.menus.len() } }
+    fn note(mut s: bloodkit.CanvasScope<Msg>, from: Spot, site: u32) {
+        for i in from.a..s.cmds.len() { stamp(mut s.cmds[i].hit_id, site) }
+        for i in from.b..s.regions.len() { stamp(mut s.regions[i].value, site) }
+        for i in from.c..s.menus.len() { stamp(mut s.menus[i].label, site) }
+    }
+}
+
+impl<Msg> Scope for bloodkit.Sheet<Msg> {
+    fn spot(s: bloodkit.Sheet<Msg>) -> Spot { Spot { a: s.plan.form_sections.len(), b: if s.plan.has_confirm { 1 } else { 0 } } }
+    fn note(mut s: bloodkit.Sheet<Msg>, from: Spot, site: u32) {
+        stamp_sections(mut s.plan.form_sections, from.a, site)
+        if from.b == 0 && s.plan.has_confirm { stamp(mut s.plan.confirm_symbol, site) }
+    }
+}
+
+impl<Msg> Scope for bloodkit.Cover<Msg> {
+    fn spot(s: bloodkit.Cover<Msg>) -> Spot { Spot { a: s.plan.form_sections.len(), b: if s.plan.hero is .Some(_) { 1 } else { 0 }, c: if s.plan.now_playing is .Some(_) { 1 } else { 0 } } }
+    fn note(mut s: bloodkit.Cover<Msg>, from: Spot, site: u32) {
+        stamp_sections(mut s.plan.form_sections, from.a, site)
+        if from.b == 0 && s.plan.hero is .Some(hero) { let marked = hero.clone(); stamp(mut marked.symbol, site); s.plan.hero = .Some(marked) }
+        if from.c == 0 && s.plan.now_playing is .Some(now) { let marked = now.clone(); stamp(mut marked.note, site); s.plan.now_playing = .Some(marked) }
+    }
+}
+
+/// The player's own buttons are single fields, so its notes stand in one text, in the order of the calls.
+impl<Msg> Scope for bloodkit.NowPlaying<Msg> {
+    fn spot(s: bloodkit.NowPlaying<Msg>) -> Spot { Spot { a: s.plan.items.len() } }
+    fn note(mut s: bloodkit.NowPlaying<Msg>, from: Spot, site: u32) {
+        for i in from.a..s.plan.items.len() { stamp(mut s.plan.items[i].label, site) }
+        if s.plan.items.len() == from.a { stamp(mut s.plan.detail, site) }
+    }
+}
+
+impl<Msg> Scope for bloodkit.Accessory<Msg> {
+    fn spot(s: bloodkit.Accessory<Msg>) -> Spot { Spot { a: s.plan.items.len() } }
+    fn note(mut s: bloodkit.Accessory<Msg>, from: Spot, site: u32) {
+        for i in from.a..s.plan.items.len() { stamp(mut s.plan.items[i].label, site) }
+        if s.plan.items.len() == from.a { stamp(mut s.plan.left, site) }
+    }
+}
+
+impl<Msg> Scope for bloodkit.SettingsWindowScope<Msg> {
+    fn spot(s: bloodkit.SettingsWindowScope<Msg>) -> Spot { Spot { a: s.panes.len() } }
+    fn note(mut s: bloodkit.SettingsWindowScope<Msg>, from: Spot, site: u32) { for i in from.a..s.panes.len() { stamp(mut s.panes[i].symbol, site) } }
+}
+
+/// Which of the single parts of a chat there are, a bit for each.
+fn singles(p: bloodkit.UiChatPlan) -> u64 {
+    (if p.empty is .Some(_) { 1 } else { 0 }) | (if p.find is .Some(_) { 2 } else { 0 }) | (if p.status is .Some(_) { 4 } else { 0 })
+        | (if p.prompt is .Some(_) { 8 } else { 0 }) | (if p.composer is .Some(_) { 16 } else { 0 }) | (if p.list is .Some(_) { 32 } else { 0 })
+}
+
+impl<Msg> Scope for bloodkit.Chat<Msg> {
+    fn spot(s: bloodkit.Chat<Msg>) -> Spot { Spot { a: s.plan.items.len(), b: s.plan.queue.len(), c: singles(s.plan) } }
+    fn note(mut s: bloodkit.Chat<Msg>, from: Spot, site: u32) {
+        for i in from.a..s.plan.items.len() { s.plan.items[i].pictures.push(bloodkit.UiChatPicture { id: "$MARK$site" }) }
+        for i in from.b..s.plan.queue.len() { s.plan.queue[i].buttons.push(bloodkit.UiChatButton { id: "$MARK$site" }) }
+        let new = singles(s.plan) & ~from.c
+        if new & 1 != 0 && s.plan.empty is .Some(one) { let part = one.clone(); stamp(mut part.button_label, site); s.plan.empty = .Some(part) }
+        if new & 2 != 0 && s.plan.find is .Some(one) { let part = one.clone(); stamp(mut part.prev.detail, site); s.plan.find = .Some(part) }
+        if new & 4 != 0 && s.plan.status is .Some(one) { let part = one.clone(); stamp(mut part.symbol, site); s.plan.status = .Some(part) }
+        if new & 8 != 0 && s.plan.prompt is .Some(one) { let part = one.clone(); stamp(mut part.send.detail, site); s.plan.prompt = .Some(part) }
+        if new & 16 != 0 && s.plan.composer is .Some(one) { let part = one.clone(); stamp(mut part.send.detail, site); s.plan.composer = .Some(part) }
+        if new & 32 != 0 && s.plan.list is .Some(one) { let part = one.clone(); stamp(mut part.id, site); s.plan.list = .Some(part) }
+    }
+}
+
+// These keep what they collect to themselves, or show nothing of their own. What is made in them is found by its id.
+
+impl<Msg> Scope for bloodkit.GridItem<Msg> {
+    fn spot(_s: bloodkit.GridItem<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.GridItem<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.AdaptiveItem<Msg> {
+    fn spot(_s: bloodkit.AdaptiveItem<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.AdaptiveItem<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.UiStackScope<Msg> {
+    fn spot(_s: bloodkit.UiStackScope<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.UiStackScope<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.Menu<Msg> {
+    fn spot(_s: bloodkit.Menu<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.Menu<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.NowMenu<Msg> {
+    fn spot(_s: bloodkit.NowMenu<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.NowMenu<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.MenuBarScope<Msg> {
+    fn spot(_s: bloodkit.MenuBarScope<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.MenuBarScope<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.ChatStep<Msg> {
+    fn spot(_s: bloodkit.ChatStep<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.ChatStep<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.ChatPictures<Msg> {
+    fn spot(_s: bloodkit.ChatPictures<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.ChatPictures<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.ChatQueued<Msg> {
+    fn spot(_s: bloodkit.ChatQueued<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.ChatQueued<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.ChatPrompt<Msg> {
+    fn spot(_s: bloodkit.ChatPrompt<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.ChatPrompt<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.ChatComposer<Msg> {
+    fn spot(_s: bloodkit.ChatComposer<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.ChatComposer<Msg>, _from: Spot, _site: u32) {}
+}
+impl<Msg> Scope for bloodkit.ChatChoices<Msg> {
+    fn spot(_s: bloodkit.ChatChoices<Msg>) -> Spot { Spot {} }
+    fn note(mut _s: bloodkit.ChatChoices<Msg>, _from: Spot, _site: u32) {}
+}

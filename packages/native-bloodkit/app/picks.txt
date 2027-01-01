@@ -1,0 +1,129 @@
+controls	Nothing	controls	app.destination("controls"
+controls	Nothing	media	app.destination("media"
+controls	Nothing	mac:Ask a Gardener	app.sidebar_footer(
+controls	Nothing	mac:Water All	d.toolbar_button(
+controls	Nothing	mac:More	d.toolbar_menu(
+controls	Nothing	mac:view	d.tabs(
+controls	Nothing	mac:Search plants	d.search(
+controls	Nothing	Care	f.section_ex(
+controls	Nothing	Species	s.value("Species"
+controls	Nothing	Nephrolepis	s.value("Species"
+controls	Nothing	A plain line	s.text("A plain
+controls	Nothing	A longer line that says how the fern is doing and goes on for a while.	s.paragraph(
+controls	Nothing	Measuring	s.loading(
+controls	Nothing	The soil is dry	s.error(
+controls	Nothing	shop	s.link_row(
+controls	Nothing	mist	s.switch("mist"
+controls	Nothing	every	s.stepper(
+controls	Nothing	7	s.stepper(
+controls	Nothing	light	s.slider("light"
+controls	Nothing	room	s.picker(
+controls	Nothing	sun	s.segmented(
+controls	Nothing	sown	s.date_picker(
+controls	Nothing	bell	s.time_picker(
+controls	Nothing	pot	s.color_picker(
+controls	Nothing	feed	s.button("feed"
+controls	Nothing	toss	s.destructive_button(
+controls	Nothing	water	s.prominent_button(
+controls	Nothing	mac:Left	b.button("left"
+controls	Nothing	mac:Right	b.icon("right"
+controls	Nothing	grown	s.progress(
+controls	Nothing	ring	s.progress_ring(
+controls	Nothing	Tags	s.chips(
+controls	Nothing	tags::1	s.chips(
+controls	Nothing	frost	s.banner(
+controls	Nothing	extra	s.disclosure(
+controls	Nothing	Water twice a week.	f.section_ex(
+controls	Nothing	Typing	f.section("Typing"
+controls	Nothing	name	s.text_field("name"
+controls	Nothing	That name is taken	s.field_error(
+controls	Nothing	key	s.text_field_secure(
+controls	Nothing	notes	s.text_area(
+controls	Nothing	mac:Rain Sounds	app.accessory {
+controls	Nothing	mac:Earlier	a.back_button(
+controls	Nothing	mac:Play Rain	a.primary_button(
+controls	Nothing	mac:Later	a.forward_button(
+controls	Nothing	mac:Open Player	a.button("open"
+media	Nothing	offline	d.banner(
+media	Nothing	age::1	d.scope_bar(
+media	Nothing	home	b.crumb(
+media	Nothing	__bk_path_here	b.current(
+media	Nothing	__bk_status_text	d.status_bar_ex(
+media	Nothing	sync	s.action(
+media	Nothing	zoom	s.zoom(
+media	Nothing	gap:	s.image(
+media	Nothing	Gardener	s.image_fit(
+media	Nothing	open	s.image_button(
+media	Nothing	album	s.photo_row(
+media	Nothing	rain_bar_1	s.bar_chart(
+media	Nothing	Bed one	cv.text(
+media	Nothing	dig	cv.tap_region(
+media	Nothing	rake	cv.drag_region(
+media	Nothing	Facts	s.stack(
+media	Nothing	Height	st.metric(
+media	Nothing	40 cm	s.stack(
+media	Nothing	Leaves	st.split_row(
+media	Nothing	112	s.stack(
+media	Nothing	facts/measure	st.button(
+media	Nothing	older	f.disclosure(
+text	Nothing	Guide	f.section("Guide")
+text	Nothing	guide	s.markdown(
+text	Nothing	script	s.code(
+text	Nothing	change	s.diff(
+list	Nothing	plants::plant_1	c.rows {
+list	Nothing	plants::plant_3	c.rows {
+list	Nothing	Plant	c.column(
+list	Nothing	Days	c.column_right(
+list	Detail	About	f.section("About")
+list	Detail	Age	s.value("Age"
+list	Detail	Two years	s.value("Age"
+list	Detail	Root 1	p.outline(
+list	Detail	log::log_1	p.virtual_list(
+list	Detail	log::log_2::btn	r.inline_button(
+grid	Nothing	grid_header	d.header {
+grid	Nothing	light_up	h.primary(
+grid	Nothing	dim	h.button(
+grid	Nothing	turn	h.icon(
+grid	Nothing	tiles::tile_2	d.grid(
+cards	Nothing	tips::tip_1	d.cards(
+empty	Nothing	Nothing Here	d.empty_state(
+empty	Nothing	empty::empty_btn	d.empty_state(
+lost	Nothing	No Such Plant	d.no_results(
+bare	Nothing	Bare Soil	d.empty_state_plain(
+plan	Nothing	Bed one	cv.text(
+plan	Nothing	dig	cv.tap_region(
+chat	Nothing	ask	c.user(
+chat	Nothing	reply^c0	c.assistant(
+chat	Nothing	again	c.action(
+chat	Nothing	look^h	c.step(
+chat	Nothing	seen	st.markdown(
+chat	Nothing	shot	t.picture(
+chat	Nothing	The gardener joined	c.note(
+chat	Nothing	Today	c.divider(
+chat	Nothing	wait^working	c.working(
+chat	Nothing	talk^status	c.status_action(
+chat	Nothing	next^edit	c.queued(
+chat	Nothing	Water it now?	c.prompt(
+chat	Nothing	yes	q.choice("yes"
+chat	Nothing	later	q.choice("later"
+chat	Nothing	write	c.composer(
+chat	Nothing	write^send	c.composer(
+chat	Nothing	attach	b.button("attach"
+chat	Nothing	leaf_file^remove	b.attachment(
+mix	Nothing	either::either_1	d.adaptive_collection(
+controls	Sheet	Kind	s.text_field("kind"
+controls	Sheet	kind	s.text_field("kind"
+controls	Sheet	mac:New Plant	app.sheet(
+controls	Sheet	mac:Plant It	sh.confirm(
+controls	Cover	player_cover_hero	c.hero_image_fit(
+controls	Cover	Sound	f.section("Sound")
+controls	Cover	volume	s.slider("volume"
+controls	Cover	mac:Now Playing	app.cover(
+controls	Settings	General	f.section("General")
+controls	Settings	quiet	s.switch("quiet"
+odd	Nothing	Given away	s.text(words)
+odd	Nothing	Counted	s.value("Counted"
+odd	Nothing	Counting	s.text("Counting")
+odd	Nothing	Found	s.text(found(true) ?? return)
+odd	Nothing	Boxed	s.text("Boxed")
+odd	Nothing	On a page	p.banner("late"

@@ -1,0 +1,154 @@
+/// Picks each part of the greenhouse, as BloodKit lays it out. The Mac's own parts, such as the toolbar, aren't laid out by BloodKit.
+/// Those marked with `mac:` get a place here, and the test in a window on a Mac finds the real one.
+namespace veintap.bloodkit.app
+
+const WIDE: f32 = 1200.0
+const HIGH: f32 = 1400.0
+/// Where the Mac's own parts are put: out of the way of the page.
+const BESIDE: f32 = 5000.0
+const MAC: str = "mac:"
+const PICKED: u64 = 1
+const UNSEEN: str = ""
+
+@derive(Copy, Eq)
+enum Over { Nothing, Sheet, Cover, Settings, Detail }
+
+/// The pages of `picks.txt`, with what to point at on each and the words of its line. What to point at is an id or the words on the screen;
+/// `mac:` is the Mac's own, and `gap:` has neither.
+fn all_picks() -> Vec<(str, Over, Vec<(str, str)>)> {
+    let out: Vec<(str, Over, Vec<(str, str)>)> = []
+    let last = ""
+    for line in PICKS.lines() {
+        let cells = line.split("\t")
+        if cells.len() != 4 { continue }
+        let over: Over = match cells[1] { "Sheet" => .Sheet, "Cover" => .Cover, "Settings" => .Settings, "Detail" => .Detail, _ => .Nothing }
+        let page = "${cells[0]} ${cells[1]}"
+        if page != last { out.push((cells[0].clone(), over, [])) }
+        last = page
+        let at = out.len() - 1
+        out[at].2.push((cells[2].clone(), cells[3].clone()))
+    }
+    out
+}
+
+struct Shown { shot: veintap.native.Shot, seen: Vec<veintap.bloodkit.Seen> }
+
+/// The window after a few frames, with what Veintap knows of it.
+fn show(source: veintap.native.Source, page: str, over: Over, beside: [str]) -> Shown {
+    let data = init_data()
+    let win = init_win()
+    win.page = page.clone()
+    win.has_sheet = over == .Sheet
+    win.has_cover = over == .Cover
+    provide { bloodkit.BkHost.Quiet } {
+        let window = bloodkit.window_create(bloodkit.WindowConfig.headless("A", WIDE, HIGH))
+        let ctx = bloodkit.RenderContext.new(window.handle)
+        let rt = bloodkit.UiWindowRuntime.new("A", "x.y")
+        let parts: Vec<veintap.bloodkit.Part> = []
+        for _ in 0..4 {
+            let inputs = bloodkit.UiFrameInputs.empty()
+            inputs.viewport_w = WIDE
+            inputs.viewport_h = HIGH
+            inputs.canvas_widths = rt.canvas_widths.clone()
+            let app = bloodkit.App.new<Msg>(move inputs)
+            draw(mut data, mut win, mut app)
+            parts = veintap.bloodkit.take(mut app.plan, source, page)
+            app.plan.active_dest_id = page.clone()
+            if over == .Detail { for i in 0..app.plan.destinations.len() { app.plan.destinations[i].detail_keeps = false; app.plan.destinations[i].reveal_detail = true } }
+            let _ = bloodkit.ui_render_mac(mut rt, mut window, mut ctx, app.plan.clone(), over == .Settings)
+            ctx.use_native_mac_controls = true
+        }
+        let seen: Vec<veintap.bloodkit.Seen> = []
+        for hit in if over == .Sheet { ctx.multi_surface_hits.clone() } else { ctx.hit_regions.clone() } {
+            seen.push(veintap.bloodkit.Seen { id: bloodkit.fnv1a_u32(hit.id), rect: veintap.native.Rect { x: hit.rect.x, y: hit.rect.y, w: hit.rect.w, h: hit.rect.h }, label: hit.label.clone() })
+        }
+        for i in 0..beside.len() {
+            let rect = veintap.native.Rect { x: BESIDE, y: 40.0 * i.to_f32(), w: 80.0, h: 20.0 }
+            seen.push(veintap.bloodkit.Seen { id: bloodkit.fnv1a_u32(beside[i]), rect, label: beside[i].clone(), is_native: true })
+        }
+        let pane: veintap.bloodkit.Pane = match over { .Sheet => .Sheet, .Settings => .Settings, _ => .Main }
+        let all = veintap.native.Rect { x: 0.0, y: 0.0, w: 2.0 * BESIDE, h: HIGH }
+        Shown { shot: veintap.bloodkit.frame(parts, seen, all, pane), seen }
+    }
+}
+
+fn source() -> veintap.native.Source { veintap.bloodkit.read(FILES) }
+
+/// The line with these words, found without Veintap.
+fn line_of(words: str) -> u32 {
+    let lines = FILES[0].1.lines()
+    let found: Vec<u64> = [i for i in 0..lines.len() if lines[i].contains(words)]
+    if found.len() == 1 { found[0].to_u32() + 1 } else { 0 }
+}
+
+fn line_at(shot: veintap.native.Shot, source: veintap.native.Source, x: f32, y: f32) -> str {
+    let next = shot.pick(x, y)
+    while next is .Some(at) {
+        if !shot.items[at].sites.is_empty() { let site = source.index.sites[shot.items[at].sites[0].to_u64()]; return "${site.line} ${site.call}" }
+        next = shot.items[at].parent
+    }
+    "nothing"
+}
+
+test "every part is picked at its line" {
+    let source = source()
+    let wrong: Vec<str> = []
+    let found: Vec<bool> = [false for _ in source.index.sites]
+    let count: u64 = 0
+    for (page, over, picks) in all_picks() {
+        let beside: Vec<str> = [pick.0[MAC.len()..pick.0.len()].clone() for pick in picks if pick.0.starts_with(MAC)]
+        let shown = show(source, page, over, beside)
+        for item in shown.shot.items { if item.rect.w > 0.0 && item.rect.h > 0.0 { for site in item.sites { found[site.to_u64()] = true } } }
+        for (what, words) in picks {
+            let name = if what.starts_with(MAC) { what[MAC.len()..what.len()].clone() } else { what.replace("^", "\u{1e}").clone() }
+            let want = line_of(words)
+            std.test.assert_eq("one line has $words", want > 0, true)
+            let at: Option<veintap.native.Rect> = .None
+            for one in shown.seen { if at is .None && (one.id == bloodkit.fnv1a_u32(name) || one.label == name) && one.rect.w > 0.0 { at = .Some(one.rect) } }
+            if what == "gap:" { for item in shown.shot.items { if !item.sites.is_empty() && source.index.sites[item.sites[0].to_u64()].line == want && item.rect.w > 0.0 { at = .Some(item.rect) } } }
+            let .Some(r) = at else { wrong.push("$page: $what isn't on the screen"); continue }
+            let got = line_at(shown.shot, source, r.x + r.w / 2.0, r.y + r.h / 2.0)
+            count += 1
+            if !got.starts_with("$want ") { wrong.push("$page: $what is $got, not $want $words, at ${r.x}, ${r.y}") }
+        }
+    }
+    std.test.assert_eq("wrong\n${std.text.join(wrong, "\n")}", wrong.len(), 0)
+    // These change a part that is picked as a whole, or are in a menu that is closed. The README says so.
+    let unseen: Vec<str> = []
+    for i in 0..found.len() { if !found[i] { let call = source.index.sites[i].call.clone(); if !unseen.contains(call) { unseen.push(call) } } }
+    std.test.assert_eq("never on the screen\n${std.text.join(unseen, " ")}", std.text.join(unseen, " ") == UNSEEN, true)
+    std.test.assert_eq("$count picks", count == PICKED, true)
+}
+
+/// The plan of the app as it was written, made in the same way.
+fn plain_plan(page: str, over: Over) -> str {
+    let data = veintap.bloodkit.plain.init_data()
+    let win = veintap.bloodkit.plain.init_win()
+    win.page = page.clone()
+    win.has_sheet = over == .Sheet
+    win.has_cover = over == .Cover
+    let inputs = bloodkit.UiFrameInputs.empty()
+    let app = bloodkit.App.new<veintap.bloodkit.plain.Msg>(move inputs)
+    veintap.bloodkit.plain.draw(mut data, mut win, mut app)
+    bloodkit.plan_snapshot_json(bloodkit.plan_snapshot(app.plan))
+}
+
+test "BloodKit sees the app's own plan, without a number" {
+    for (page, over) in [("controls", Over.Nothing), ("controls", Over.Sheet), ("controls", Over.Cover)] {
+        let data = init_data()
+        let win = init_win()
+        win.page = page.clone()
+        win.has_sheet = over == .Sheet
+        win.has_cover = over == .Cover
+        let app = bloodkit.App.new<Msg>(bloodkit.UiFrameInputs.empty())
+        draw(mut data, mut win, mut app)
+        let numbered = bloodkit.plan_snapshot_json(bloodkit.plan_snapshot(app.plan))
+        let parts = veintap.bloodkit.take(mut app.plan, source(), page)
+        let plan = bloodkit.plan_snapshot_json(bloodkit.plan_snapshot(app.plan))
+        let want = plain_plan(page, over)
+        std.test.assert_eq("there are parts", parts.len() > 20, true)
+        std.test.assert_eq("the plan has numbers", numbered != want, true)
+        std.test.assert_eq("no number is left", plan.contains("\u{1}") || plan.contains("\\u0001"), false)
+        std.test.assert_eq("the same plan", plan == want, true)
+    }
+}

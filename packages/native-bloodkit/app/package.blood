@@ -1,0 +1,14 @@
+/// A greenhouse that shows every part of BloodKit, and the tests that pick in it.
+Package {
+    name: "veintap.bloodkit.app"
+    version: "0.5.0"
+    caps: []
+    test_caps: [.Stdio]
+    deps: [
+        Dep { name: "bloodkit", allow_ffi: true }
+        Dep { name: "veintap.bloodkit", allow_ffi: true }
+        Dep { name: "veintap.native" }
+        Dep { name: "veintap.index" }
+        Dep { name: "veintap.bloodkit.plain", allow_ffi: true }
+    ]
+}

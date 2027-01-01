@@ -1,0 +1,63 @@
+/// What Veintap asks of the Mac, by way of Objective-C. An object is a `u64`, and 0 is none.
+namespace veintap.bloodkit.mac
+
+/// From the bottom left corner of the screen or the window.
+@repr(C) @derive(Copy)
+struct Area { x: f64, y: f64, w: f64, h: f64 }
+
+@repr(C) @derive(Copy)
+struct Spot { x: f64, y: f64 }
+
+pub extern service ObjC {
+    fn class(name: std.ffi.CStr) -> u64 = "objc_getClass"
+    fn selector(name: std.ffi.CStr) -> u64 = "sel_registerName"
+    fn kept(thing: u64, key: u64) -> u64 = "objc_getAssociatedObject"
+    fn keep(thing: u64, key: u64, value: u64, how: u64) = "objc_setAssociatedObject"
+    fn class_of(thing: u64) -> u64 = "object_getClass"
+    fn method(class: u64, selector: u64) -> u64 = "class_getInstanceMethod"
+    fn body(method: u64) -> u64 = "method_getImplementation"
+    fn types(method: u64) -> u64 = "method_getTypeEncoding"
+    fn replace(class: u64, selector: u64, body: u64, types: u64) -> u64 = "class_replaceMethod"
+    @c_symbol("veintap_bloodkit_heard") fn heard_at() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+    fn variable(class: u64, name: std.ffi.CStr) -> u64 = "class_getInstanceVariable"
+    fn variable_named(name: std.ffi.CStr) -> u64 = "getenv"
+    fn ask(thing: u64, selector: u64) -> u64 = "objc_msgSend"
+    fn ask_with(thing: u64, selector: u64, a: u64) -> u64 = "objc_msgSend"
+    fn ask_with_two(thing: u64, selector: u64, a: u64, b: u64) -> u64 = "objc_msgSend"
+    fn point(thing: u64, selector: u64) -> Spot = "objc_msgSend"
+    fn area(thing: u64, selector: u64) -> Area = "objc_msgSend"
+    fn place(thing: u64, selector: u64, move area: Area) = "objc_msgSend"
+    fn place_window(thing: u64, selector: u64, move area: Area, is_drawn: u64) = "objc_msgSend"
+    fn window(thing: u64, selector: u64, move area: Area, style: u64, backing: u64, is_late: u64) -> u64 = "objc_msgSend"
+    fn size(thing: u64, selector: u64, size: f64) = "objc_msgSend"
+    fn sized(thing: u64, selector: u64, size: f64) -> u64 = "objc_msgSend"
+    fn color(thing: u64, selector: u64, red: f64, green: f64, blue: f64, alpha: f64) -> u64 = "objc_msgSend"
+    fn text(thing: u64, selector: u64, words: std.ffi.CStr) -> u64 = "objc_msgSend"
+    fn text_from(thing: u64, selector: u64, @ptr bytes: [u8], count: u64, encoding: u64) -> u64 = "objc_msgSend"
+    fn bytes(thing: u64, selector: u64, @ptr mut to: [u8], room: u64, encoding: u64) -> bool = "objc_msgSend"
+}
+
+fn class_named(name: std.ffi.CStr) -> u64 needs { ObjC } { ObjC.class(name) }
+fn ask(thing: u64, name: std.ffi.CStr) -> u64 needs { ObjC } { ObjC.ask(thing, ObjC.selector(name)) }
+fn is_a(thing: u64, class: u64) -> bool needs { ObjC } { ObjC.ask_with(thing, ObjC.selector(c"isKindOfClass:"), class) & 1 != 0 }
+fn responds(thing: u64, name: std.ffi.CStr) -> bool needs { ObjC } { thing != 0 && ObjC.ask_with(thing, ObjC.selector(c"respondsToSelector:"), ObjC.selector(name)) & 1 != 0 }
+fn answer(thing: u64, name: std.ffi.CStr) -> u64 needs { ObjC } { if responds(thing, name) { ask(thing, name) } else { 0 } }
+fn size_of(list: u64) -> u64 needs { ObjC } { if list == 0 { 0 } else { ask(list, c"count") } }
+fn at(list: u64, i: u64) -> u64 needs { ObjC } { ObjC.ask_with(list, ObjC.selector(c"objectAtIndex:"), i) }
+fn text_of(words: std.ffi.CStr) -> u64 needs { ObjC } { ObjC.text(class_named(c"NSString"), ObjC.selector(c"stringWithUTF8String:"), words) }
+
+fn text_from(words: str) -> u64 needs { ObjC } {
+    let text = ObjC.text_from(ask(class_named(c"NSString"), c"alloc"), ObjC.selector(c"initWithBytes:length:encoding:"), std.bytes.of_str(words), words.len(), UTF8)
+    ask(text, c"autorelease")
+}
+
+/// The words of a text, and none of anything else.
+fn words_of(thing: u64) -> str needs { ObjC } {
+    if thing == 0 { return "" }
+    let plain = if is_a(thing, class_named(c"NSAttributedString")) { ask(thing, c"string") } else { thing }
+    if !is_a(plain, class_named(c"NSString")) { return "" }
+    let room: Vec<u8> = std.Vec.filled(MOST_WORDS, 0u8)
+    if !ObjC.bytes(plain, ObjC.selector(c"getCString:maxLength:encoding:"), mut room, MOST_WORDS, UTF8) { return "" }
+    let whole = std.text.from_utf8_lossy(room).clone()
+    whole[0..whole.find("\0") ?? whole.len()].clone()
+}

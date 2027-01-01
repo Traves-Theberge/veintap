@@ -1,0 +1,51 @@
+namespace veintap.bloodkit.app
+
+pub struct Data {
+    pub every: f64 = 7.0
+    pub loud: f32 = 0.4
+    pub amount: f32 = 0.5
+    pub zoom: f32 = 1.0
+    pub is_on: bool = true
+    pub is_open: bool = true
+    pub is_wide: bool = true
+    pub room: u64 = 1
+    pub light: u64 = 0
+    pub scope: u64 = 0
+    pub mask: u64 = 1
+    pub day: f64 = 1800000000.0
+    pub color: bloodkit.Color = bloodkit.Color.hex(0xd3132cu32, 1.0)
+    pub name: str = "Fern"
+    pub secret: str = "moss"
+    pub notes: str = "Keep it damp."
+    pub asked: str = ""
+    pub sort: str = "Plant"
+    pub is_up: bool = true
+}
+
+pub struct Win {
+    pub page: str = "controls"
+    pub search: str = ""
+    pub tab: u64 = 0
+    pub pane: u64 = 0
+    pub picked: bloodkit.SelectionSet = bloodkit.SelectionSet.new()
+    pub has_sheet: bool = false
+    pub has_cover: bool = false
+    pub pressed: str = ""
+}
+
+pub enum Msg { Press(str), Zoom(f32), Sheet(bool), Cover(bool), Flag(bool), Type(str), Move(f64) }
+
+pub fn init_data() -> Data { Data {} }
+pub fn init_win() -> Win { Win {} }
+
+pub fn on(mut data: Data, mut win: Win, move msg: Msg, mut _fx: bloodkit.Effects<Msg>) {
+    match msg {
+        .Press(name) => win.pressed = name
+        .Zoom(to) => data.zoom = to
+        .Sheet(is_up) => win.has_sheet = is_up
+        .Cover(is_up) => win.has_cover = is_up
+        .Flag(is_on) => data.is_on = is_on
+        .Type(text) => data.name = text
+        .Move(at) => data.every = at
+    }
+}

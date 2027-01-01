@@ -1,0 +1,99 @@
+/// BloodKit draws with native code of a Mac. Here only its Blood is built, with a host in Blood in place of the Mac: it shows nothing
+/// and measures text. All that BloodKit itself works out, such as the place of each part, is as it is on a Mac.
+namespace tools
+
+const BLOODKIT: str = "packages/native-bloodkit"
+const BLOODKIT_SOURCE: (str, str) = ("https://github.com/copey02/bloodkit", "804e6f0a0b0c4b3ba0abd155cc4d69991f4e3ab0")
+/// What the host says when it isn't asked for a text. A sheet isn't drawn unless the host has a surface for it.
+const QUIET_ANSWERS: [(str, str); 6] = [
+    ("window_create", "1u64")
+    ("mac_sheet_sync", "out_info[0].surface_id = 7u32; out_info[0].width_pt = 520.0; out_info[0].height_pt = form_h; open")
+    ("text_measure", "let s = quiet_measure(text, font_size_pt, weight, mono); out_w[0] = s.w; out_h[0] = s.h")
+    ("text_shape_line", "let s = quiet_measure(text, font_size_pt, weight, mono); out_w[0] = s.w; out_h[0] = s.h; 0u32")
+    ("text_truncate_bytes", "quiet_cut(text, max_w_pt, font_size_pt, weight, mono)")
+    ("text_wrap_lines", "quiet_wrap(text, max_w_pt, font_size_pt, weight, mono, mut out_starts, mut out_ends)")
+]
+/// With BloodKit's own tables of Apple's font.
+const QUIET_TEXT: str = """
+
+priv fn quiet_measure(text: [u8], size: f32, weight: u32, mono: u32) -> Size {
+    provide { UiHost.Sf } { UiHost.measure_text(std.text.from_utf8_lossy(text), size, weight, mono % 2u32 == 1u32) }
+}
+priv fn quiet_cut(text: [u8], width: f32, size: f32, weight: u32, mono: u32) -> u32 {
+    provide { UiHost.Sf } { UiHost.truncate_text(std.text.from_utf8_lossy(text), width, size, weight, mono % 2u32 == 1u32).to_u32() }
+}
+priv fn quiet_wrap(text: [u8], width: f32, size: f32, weight: u32, mono: u32, mut starts: [u32], mut ends: [u32]) -> u32 {
+    let lines = provide { UiHost.Sf } { UiHost.wrap_text(std.text.from_utf8_lossy(text), width, size, weight, mono % 2u32 == 1u32) }
+    let count = 0u64
+    for line in lines {
+        if count < starts.len() && count < ends.len() { starts[count] = line.start.to_u32(); ends[count] = line.end.to_u32(); count = count + 1u64 }
+    }
+    count.to_u32()
+}
+"""
+
+/// Makes `extern service BkHost` a service of Blood with one layer, `BkHost.Quiet`.
+fn quiet_host(text: str) -> str fails { Failed, std.Malformed } {
+    let start = text.find("pub extern service BkHost {") ?? fail Failed { message: "BloodKit's ffi.blood has no BkHost" }
+    let length = text[start..text.len()].find("\n}") ?? fail Failed { message: "BkHost in BloodKit's ffi.blood has no end" }
+    let service = "pub service BkHost {\n"
+    let layer = "pub layer BkHost.Quiet: BkHost {\n"
+    let call = ""
+    for line in text[start..start + length].lines() {
+        let part = replaced(line, " *//.*$$", "")?.trim().clone()
+        if part.is_empty() || part.starts_with("pub extern") { continue }
+        call.push(if call.is_empty() { "" } else { " " })
+        call.push(part)
+        // `) -> u32 = "bk_name"` ends one.
+        let end = call.find(" = \"bk_") ?? continue
+        let whole = call[0..end].clone()
+        let head = whole.replace("@ptr ", "").replace("( ", "(").replace(" )", ")").clone()
+        let name = head[3..head.find("(") ?? head.len()].clone()
+        let arrow = head.find(") -> ") ?? head.len()
+        let back = if arrow < head.len() { head[arrow + 5..head.len()].clone() } else { "" }
+        let answer = if back.is_empty() { "()" } else if back.starts_with("f") { "0.0" } else { "0$back" }
+        for (known, body) in QUIET_ANSWERS { if known == name { answer = body.clone() } }
+        service.push("    $head\n")
+        layer.push("    $head { $answer }\n")
+        call = ""
+    }
+    "${text[0..start]}$service}\n\n$layer}${text[start + length + 2..text.len()]}$QUIET_TEXT"
+}
+
+/// BloodKit's Blood in `library`, without what is native.
+fn Bench.quiet_bloodkit(mut b: Bench) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = b.library(BLOODKIT_SOURCE.0, BLOODKIT_SOURCE.1)?
+    let _ = sync(std.path.join(from, "bloodkit/src"), b.at("library/bloodkit/src"), ["*_tests.blood"], .All)?
+    let host = b.at("library/bloodkit/src/ffi.blood")
+    write(host, quiet_host(std.sys.Fs.read_text(host)?.replace("\r", ""))?)?
+    edit(b.at("library/bloodkit/src/ui_text_layout.blood"), [("provide \\{ BkHost\\b", "provide { BkHost.Quiet")])?
+    write(b.at("library/bloodkit/package.blood"), "Package {\n    name: \"bloodkit\"\n    caps: []\n    test_caps: [.Fs, .Env, .Stdio]\n    ffi: .Some { value: Ffi { symbols: [\"bk_*\"] } }\n}\n")?
+    b.members.push("library/bloodkit")
+}
+
+fn Bench.bloodkit(mut b: Bench, options: [str]) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    b.packages(["index", "term", "native-core"])?
+    b.quiet_bloodkit()?
+    let _ = sync(std.path.join(b.root, BLOODKIT), b.at(BLOODKIT), ["package.lock", "/plain"])?
+    for part in ["adapter", "marker", "app", "mac"] { b.members.push("$BLOODKIT/$part") }
+    // Locations are looked up in the file as it was written, so the tests have that.
+    let file = "$BLOODKIT/app/draw.blood"
+    write(b.at("$BLOODKIT/app/source.blood"), embedded("veintap.bloodkit.app", b.root, [file.clone()])?)?
+    write(b.at("$BLOODKIT/app/table.blood"), "namespace veintap.bloodkit.app\n\nconst PICKS: str = r########\"${std.sys.Fs.read_text(std.path.join(b.root, "$BLOODKIT/app/picks.txt"))?}\"########\n")?
+    // The same app without numbers, to compare the plans.
+    std.sys.Fs.make_dir_all(b.at("$BLOODKIT/plain"))?
+    write(b.at("$BLOODKIT/plain/package.blood"), "Package { name: \"veintap.bloodkit.plain\", caps: [], deps: [Dep { name: \"bloodkit\", allow_ffi: true }] }\n")?
+    for part in ["draw.blood", "state.blood"] {
+        write(b.at("$BLOODKIT/plain/$part"), std.sys.Fs.read_text(std.path.join(b.root, "$BLOODKIT/app/$part"))?.replace("veintap.bloodkit.app", "veintap.bloodkit.plain"))?
+    }
+    b.members.push("$BLOODKIT/plain")
+    b.start()?
+    b.blood(["run", "$BLOODKIT/marker", "--", file.clone(), std.path.join(b.root, file), "$file.new"])?
+    std.sys.Fs.rename(b.at("$file.new"), b.at(file))?
+    b.blood(["check", "$BLOODKIT/adapter", "$BLOODKIT/marker", "$BLOODKIT/app", "$BLOODKIT/mac"])?
+    b.blood(["lint", "$BLOODKIT/adapter", "$BLOODKIT/marker", "$BLOODKIT/mac"])?
+    b.blood(["test", "$BLOODKIT/adapter"])?
+    let command: Vec<str> = ["test", "$BLOODKIT/app"]
+    for option in options { command.push(option.clone()) }
+    b.blood(command)?
+}

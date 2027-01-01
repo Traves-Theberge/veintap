@@ -1,0 +1,266 @@
+/// Hears the mouse and the keys of a BloodKit app before the app does, draws the outline over its windows, and copies.
+///
+/// It changes nothing in BloodKit. Every event of an app goes through `sendEvent:` of its `NSApplication`, so that is where Veintap listens.
+/// Where things are it asks as VoiceOver does. The outline is a window of its own that lets the mouse through.
+namespace veintap.bloodkit.mac
+
+const COMMAND_SHIFT: u64 = 0x120000
+const MODIFIERS: u64 = 0x1e0000
+const LEFT_DOWN: u64 = 1
+const LEFT_UP: u64 = 2
+const MOVED: u64 = 5
+const DRAGGED: u64 = 6
+const KEY_DOWN: u64 = 10
+const KEY_UP: u64 = 11
+const SCROLLED: u64 = 22
+const KEY_C: u64 = 8
+const KEY_RETURN: u64 = 36
+const KEY_ESCAPE: u64 = 53
+const KEY_LEFT: u64 = 123
+const KEY_RIGHT: u64 = 124
+const KEY_DOWNWARD: u64 = 125
+const KEY_UPWARD: u64 = 126
+const UTF8: u64 = 4
+const MOST_WORDS: u64 = 4096
+/// How far into AppKit's own views to look, and at how many.
+const DEEPEST: u64 = 24
+const MOST_SEEN: u64 = 20000
+/// Windows of other sizes that are remembered.
+const MOST_DRAWS: u64 = 8
+const LABEL_WIDE: f64 = 7.5
+const LABEL_PADDING: f64 = 12.0
+const LABEL_TEXT: f64 = 12.0
+const FILL: f64 = 0.08
+const RED: (f64, f64, f64) = (0.827, 0.075, 0.173)
+const TAG: str = "veintap"
+
+/// What one window drew last. A window is known by its size, since BloodKit doesn't say which one it draws.
+struct Drawn { width: f32, height: f32, parts: Vec<veintap.bloodkit.Part> }
+
+struct State {
+    picker: veintap.native.Picker
+    draws: Vec<Drawn> = []
+    /// The window with the outline over `over`.
+    outline: u64 = 0
+    over: u64 = 0
+    /// Copies what is on the screen when it is turned on, for the tests.
+    is_listing: bool = false
+}
+
+@c_fn("veintap_bloodkit_heard")
+fn heard(app: u64, _selector: u64, event: u64) { provide { ObjC } { hear(app, event) } }
+
+/// Takes what the app's `draw` left in the plan. The marked copy of the app calls it at the end of each `draw`.
+pub fn drawn<Msg>(mut app: bloodkit.App<Msg>, files: [(str, str)]) needs { ObjC } {
+    let host = ask(class_named(c"NSApplication"), c"sharedApplication")
+    let key = ObjC.selector(c"veintapState")
+    let raw = ObjC.kept(host, key)
+    if raw == 0 {
+        let source = veintap.bloodkit.read(files)
+        raw = std.hot.box_new<State>(State { picker: veintap.native.Picker.new(move source), is_listing: ObjC.variable_named(c"VEINTAP_LIST") != 0 })
+        ObjC.keep(host, key, raw, 0)
+        listen(host)
+    }
+    let .Some(state) = std.hot.try_box_take<State>(raw) else { return }
+    let parts = veintap.bloodkit.take(mut app.plan, state.picker.source, app.inputs.shown_dest_id)
+    let (width, height) = (app.inputs.viewport_w, app.inputs.viewport_h)
+    let rest: Vec<Drawn> = [Drawn { width, height, parts }]
+    for each in move state.draws { if (each.width != width || each.height != height) && rest.len() < MOST_DRAWS { rest.push(each) } }
+    state.draws = rest
+    std.hot.box_put<State>(raw, move state)
+}
+
+/// Puts `heard` in place of the app's `sendEvent:`, and keeps the old one under another name.
+fn listen(host: u64) needs { ObjC } {
+    let class = ObjC.class_of(host)
+    let method = ObjC.method(class, ObjC.selector(c"sendEvent:"))
+    let types = ObjC.types(method)
+    let _ = ObjC.replace(class, ObjC.selector(c"veintapSendEvent:"), ObjC.body(method), types)
+    let _ = ObjC.replace(class, ObjC.selector(c"sendEvent:"), ObjC.heard_at().raw(), types)
+}
+
+fn hear(host: u64, event: u64) needs { ObjC } {
+    let raw = ObjC.kept(host, ObjC.selector(c"veintapState"))
+    let is_ours = false
+    let kind = ask(event, c"type")
+    // While a menu is open or a button is held, the app waits in an event of its own. Then the state is free again.
+    if std.hot.try_box_take<State>(raw) is .Some(taken) {
+        let state = taken
+        is_ours = state.react(host, event, kind)
+        std.hot.box_put<State>(raw, move state)
+    }
+    if is_ours { return }
+    let _ = ObjC.ask_with(host, ObjC.selector(c"veintapSendEvent:"), event)
+    if kind != SCROLLED { return }
+    if std.hot.try_box_take<State>(raw) is .Some(taken) {
+        let state = taken
+        if state.picker.is_active { let _ = state.react(host, event, MOVED) }
+        std.hot.box_put<State>(raw, move state)
+    }
+}
+
+/// Whether the event is Veintap's, so that the app doesn't get it.
+fn State.react(mut s: State, host: u64, event: u64, kind: u64) -> bool needs { ObjC } {
+    let is_key = kind == KEY_DOWN || kind == KEY_UP
+    if !is_key && kind != LEFT_DOWN && kind != LEFT_UP && kind != MOVED && kind != DRAGGED { return false }
+    let code = if is_key { ask(event, c"keyCode") & 0xffff } else { 0 }
+    let is_shortcut = is_key && code == KEY_C && ask(event, c"modifierFlags") & MODIFIERS == COMMAND_SHIFT
+    if !s.picker.is_active && !is_shortcut && kind != LEFT_UP { return false }
+    if is_shortcut && kind == KEY_UP { return true }
+    let window = ask(event, c"window")
+    if window == 0 || window == s.outline { window = ask(host, c"keyWindow") }
+    if window == 0 { return false }
+    let at = ObjC.point(window, ObjC.selector(c"mouseLocationOutsideOfEventStream"))
+    if kind == LEFT_DOWN || kind == LEFT_UP { at = ObjC.point(event, ObjC.selector(c"locationInWindow")) }
+    let frame = ObjC.area(window, ObjC.selector(c"frame"))
+    let (x, y) = (at.x.to_f32(), (frame.h - at.y).to_f32())
+    if is_shortcut && ask(event, c"isARepeat") & 1 != 0 { return true }
+    let seen = look(window, frame)
+    let shot = s.shot_of(window, frame, seen)
+    let under: Option<u64> = if shot.pick(x, y) is .Some(i) { .Some(shot.items[i].id) } else { .None }
+    let what: veintap.native.Input = match kind {
+        LEFT_DOWN => .Down { x, y }
+        LEFT_UP => .Up
+        KEY_DOWN => if is_shortcut { .Toggle } else {
+            match code {
+                KEY_ESCAPE => .Escape
+                KEY_RETURN => .Take
+                KEY_UPWARD => .Go { way: .Out }
+                KEY_DOWNWARD => .Go { way: .In }
+                KEY_LEFT => .Go { way: .Previous }
+                KEY_RIGHT => .Go { way: .Next }
+                _ => return false
+            }
+        }
+        KEY_UP => return code == KEY_ESCAPE || code == KEY_RETURN || code >= KEY_LEFT && code <= KEY_UPWARD
+        _ => .Move { x, y }
+    }
+    let is_ours = s.picker.hear(shot, what, under)
+    if is_shortcut && s.picker.is_active {
+        let _ = ObjC.ask_with(window, ObjC.selector(c"setAcceptsMouseMovedEvents:"), 1)
+        let _ = s.picker.hear(shot, .Move { x, y }, under)
+        if s.is_listing { copy(listed(seen)) }
+    }
+    if s.picker.take_copy() is .Some(text) { copy(text) }
+    s.paint(window, frame, shot)
+    is_ours
+}
+
+/// The frame of `window`, of what was drawn in a window of its size.
+fn State.shot_of(s: State, window: u64, frame: Area, seen: [veintap.bloodkit.Seen]) -> veintap.native.Shot needs { ObjC } {
+    let home = window
+    let pane: veintap.bloodkit.Pane = .Main
+    if ask(window, c"sheetParent") != 0 { pane = .Sheet; home = ask(window, c"sheetParent") } else if ask(window, c"titleVisibility") == 0 { pane = .Settings }
+    let size = ObjC.area(ask(home, c"contentView"), ObjC.selector(c"frame"))
+    let best = 0
+    for i in 0..s.draws.len() { if (s.draws[i].width - size.w.to_f32()).abs() < 1.0 { best = i; break } }
+    let all = veintap.native.Rect { x: 0.0, y: 0.0, w: frame.w.to_f32(), h: frame.h.to_f32() }
+    if s.draws.is_empty() { return veintap.native.Shot { window: all } }
+    veintap.bloodkit.frame(s.draws[best].parts, seen, all, pane)
+}
+
+/// Everything in a window that VoiceOver can tell of, from its top left corner.
+fn look(window: u64, frame: Area) -> Vec<veintap.bloodkit.Seen> needs { ObjC } {
+    let out: Vec<veintap.bloodkit.Seen> = []
+    let count = 0
+    walk(window, frame, 0, mut count, mut out)
+    out
+}
+
+fn walk(thing: u64, frame: Area, depth: u64, mut count: u64, mut out: Vec<veintap.bloodkit.Seen>) needs { ObjC } {
+    count += 1
+    if depth > DEEPEST || count > MOST_SEEN { return }
+    let children = answer(thing, c"accessibilityChildren")
+    let canvas = class_named(c"BKCanvasView")
+    if canvas != 0 && is_a(thing, canvas) && ObjC.variable(ObjC.class_of(thing), c"_axCache") != 0 {
+        // These have BloodKit's own numbers, also where AppKit shows the control itself.
+        let all = ObjC.ask_with(thing, ObjC.selector(c"valueForKey:"), text_of(c"axCache"))
+        for i in 0..size_of(all) { saw(at(all, i), frame, ask(at(all, i), c"bkId") & 0xffffffff, false, mut out) }
+    }
+    let element = class_named(c"BKAxElement")
+    for i in 0..size_of(children) {
+        let child = at(children, i)
+        if element != 0 && is_a(child, element) { continue }
+        saw(child, frame, 0, true, mut out)
+        walk(child, frame, depth + 1, mut count, mut out)
+    }
+}
+
+/// Notes one thing by the first words that it has.
+fn saw(thing: u64, frame: Area, id: u64, is_native: bool, mut out: Vec<veintap.bloodkit.Seen>) needs { ObjC } {
+    if !responds(thing, c"accessibilityFrame") { return }
+    let r = ObjC.area(thing, ObjC.selector(c"accessibilityFrame"))
+    if r.w <= 0.0 || r.h <= 0.0 { return }
+    let label = ""
+    for name in [c"accessibilityLabel", c"accessibilityTitle", c"accessibilityValue", c"accessibilityPlaceholderValue"] {
+        if label.is_empty() { label = words_of(answer(thing, name)) }
+    }
+    if id == 0 && label.is_empty() { return }
+    let rect = veintap.native.Rect { x: (r.x - frame.x).to_f32(), y: (frame.y + frame.h - r.y - r.h).to_f32(), w: r.w.to_f32(), h: r.h.to_f32() }
+    out.push(veintap.bloodkit.Seen { id: id.to_u32(), rect, label, is_native })
+}
+
+/// A line for each thing on the screen: number, place and words.
+fn listed(seen: [veintap.bloodkit.Seen]) -> str {
+    let out = ""
+    for each in seen {
+        let words = each.label.replace("\n", " ").clone()
+        out.push("${each.id}\t${each.rect.x.to_i64()}\t${each.rect.y.to_i64()}\t${each.rect.w.to_i64()}\t${each.rect.h.to_i64()}\t$words\n")
+    }
+    out
+}
+
+/// Draws the outline over `window`, or takes it away.
+fn State.paint(mut s: State, window: u64, frame: Area, shot: veintap.native.Shot) needs { ObjC } {
+    let mark = s.picker.mark(shot)
+    if s.outline != 0 && (mark is .None || s.over != window) {
+        if s.over != 0 { let _ = ObjC.ask_with(s.over, ObjC.selector(c"removeChildWindow:"), s.outline) }
+        let _ = ObjC.ask_with(s.outline, ObjC.selector(c"orderOut:"), 0)
+        s.over = 0
+    }
+    let .Some(m) = mark else { return }
+    if s.outline == 0 { s.outline = sheet_of_glass(frame) }
+    ObjC.place_window(s.outline, ObjC.selector(c"setFrame:display:"), frame, 1)
+    let views = ask(ask(s.outline, c"contentView"), c"subviews")
+    let (x, y, w, h) = (m.rect.x.to_f64(), m.rect.y.to_f64(), m.rect.w.to_f64(), m.rect.h.to_f64())
+    ObjC.place(at(views, 0), ObjC.selector(c"setFrame:"), Area { x, y: frame.h - y - h, w, h })
+    let high = veintap.native.LABEL_HEIGHT_PX.to_f64()
+    let wide = m.label.len().to_f64() * LABEL_WIDE + LABEL_PADDING
+    ObjC.place(at(views, 1), ObjC.selector(c"setFrame:"), Area { x: m.label_x.to_f64(), y: frame.h - m.label_y.to_f64() - high, w: wide, h: high })
+    let _ = ObjC.ask_with(at(views, 1), ObjC.selector(c"setStringValue:"), text_from(m.label))
+    if s.over == 0 { let _ = ObjC.ask_with_two(window, ObjC.selector(c"addChildWindow:ordered:"), s.outline, 1); s.over = window }
+}
+
+/// A clear window that the mouse goes through, with a box and a label in it.
+fn sheet_of_glass(frame: Area) -> u64 needs { ObjC } {
+    let window = ObjC.window(ask(class_named(c"NSWindow"), c"alloc"), ObjC.selector(c"initWithContentRect:styleMask:backing:defer:"), frame, 0, 2, 0)
+    let _ = ObjC.ask_with(window, ObjC.selector(c"setOpaque:"), 0)
+    let _ = ObjC.ask_with(window, ObjC.selector(c"setReleasedWhenClosed:"), 0)
+    let _ = ObjC.ask_with(window, ObjC.selector(c"setHasShadow:"), 0)
+    let _ = ObjC.ask_with(window, ObjC.selector(c"setIgnoresMouseEvents:"), 1)
+    let _ = ObjC.ask_with(window, ObjC.selector(c"setBackgroundColor:"), ask(class_named(c"NSColor"), c"clearColor"))
+    let red = color(RED, 1.0)
+    let content = ask(window, c"contentView")
+    let box = ask(ask(class_named(c"NSView"), c"alloc"), c"init")
+    let _ = ObjC.ask_with(box, ObjC.selector(c"setWantsLayer:"), 1)
+    let layer = ask(box, c"layer")
+    ObjC.size(layer, ObjC.selector(c"setBorderWidth:"), 1.0)
+    let _ = ObjC.ask_with(layer, ObjC.selector(c"setBorderColor:"), ask(red, c"CGColor"))
+    let _ = ObjC.ask_with(layer, ObjC.selector(c"setBackgroundColor:"), ask(color(RED, FILL), c"CGColor"))
+    let label = ObjC.ask_with(class_named(c"NSTextField"), ObjC.selector(c"labelWithString:"), text_of(c""))
+    let _ = ObjC.ask_with(label, ObjC.selector(c"setDrawsBackground:"), 1)
+    let _ = ObjC.ask_with(label, ObjC.selector(c"setBackgroundColor:"), red)
+    let _ = ObjC.ask_with(label, ObjC.selector(c"setTextColor:"), ask(class_named(c"NSColor"), c"whiteColor"))
+    let _ = ObjC.ask_with(label, ObjC.selector(c"setAlignment:"), 1)
+    let _ = ObjC.ask_with(label, ObjC.selector(c"setFont:"), ObjC.sized(class_named(c"NSFont"), ObjC.selector(c"systemFontOfSize:"), LABEL_TEXT))
+    for view in [box, label] { let _ = ObjC.ask_with(content, ObjC.selector(c"addSubview:"), view) }
+    window
+}
+
+fn color(c: (f64, f64, f64), alpha: f64) -> u64 needs { ObjC } { ObjC.color(class_named(c"NSColor"), ObjC.selector(c"colorWithSRGBRed:green:blue:alpha:"), c.0, c.1, c.2, alpha) }
+
+fn copy(text: str) needs { ObjC } {
+    let board = ask(class_named(c"NSPasteboard"), c"generalPasteboard")
+    let _ = ask(board, c"clearContents")
+    let _ = ObjC.ask_with_two(board, ObjC.selector(c"setString:forType:"), text_from(text), text_of(c"public.utf8-plain-text"))
+}

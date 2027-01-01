@@ -1,0 +1,567 @@
+/// Reads what `draw` left in BloodKit's plan: each part that shows something, the calls that made it, and how BloodKit will
+/// call it on the screen. It takes the numbers out on the way, so what BloodKit then draws is what the app asked for.
+namespace veintap.bloodkit
+
+/// Something that the app put on the screen.
+pub struct Part {
+    pub parent: Option<u64> = .None
+    /// The call that made it. A function of the app that was called around it is a part of its own.
+    pub site: Option<u32> = .None
+    /// What it is when no call is known.
+    pub tag: str = ""
+    /// BloodKit's numbers of what belongs to it.
+    pub ids: Vec<u32> = []
+    /// The words that it shows.
+    pub texts: Vec<str> = []
+    /// Where it is in the canvas around it, for what is drawn in one.
+    pub drawn: Option<veintap.native.Rect> = .None
+    /// The size of a canvas.
+    pub canvas: Option<veintap.native.Rect> = .None
+    pub is_control: bool = false
+    /// Shown by AppKit, without a number: it is known by its words.
+    pub is_native: bool = false
+    /// Nothing tells where it is, except what is before and after it.
+    pub is_silent: bool = false
+}
+
+struct Reading {
+    source: veintap.native.Source
+    parts: Vec<Part> = []
+    /// The last part right in each part, and the last one in none.
+    lasts: Vec<u64> = []
+    last: u64 = NONE
+}
+
+/// Takes the numbers off the end of a text, the innermost call first.
+fn taken(mut text: str) -> Vec<u32> {
+    let at = text.find(MARK) ?? return []
+    let out: Vec<u32> = []
+    let marks = text[at + 1..text.len()].clone()
+    for word in marks.split(MARK) { let site = std.num.parse_u32(word) ?? continue; out.push(site) }
+    text = text[0..at].clone()
+    out
+}
+
+/// A note of a scope about itself: `did 0 12 7`.
+struct Entry { kind: str, place: u64, sites: Vec<u32> }
+
+fn entry_of(text: str) -> Option<Entry> {
+    if !text.starts_with(MARK) { return .None }
+    let note = text[1..text.len()].clone()
+    let words = note.split(" ")
+    if words.len() < 3 { return .None }
+    let sites: Vec<u32> = []
+    for i in 2..words.len() { let site = std.num.parse_u32(words[i]) ?? continue; sites.push(site) }
+    .Some(Entry { kind: words[0].clone(), place: std.num.parse_u64(words[1]) ?? 0, sites })
+}
+
+fn page_entries(mut p: bloodkit.UiPagePlan) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    let kept: Vec<bloodkit.UiAdaptivePlan> = []
+    for each in move std.mem.take(mut p.adaptive) { if entry_of(each.block_id) is .Some(one) { out.push(one) } else { kept.push(each) } }
+    p.adaptive = kept
+    out
+}
+
+fn sites_at(all: [Entry], kind: str, place: u64) -> Vec<u32> {
+    for one in all { if one.kind == kind && one.place == place { return one.sites.clone() } }
+    []
+}
+
+/// The last call of one of `names`, for a part that there is only one of.
+fn Reading.did(r: Reading, all: [Entry], names: [str]) -> Vec<u32> {
+    let found: Vec<u32> = []
+    for one in all { if one.kind == DID && !one.sites.is_empty() && veintap.native.has(names, r.name_of(one.sites[0])) { found = one.sites.clone() } }
+    found
+}
+
+/// The same for single numbers in the order of the calls. What a function of the app did has two, of which the first is meant.
+fn Reading.among(r: Reading, sites: [u32], name: str) -> Vec<u32> {
+    let found: Vec<u32> = []
+    for site in sites { if r.name_of(site) == name { found = [site] } }
+    found
+}
+
+fn Reading.name_of(r: Reading, site: u32) -> str {
+    if site.to_u64() >= r.source.index.sites.len() { return "" }
+    last_name(r.source.index.sites[site.to_u64()].call)
+}
+
+/// The call that starts with the text `key`, in the block of `around` or else the only one in the app. BloodKit keeps what these calls collect to itself,
+/// so they have no number.
+fn Reading.inner(r: Reading, around: Option<u64>, key: str) -> Vec<u32> {
+    let all: Vec<u32> = []
+    let within: Vec<u32> = []
+    let site: Option<u32> = if around is .Some(at) { r.parts[at].site } else { .None }
+    if key.is_empty() { return all }
+    for i in 0..r.source.index.sites.len() {
+        if r.source.texts[i] != key { continue }
+        all.push(i.to_u32())
+        let next = r.source.index.sites[i].parent
+        while next is .Some(outer) {
+            if site == next { within.push(i.to_u32()); break }
+            next = r.source.index.sites[outer.to_u64()].parent
+        }
+    }
+    if within.len() == 1 { within } else if all.len() == 1 { all } else { [] }
+}
+
+/// Adds a part within `parent`. Of several calls around each other, such as `row(mut s)` with `s.button(..)` in it, each is a part, and parts
+/// that follow each other share those around them.
+fn Reading.add(mut r: Reading, parent: Option<u64>, sites: [u32], move part: Part) -> u64 {
+    let around = parent
+    let i = sites.len()
+    while i > 1 {
+        i -= 1
+        let last = if around is .Some(at) { r.lasts[at] } else { r.last }
+        if last != NONE && r.parts[last].site == .Some(sites[i]) && r.parts[last].ids.is_empty() && r.parts[last].tag.is_empty() { around = .Some(last); continue }
+        around = .Some(r.push(Part { parent: around, site: .Some(sites[i]) }))
+    }
+    part.parent = around
+    part.site = if sites.is_empty() { .None } else { .Some(sites[0]) }
+    r.push(move part)
+}
+
+fn Reading.push(mut r: Reading, move part: Part) -> u64 {
+    let at = r.parts.len()
+    if part.parent is .Some(outer) { r.lasts[outer] = at } else { r.last = at }
+    r.parts.push(move part)
+    r.lasts.push(NONE)
+    at
+}
+
+fn id(text: str) -> u32 { if text.is_empty() { 0 } else { bloodkit.fnv1a_u32(text) } }
+/// The app's part of an id: BloodKit puts the pane before it.
+fn key_of(text: str) -> str {
+    let at = text.rfind("\u{1f}") ?? return text.clone()
+    text[at + 1..text.len()].clone()
+}
+fn words(all: [str]) -> Vec<str> { [each.trim().clone() for each in all if !each.trim().is_empty()] }
+
+/// Reads the plan of a frame after the app has drawn it. `shown` is the destination on the screen.
+pub fn take(mut plan: bloodkit.UiPlan, source: veintap.native.Source, shown: str) -> Vec<Part> {
+    let r = Reading { source: source.clone() }
+    let notes: Vec<Entry> = []
+    let shortcuts: Vec<bloodkit.UiShortcutPlan> = []
+    for each in move std.mem.take(mut plan.shortcuts) { if entry_of(each.menu_title) is .Some(one) { notes.push(one) } else { shortcuts.push(each) } }
+    plan.shortcuts = shortcuts
+    let open = 0
+    let wanted = if plan.active_dest_id.is_empty() { shown.clone() } else { plan.active_dest_id.clone() }
+    for i in 0..plan.destinations.len() { if plan.destinations[i].id == wanted { open = i } }
+    for i in 0..plan.destinations.len() {
+        let sites = taken(mut plan.destinations[i].detail_placeholder)
+        let d: view bloodkit.UiDestinationPlan = plan.destinations[i]
+        let ids: Vec<u32> = [id(d.id)]
+        for end in ["hover", "count"] { ids.push(id("${d.id}_$end")) }
+        let _ = r.add(.None, sites, Part { tag: "destination", ids, texts: words([d.label.clone()]), is_control: true, is_native: true })
+        r.destination(mut plan.destinations[i], sites, i == open && !plan.cover.open)
+    }
+    if plan.sidebar.footer is .Some(footer) {
+        let _ = r.add(.None, r.did(notes, ["sidebar_footer"]), Part { tag: "sidebar_footer", ids: [id(footer.full_id)], texts: words([footer.label.clone()]), is_control: true, is_native: true })
+    }
+    r.accessory(mut plan.accessory, r.did(notes, ["accessory"]))
+    r.sheet(mut plan.sheet, r.did(notes, ["sheet"]))
+    r.cover(mut plan.cover, r.did(notes, ["cover"]))
+    r.settings(mut plan, r.did(notes, ["settings_window", "settings_panes"]))
+    move r.parts
+}
+
+/// The pages of a destination. Those that aren't on the screen only lose their numbers.
+fn Reading.destination(mut r: Reading, mut d: bloodkit.UiDestinationPlan, from: [u32], is_open: bool) {
+    let count = r.parts.len()
+    let last = r.last
+    let notes = page_entries(mut d.root_page)
+    let top = d.pushed_pages.len()
+    let place = r.add(.None, from, Part { tag: "destination" })
+    r.page(mut d.root_page, .Some(place), notes)
+    if top > 0 || !is_open { r.drop(count, last) }
+    for i in 0..top {
+        count = r.parts.len()
+        last = r.last
+        let sites = r.did(notes, ["pushed_page", "pages"])
+        let own = page_entries(mut d.pushed_pages[i])
+        let page = r.add(.None, sites, Part { tag: "page" })
+        r.page(mut d.pushed_pages[i], .Some(page), own)
+        if i + 1 < top || !is_open { r.drop(count, last) }
+    }
+    if !d.has_detail { return }
+    count = r.parts.len()
+    last = r.last
+    let sites = r.did(notes, ["detail"])
+    let own = page_entries(mut d.detail_page)
+    let detail = r.add(.None, sites, Part { tag: "detail" })
+    r.page(mut d.detail_page, .Some(detail), own)
+    if !is_open { r.drop(count, last) }
+}
+
+fn Reading.drop(mut r: Reading, count: u64, last: u64) { r.parts.truncate(count); r.lasts.truncate(count); r.last = last }
+
+const BANNERS: [str; 3] = ["banner", "banner_ex", "banner_progress"]
+const SCOPE_BARS: [str; 6] = ["scope_bar", "scope_bar_ex", "scope_bar_changed", "scope_bar_ex_changed", "scope_bar_multi", "scope_bar_multi_changed"]
+
+fn Reading.page(mut r: Reading, mut p: bloodkit.UiPagePlan, around: Option<u64>, notes: [Entry]) {
+    if p.header is .Some(header) {
+        let header = header.clone()
+        let at = r.add(around, r.did(notes, ["header"]), Part { tag: "header", ids: [id("${p.id}_header"), id("${p.id}_hero")], texts: words([header.title.clone(), header.subtitle.clone(), header.detail.clone(), p.hero_label.clone()]) })
+        r.buttons(mut header.buttons, .Some(at))
+        p.header = .Some(header)
+    } else if !p.hero_image_path.is_empty() || !p.hero_image_placeholder.is_empty() {
+        let _ = r.add(around, r.did(notes, ["hero_image", "hero_image_fit"]), Part { tag: "hero_image", ids: [id("${p.id}_hero")], texts: words([p.hero_label.clone()]), is_silent: p.hero_label.is_empty() })
+    }
+    for i in 0..p.collections.len() { r.collection(mut p.collections[i], around, sites_at(notes, "collection", i)) }
+    for i in 0..p.grids.len() {
+        let at = r.add(around, sites_at(notes, "grid", i), Part { tag: "grid" })
+        for item in p.grids[i].items { let _ = r.add(.Some(at), [], Part { tag: "item", ids: [id(item.full_id)], texts: words([item.title.clone(), item.subtitle.clone(), item.text.clone(), item.note.clone(), item.foot.clone(), item.badge.clone()]), is_control: true }) }
+    }
+    // A chat keeps its texts in a section of the page.
+    let logs: Vec<u64> = [chat.log for chat in p.chats]
+    for i in 0..p.form_sections.len() { if !logs.contains(i) && (i == 0 || !logs.contains(i - 1)) { r.section(mut p.form_sections[i], around) } }
+    for i in 0..p.chats.len() {
+        let log = p.chats[i].log
+        if log + 1 < p.form_sections.len() {
+            for place in [log, log + 1] {
+                let _ = taken(mut p.form_sections[place].footer)
+                for k in 0..p.form_sections[place].controls.len() { let _ = taken(mut p.form_sections[place].controls[k].symbol) }
+            }
+            let controls = p.form_sections[log].controls.clone()
+            // The composer and what stands over it have a section of their own.
+            let dock = p.form_sections[log + 1].controls.clone()
+            r.chat(mut p.chats[i], controls, dock, around, sites_at(notes, "chat", i))
+        }
+    }
+    if p.empty_state.enabled {
+        let e: view bloodkit.UiEmptyStatePlan = p.empty_state
+        let _ = r.add(around, r.did(notes, ["empty_state", "no_results", "empty_state_plain"]), Part { tag: "empty_state", ids: [id(e.button_id)], texts: words([e.title.clone(), e.subtitle.clone(), e.button_label.clone()]) })
+    }
+    if p.status_bar is .Some(bar) {
+        let bar = bar.clone()
+        let at = r.add(around, r.did(notes, ["status_bar", "status_bar_ex"]), Part { tag: "status_bar", ids: [id("__bk_status_text")], texts: words([bar.text.clone()]) })
+        r.buttons(mut bar.buttons, .Some(at))
+        let sites = taken(mut bar.slider_label)
+        if !bar.slider_id.is_empty() { let _ = r.add(.Some(at), sites, Part { tag: "zoom", ids: [id(bar.slider_id)], texts: words([bar.slider_label.clone()]), is_control: true }) }
+        p.status_bar = .Some(bar)
+    }
+    // The page scrolls under these.
+    for i in 0..p.toolbar.len() {
+        let item: view bloodkit.UiToolbarItemPlan = p.toolbar[i]
+        let _ = r.add(around, sites_at(notes, "toolbar", i), Part { tag: "toolbar", ids: [item.action_id, id(item.id)], texts: words([item.label.clone()]), is_control: true, is_native: true })
+    }
+    if p.tabs is .Some(tabs) {
+        let texts: Vec<str> = [option.label.clone() for option in tabs.options]
+        let _ = r.add(around, r.did(notes, ["tabs", "tabs_changed"]), Part { tag: "tabs", ids: [id(tabs.id)], texts, is_control: true, is_native: true })
+    }
+    if p.has_search { let _ = r.add(around, r.did(notes, ["search", "search_changed"]), Part { tag: "search", ids: [id("__bk_ui_search")], texts: words([p.search_placeholder.clone()]), is_control: true, is_native: true }) }
+    if p.path_bar is .Some(bar) {
+        let bar = bar.clone()
+        let at = r.add(around, r.did(notes, ["path_bar"]), Part { tag: "path_bar" })
+        for i in 0..bar.items.len() {
+            let sites = taken(mut bar.items[i].symbol)
+            let name = if bar.items[i].id.is_empty() { "__bk_path_here" } else { bar.items[i].id.clone() }
+            let _ = r.add(.Some(at), sites, Part { tag: "crumb", ids: [id(name)], texts: words([bar.items[i].label.clone()]), is_control: true })
+        }
+        p.path_bar = .Some(bar)
+    }
+    if p.banner is .Some(banner) { let _ = r.banner(around, r.did(notes, BANNERS), banner) }
+    if p.scope is .Some(scope) { let _ = r.chips(around, r.did(notes, SCOPE_BARS), scope, "scope_bar") }
+}
+
+fn Reading.banner(mut r: Reading, around: Option<u64>, sites: [u32], b: bloodkit.UiBannerPlan) -> u64 {
+    r.add(around, sites, Part { tag: "banner", ids: [id(b.id), id(b.button_id), id(b.dismiss_id)], texts: words([b.title.clone(), b.message.clone(), b.button_label.clone(), "${b.title}, ${b.message}"]) })
+}
+
+fn Reading.chips(mut r: Reading, around: Option<u64>, sites: [u32], scope: bloodkit.UiScopePlan, tag: str) -> u64 {
+    let ids: Vec<u32> = [id(scope.id)]
+    let texts = words([scope.ax_label.clone()])
+    for item in scope.items { ids.push(id(item.id)); texts.push(item.label.clone()) }
+    r.add(around, sites, Part { tag: tag.clone(), ids, texts, is_control: true })
+}
+
+fn Reading.buttons(mut r: Reading, mut all: Vec<bloodkit.UiRowButtonPlan>, around: Option<u64>) {
+    for i in 0..all.len() {
+        let sites = taken(mut all[i].tooltip)
+        let _ = r.add(around, sites, Part { tag: "button", ids: [id(all[i].id)], texts: words([all[i].label.clone()]), is_control: true })
+    }
+}
+
+fn Reading.collection(mut r: Reading, mut c: bloodkit.UiCollectionPlan, around: Option<u64>, from: [u32]) {
+    let notes: Vec<Entry> = []
+    let kept: Vec<str> = []
+    for each in move std.mem.take(mut c.lifted_ids) { if entry_of(each) is .Some(one) { notes.push(one) } else { kept.push(each) } }
+    c.lifted_ids = kept
+    let place = r.add(around, from, Part { tag: "collection" })
+    for i in 0..c.sections.len() {
+        let first = true
+        for k in 0..c.sections[i].rows.len() {
+            let sites = taken(mut c.sections[i].rows[k].drag_payload)
+            let button = taken(mut c.sections[i].rows[k].inline_btn_symbol)
+            // A heading belongs to the call that made the rows under it.
+            if first { let _ = r.add(.Some(place), sites, Part { tag: "section", texts: words([c.sections[i].header.clone(), c.sections[i].footer.clone()]) }) }
+            first = false
+            let row: view bloodkit.UiRowPlan = c.sections[i].rows[k]
+            let texts = words([row.title.clone(), row.subtitle.clone(), row.value.clone()])
+            for cell in row.cells { texts.push(cell.text.clone()) }
+            let at = r.add(.Some(place), sites, Part { tag: "row", ids: [id(row.full_id)], texts, is_control: true })
+            if !row.inline_btn_id.is_empty() { let _ = r.add(.Some(at), button, Part { tag: "inline_button", ids: [id(row.inline_btn_id)], texts: words([row.inline_btn_label.clone()]), is_control: true }) }
+        }
+    }
+    // The names of the columns stay over the rows that scroll.
+    for i in 0..c.columns.len() {
+        let ids: Vec<u32> = [id("__bk_ui_tbl_${c.id}_col_$i")]
+        let _ = r.add(.Some(place), sites_at(notes, "column", i), Part { tag: "column", ids, texts: words([c.columns[i].name.clone()]), is_control: true })
+    }
+}
+
+fn Reading.section(mut r: Reading, mut s: bloodkit.UiFormSectionPlan, around: Option<u64>) {
+    let sites = taken(mut s.footer)
+    let ids: Vec<u32> = if s.disclosure_id.is_empty() { [] } else { [id(s.disclosure_id)] }
+    let at = r.add(around, sites, Part { tag: "section", ids, texts: words([s.title.clone(), s.footer.clone()]) })
+    for i in 0..s.controls.len() { r.control(mut s.controls[i], .Some(at)) }
+}
+
+/// `s.field_error("name", ..)` changes a control that is there already, so its call is found by the id in it.
+fn Reading.error(mut r: Reading, at: u64, of: str, said: str) {
+    let key = key_of(of)
+    let found: Vec<u32> = [i.to_u32() for i in 0..r.source.index.sites.len() if r.source.texts[i] == key && r.name_of(i.to_u32()) == "field_error"]
+    if found.len() != 1 { found = [] }
+    let _ = r.add(.Some(at), found, Part { tag: "error", texts: words([said.clone()]) })
+}
+
+const CANVAS_TEXTS: [u32; 4] = [bloodkit.UI_CV_TEXT, bloodkit.UI_CV_TEXT_RIGHT, bloodkit.UI_CV_TEXT_CENTER, bloodkit.UI_CV_TEXT_FIT]
+
+fn Reading.control(mut r: Reading, mut c: bloodkit.UiControlPlan, around: Option<u64>) {
+    let sites = taken(mut c.symbol)
+    if c.banner is .Some(banner) { let _ = r.banner(around, sites, banner); return }
+    if c.chips is .Some(chips) { let _ = r.chips(around, sites, chips, "chips"); return }
+    let is_canvas = c.kind == bloodkit.UI_CTRL_CANVAS
+    let ids: Vec<u32> = if c.id.is_empty() { [] } else { [id(c.id)] }
+    for i in 0..c.chart_values.len() { ids.push(id("${c.id}_bar_$i")) }
+    for button in c.rich.buttons { ids.push(id(button.id)) }
+    for i in 0..c.options.len() { ids.push(id("${c.id}_$i")) }
+    let texts = words([c.label.clone(), c.placeholder.clone()])
+    if !is_canvas && c.kind != bloodkit.UI_CTRL_IMAGE { texts.push(c.text.clone()) }
+    // A stack is laid out as a canvas whose parts have no calls. Of those only its buttons have a name.
+    let is_laid_out = is_canvas && !c.symbol.is_empty() || !c.rich.text.is_empty()
+    if !c.rich.text.is_empty() { for cmd in c.canvas_cmds { if !cmd.text.is_empty() { texts.push(cmd.text.clone()) } } }
+    let is_image = c.kind == bloodkit.UI_CTRL_IMAGE
+    let is_silent = is_image && c.label.is_empty()
+    let canvas: Option<veintap.native.Rect> = if is_canvas && !is_laid_out { .Some(veintap.native.Rect { x: 0.0, y: 0.0, w: c.f32_val, h: c.height }) } else { .None }
+    let at = r.add(around, sites, Part { tag: "control", ids, texts, canvas, is_control: !is_canvas && !c.id.is_empty(), is_silent })
+    if !c.error.is_empty() { r.error(at, c.id, c.error) }
+    r.buttons(mut c.buttons, .Some(at))
+    if is_laid_out {
+        for i in 0..c.canvas_cmds.len() {
+            let _ = taken(mut c.canvas_cmds[i].hit_id)
+            if is_canvas && !c.canvas_cmds[i].text.is_empty() {
+                let said = c.canvas_cmds[i].text.clone()
+                let found = r.inner(.Some(at), said)
+                if found.is_empty() { r.parts[at].texts.push(said) } else { let _ = r.add(.Some(at), found, Part { tag: "text", texts: [said] }) }
+            }
+            let cmd = c.canvas_cmds[i].hit_id.clone()
+            if cmd.is_empty() || r.parts[r.parts.len() - 1].ids.contains(id(cmd)) { continue }
+            let key = cmd[(cmd.rfind("/") ?? continue) + 1..cmd.len()].clone()
+            let found = r.inner(.Some(at), key)
+            if !found.is_empty() { let _ = r.add(.Some(at), found, Part { tag: "button", ids: [id(cmd)], is_control: true }) } else { r.parts[at].ids.push(id(cmd)) }
+        }
+        return
+    }
+    for i in 0..c.canvas_cmds.len() {
+        let sites = taken(mut c.canvas_cmds[i].hit_id)
+        let cmd: view bloodkit.UiCanvasDraw = c.canvas_cmds[i]
+        let _ = r.add(.Some(at), sites, Part { tag: "drawing", texts: words([if is_text(cmd.kind) { cmd.text.clone() } else { "" }]), drawn: .Some(drawn_by(cmd)) })
+    }
+    for i in 0..c.regions.len() {
+        let sites = taken(mut c.regions[i].value)
+        let g: view bloodkit.UiCanvasRegion = c.regions[i]
+        let _ = r.add(.Some(at), sites, Part { tag: "region", ids: [id(g.id)], drawn: .Some(veintap.native.Rect { x: g.x, y: g.y, w: g.w, h: g.h }), is_control: true })
+    }
+    for i in 0..c.menus.len() {
+        let sites = taken(mut c.menus[i].label)
+        let m: view bloodkit.UiMenuAnchor = c.menus[i]
+        let _ = r.add(.Some(at), sites, Part { tag: "menu_button", ids: [id(m.id)], drawn: .Some(veintap.native.Rect { x: m.x, y: m.y, w: m.w, h: m.h }), is_control: true })
+    }
+}
+
+fn is_text(kind: u32) -> bool { for each in CANVAS_TEXTS { if each == kind { return true } }; false }
+
+const LINE_HEIGHT: f32 = 1.3
+const HALF_SIZE: f32 = 0.5
+
+/// The box of what a canvas draws with one call, in the canvas.
+fn drawn_by(c: bloodkit.UiCanvasDraw) -> veintap.native.Rect {
+    let wide = if is_text(c.kind) { bloodkit.ui_text_measure_approx(c.text, c.font_size, 400, 0) } else { 0.0 }
+    let high = c.font_size * LINE_HEIGHT
+    match c.kind {
+        bloodkit.UI_CV_CIRCLE => veintap.native.Rect { x: c.x - c.radius, y: c.y - c.radius, w: 2.0 * c.radius, h: 2.0 * c.radius }
+        bloodkit.UI_CV_LINE => {
+            let edge = std.num.max(c.stroke, 1.0)
+            let x = std.num.min(c.x, c.w)
+            let y = std.num.min(c.y, c.h)
+            veintap.native.Rect { x: x - edge / 2.0, y: y - edge / 2.0, w: (c.x - c.w).abs() + edge, h: (c.y - c.h).abs() + edge }
+        }
+        bloodkit.UI_CV_SYMBOL => veintap.native.Rect { x: c.x - c.font_size * HALF_SIZE, y: c.y - c.font_size * HALF_SIZE, w: c.font_size, h: c.font_size }
+        bloodkit.UI_CV_TEXT => veintap.native.Rect { x: c.x, y: c.y, w: wide, h: high }
+        bloodkit.UI_CV_TEXT_RIGHT => veintap.native.Rect { x: c.x - wide, y: c.y, w: wide, h: high }
+        bloodkit.UI_CV_TEXT_CENTER => veintap.native.Rect { x: c.x - wide / 2.0, y: c.y, w: wide, h: high }
+        bloodkit.UI_CV_TEXT_FIT => veintap.native.Rect { x: c.x, y: c.y, w: std.num.min(wide, c.w), h: high }
+        _ => veintap.native.Rect { x: c.x, y: c.y, w: c.w, h: c.h }
+    }
+}
+
+fn Reading.chat(mut r: Reading, mut c: bloodkit.UiChatPlan, controls: [bloodkit.UiControlPlan], dock: [bloodkit.UiControlPlan], around: Option<u64>, from: [u32]) {
+    let place: Option<u64> = .Some(r.add(around, from, Part { tag: "chat" }))
+    for i in 0..c.items.len() {
+        let sites: Vec<u32> = []
+        let pictures: Vec<bloodkit.UiChatPicture> = []
+        for each in move std.mem.take(mut c.items[i].pictures) { let text = each.id.clone(); if text.starts_with(MARK) { for site in taken(mut text) { sites.push(site) } } else { pictures.push(each) } }
+        c.items[i].pictures = pictures
+        let item: view bloodkit.UiChatItemPlan = c.items[i]
+        let ids: Vec<u32> = [id(item.id)]
+        for end in ["h", "working"] { ids.push(id("${item.id}$end")) }
+        let texts: Vec<str> = []
+        let inside: Vec<(u32, u32)> = []
+        if item.pulse is .Some(pulse) { texts.push(pulse.label.clone()) }
+        for part in item.parts {
+            if part.control >= controls.len() { continue }
+            let one: view bloodkit.UiControlPlan = controls[part.control]
+            if !one.id.is_empty() {
+                let found = r.inner(.None, key_of(one.id))
+                if found.is_empty() || !sites.is_empty() && found[0] == sites[0] { ids.push(id(one.id)) } else { inside.push((id(one.id), found[0])) }
+            }
+            for button in one.rich.buttons { ids.push(id(button.id)) }
+            for cmd in one.canvas_cmds { if !cmd.text.is_empty() { texts.push(cmd.text.clone()) }; if !cmd.hit_id.is_empty() { ids.push(id(cmd.hit_id)) } }
+        }
+        let at: Option<u64> = .Some(r.add(place, sites, Part { tag: "message", ids, texts }))
+        for (number, site) in inside { let _ = r.add(at, [site], Part { tag: "text", ids: [number] }) }
+        for picture in item.pictures { let _ = r.add(at, r.inner(at, key_of(picture.id)), Part { tag: "picture", ids: [id(picture.id)], texts: words([picture.label.clone()]), is_control: true }) }
+        // `c.action` stands beside the message, not in it.
+        for button in item.buttons { let _ = r.add(at, r.inner(place, key_of(button.id)), Part { tag: "action", ids: [id(button.id)], texts: words([button.label.clone()]), is_control: true }) }
+    }
+    if c.empty is .Some(empty) {
+        let empty = empty.clone()
+        let sites = taken(mut empty.button_label)
+        let _ = r.add(place, sites, Part { tag: "empty_state", ids: [id(empty.button_id)], texts: words([empty.title.clone(), empty.subtitle.clone()]) })
+        c.empty = .Some(empty)
+    }
+    if c.find is .Some(find) {
+        let find = find.clone()
+        let sites = taken(mut find.prev.detail)
+        let ids: Vec<u32> = [id(find.prev.id)]
+        if find.control < dock.len() { ids.push(id(dock[find.control].id)) }
+        let _ = r.add(place, sites, Part { tag: "find", ids, texts: words([find.status.clone()]), is_control: true })
+        c.find = .Some(find)
+    }
+    if c.status is .Some(status) {
+        let status = status.clone()
+        let sites = taken(mut status.symbol)
+        let ids: Vec<u32> = if status.button is .Some(button) { [id(button.id)] } else { [] }
+        let _ = r.add(place, sites, Part { tag: "status", ids, texts: words([status.text.clone()]) })
+        c.status = .Some(status)
+    }
+    for i in 0..c.queue.len() {
+        let sites: Vec<u32> = []
+        let buttons: Vec<bloodkit.UiChatButton> = []
+        for each in move std.mem.take(mut c.queue[i].buttons) { let text = each.id.clone(); if text.starts_with(MARK) { for site in taken(mut text) { sites.push(site) } } else { buttons.push(each) } }
+        c.queue[i].buttons = buttons
+        let q: view bloodkit.UiChatQueuedPlan = c.queue[i]
+        let ids: Vec<u32> = [id(q.id)]
+        for button in q.buttons { ids.push(id(button.id)) }
+        let _ = r.add(place, sites, Part { tag: "queued", ids, texts: words([q.text.clone()]) })
+    }
+    if c.prompt is .Some(prompt) {
+        let prompt = prompt.clone()
+        let sites = taken(mut prompt.send.detail)
+        let ids: Vec<u32> = [id(prompt.id), id(prompt.send.id)]
+        if prompt.control is .Some(k) && k < dock.len() { ids.push(id(dock[k].id)) }
+        let at: Option<u64> = .Some(r.add(place, sites, Part { tag: "prompt", ids, texts: words([prompt.question.clone(), prompt.detail.clone()]) }))
+        for choice in prompt.choices { let _ = r.add(at, r.inner(at, key_of(choice.id)), Part { tag: "choice", ids: [id(choice.id)], texts: words([choice.label.clone()]), is_control: true }) }
+        c.prompt = .Some(prompt)
+    }
+    if c.composer is .Some(composer) {
+        let composer = composer.clone()
+        let sites = taken(mut composer.send.detail)
+        let ids: Vec<u32> = [id(composer.id), id(composer.send.id)]
+        if composer.control < dock.len() { ids.push(id(dock[composer.control].id)) }
+        let at: Option<u64> = .Some(r.add(place, sites, Part { tag: "composer", ids }))
+        for tool in composer.tools {
+            let _ = r.add(at, r.inner(at, key_of(tool.button.id)), Part { tag: "button", ids: [id(tool.button.id)], texts: words([tool.button.label.clone()]), is_control: true })
+        }
+        for chip in composer.chips {
+            let key = key_of(chip.remove.id)
+            let found = r.inner(at, key[0..key.find("\u{1e}") ?? key.len()].clone())
+            let _ = r.add(at, found, Part { tag: "attachment", ids: [id(chip.remove.id)], texts: words([chip.name.clone()]), is_control: true })
+        }
+        c.composer = .Some(composer)
+    }
+    if c.list is .Some(list) {
+        let list = list.clone()
+        let sites = taken(mut list.id)
+        let at: Option<u64> = .Some(r.add(place, sites, Part { tag: "completion", ids: [id(list.id)] }))
+        for item in list.items { let _ = r.add(at, r.inner(at, key_of(item.id)), Part { tag: "item", ids: [id(item.id)], texts: words([item.title.clone(), item.detail.clone(), item.heading.clone()]), is_control: true }) }
+        c.list = .Some(list)
+    }
+}
+
+fn Reading.sections(mut r: Reading, mut all: Vec<bloodkit.UiFormSectionPlan>, around: Option<u64>) { for i in 0..all.len() { r.section(mut all[i], around) } }
+
+fn Reading.sheet(mut r: Reading, mut s: bloodkit.UiSheetPlan, sites: [u32]) {
+    let confirm = taken(mut s.confirm_symbol)
+    if !s.open { return }
+    let at: Option<u64> = .Some(r.add(.None, sites, Part { tag: "sheet", texts: words([s.title.clone(), "Cancel"]), is_native: true }))
+    r.sections(mut s.form_sections, at)
+    if s.has_confirm { let _ = r.add(at, confirm, Part { tag: "confirm", ids: [id(s.confirm_id)], texts: words([s.confirm_title.clone()]), is_control: true, is_native: true }) }
+}
+
+fn Reading.cover(mut r: Reading, mut c: bloodkit.UiCoverPlan, from: [u32]) {
+    let count = r.parts.len()
+    let last = r.last
+    let at: Option<u64> = .Some(r.add(.None, from, Part { tag: "cover", texts: words([c.title.clone()]), is_native: true }))
+    if c.hero is .Some(hero) {
+        let hero = hero.clone()
+        let sites = taken(mut hero.symbol)
+        let _ = r.add(at, sites, Part { tag: "hero_image", ids: [id("${c.id}_cover_hero"), id(hero.id)], texts: words([hero.label.clone()]), is_silent: hero.label.is_empty() })
+        c.hero = .Some(hero)
+    }
+    r.sections(mut c.form_sections, at)
+    if c.now_playing is .Some(now) {
+        let now = now.clone()
+        let sites = taken(mut now.note)
+        let did = taken(mut now.detail)
+        let player: Option<u64> = .Some(r.add(at, sites, Part { tag: "now_playing", texts: words([now.title.clone(), now.subtitle.clone(), now.detail.clone()]), is_native: true }))
+        for (name, label) in [("play_button", if now.playing { "Pause" } else { "Play" }), ("back_button", now.back_label.clone()), ("forward_button", now.forward_label.clone()), ("notice", now.note_button.clone())] {
+            if !label.is_empty() { let _ = r.add(player, r.among(did, name), Part { tag: name.clone(), texts: [label.clone()], is_control: true, is_native: true }) }
+        }
+        r.items(mut now.items, player)
+        c.now_playing = .Some(now)
+    }
+    if !c.open { r.drop(count, last) }
+}
+
+/// The buttons of a player.
+fn Reading.items(mut r: Reading, mut all: Vec<bloodkit.UiNowItem>, around: Option<u64>) {
+    for i in 0..all.len() {
+        let sites = taken(mut all[i].label)
+        let _ = r.add(around, sites, Part { tag: "button", ids: [id(all[i].id)], texts: words([all[i].label.clone(), all[i].text.clone()]), is_control: true, is_native: true })
+    }
+}
+
+fn Reading.accessory(mut r: Reading, mut a: bloodkit.UiAccessoryPlan, sites: [u32]) {
+    let did = taken(mut a.left)
+    let count = r.parts.len()
+    let last = r.last
+    let at: Option<u64> = .Some(r.add(.None, sites, Part { tag: "accessory", texts: words([a.title.clone(), a.subtitle.clone(), a.gone.clone(), a.left.clone()]), is_native: true }))
+    for (name, label) in [("back_button", a.back_label.clone()), ("primary_button", a.primary_label.clone()), ("forward_button", a.forward_label.clone()), ("secondary_button", a.secondary_label.clone())] {
+        if !label.is_empty() { let _ = r.add(at, r.among(did, name), Part { tag: name.clone(), texts: [label.clone()], is_control: true, is_native: true }) }
+    }
+    r.items(mut a.items, at)
+    if !a.visible { r.drop(count, last) }
+}
+
+fn Reading.settings(mut r: Reading, mut plan: bloodkit.UiPlan, from: [u32]) {
+    let notes = page_entries(mut plan.settings.page)
+    let at: Option<u64> = .Some(r.add(.None, from, Part { tag: "settings" }))
+    for i in 0..plan.settings_panes.len() {
+        let sites = taken(mut plan.settings_panes[i].symbol)
+        let _ = r.add(at, sites, Part { tag: "pane", texts: words([plan.settings_panes[i].title.clone()]), is_control: true, is_native: true })
+    }
+    r.page(mut plan.settings.page, at, notes)
+}

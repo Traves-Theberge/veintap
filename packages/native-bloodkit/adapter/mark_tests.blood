@@ -1,0 +1,89 @@
+namespace veintap.bloodkit
+
+const APP: str = """
+namespace shop
+
+pub fn draw(mut data: Data, mut win: Win, mut app: bloodkit.App<Msg>) {
+    app.title("Shop")
+    app.destination("cart", "Cart", "cart") { d =>
+        d.form { f => f.section("Cart") { s => total(mut data, mut s) } }
+        if win.is_open { framed(mut d.root) { p => p.banner("late", .Info, "Late", "Soon") } }
+        d.chat("talk") { c => let _ = c.step("look", "Looked", options()) { st => st.markdown("seen", data.said) } }
+    }
+}
+
+fn total(mut data: Data, mut s: bloodkit.Section<Msg>) { s.value("Total", data.total ?? return); s.switch("gift", "Gift", mut data.is_gift) }
+
+fn framed(mut p: bloodkit.Page<Msg>, body: (mut bloodkit.Page<Msg>) -> ()) { body(mut p) }
+
+fn asked(mut s: bloodkit.Section<Msg>) needs { bloodkit.BkHost } { s.text("Asked") }
+
+fn all(mut s: bloodkit.Section<Msg>) { asked(mut s) }
+"""
+
+fn line_of(text: str, words: str) -> str {
+    for line in text.split("\n") { if line.contains(words) { return line.trim().clone() } }
+    ""
+}
+
+/// `call` as it is in a marked copy.
+fn noted(scope: str, call: str, site: u64) -> str {
+    "veintap.bloodkit.same({ let veintap_at = veintap.bloodkit.Scope.spot($scope); let veintap_out = $call; veintap.bloodkit.Scope.note(mut $scope, veintap_at, $site); veintap_out })"
+}
+
+test "numbers each call that draws, and moves no line" {
+    let source = veintap.native.Source {}
+    let out = mark(mut source, [File { name: "src/shop.blood", text: APP }])[0].clone()
+    let calls: Vec<str> = [for_site(site) for site in source.index.sites]
+    std.test.assert_eq("calls", calls, [
+        "4 app.title", "5 app.destination", "6 d.form", "6 f.section", "6 total", "7 framed", "7 p.banner", "8 d.chat", "8 c.step", "8 st.markdown", "12 s.value", "12 s.switch", "14 body", "16 s.text", "18 asked"
+    ])
+    std.test.assert_eq("lines", out.split("\n").len(), APP.split("\n").len())
+    std.test.assert_eq("a helper", line_of(out, "f.section(").contains(noted("s", "total(mut data, mut s)", 4)), true)
+    let first = line_of(out, "framed(mut d.root)")
+    std.test.assert_eq("a helper on a page of a destination", first.contains("veintap.bloodkit.Scope.note(mut d, veintap_at, 5)"), true)
+    std.test.assert_eq("an early return", line_of(out, "fn total").contains(noted("s", "s.value(\"Total\", data.total ?? return)", 10)), true)
+    std.test.assert_eq("a function with a service", line_of(out, "fn all"), "fn all(mut s: bloodkit.Section<Msg>) { asked(mut s) }")
+    std.test.assert_eq("a function that is passed in", line_of(out, "fn framed").ends_with("{ body(mut p) }"), true)
+}
+
+fn for_site(site: veintap.index.Site) -> str { "${site.line} ${site.call}" }
+
+test "a call keeps what is done about its failure, and may move values or leave the function" {
+    let rest = "\nfn next(mut s: bloodkit.Section<Msg>) -> u64 fails { Empty } { 1 }\nfn maybe(mut s: bloodkit.Section<Msg>) -> Option<u64> { .None }"
+    let replaced = "try { std.Option.Some(${noted("s", "next(mut s)?", 0)}) } catch { _ => .None } ?? 0"
+    for pair in [
+        ("s.text(move words)", noted("s", "s.text(move words)", 0)), ("s.text(words ?? return)", noted("s", "s.text(words ?? return)", 0)), ("s.text(read()?)", noted("s", "s.text(read()?)", 0))
+        ("next(mut s)?", noted("s", "next(mut s)?", 0)), ("maybe(mut s) ?? 0", "${noted("s", "maybe(mut s)", 0)} ?? 0"), ("next(mut s) ?? 0", replaced)
+        ("next(mut s) catch { _ => 0 }", "try { ${noted("s", "next(mut s)?", 0)} } catch { _ => 0 }"), ("try next(mut s)", "try { ${noted("s", "next(mut s)?", 0)} }")
+        ("other(mut s) ?? 0", "other(mut s) ?? 0")
+    ] {
+        let (call, want) = pair
+        std.test.assert_eq(call, marked_alone("fn view(mut s: bloodkit.Section<Msg>) { $call }$rest"), "fn view(mut s: bloodkit.Section<Msg>) { $want }$rest")
+    }
+}
+
+fn marked_alone(text: str) -> str { mark(mut veintap.native.Source {}, [File { name: "a.blood", text: text.clone() }])[0].clone() }
+
+test "half-typed source is left as it is" {
+    for end in ["s.stack(\"a\") { st =>", "s.stack(\"a\") {", "s.text(\"a\"", "s.text(\"a", "s.text(\"a\") /* b", "s.text( // \"a\") }", "s.button_row { b => b.icon([1) } }"] {
+        let text = "fn view(mut s: bloodkit.Section<Msg>) { $end"
+        std.test.assert_eq(text, marked_alone(text), text)
+    }
+}
+
+test "no cut and no missing byte stops the marker, or moves a line" {
+    for at in 0..APP.len() {
+        for text in ["${APP[0..at]}", "${APP[0..at]}${APP[at + 1..APP.len()]}"] {
+            std.test.assert_eq("at $at", marked_alone(text).split("\n").len(), text.split("\n").len())
+        }
+    }
+}
+
+test "every frame goes through Veintap" {
+    let files: Vec<File> = [File { name: "a.blood", text: "let a = \"########\"" }]
+    let out = entry_with("provide { bloodkit.BkHost, bloodkit.BkDbHost } { run({ d, w, a => draw(mut d, mut w, mut a) }) }", files) ?? ""
+    std.test.assert_eq("each draw", out.starts_with("provide { bloodkit.BkHost, bloodkit.BkDbHost, veintap.bloodkit.mac.ObjC } { run({ d, w, a => draw(mut d, mut w, mut a); veintap.bloodkit.mac.drawn(mut a, VEINTAP_FILES) }) }\n"), true)
+    std.test.assert_eq("a text with hashes", out.contains("r#########\"let a = \"########\"\"#########"), true)
+    std.test.assert_eq("another file", entry_with("fn view() {}", files) is .None, true)
+}
