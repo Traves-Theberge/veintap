@@ -1,0 +1,84 @@
+namespace veintap.serum
+
+const APP: str = """
+namespace ward
+
+/// Not a call: serum.core.text("a", "b", .Body)
+pub fn view(s: State) -> serum.core.Node fails { Full } {
+    let kids: Vec<serum.core.Node> = []
+    kids.push(serum.core.text("é", "serum.core.spacer(1)", .Title)); kids.push(move serum.core.spacer("gap"))
+    kids.push(serum.core.button(serum.core.on_press("go"), label(s)?, .Primary, .Normal))
+    let bed = try serum.core.text(id_of(s)?, "Bed", .Body)
+    if s.is_empty { return serum.core.spacer("none") }
+    let style = serum.core.TextStyle.name(.Body)
+    let size = serum.core.text("x", "y", .Body).props.entries.len()
+    serum.core.scroll("all", serum.core.stack(
+        "rows", .Vertical, 2, move kids,
+    ))
+}
+
+fn parts(n: serum.core.Node) -> serum.core.Node {
+    let serum.core.Node { id, .. } = n
+    match n { serum.core.Node { kind, props, children, events, id } => take(id) }
+    serum.core.Node { id, kind: .Text, props: n.props, children: [], events: [] }
+}
+"""
+
+fn marked(text: str) -> str { instrument("src/a\"$$.blood", text) }
+
+fn line(text: str, at: u64) -> str { text.lines()[at - 1].trim().clone() }
+
+fn block(call: str, place: str, owner: str) -> str { "{ let veintap_node = $call; veintap_node.props.add_str(\"veintap\", \"src/a\\\"$$$$.blood:$place|ward.$owner\"); veintap_node }" }
+
+test "each node says where its call is, and no line moves" {
+    let out = marked(APP)
+    assert out.lines().len() == APP.lines().len()
+    std.test.assert_eq("two on a line", line(out, 6), "kids.push(${block("serum.core.text(\"é\", \"serum.core.spacer(1)\", .Title)", "6:15", "view")}); kids.push(move ${block("serum.core.spacer(\"gap\")", "6:85", "view")})")
+    std.test.assert_eq("one that can fail", line(out, 7), "kids.push(${block("serum.core.button(serum.core.on_press(\"go\"), label(s)?, .Primary, .Normal)", "7:15", "view")})")
+    std.test.assert_eq("after try", line(out, 8), "let bed = try ${block("serum.core.text(id_of(s)?, \"Bed\", .Body)", "8:19", "view")}")
+    std.test.assert_eq("after return", line(out, 9), "if s.is_empty { return ${block("serum.core.spacer(\"none\")", "9:28", "view")} }")
+    std.test.assert_eq("one in another", line(out, 12), "{ let veintap_node = serum.core.scroll(\"all\", { let veintap_node = serum.core.stack(")
+    assert line(out, 14).contains(".blood:12:30|ward.view") && line(out, 14).contains(".blood:12:5|ward.view")
+    std.test.assert_eq("a node made by hand", line(out, 20), block("serum.core.Node { id, kind: .Text, props: n.props, children: [], events: [] }", "20:5", "parts"))
+}
+
+test "types, patterns and what gives no node stay as they are" {
+    let out = marked(APP)
+    for at in [3u64, 4, 5, 10, 11, 17, 18, 19] { std.test.assert_eq("line $at", line(out, at), line(APP, at)) }
+}
+
+test "every function that gives a node is marked" {
+    for name in MAKES { std.test.assert_eq(name, marked("fn a() { serum.core.$name(x) }").contains("veintap_node"), true) }
+    assert marked("fn a() { serum.core.Node.make(x) }").contains("veintap_node")
+    assert !marked("fn a() { my.serum.core.text(x); serum.core.on_press(x) }").contains("veintap_node")
+}
+
+test "source cut at any byte is read, and what isn't whole stays as it is" {
+    let bytes: [u8] = APP
+    for at in 0..bytes.len() {
+        let cut = std.text.from_utf8_lossy(bytes[0..at])
+        let out = marked(cut)
+        assert out.lines().len() == cut.lines().len()
+        // Without the marks, it is what it was.
+        let plain = out.replace("{ let veintap_node = ", "")
+        loop {
+            let from = plain.find("; veintap_node.props") ?? break
+            let to = plain[from..plain.len()].find("; veintap_node }") ?? break
+            plain = "${plain[0..from]}${plain[from + to + "; veintap_node }".len()..plain.len()]}"
+        }
+        assert plain == cut
+    }
+}
+
+const RENDERER_JS: str = "export class WebRenderer {\n  a = \"serum-btn\";\n  const renderNode = (node) => {\n  };\n  this.syncModal(dialog ?? sheet ?? null, renderNode);\n}\n"
+const VALIDATE_JS: str = "if (allowed && !allowed.has(key)) {\n}\n"
+
+test "the web host gets the marks only when all of it is as we know it" {
+    let .Some((drawn, checked)) = instrument_host(RENDERER_JS, VALIDATE_JS) else { assert false; return }
+    assert drawn.contains("veintapMark(node, veintapDraw(node)); const veintapDraw = (node) => {\n") && drawn.contains("renderNode); veintapFrame(this, ")
+    assert drawn.contains("function veintapFrame(") && checked.starts_with("if (key !== \"veintap\" && allowed")
+    assert is_host(RENDERER_JS) && !is_host("class WebRenderer {}")
+    assert instrument_host(RENDERER_JS, "") is .None
+    assert instrument_host(RENDERER_JS.replace("const renderNode", "const drawNode"), VALIDATE_JS) is .None
+    assert instrument_host("$RENDERER_JS$RENDERER_JS", VALIDATE_JS) is .None
+}

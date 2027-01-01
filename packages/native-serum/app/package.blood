@@ -1,0 +1,9 @@
+/// A blood bank's app with every component of Serum, built for the page by Serum's own web host.
+Package {
+    name: "ward"
+    version: "0.1.0"
+    caps: []
+    deps: [
+        Dep { name: "serum.core" }
+    ]
+}

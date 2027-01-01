@@ -72,7 +72,7 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
-        adapter: [vein, ichor, blood-native, bloodcell, hemlock, zrowui, hemoui, spectrin, mayil, flodd]
+        adapter: [vein, ichor, blood-native, bloodcell, hemlock, zrowui, hemoui, spectrin, mayil, flodd, serum]
         exclude:
           # ZrowUI itself needs 0.0.28.
           - { blood: 0.0.25, adapter: zrowui }
@@ -82,6 +82,8 @@ jobs:
           - { blood: 0.0.25, adapter: hemoui }
           # Nor does Flodd.
           - { blood: 0.0.25, adapter: flodd }
+          # Nor does Serum by VM451.
+          - { blood: 0.0.25, adapter: serum }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:
@@ -197,7 +199,7 @@ jobs:
       fail-fast: false
       matrix:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
-        page: [web, guide, ui, blood_clot, oxy_webview, veinjs, zrowui, mayil]
+        page: [web, guide, ui, blood_clot, oxy_webview, veinjs, zrowui, mayil, serum]
         exclude:
           # VeinJs itself doesn't build there: `http` asks for `tls.Tls`.
           - { blood: 0.0.27, page: veinjs }
@@ -207,6 +209,8 @@ jobs:
           - { blood: 0.0.25, page: zrowui }
           - { blood: 0.0.26, page: zrowui }
           - { blood: 0.0.27, page: zrowui }
+          # Serum by VM451 doesn't build there.
+          - { blood: 0.0.25, page: serum }
     env:
       BLOOD_VERSION: ${{ matrix.blood }}
     steps:

@@ -16,7 +16,8 @@ fn sites(root: str, name: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, s
         "veinjs" => veinjs_site(root)?
         "zrowui" => zrowui_site(root)?
         "mayil" => mayil_site(root)?
-        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview, veinjs, zrowui or mayil" }
+        "serum" => serum_site(root)?
+        _ => fail Failed { message: "$name is not guide, blood_clot, oxy_webview, veinjs, zrowui, mayil or serum" }
     }
 }
 
@@ -31,9 +32,11 @@ fn try_sites(root: str, work: str, folder: str, group: str) needs { std.sys.Cloc
 fn clot_checkout() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } { fetch(work_folder("compat")?, "https://github.com/ChandlerBaskins/blood-clot", "afe99ef9a5b99b6fd0a185f69c77cab217bbb5c0")? }
 
 /// `veintap instrument`, which must not change what it copies.
-fn instrumented(veintap: str, source: str, copy: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+fn instrumented(veintap: str, source: str, copy: str, options: [str] = []) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
     let before = contents(source)?
-    step([veintap.clone(), "instrument", source.clone(), "-o", copy.clone()], parent(source))?
+    let command: Vec<str> = [veintap.clone(), "instrument", source.clone(), "-o", copy.clone()]
+    for option in options { command.push(option.clone()) }
+    step(command, parent(source))?
     if contents(source)? != before { fail Failed { message: "veintap instrument changed $source" } }
 }
 

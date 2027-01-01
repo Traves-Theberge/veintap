@@ -8,6 +8,7 @@ Package {
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "veintap.html", caps: [] }
         Dep { name: "veintap.index", caps: [] }
+        Dep { name: "veintap.serum", caps: [] }
         Dep { name: "veintap.term", caps: [] }
     ]
 }

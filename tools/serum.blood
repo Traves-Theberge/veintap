@@ -1,0 +1,84 @@
+/// Serum, by VM451, shows native controls through a C interface. Its web version is Blood and the page's own JavaScript, so that is what
+/// is tested, and nothing else of it is built or run. SerumUI is another library.
+namespace tools
+
+const SERUM: str = "packages/native-serum"
+const SERUM_SOURCE: (str, str) = ("https://github.com/VM451/serum", "71b337165cdfb17496b7d7b7f19f67fddb551652")
+/// What an app for the web has of Serum's repository, and the app that Serum itself comes with.
+const SERUM_PARTS: [str; 4] = ["core", "abi", "adapters/web", "examples/reference"]
+const SERUM_APP: str = "apps/ward/app"
+
+/// Makes `to`/source, a checkout of Serum with our sample in it as `serum new` puts an app there.
+fn serum_source(root: str, to: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let from = fetch(work_folder("native")?, SERUM_SOURCE.0, SERUM_SOURCE.1)?
+    let source = std.path.join(to, "source")
+    remove_if_there(source)?
+    for part in SERUM_PARTS { let _ = sync(std.path.join(from, part), std.path.join(source, part), ["*_tests.blood"])? }
+    let _ = std.sys.Fs.copy_file(std.path.join(from, "LICENSE"), std.path.join(source, "LICENSE"))?
+    let _ = sync(std.path.join(root, "$SERUM/app"), std.path.join(source, SERUM_APP), ["package.lock", "*_tests.blood"])?
+    // The functions that an app exports are the same in each, but for its name.
+    let exports = std.path.join(source, "apps/ward/abi")
+    let _ = sync(std.path.join(from, "abi/reference_exports"), exports, ["*_tests.blood"])?
+    edit_all(exports, ".blood", [("serum\\.reference", "ward")])?
+    let version = pinned(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?)?
+    write(std.path.join(source, "workspace.blood"), workspace_text(["core", "abi", "abi/reference_exports", "examples/reference", SERUM_APP, "apps/ward/abi"], version, ""))?
+    source
+}
+
+/// Tests the marks on every node, as the page's host gets them.
+fn Bench.serum(b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let program = b.at("veintap")
+    package_workspace(b.root, program, used_packages(b.root, ["cli"])?)?
+    for command in ["pkg lock", "check packages/native-serum", "lint packages/native-serum", "build veintap.cli.main -o veintap-cli"] {
+        let words: Vec<str> = ["blood"]
+        for word in command.split(" ") { words.push(word.clone()) }
+        step(words, program)?
+    }
+
+    let source = serum_source(b.root, b.work)?
+    step(["blood", "pkg", "lock"], source)?
+    step(["blood", "lint", SERUM_APP], source)?
+    let copy = b.at("copy")
+    remove_if_there(copy)?
+    instrumented(std.path.join(program, "veintap-cli"), source, copy, ["--no-picker"])?
+
+    // The tests look lines up in the files as they were written.
+    let app = std.path.join(copy, SERUM_APP)
+    write(std.path.join(app, "source.blood"), embedded("ward", std.path.join(source, SERUM_APP), ["view.blood"])?)?
+    write(std.path.join(app, "components.blood"), "namespace ward\n\nconst COMPONENTS: str = r########\"${std.sys.Fs.read_text(std.path.join(source, "core/src/components.blood"))?}\"########\n")?
+    let _ = std.sys.Fs.copy_file(std.path.join(b.root, "$SERUM/app/app_tests.blood"), std.path.join(app, "app_tests.blood"))?
+    edit(std.path.join(app, "package.blood"), [("(?m)^    deps: \\[$$", "    deps: [\n        Dep { name: \"veintap.serum\" }")])?
+    let members: Vec<str> = ["core", "abi", "abi/reference_exports", "examples/reference", SERUM_APP, "apps/ward/abi"]
+    for name in ["index", "term", "native-core", "native-serum"] {
+        let _ = sync(std.path.join(b.root, "packages/$name"), std.path.join(copy, "packages/$name"), ["package.lock", "app"])?
+        members.push("packages/$name")
+    }
+    write(std.path.join(copy, "workspace.blood"), workspace_text(members, b.version, ""))?
+    step(["blood", "pkg", "lock"], copy)?
+    step(["blood", "check"], copy)?
+    step(["blood", "test", "packages/native-serum"], copy)?
+    let command: Vec<str> = ["blood", "test", SERUM_APP]
+    for option in options { command.push(option.clone()) }
+    step(command, copy)?
+}
+
+/// Our sample and Serum's own example, each as a page made by `veintap dev`, picked in in Chrome.
+fn serum_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let work = work_folder("serum-site")?
+    let veintap = own_veintap(root, work)?
+    let source = serum_source(root, work)?
+    let copy = std.path.join(work, "copy")
+    remove_if_there(copy)?
+    instrumented(veintap, source, copy, [])?
+    step(["blood", "pkg", "lock"], copy)?
+    let out = std.path.join(work, "sites")
+    remove_if_there(out)?
+    for (name, exports) in [("ward", "ward.abi"), ("reference", "serum.reference.abi")] {
+        let _ = sync(source, std.path.join(out, "$name/source"), [])?
+        let page = std.path.join(out, "$name/copy")
+        let _ = sync(std.path.join(copy, "adapters/web"), page, [])?
+        std.sys.Fs.make_dir_all(std.path.join(page, "dist"))?
+        step(island(exports, std.path.join(page, "dist/serum.wasm")), copy)?
+    }
+    try_sites(root, work, out, "serum")?
+}

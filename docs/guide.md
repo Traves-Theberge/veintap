@@ -103,6 +103,7 @@ The command is the same for each. It prints what it did, and what it left alone.
 | `.html` files | Each page gets the picker, from a `veintap` folder beside it | Serve the copy |
 | blood-clot | Its templates are marked, and its page gets the picker | Build and serve the copy |
 | VeinJs | Its `.bloodx` files are marked, and its root layout gets the picker | Run `vein dev` in the copy. [See below](#a-veinjs-app) |
+| [Serum](https://github.com/VM451/serum), by VM451 | Each node is marked, and Serum's web host puts the marks on the page and gets the picker | Build the wasm file of the copy and serve `adapters/web`. [How](../packages/native-serum/README.md#use-it) |
 | `web.Document`, written by your own server | Each `web.Head.new(..)` gets the picker's script | Also serve the copy's `veintap` folder as `/veintap/` |
 | HTML that you write as text in Blood | No page is found | Serve the copy's `veintap` folder as `/veintap/`, and add the line below |
 
