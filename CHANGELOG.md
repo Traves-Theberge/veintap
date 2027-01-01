@@ -12,6 +12,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Changed
 
+- VeinJs is tested at 0.15.4, on Blood 0.0.26, 0.0.27 and 0.0.28. On Blood 0.0.25 it is tested at 0.14.2, because 0.15.4 doesn't build there. Nor does it on 0.0.29.
 - `veintap`, `veintap.cli`, `veintap.index` and `veintap.term` have a README of their own.
 - The samples fit a phone: their columns, tables and labels follow the width of the window. The pages of HemoUI and ZrowUI do too.
 - Flodd's sample has a page with a button for each of its dialogs, sheets, drawers and menus.

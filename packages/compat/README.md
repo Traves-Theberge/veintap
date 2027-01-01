@@ -70,7 +70,7 @@ HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and
 |---|---|---|---|
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | `afe99ef` | as published | 5 of 5 browser tests. It has no loops or child components |
 | Oxy, webview | `99cca4e` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
-| [VeinJs](https://github.com/tsiresymila1/vein) | `f0f979e` | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. From 0.0.27 this version of VeinJs doesn't build. VeinJs 0.15.0 and newer are made for 0.0.28, and aren't tested yet. Its package `react`, which is C, and `.tsx` components are untested |
+| [VeinJs](https://github.com/tsiresymila1/vein) | `8b389ca`, 0.15.4; on Blood 0.0.25, `d9f42f8`, 0.14.2 | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 to 0.0.28: layouts, loops, conditions, a form, a client component, navigation and an edit. It doesn't build on 0.0.29, where `http.DetachedConn.into_fd` gives a `Result`. Its package `react`, which is C, and `.tsx` components are untested |
 
 nako-ui, blood-clot and cosmospan's Vein have no licence file for their own code, so none of it is copied here.
 

@@ -148,7 +148,7 @@ vein dev
 
 Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app` again: `vein dev` sees the new files, and the open page changes in place.
 
-- **Blood:** we test VeinJs with Blood 0.0.25 and 0.0.26. Before 0.15.0, VeinJs pins Blood 0.0.24, and Veintap needs 0.0.25 or newer. So set `toolchain` in your `workspace.blood` to 0.0.25 or 0.0.26, and run `blood pkg lock`. On 0.0.26, VeinJs's package `auth` needs VeinJs 0.14.2 or newer. VeinJs 0.15.0 and newer are made for Blood 0.0.28, and we haven't tried them yet.
+- **Blood:** use the VeinJs that is made for your Blood. We test VeinJs 0.15.4 with Blood 0.0.26, 0.0.27 and 0.0.28, and VeinJs 0.14.2 with Blood 0.0.25. VeinJs 0.15.4 pins Blood 0.0.28, and 0.14.2 pins 0.0.24, so with another version set `toolchain` in your `workspace.blood` and run `blood pkg lock`. VeinJs 0.15.4 doesn't build on Blood 0.0.29.
 - **Security policy:** if `config.blood` has `security()`, leave it as it is. It allows the picker, which comes from your own site.
 - **Proxy:** if `proxy.blood` answers requests, let those for `/veintap/` through.
 - **No line of their own:** `<vein.Image>`, `<vein.Field>`, pages in Markdown, React components in `.tsx` files, and `html"..."` in `.blood` files. You get the element around them.
