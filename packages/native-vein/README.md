@@ -8,10 +8,15 @@ This is not the [Vein by jersco](https://github.com/jersco/vein), which has [tes
 
 ## What works
 
-- Cmd+Shift+C, or "Pick an element" in the menu "Veintap", starts and stops picking. On a phone, a small "Veintap" button does.
+- Veintap's toolbar stands at the edge of the window. Its pointer starts and stops picking, and so does Cmd+Shift+C or "Pick an element" in the menu "Veintap".
+- Drag the toolbar to any edge. Its arrow folds it away, which also turns the shortcut off. On a Mac, a right-click on it chooses whether a click copies or writes a comment. It starts at the bottom each time: your choices aren't kept.
 - The innermost visible part under the pointer gets an outline and a label. Letting go copies the call with file, line and function, and the calls around it.
 - The arrow keys go around, into and beside the part, Return copies and Escape stops.
-- After a copy, "Copy what is around it" copies the part around.
+- On a phone, "Copy what is around it" beside the toolbar copies the part around the last one.
+- On a Mac, hold Shift and click to choose several. Release Shift and move the pointer, or press Return, to copy them all. Another click on one drops it.
+- On a Mac, drag to copy all that the rectangle covers. Hold Shift to add it to what you chose. Inside one part, you get that part.
+- Space opens a field for a comment. Return copies it above the source, and Escape closes it.
+- On a Mac, a right-click opens a menu with Copy, Comment and Copy path.
 - Sheets, overlays and scrolled lists. The outline follows a part that the app moves.
 - The app gets no touches or clicks while picking is on.
 
@@ -66,7 +71,7 @@ If you would rather use your app's package as it is, write only the sources: `./
 
 On 1 January 2027, with Vein `3fee6eb` and Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29 and 0.0.30. Vein is written for 0.0.26; on 0.0.25 it is a changed copy.
 
-**In a real app on macOS 15**, `vein-on-mac` passes, with a marked copy. A click on a text field copies the line of its `v.field`, and the app doesn't get the click. In an open sheet, Up and Return copy the line of its `v.sheet`.
+**In a real app on macOS 15**, `vein-on-mac` passes, with a marked copy. A click on a text field copies the line of its `v.field`, and the app doesn't get the click. In an open sheet, Up and Return copy the line of its `v.sheet`. Two clicks with Shift copy both lines, and a drag over two rows copies both. A comment that is typed comes before the source, and "Copy path" in the menu copies only the place. The toolbar picks at the bottom and, after a drag, at the right edge, and folded it turns the shortcut off.
 
 **In the test host on Linux**, all tests pass. They use the same shop without notes, and Vein's own gallery with them:
 
@@ -95,4 +100,4 @@ Without notes, 4,377 of the 5,245 parts lead to just that call. The others get s
 - A call gets no number if something has to be done about its failure and its arguments hold `?`, `return`, `break`, `continue` or `fail`. It leads to the part around. Nor does a method of the view that isn't in [the list](mark/mark.blood).
 - A file in which a bracket or a text isn't closed is left without numbers, and `marker` names it.
 - Views inside a text all stand in its corner in the test host, so their places are untested.
-- Dragging, picking several elements, comments and menus.
+- On a phone, choosing several, comments and the menu.

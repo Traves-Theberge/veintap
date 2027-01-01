@@ -81,7 +81,7 @@ fn surface_of(f: vein.Frame, at: u64) -> Option<u64> {
     .None
 }
 
-fn is_ours(node: vein.Node) -> bool { node.key == vein.key_hash(COVER) || node.key == vein.key_hash(PANEL) || node.key == vein.key_hash(SHORTCUT) }
+fn is_ours(node: vein.Node) -> bool { node.key == vein.key_hash(COVER) || node.key == vein.key_hash(BAR) || node.key == vein.key_hash(SHORTCUT) }
 
 /// The frame on the screen, with places for what is in `surface`, or in the window itself when that is `None`.
 pub fn shot(source: veintap.native.Source, calls: Calls, scrolls: [Offset], f: vein.Frame, surface: Option<u64>) -> veintap.native.Shot {
