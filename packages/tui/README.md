@@ -10,7 +10,13 @@ The picker for terminal apps made with `tui`: point at a part of the app, click,
 
 Press Ctrl+G, click something, and paste. `q` quits.
 
-## Add it to an app
+## Use it in an app
+
+`veintap init my-app` once, and then `veintap start my-app`. Your source stays as it is: the picker goes into the development copy, in place of `tui.run`.
+
+## Add it by hand
+
+For an app with a loop of its own, or to set the picker's options. The picker is then in your own source, so take it out before you publish.
 
 1. Add the packages to your app's `package.blood`:
 

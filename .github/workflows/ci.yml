@@ -129,7 +129,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew install --quiet tmux
-          for picker in tui eddatui batatui; do ./scripts/tools.sh terminal "$picker"; ./scripts/tools.sh terminal "$picker" terminal; done
+          for picker in harbor tui eddatui batatui; do ./scripts/tools.sh terminal "$picker"; ./scripts/tools.sh terminal "$picker" terminal; done
       # In windows on the runner's own screen, with a real mouse and clipboard.
       - name: Build apps to use on the screen
         run: ./scripts/tools.sh screen-apps "$VEINTAP" "$RUNNER_TEMP/screen"

@@ -1,0 +1,8 @@
+/// Drives harbor, whose source names nothing of Veintap, in a real terminal: `terminal BINARY SOURCE`.
+Package {
+    name: "harbor_terminal"
+    version: "0.1.0"
+    entry: "harbor_terminal.main"
+    caps: [.Clock, .Env, .Fs, .Process, .Stdio]
+    deps: [Dep { name: "veintap.tmux", caps: [.Clock, .Fs, .Process, .Stdio] }]
+}

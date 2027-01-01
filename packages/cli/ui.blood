@@ -380,22 +380,30 @@ priv fn add_packages(at: Folders, home: str, files: Vec<str>, settings: Vec<Sett
         """)?
     write_in(at.target, std.path.join(setup, "setup.blood"), setup_source(veintap.index.encode(ui_index(at.root, home, files, own)?), settings))?
 
-    let members = "\"veintap/index\", \"veintap/veintap\", \"veintap/overlay\", \"veintap/setup\""
+    join_workspace(at.target, home, files, ["veintap/index", "veintap/veintap", "veintap/overlay", "veintap/setup"])?
+}
+
+/// Makes these folders members of the workspace in `home`, or of a new one around the app there. Another picker can have put some in.
+fn join_workspace(target: str, home: str, files: Vec<str>, folders: [str]) needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
     let workspace = std.path.join(home, "workspace.blood")
-    if files.contains(workspace) {
-        let text = read_source(std.path.join(at.target, workspace))?
+    let has_one = files.contains(workspace)
+    let before = if has_one { read_source(std.path.join(target, workspace))? } else { "" }
+    let members = std.text.join(["\"$folder\"" for folder in folders if !before.contains("\"$folder\"")], ", ")
+    if has_one {
+        if members.is_empty() { return }
+        let text = before
         let tokens = veintap.index.lex(text)
         let open = first_brace(tokens) ?? 0
         let .Some(list) = field_value(text, tokens, veintap.index.pair_brackets(tokens), "members", open) else {
             fail Failed { message: "$workspace has no list of members to add the picker to" }
         }
         let hi = tokens[list].hi
-        write_in(at.target, workspace, splice(text, [Splice { lo: hi, hi, text: "$members, " }]))?
+        write_in(target, workspace, splice(text, [Splice { lo: hi, hi, text: "$members, " }]))?
         return
     }
     // A member of a workspace leaves these two fields to it.
     let manifest = std.path.join(home, "package.blood")
-    let text = read_source(std.path.join(at.target, manifest))?
+    let text = read_source(std.path.join(target, manifest))?
     let moved: str = ""
     for name in ["grants", "toolchain"] {
         let tokens = veintap.index.lex(text)
@@ -406,8 +414,8 @@ priv fn add_packages(at: Folders, home: str, files: Vec<str>, settings: Vec<Sett
         let hi = if end + 1 < tokens.len() && tokens[end + 1].mark == ',' { tokens[end + 1].hi } else { tokens[end].hi }
         text = splice(text, [Splice { lo: tokens[value - 2].lo, hi, text: "" }])
     }
-    write_in(at.target, manifest, text)?
-    write_in(at.target, workspace, "Workspace {\n    members: [\".\", $members]\n$moved}\n")?
+    write_in(target, manifest, text)?
+    write_in(target, workspace, "Workspace {\n    members: [\".\", $members]\n$moved}\n")?
 }
 
 priv fn without_line(text: str, part: str) -> str {
@@ -582,4 +590,13 @@ fn host_script(page: str) -> Option<(u64, str)> {
     let prefix = before[quote + 1..at].clone()
     if prefix.starts_with("/") || prefix.contains(":") || !prefix.is_empty() && !prefix.ends_with("/") { return .None }
     .Some((tag, prefix))
+}
+
+/// `package.blood` with more in its list of packages.
+fn add_deps(manifest: str, deps: str) -> str {
+    let tokens = veintap.index.lex(manifest)
+    let .Some(open) = first_brace(tokens) else { return manifest.clone() }
+    let list = field_value(manifest, tokens, veintap.index.pair_brackets(tokens), "deps", open)
+    let hi = tokens[list ?? open].hi
+    splice(manifest, [Splice { lo: hi, hi, text: if list is .Some(_) { "\n        $deps" } else { "\n    deps: [$deps]\n" } }])
 }
