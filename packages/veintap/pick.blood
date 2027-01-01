@@ -67,12 +67,25 @@ fn own_rect<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<ui.Rect> {
     if ui.engine.is_no_clip(clip) { .Some(seen) } else { overlap(seen, clip) }
 }
 
+/// What gives a node its shape: itself, or when it only holds others, the first painted one that is as big as it.
+fn shape_of<Msg>(w: ui.Scene<Msg>, node: u64) -> Option<u64> {
+    if has_surface(w, node) { return .Some(node) }
+    let whole = w.slab.shown.presented[node]
+    for inner in node + 1..w.slab.v.decl.end[node].to_u64() {
+        let r = w.slab.shown.presented[inner]
+        let is_same = (r.x - whole.x).abs() < 0.5 && (r.y - whole.y).abs() < 0.5 && (r.right() - whole.right()).abs() < 0.5 && (r.bottom() - whole.bottom()).abs() < 0.5
+        if is_same && has_surface(w, inner) && visible_rect(w, inner) is .Some(_) { return .Some(inner) }
+    }
+    .None
+}
+
 /// The corners of what can be seen of a node, as the renderer rounds them; square where it is cut off.
 pub fn visible_corners<Msg>(w: ui.Scene<Msg>, node: u64) -> ui.CornerRadii {
     let .Some(seen) = visible_rect(w, node) else { return ui.CornerRadii {} }
-    if is_word(node) || !has_surface(w, node) { return ui.CornerRadii {} }
+    if is_word(node) { return ui.CornerRadii {} }
+    let .Some(shape) = shape_of(w, node) else { return ui.CornerRadii {} }
     let whole = w.slab.shown.presented[node]
-    let r = ui.engine.resolve_corner_radii(w.slab.shown.style[node], whole)
+    let r = ui.engine.resolve_corner_radii(w.slab.shown.style[shape], whole)
     let has_left = seen.x == whole.x
     let has_top = seen.y == whole.y
     let has_right = seen.right() == whole.right()
