@@ -52,3 +52,30 @@ test "a file of Flodd that has changed isn't touched" {
     assert changed("a\na\n", Change { file: "", after: "a\n", more: "c\n" }) is .None
     assert hooked("something else") is .None
 }
+
+test "half-typed source is left as it is" {
+    for at in 0..APP.len() {
+        for more in ["", "(", "{", "\"", "\"\"\"", "}", "/*"] {
+            let text = "${APP[0..at]}$more"
+            let source = veintap.native.Source {}
+            let out = mark(mut source, [File { name: "src/half.blood", text: text.clone() }, File { name: "src/shop.blood", text: APP }])
+            assert out.len() == 2 && out[0].count("\n") == text.count("\n")
+        }
+    }
+}
+
+test "says where something isn't finished" {
+    assert unfinished(APP) is .None
+    assert unfinished("") is .None
+    assert unfinished("// It's (") is .None
+    assert unfinished("let a = \"(\"") is .None
+    for half in ["namespace", "fn a() {", "f(", "[1", "f)", "\"half", "\"half\\", "\"\"\"\nhalf\"", "r#\"half\"", "\"$${f(\""] { assert unfinished("let a = 1\n$half\n") == .Some(2) }
+}
+
+test "a call that fails goes back as well" {
+    let source = veintap.native.Source {}
+    let text = "fn part(mut ui: flodd.Ui<Msg>) fails { Bad } {\n    inner(mut ui)?\n    let high = tall(mut ui)?\n}\n"
+    let out = mark(mut source, [File { name: "src/part.blood", text }])
+    assert line_of(out[0], "inner") == "    let veintap_0 = ui.veintap_into(0); errdefer ui.veintap_back(veintap_0); inner(mut ui)?; ui.veintap_back(veintap_0)"
+    assert line_of(out[0], "tall").contains("errdefer ui.veintap_back(veintap_1); let high = tall(mut ui)?; ui.veintap_back(veintap_1)")
+}

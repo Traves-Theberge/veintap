@@ -135,7 +135,8 @@ fn mark_file(mut source: veintap.native.Source, file: File, made: [str]) -> str 
         if !is_component && !is_builder && !(is_library && veintap.native.has(PLAIN, name)) { i = last + 1; continue }
         let close = r.pairs[open]
         // A call that can fail gives its view after the `?`.
-        let end = if r.mark(close + 1) == '?' { close + 2 } else { close + 1 }
+        let care = r.care(i, close)
+        let end = if care is .Asked { close + 2 } else { close + 1 }
         let texts = r.texts_in(open)
         let (line, col) = veintap.native.line_col(r.text, r.all[i].lo)
         let parent: Option<u32> = if frames.is_empty() { .None } else { frames[frames.len() - 1].site }
@@ -148,9 +149,18 @@ fn mark_file(mut source: veintap.native.Source, file: File, made: [str]) -> str 
         if is_builder {
             // A builder numbers its nodes in order, so the last one is the one that this call has just added.
             if is_statement(r, i, end) {
-                edits.push(veintap.native.Edit { at: r.all[end - 1].hi, text: "; $word.nodes[$word.len - 1u64].rules.push($LIBRARY.StateRule { state: .Disabled, group: $rule, style: $LIBRARY.Style.new() })" })
+                // At the end of a block, the call is what the block gives.
+                let is_value = r.mark(end) == '}' && (i == 0 || r.mark(i - 1) != '=')
+                if is_value { edits.push(veintap.native.Edit { at: r.all[i].lo, text: "let veintap_$number = " }) }
+                let after = if is_value { "; veintap_$number" } else { "" }
+                edits.push(veintap.native.Edit { at: r.all[end - 1].hi, text: "; $word.nodes[$word.len - 1u64].rules.push($LIBRARY.StateRule { state: .Disabled, group: $rule, style: $LIBRARY.Style.new() })$after" })
             }
-        } else { edits.push(veintap.native.Edit { at: r.all[end - 1].hi, text: ".when_group($rule, .Disabled, $LIBRARY.Style.new())" }) }
+        } else {
+            let (before, after) = care.around()
+            let ask = if before.is_empty() { "" } else { "?" }
+            edits.push(veintap.native.Edit { at: r.all[i].lo, text: before })
+            edits.push(veintap.native.Edit { at: r.all[end - 1].hi, text: "$ask.when_group($rule, .Disabled, $LIBRARY.Style.new())$after" })
+        }
         frames.push(Frame { close, site: .Some(number) })
         i = open + 1
     }

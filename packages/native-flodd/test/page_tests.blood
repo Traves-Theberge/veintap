@@ -266,3 +266,20 @@ test "a row can be picked beside its words" {
         std.test.assert_eq(copied(s), copied(s).contains(line_of("\"Invoice\"")), true)
     }
 }
+
+test "a component that fails halfway isn't around what comes after it" {
+    provide { std.sys.Host } {
+        let s = open(3, TALL)?
+        let steps = s.host.app.ui.veintap.steps.len()
+        for i in 0..5u64 { send(mut s, .Level(i.to_f32())) }
+        std.test.assert_eq("steps", s.host.app.ui.veintap.steps.len(), steps)
+        for label in ["Half of it", "Not finished", "After it"] {
+            pick(mut s)
+            click_on(mut s, label)
+            let copy = copied(s)
+            std.test.assert_eq("$label\n$copy", copy.contains(line_of("\"$label\"")), true)
+            std.test.assert_eq("$label\n$copy", copy.contains(line_of("unfinished(s, th, mut ui)?")), label == "Half of it")
+            std.test.assert_eq("$label\n$copy", copy.contains(line_of("measured(s, mut ui)?")), false)
+        }
+    }
+}

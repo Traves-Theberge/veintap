@@ -360,3 +360,25 @@ test "every part of HemoUI's own demo leads to its call" {
         std.test.assert_eq("parts", seen, "Count { shown: 74, pointed: 67, by_arrow: 7, behind: 0 }\nCount { shown: 49, pointed: 42, by_arrow: 7, behind: 0 }\nCount { shown: 85, pointed: 10, by_arrow: 2, behind: 73 }\nCount { shown: 42, pointed: 39, by_arrow: 3, behind: 0 }\nCount { shown: 32, pointed: 28, by_arrow: 4, behind: 0 }\n")
     }
 }
+
+test "a part is found after a failure that the app handles" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let rt = hemoui_core.UiRuntime.new()
+        let v = veintap.hemoui.Veintap.of(files_of(veintap.hemoui.test.spare.FILES))
+        let _ = rt.begin_frame(WINDOW, hemoui_core.Size { w: 400.0, h: 400.0 })
+        assert veintap.hemoui.spare.draw(mut rt)
+        rt.end_frame()?
+        v.over(mut rt)
+        let shot = veintap.hemoui.frame_of(rt, v.picker.source).shot
+        for (label, line) in [("Spare", 7u64), ("Caught", 9u64), ("Tried", 11u64)] {
+            let rect = veintap.native.Rect.zero()
+            for i in 0..shot.items.len() { if shot.items[i].label == label && shot.visible(i) is .Some(found) { rect = found } }
+            let _ = v.hear(.KeyDown { window: WINDOW, key: .Character { ch: 'c' }, mods: .ctrl_only(), repeat: false })
+            let _ = v.hear(.PointerMove { window: WINDOW, pos: hemoui_core.Point { x: rect.x + 5.0, y: rect.y + 5.0 }, mods: .none() })
+            // From the word to its badge, and from there to the call.
+            for key in [hemoui_core.KeyCode.Up, .Up, .Enter] { let _ = v.hear(.KeyDown { window: WINDOW, key, mods: .none(), repeat: false }) }
+            let copy = v.picker.take_copy() ?? ""
+            std.test.assert_eq("$label\n$copy", first_line(copy).contains("spare/spare.blood:$line:"), true)
+        }
+    }
+}

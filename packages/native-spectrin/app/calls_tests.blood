@@ -1,0 +1,34 @@
+namespace veintap.spectrin.app.calls.tests
+
+fn open() -> veintap.spectrin.desk.Desk {
+    veintap.spectrin.desk.Desk.open([veintap.spectrin.File { name: veintap.spectrin.app.calls.PATH, text: veintap.spectrin.app.calls.SOURCE }], 600.0, 900.0)
+}
+
+/// Where the file has these words, found without Veintap.
+fn line_of(words: str) -> str {
+    let lines = veintap.spectrin.app.calls.SOURCE.lines()
+    for i in 0..lines.len() { if lines[i].contains(words) { return "${veintap.spectrin.app.calls.PATH}:${i + 1}:" } }
+    "no line has $words"
+}
+
+test "a marked call gives what it gave, also when it fails or ends the function around it" {
+    let d = open()
+    let got: Vec<u64> = []
+    d.send([]) { ui => got = veintap.spectrin.app.calls.view(mut ui) }
+    std.test.assert_eq("what came back", got, [2, 3, 4, 1, 0, 108, 209, 4, 0, 7, 8])
+}
+
+test "each message of a queue is shown once" {
+    let d = open()
+    let q = veintap.spectrin.app.calls.Queue { said: ["one", "two", "three", "four"] }
+    let is_first = true
+    d.send([]) { ui => if is_first { is_first = false; let _ = veintap.spectrin.app.calls.announce(mut q, mut ui) ?? 0 } }
+    std.test.assert_eq("left", q.said, ["two", "three"])
+    for words in ["four", "one", "Frame true"] {
+        d.toggle() { ui => () }
+        let at = d.at(words)
+        d.click(at, .Left) { ui => () }
+        let line = line_of(if words == "four" { "q.said.pop()" } else if words == "one" { "q.next()?, key" } else { "ui.frame > 0" })
+        std.test.assert_eq("$words should be at $line\n${d.copied}", d.copied.lines()[0].contains(line), true)
+    }
+}

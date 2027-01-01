@@ -206,16 +206,11 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     for file in files { if file.ends_with(".blood") { own.append_move(veintap.term.own_draws(read_source(std.path.join(root, file))?)) } }
     for file in files {
         let from = std.path.join(root, file)
-        let to = std.path.join(target, file)
-        let folder = std.path.parent(to) ?? ""
-        // A link inside an old copy could lead back into the source.
-        if overlap(root, std.sys.Fs.resolve(folder)?) { fail Failed { message: "$folder leads back into $dir" } }
-        std.sys.Fs.make_dir_all(folder)?
         if file.ends_with(".blood") {
             let text = read_source(from)?
             let copy = veintap.term.instrument(file, veintap.index.instrument(file, text), terminal_adapters(root, file, files)?, own)
             if copy != text { marked += 1 }
-            write_new(to, copy)?
+            write_in(target, file, copy)?
         } else if veintap.html.is_markup(file) {
             let text = read_source(from)?
             let copy = veintap.html.instrument_markup(file, text)
@@ -223,11 +218,11 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
             markup.push(Change { file: file.clone(), text: copy })
         } else if veintap.html.is_html(file) && mark_html(root, file, files)? is .Some(copy) {
             marked += 1
-            write_new(to, copy)?
-        } else { copy_new(from, to)? }
+            write_in(target, file, copy)?
+        } else { copy_in(from, target, file)? }
     }
     let layouts = if picker is .Some(settings) { add_layout_picker(target, files, mut markup, settings)? } else { Layouts {} }
-    for change in markup { write_new(std.path.join(target, change.file), change.text)? }
+    for change in markup { write_in(target, change.file, change.text)? }
     std.sys.Stdio.eprintln(if marked == 0 { "Copied ${files.len()} files to $out." } else { "Copied ${files.len()} files to $out and marked the elements in $marked of them." })
     for note in layouts.notes { std.sys.Stdio.eprintln(note) }
     if picker is .Some(settings) {
@@ -235,6 +230,29 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
         let has_pages = add_picker(target, files, settings, drawn.pages)?
         note_unused(settings, Targets { has_ui: drawn.is_found, has_pages: has_pages || layouts.is_found })
     }
+}
+
+/// The path of `file` in the copy, with its folder made. A link in an old copy could lead out of it, even back into the source.
+priv fn place_in(target: str, file: str) -> str needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let to = std.path.join(target, file)
+    if !is_inside(std.sys.Fs.resolve(target)?, std.sys.Fs.resolve(to)?) { fail Failed { message: "$to leads out of the copy, through a link: delete $target and run this again" } }
+    std.sys.Fs.make_dir_all(std.path.parent(to) ?? "")?
+    to
+}
+
+fn write_in(target: str, file: str, text: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError } { write_new(place_in(target, file)?, text)? }
+
+fn copy_in(from: str, target: str, file: str) needs { std.sys.Fs } fails { Failed, std.sys.IoError } { copy_new(from, place_in(target, file)?)? }
+
+/// Whether the app has this file. On some systems `Page.js` and `page.js` are one.
+fn has_file(files: [str], file: str) -> bool {
+    for one in files { if std.text.eq_ignore_ascii_case(one, file) { return true } }
+    false
+}
+
+/// For a file of the picker's: it must not take the place of one of the app's.
+fn check_free(files: [str], file: str) fails { Failed } {
+    if has_file(files, file) { fail Failed { message: "the copy has no picker, because the app has its own $file: rename that, or use --no-picker" } }
 }
 
 /// Writes a file only when it changes, so that a program that watches the copy sees no more than the edit.
@@ -271,13 +289,22 @@ priv fn mark_html(root: str, file: str, files: Vec<str>) -> Option<str> needs { 
     if copy == text { .None } else { .Some(copy) }
 }
 
-priv fn overlap(a: str, b: str) -> bool { overlap_in(std.path.host_flavor(), std.os.windows() || std.os.target() is .MacOs, a, b) }
+priv fn ignores_case() -> bool { std.os.windows() || std.os.target() is .MacOs }
+
+priv fn overlap(a: str, b: str) -> bool { overlap_in(std.path.host_flavor(), ignores_case(), a, b) }
+
+priv fn is_inside(folder: str, path: str) -> bool { is_inside_in(std.path.host_flavor(), ignores_case(), folder, path) }
 
 /// `ignores_case` is for systems on which `App` and `app` are one folder.
 fn overlap_in(flavor: std.path.PathFlavor, ignores_case: bool, a: str, b: str) -> bool {
-    let one = if ignores_case { std.text.ascii_lower_str(a) } else { a.clone() }
-    let two = if ignores_case { std.text.ascii_lower_str(b) } else { b.clone() }
-    one == two || std.path.is_under_in(flavor, one, two) || std.path.is_under_in(flavor, two, one)
+    is_inside_in(flavor, ignores_case, a, b) || is_inside_in(flavor, ignores_case, b, a)
+}
+
+/// Whether `path` is `folder` or in it.
+fn is_inside_in(flavor: std.path.PathFlavor, ignores_case: bool, folder: str, path: str) -> bool {
+    let outer = if ignores_case { std.text.ascii_lower_str(folder) } else { folder.clone() }
+    let inner = if ignores_case { std.text.ascii_lower_str(path) } else { path.clone() }
+    inner == outer || std.path.is_under_in(flavor, inner, outer)
 }
 
 priv fn source_dir(dir: str) -> str needs { std.sys.Fs } fails { Failed, std.sys.IoError } {

@@ -13,11 +13,13 @@ const GROUNDS: [str; 4] = ["draw_adaptive_card", "draw_cupertino_card", "draw_gl
 /// Veintap for one canvas.
 pub struct Veintap {
     pub picker: veintap.native.Picker
-    /// The last frame.
+    /// The last frame that was drawn while picking.
     pub shot: veintap.native.Shot
 }
 
-pub fn Veintap.new(move source: veintap.native.Source) -> Veintap { Veintap { picker: .new(move source), shot: veintap.native.Shot { window: .zero() } } }
+pub fn Veintap.new(move source: veintap.native.Source) -> Veintap { Veintap { picker: .new(move source), shot: nothing() } }
+
+fn nothing() -> veintap.native.Shot { veintap.native.Shot { window: .zero() } }
 
 /// Numbers the app's files as `marker` did for the build, so give them in the same order.
 pub fn Veintap.of(files: [veintap.mayil.mark.File]) -> Veintap {
@@ -28,11 +30,12 @@ pub fn Veintap.of(files: [veintap.mayil.mark.File]) -> Veintap {
 
 /// Takes in an event before the app does. Places are pixels of the canvas. Returns whether it is kept from the app; then draw a new frame.
 pub fn Veintap.hear(mut v: Veintap, what: veintap.native.Input) -> bool {
-    let under: Option<u64> = match what { .Move { x, y } | .Down { x, y } => v.under(x, y), _ => .None }
+    if what is .Toggle { v.shot = nothing() }
+    let under: Option<u64> = match what { .Move { x, y } | .Down { x, y } => if v.picker.is_active { v.under(x, y) } else { .None }, _ => .None }
     v.picker.hear(v.shot, what, under)
 }
 
-/// The id of the part on top at a point.
+/// The id of the part on top at a point, in the last frame that was drawn while picking.
 pub fn Veintap.under(v: Veintap, x: f32, y: f32) -> Option<u64> { .Some(v.shot.items[v.shot.pick(x, y)?].id) }
 
 /// The same for a key that goes down, by its name in a browser. `with_control` says that Ctrl or Cmd is held.
@@ -56,7 +59,7 @@ pub fn Veintap.take_copy(mut v: Veintap) -> Option<str> { v.picker.take_copy() }
 /// Call this once the app has drawn a whole frame, before it is shown. It reads the notes, takes them out of `c.semantics`, and draws the
 /// outline on top.
 pub fn Veintap.draw(mut v: Veintap, mut c: mayil.Canvas) {
-    v.shot = shot(c, v.picker.source)
+    if v.picker.is_active { v.shot = shot(c, v.picker.source) }
     let nodes = std.mem.replace<Vec<mayil.SemanticNode>>(mut c.semantics, [])
     for node in move nodes { if !node.role.starts_with(NOTE) { c.semantics.push(move node) } }
     if v.picker.mark(v.shot) is .Some(mark) { outline(mut c, mark) }
@@ -94,6 +97,7 @@ struct Open { site: u32, item: u64, from: u64 }
 pub fn shot(c: mayil.Canvas, source: veintap.native.Source) -> veintap.native.Shot {
     let out = veintap.native.Shot { window: veintap.native.Rect { x: 0.0, y: 0.0, w: c.width.to_f32(), h: c.height.to_f32() } }
     let open: Vec<Open> = []
+    let likes: Map<str, u64> = Map.new()
     for i in 0..c.semantics.len() {
         let role = c.semantics[i].role
         if !role.starts_with(NOTE) { continue }
@@ -102,18 +106,18 @@ pub fn shot(c: mayil.Canvas, source: veintap.native.Source) -> veintap.native.Sh
         let call = source.index.sites[site.to_u64()].call
         let parent: Option<u64> = if open.is_empty() { .None } else { .Some(open[open.len() - 1].item) }
         if role == BEGIN {
-            let item = add(mut out, parent, .Some(site), veintap.native.Rect.zero(), short(call), "")
+            let item = add(mut out, mut likes, parent, .Some(site), veintap.native.Rect.zero(), short(call), "")
             open.push(Open { site, item, from: i + 1 })
         } else if role == END {
             // A call that failed has no end. The one around it ends it.
             while open.find_index({ one => one.site == site }) is .Some(_) {
                 let last = open[open.len() - 1]
                 open.truncate(open.len() - 1)
-                if source.index.sites[last.site.to_u64()].call.starts_with("mayil.") { read_library(mut out, c, last, i) }
+                if source.index.sites[last.site.to_u64()].call.starts_with("mayil.") { read_library(mut out, mut likes, c, last, i) }
                 if last.site == site { break }
             }
         } else {
-            let item = add(mut out, parent, .Some(site), rect_of(c.semantics[i].bounds), short(call), c.semantics[i].state)
+            let item = add(mut out, mut likes, parent, .Some(site), rect_of(c.semantics[i].bounds), short(call), c.semantics[i].state)
             out.items[item].is_painted = true
             if role == EDGED { out.items[item].edge = .Some(std.num.max(c.semantics[i].depth.to_f32(), EDGE_MIN_PX)) }
         }
@@ -127,19 +131,21 @@ pub fn shot(c: mayil.Canvas, source: veintap.native.Source) -> veintap.native.Sh
 fn short(call: str) -> str { call[(call.rfind(".") ?? return call.clone()) + 1..call.len()].clone() }
 
 /// Adds an item. Its id is the same in each frame that has the call at the same place among its likes.
-fn add(mut out: veintap.native.Shot, parent: Option<u64>, site: Option<u32>, rect: veintap.native.Rect, tag: str, label: str) -> u64 {
+/// `likes` counts those.
+fn add(mut out: veintap.native.Shot, mut likes: Map<str, u64>, parent: Option<u64>, site: Option<u32>, rect: veintap.native.Rect, tag: str, label: str) -> u64 {
     let around = if parent is .Some(at) { out.items[at].id } else { 0 }
     let sites: Vec<u32> = if site is .Some(one) { [one] } else { [] }
-    let count: u64 = 0
-    for item in out.items { if item.parent == parent && item.sites == sites { count += 1 } }
-    let id = std.hash.fnv1a(std.bytes.of_str("$around/${if site is .Some(one) { "$one" } else { "part" }}/$count"))
+    let like = "$around/${if site is .Some(one) { "$one" } else { "part" }}"
+    let count = likes.get_cloned(like) ?? 0
+    let id = std.hash.fnv1a(std.bytes.of_str("$like/$count"))
+    let _ = likes.insert(move like, count + 1)
     out.items.push(veintap.native.Item { id, parent, rect, tag: tag.clone(), label: label.clone(), is_part: site.is_none(), sites })
     out.items.len() - 1
 }
 
 /// Reads what a call of the library noted itself. The first node of the lowest depth is the call's own. The others are parts, such as the
 /// buttons of a dialog.
-fn read_library(mut out: veintap.native.Shot, c: mayil.Canvas, call: Open, end: u64) {
+fn read_library(mut out: veintap.native.Shot, mut likes: Map<str, u64>, c: mayil.Canvas, call: Open, end: u64) {
     if call.from == end { return }
     let own = call.from
     for i in call.from..end { if c.semantics[i].depth < c.semantics[own].depth { own = i } }
@@ -154,7 +160,7 @@ fn read_library(mut out: veintap.native.Shot, c: mayil.Canvas, call: Open, end: 
         for (node, item) in parts {
             if c.semantics[node].depth < c.semantics[i].depth && holds(out.items[item].rect, rect) && (parent == call.item || is_larger(out.items[parent].rect, out.items[item].rect)) { parent = item }
         }
-        let item = add(mut out, .Some(parent), .None, rect, c.semantics[i].role, c.semantics[i].label)
+        let item = add(mut out, mut likes, .Some(parent), .None, rect, c.semantics[i].role, c.semantics[i].label)
         out.items[item].is_painted = true
         parts.push((i, item))
     }
@@ -179,11 +185,14 @@ fn enclose(mut out: veintap.native.Shot) {
 /// A button on a card is a call beside the card's, not in it. The smallest card that it lies on becomes its parent.
 fn lay_on_grounds(mut out: veintap.native.Shot) {
     let parents = [item.parent for item in out.items]
+    let grounds: Vec<u64> = []
+    for i in 0..out.items.len() { if veintap.native.has(GROUNDS, out.items[i].tag) { grounds.push(i) } }
     for i in 0..out.items.len() {
         if out.items[i].is_part || out.items[i].rect.w <= 0.0 { continue }
         let ground: Option<u64> = .None
-        for k in 0..i {
-            if parents[k] != parents[i] || !veintap.native.has(GROUNDS, out.items[k].tag) || !holds(out.items[k].rect, out.items[i].rect) || !is_larger(out.items[k].rect, out.items[i].rect) { continue }
+        for k in grounds {
+            if k >= i { break }
+            if parents[k] != parents[i] || !holds(out.items[k].rect, out.items[i].rect) || !is_larger(out.items[k].rect, out.items[i].rect) { continue }
             if ground is .Some(best) && !is_larger(out.items[best].rect, out.items[k].rect) { continue }
             ground = .Some(k)
         }

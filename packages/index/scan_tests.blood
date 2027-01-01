@@ -441,3 +441,16 @@ fn tree(s: App) -> Vec<vein_ui_engine.Node> {
         """)
     std.test.assert_eq("owner", index.sites[0].owner, "app.save")
 }
+
+test "half-typed source gives what can be read" {
+    let whole = "namespace shop.cart\nfn draw(n: u64, mut v: web.View<Msg>) {\n    v.div { v =>\n        ui.kit.panel(mut v, \"p\", [1, 2]) { mut v => v.text(\"a\\\"b\") }\n    }\n}"
+    for at in 0..whole.len() + 1 {
+        for more in ["", "(", "{", "}", "\"", "."] {
+            let text = "${whole[0..at]}$more"
+            let index = Index {}
+            scan("a.blood", text, mut index)
+            assert index.sites.len() <= 3
+            std.test.assert_eq("lines at $at", instrument("a.blood", text).split("\n").len(), text.split("\n").len())
+        }
+    }
+}

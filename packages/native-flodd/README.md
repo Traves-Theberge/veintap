@@ -31,7 +31,7 @@ Do this in a development copy, never in what you ship. The steps are for an app 
 blood run packages/native-flodd/marker -- PATH/TO/THE/COPY NAME src/
 ```
 
-Run it before `adapter` is a member of the workspace, because `adapter` doesn't build with an unchanged Flodd. For a later change of your app, start from a fresh copy.
+It stops at a half-typed file, such as one with a bracket that isn't closed, and says where. Run it before `adapter` is a member of the workspace, because `adapter` doesn't build with an unchanged Flodd. For a later change of your app, start from a fresh copy.
 
 | It changes | How |
 | --- | --- |
@@ -39,7 +39,7 @@ Run it before `adapter` is a member of the workspace, because `adapter` doesn't 
 | `examples/NAME/embed.blood` | `fl_event` and `fl_frame` go through the picker. An app without this file gets it |
 | `examples/NAME/embed_veintap.blood` | New: your files as you wrote them |
 | `examples/NAME/package.blood` | Two more dependencies. It needs `Dep { name: "flodd" }` as written here |
-| `packages/flodd` | Four lines more, and the file `veintap.blood`. If Flodd has changed there, `marker` says so and stops |
+| `packages/flodd` | Five lines more, and the file `veintap.blood`. If Flodd has changed there, `marker` says so and stops |
 
 **4. In a browser, add [`web/keys.js`](web/keys.js) to the page**, before `</body>`. Flodd's page passes keys on only while a text field has the focus.
 

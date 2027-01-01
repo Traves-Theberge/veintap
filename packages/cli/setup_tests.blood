@@ -143,3 +143,13 @@ test "picker options" {
     std.test.assert_eq("both", wrong(["instrument", "a", "-o", "b", "--no-picker", "--option", "toolbar=off"]), "--option has no use with --no-picker")
     std.test.assert_eq("index", wrong(["index", "a", "--no-picker"]), "unknown option: --no-picker")
 }
+
+test "a page's own veintap folder is not written over" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install()?
+        put("/shop/index.html", "<!doctype html><body></body>")?
+        put("/shop/veintap/page.js", "mine")?
+        assert refused(["dev", "/shop"], "the app has its own veintap/page.js")?
+        assert std.sys.Fs.read_text("/shop-dev/veintap/page.js")? == "mine"
+    }
+}

@@ -31,6 +31,12 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 - On web pages, a drag around a group, such as a row of buttons or the squares of a board, copies each of them and not the container around them. A card with a title and a text stays one element. A small drag inside an element takes that element instead of nothing.
 - What a drag will take is outlined before you let go.
 
+### Fixed
+
+- `veintap dev` never writes outside its copy, also when a page loads `host.js` from another folder or an old copy has a link in it. It no longer replaces files of your app that are named like the picker's.
+- In libraries with their own engine, the app gets its next click whole after you pressed to pick and let go outside the window.
+- Source that ends right after the word `namespace` no longer stops the adapters for these libraries.
+
 ## [0.4.0] - 2026-12-31
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.4.0)

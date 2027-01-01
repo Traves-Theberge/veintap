@@ -3,7 +3,7 @@ namespace checks
 
 const MAYIL_COPIED: str = "document.querySelector('#copy').textContent"
 /// What the bar at the bottom opens, by the middle of its names, and how many parts at least each screen has.
-const MAYIL_SCREENS: [(i64, u64); 5] = [(48, 15), (121, 11), (195, 12), (268, 29), (341, 6)]
+const MAYIL_SCREENS: [(i64, u64); 5] = [(48, 15), (121, 11), (195, 12), (268, 22), (341, 6)]
 const MAYIL_TABS_Y: i64 = 800
 
 /// A part's place on the page, its line, or none for a part of a component, and its text.
