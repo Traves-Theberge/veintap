@@ -123,6 +123,8 @@ fn veinjs_site(root: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sy
 
     for part in ["vein", "cli"] { std.sys.Fs.make_dir_all(std.path.join(vein, part))?; let _ = sync(std.path.join(source, part), std.path.join(vein, part), [])? }
     let settings = std.sys.Fs.read_text(std.path.join(from, "workspace.blood"))?
+    // From 0.15, VeinJs lists `tls` itself, and Blood then refuses a grant for it.
+    if std.sys.Fs.read_text(std.path.join(source, "vein/package.blood"))?.contains("name: \"tls\"") { settings = replaced(settings, " *Grant [^\n]*\"tls\"\\].*\n", "")? }
     write(std.path.join(vein, "workspace.blood"), replaced(settings, "members: .*", "members: [\"vein\", \"cli\"]")?)?
     downloaded(work, vein)?
     in_box(work, vein, ["blood", "build", "vein.cli.main", "-o", "../tools/vein", "--dev"])?

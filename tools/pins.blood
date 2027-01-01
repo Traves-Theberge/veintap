@@ -2,6 +2,9 @@ namespace tools
 
 const PORA: str = "https://github.com/Porabuild/PoraUI\", rev: \""
 const PORA_OLD: str = "https://github.com/Traves-Theberge/PoraUI\", rev: \"df1297535fd05c4af4bb57a6b9ee688d0b00427e\""
+const VEINJS: str = "https://github.com/tsiresymila1/vein.git\", rev: \""
+/// 0.14.2, the last VeinJs that builds on Blood 0.0.25.
+const VEINJS_OLD: str = "https://github.com/tsiresymila1/vein.git\", rev: \"d9f42f86831452349bf740ab92b81e0435c6be13\""
 
 /// The Blood that a workspace is pinned to.
 pub fn pinned(workspace: str) -> str fails { Failed } {
@@ -51,9 +54,9 @@ pub fn pin(root: str, version: str) -> u64 needs { std.sys.Fs } fails { Failed, 
 }
 
 /// What has to change in the repository for another version of Blood.
-pub struct Pins { own: str, version: str, is_before_27: bool }
+pub struct Pins { own: str, version: str, is_before_26: bool, is_before_27: bool }
 
-pub fn Pins.new(own: str, version: str) -> Pins fails { Failed } { Pins { own: own.clone(), version: version.clone(), is_before_27: is_before(version, "0.0.27")? } }
+pub fn Pins.new(own: str, version: str) -> Pins fails { Failed } { Pins { own: own.clone(), version: version.clone(), is_before_26: is_before(version, "0.0.26")?, is_before_27: is_before(version, "0.0.27")? } }
 
 /// Not these tools: they build on every version as they are, and this file has the text that it replaces.
 fn Pins.may_change(p: Pins, name: str) -> bool { p.own != p.version && !name.starts_with("tools/") && (name.ends_with(".blood") || name.ends_with(".sh")) }
@@ -65,17 +68,21 @@ fn Pins.apply(p: Pins, name: str, text: str) -> str {
     if name.ends_with(".blood") { out = out.replace("Grant { source: .Blood, ", "Grant { ") }
     // PoraUI's newest code needs a newer Blood. Before 0.0.27, it is tested at the commit of our update for 0.0.26.
     for app in ["packages/compat/hero", "examples/hero", "tests/ui/hero"] { if name == "$app/package.blood" { out = older_pora(out) } }
+    if p.is_before_26 && name == "packages/compat/veinjs/app/web/package.blood" { out = at_commit(out, VEINJS, VEINJS_OLD) }
     out
 }
 
-fn older_pora(text: str) -> str {
+fn older_pora(text: str) -> str { at_commit(text, PORA, PORA_OLD) }
+
+/// `text` with `to` for every `from` and the commit after it, up to its quote.
+fn at_commit(text: str, from: str, to: str) -> str {
     let out = ""
     let at: u64 = 0
     loop {
-        let found = text.find_from(PORA, at) catch { NotFound { .. } => break }
-        let end = text.find_from("\"", found + PORA.len()) catch { NotFound { .. } => break }
+        let found = text.find_from(from, at) catch { NotFound { .. } => break }
+        let end = text.find_from("\"", found + from.len()) catch { NotFound { .. } => break }
         out.push(text[at..found])
-        out.push(PORA_OLD)
+        out.push(to)
         at = end + 1
     }
     out.push(text[at..text.len()])

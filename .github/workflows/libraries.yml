@@ -201,9 +201,7 @@ jobs:
         blood: ${{ fromJSON(inputs.blood || '["0.0.25", "0.0.26", "0.0.27", "0.0.28", "0.0.29"]') }}
         page: [web, guide, ui, blood_clot, oxy_webview, veinjs, zrowui, mayil, serum]
         exclude:
-          # VeinJs itself doesn't build there: `http` asks for `tls.Tls`.
-          - { blood: 0.0.27, page: veinjs }
-          - { blood: 0.0.28, page: veinjs }
+          # VeinJs itself doesn't build there: `http.DetachedConn.into_fd` gives a `Result`.
           - { blood: 0.0.29, page: veinjs }
           # ZrowUI is written for 0.0.28.
           - { blood: 0.0.25, page: zrowui }

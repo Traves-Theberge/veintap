@@ -3,7 +3,7 @@ Package {
     entry: "web.main"
     ffi: Ffi { symbols: ["vein_client"] }
     deps: [
-        Dep { name: "vein", source: .Git { url: "https://github.com/tsiresymila1/vein.git", rev: "f0f979ef0a7634d3208b01c1e55025fd3ea1feea", path: "vein" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
+        Dep { name: "vein", source: .Git { url: "https://github.com/tsiresymila1/vein.git", rev: "8b389ca37d81a74d936197b48070933b616e5c97", path: "vein" }, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio] }
         Dep { name: "html", source: .Blood }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
