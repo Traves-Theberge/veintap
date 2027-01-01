@@ -2,7 +2,7 @@
 /// the picker's copy event, or a clock.
 Package {
     name: "veintap.site_program"
-    version: "0.6.0"
+    version: "0.7.0"
     entry: "veintap.site_program.root"
     caps: []
     deps: [Dep { name: "veintap.page", allow_ffi: true, caps: [] }]

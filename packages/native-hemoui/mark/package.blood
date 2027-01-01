@@ -1,7 +1,7 @@
 /// Numbers the calls that draw in a HemoUI app, and keeps for each node the number of the call that drew it.
 Package {
     name: "veintap.hemoui.mark"
-    version: "0.6.0"
+    version: "0.7.0"
     caps: []
     deps: [
         Dep { name: "hemoui_core", caps: [] }

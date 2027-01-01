@@ -1,7 +1,7 @@
 /// The sample as a page in the browser.
 Package {
     name: "veintap.mayil.web"
-    version: "0.6.0"
+    version: "0.7.0"
     entry: "veintap.mayil.web.root"
     caps: []
     deps: [

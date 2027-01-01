@@ -1,7 +1,7 @@
 /// Tests of the adapter with the sample, in Flodd's own host without a window.
 Package {
     name: "veintap.flodd.test"
-    version: "0.6.0"
+    version: "0.7.0"
     caps: [.Fs]
     deps: [
         Dep { name: "flodd" }
