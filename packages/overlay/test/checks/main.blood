@@ -221,8 +221,9 @@ fn app_fails(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fail
 }
 
 fn is_published(mut page: veintap.chrome.Page) needs { veintap.chrome.Driven } fails { veintap.chrome.Failed } {
-    same("the address", page.text("location.hostname")?, "shop.test")?
-    same("what the picker loaded", page.text("String(performance.getEntriesByType('resource').filter(({ name }) => name.endsWith('overlay.wasm')).length)")?, "0")?
+    let host = page.text("location.hostname")?
+    if host != "shop.test" { fail veintap.chrome.Failed { message: "the address is $host" } }
+    same("parts of the picker", number(page.text("String(performance.getEntriesByType('resource').filter(({ name }) => name.endsWith('overlay.wasm')).length)")?)?, 0)?
     let before = ticks(mut page)?
     // Picking would take the click, and hold the app still.
     pick(mut page)?

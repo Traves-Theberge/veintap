@@ -1,9 +1,9 @@
 namespace veintap.site_tests
 
 test "the canvas section stays out until there is a canvas demo" {
-    let without = veintap.site.demo_page(veintap.site.Links { picker: "/p.js" }).render()
+    let without = veintap.site.demo_page(veintap.site.Links { origin: "https://veintap.test", picker: "/p.js" }).render()
     assert !without.contains("canvas-demo")
-    assert without.contains("src=\"/p.js\"")
+    assert without.contains("src=\"/p.js?hosts=veintap.test\"")
     let with = veintap.site.demo_page(veintap.site.Links { canvas: "/canvas/demo.js" }).render()
     assert with.contains("id=\"canvas-demo\"")
     assert with.contains("src=\"/canvas/demo.js\"")
@@ -31,7 +31,7 @@ test "the staged demo's edit is to a line that the page has" {
 }
 
 test "only the demo page loads the picker" {
-    let links = veintap.site.Links { picker: "/p.js" }
+    let links = veintap.site.Links { origin: "https://veintap.test", picker: "/p.js" }
     assert !veintap.site.home_page(links).render().contains("/p.js")
 }
 
