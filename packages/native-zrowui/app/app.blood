@@ -11,6 +11,8 @@ const LINES: u64 = 50
 pub enum Msg { Press, Check, Tab(u32), Named, Dialog(bool), Overlay(bool), Menu(bool), Sheet(bool), Drawer(bool), Row(u64) }
 
 pub struct State {
+    /// How wide the window is. What slides in from its edge needs it.
+    pub width: f32 = WIDTH
     pub presses: u32 = 0
     is_checked: bool = false
     tab: u32 = 0
@@ -150,8 +152,8 @@ fn table(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
     let rows: Vec<zrowui_ui.View<Msg>> = []
     for i in 0..units.len() {
         rows.push(zrowui_ui.row<Msg>(line().padding(6.0), [
-            zrowui_ui.text<Msg>(units[i].group, small(th).width(160.0)),
-            zrowui_ui.text<Msg>(units[i].city, small(th).width(120.0)),
+            zrowui_ui.text<Msg>(units[i].group, small(th).width(130.0)),
+            zrowui_ui.text<Msg>(units[i].city, small(th).width(100.0)),
             zrowui_ui.text<Msg>(units[i].bags, small(th).width(60.0)),
         ]).with_key("unit$i"))
     }
@@ -267,7 +269,7 @@ fn menu(th: zrowui_ui.Theme) -> zrowui_ui.View<Msg> {
 /// The whole page.
 pub fn page(mut s: State) -> zrowui_ui.View<Msg> {
     let th = zrowui_ui.Theme.dark()
-    let screen = zrowui_host.Screen.of_size(WIDTH, 640.0)
+    let screen = zrowui_host.Screen.of_size(s.width, 640.0)
     let parts: Vec<zrowui_ui.View<Msg>> = [
         zrowui_ui.scroll_area<Msg>(style().flex_grow(1.0).flex_basis(0.0).min_height(0.0).padding(20.0).gap(24.0), [
             buttons(s, th), words(th), cards(th), form(s, th), table(th), lists(mut s, th), scrolls(th), pages(th), drawings(th), openers(th),

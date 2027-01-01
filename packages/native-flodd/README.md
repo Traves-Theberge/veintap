@@ -49,14 +49,14 @@ A host of your own starts and stops the picker with `fl_event(app, 0x5645, 0, 0,
 
 With Flodd `6d99608` and Blood 0.0.26, 0.0.27, 0.0.28 and 0.0.29 on Linux, in Flodd's own host without a window. Flodd is written for 0.0.28, and doesn't build with 0.0.25.
 
-- [The sample](app) has all 127 blocks of `flodd.Ui` and all 28 components of `flodd.Kit`. Everything that shows on its nine pages, in its dialogs, sheets, drawer, menu and message, and on the page behind can be picked, and leads to its line.
+- [The sample](app) has all 127 blocks of `flodd.Ui` and all 28 components of `flodd.Kit`. Everything that shows on its ten pages, in its dialogs, sheets, drawer, menu and message, and on the page behind can be picked, and leads to its line.
 - A click copies and the app doesn't hear it. The arrow keys, Enter and Esc. A password isn't copied.
 - The outline is around its part after scrolling, over the page, and where the part is turned.
 - The functions that every host calls, `fl_event`, `fl_frame` and `fl_copied`.
 
 We also pointed at everything on the 21 pages of Flodd's own showcase, once, with Blood 0.0.28. Of what isn't covered by another part, all 1104 parts led to their calls. That isn't one of our tests.
 
-The sample was also built with Blood 0.0.28 and tried in Chrome. On each of its nine pages we picked a part with a click, and on the first one also with the keys.
+The sample was also built with Blood 0.0.28 and tried in Chrome. On each of its first nine pages we picked a part with a click, and on the first one also with the keys.
 
 ## Missing
 

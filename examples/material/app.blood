@@ -27,14 +27,14 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
 
 fn buttons(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", PAIRS) { mut v =>
             material.filled_button(mut v, "default", "Default", .Click)
             material.tonal_button(mut v, "secondary", "Secondary", .Click)
             material.outlined_button(mut v, "outline", "Outline", .Click)
             material.text_button(mut v, "ghost", "Ghost", .Click)
             material.elevated_button(mut v, "raised", "Raised", .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", PAIRS) { mut v =>
             material.filled_icon_button(mut v, "settings", .Tune, "Settings", .Click)
             material.button(mut v, "new", "New project", material.ButtonStyle { icon: .Some(.Add) }, .Click)
             material.button(mut v, "off", "Disabled", material.ButtonStyle { disabled: true }, .Click)
@@ -97,7 +97,7 @@ fn tabs(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
 
 fn openers(m: Model, look: Look, mut v: ui.View<Msg>) needs { material.Theme } {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             material.outlined_button(mut v, "dialog", "Open dialog", .Open { layer: .Dialog })
             material.outlined_button(mut v, "menu", "Open menu", .Open { layer: .Menu })
             material.tooltip.plain_tooltip_box(mut v, "hint", m.layer == .Tip, "Opens in a new window", material.tooltip.TooltipConfig {}, { mut v => material.outlined_button(mut v, "tip", "Show tip", .Open { layer: .Tip }) })

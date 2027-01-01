@@ -108,7 +108,7 @@ test "every component can be picked, on each page and over it" {
             picked += check(s, veintap_sample.PAGES[i])
             calls(s, mut seen)
         }
-        for over in [veintap_sample.Over.Dialog, .Sheet, .Drawer, .Menu, .Message, .Day, .Time, .HalfTime, .KitDialog, .KitSheet] {
+        for (_, over) in veintap_sample.OPENERS {
             let s = open(4, TALL)?
             send(mut s, .Over(over))
             picked += check(s, "over the page")
@@ -153,6 +153,18 @@ test "a click copies the line that made a part, and the app doesn't hear it" {
         click_on(mut s, "Save")
         release(mut s, "Save")
         assert s.host.app.state.taps == 1
+    }
+}
+
+test "each thing that lies over a page has a button that opens it" {
+    provide { std.sys.Host } {
+        let last = veintap_sample.PAGES.len() - 1
+        for (label, over) in veintap_sample.OPENERS {
+            let s = open(last, LOW)?
+            click_on(mut s, label)
+            release(mut s, label)
+            assert s.host.app.state.over == over
+        }
     }
 }
 

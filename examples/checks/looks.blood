@@ -36,7 +36,7 @@ struct Look {
 /// The samples whose sections are about people.
 fn people() -> Look {
     Look {
-        count: "^Pressed \\d+ times$$", checked: "I agree to the terms", tab: "Overview", field: "Name", in_component: "Night Drive", innermost: "Text in the innermost card"
+        count: "^Pressed \\d+ times$$", checked: "I agree to the terms", tab: "Overview", field: "Name", in_component: "Night Drive"
         cell: "INV-002", number: "$$150.00", cell_row: "row 2|INV-002\" *in|key=\"INV-002\"", item: "Mary Seacole", item_row: "(row|item) 3|person 3|key=\"3\"", answer: "Cancel", menu: "Actions"
     }
 }

@@ -25,14 +25,14 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
 
 fn buttons(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Buttons", look) { mut v =>
-        line(mut v, "looks") { mut v =>
+        lines(mut v, "looks", THREES) { mut v =>
             bloodyui.button(mut v, t, "default", "Default", bloodyui.ButtonOptions {}, .Click)
             bloodyui.button(mut v, t, "secondary", "Secondary", bloodyui.ButtonOptions { variant: .Secondary }, .Click)
             bloodyui.button(mut v, t, "outline", "Outline", bloodyui.ButtonOptions { variant: .Outline }, .Click)
             bloodyui.button(mut v, t, "ghost", "Ghost", bloodyui.ButtonOptions { variant: .Ghost }, .Click)
             bloodyui.button(mut v, t, "danger", "Danger", bloodyui.ButtonOptions { variant: .Destructive }, .Click)
         }
-        line(mut v, "more") { mut v =>
+        lines(mut v, "more", THREES) { mut v =>
             bloodyui.icon_button(mut v, t, "settings", "Settings", .Settings, bloodyui.ButtonOptions { variant: .Outline }, .Click)
             bloodyui.button(mut v, t, "new", "New project", bloodyui.ButtonOptions { icon: .Some(.Plus) }, .Click)
             bloodyui.button(mut v, t, "off", "Disabled", bloodyui.ButtonOptions { is_disabled: true }, .Click)
@@ -110,23 +110,20 @@ fn tabs(m: Model, t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
     }
 }
 
-fn cell_text(invoice: Invoice, column: u64) -> str {
-    match column { 0 => invoice.number.clone(), 1 => invoice.customer.clone(), 2 => invoice.status.clone(), _ => invoice.amount.clone() }
-}
-
 /// The table asks the app for each cell. This one can't be sorted, so it needs no state of its own.
 fn table(t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
     let list = invoices()
-    let columns = [bloodyui.TableColumn { title: title.clone(), can_sort: false, can_hide: false } for title in ["Invoice", "Customer", "Status", "Amount"]]
-    let state = bloodyui.TableState.new(move columns, bloodyui.TableOptions {}, list.len(), { row, column => .Text(cell_text(list[row], column)) })
+    let parts = shown(v)
+    let columns = [bloodyui.TableColumn { title: TITLES[part].clone(), can_sort: false, can_hide: false } for part in parts]
+    let state = bloodyui.TableState.new(move columns, bloodyui.TableOptions {}, list.len(), { row, column => .Text(cell_text(list[row], parts[column])) })
     section(mut v, "Table", look) { mut v =>
-        bloodyui.data_table(mut v, t, "invoices", state, { mut v, row, column => v.text("cell", cell_text(list[row], column), plain(mut v, look)) }, { mut _v, _row => () }, { move _event => .Click })
+        bloodyui.data_table(mut v, t, "invoices", state, { mut v, row, column => v.text("cell", cell_text(list[row], parts[column]), plain(mut v, look)) }, { mut _v, _row => () }, { move _event => .Click })
     }
 }
 
 fn openers(t: bloodyui.Theme, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Overlays", look) { mut v =>
-        line(mut v, "openers") { mut v =>
+        lines(mut v, "openers", PAIRS) { mut v =>
             bloodyui.button(mut v, t, "dialog", "Open dialog", bloodyui.ButtonOptions { variant: .Outline }, .Open { layer: .Dialog })
             bloodyui.button(mut v, t, "menu", "Open menu", bloodyui.ButtonOptions { variant: .Outline }, .Open { layer: .Menu })
             bloodyui.tooltip(mut v, t, "hint", "Opens in a new window", 32.0) { mut v =>

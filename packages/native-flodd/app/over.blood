@@ -21,6 +21,18 @@ fn over(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
     look.sheet(mut ui, s.over is .KitSheet, .Over(.Nothing)) { mut ui => ui.text("A sheet with a look", th.body()) }
 }
 
+/// A button for each of them.
+const OPENERS: [(str, Over); 10] = [
+    ("Open dialog", .Dialog), ("Open sheet", .Sheet), ("Open drawer", .Drawer), ("Open menu", .Menu), ("Show message", .Message)
+    ("Pick a day", .Day), ("Pick a time", .Time), ("Pick a 12-hour time", .HalfTime), ("Open kit dialog", .KitDialog), ("Open kit sheet", .KitSheet)
+]
+
+fn openers(th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
+    ui.wrap(flodd.Style { w: .Fill, gap: 8.0 }) { mut ui =>
+        for i in 0..OPENERS.len() { ui.key(i); ui.tonal_button(OPENERS[i].0, th, .Over(OPENERS[i].1)) }
+    }
+}
+
 fn kit(s: State, mut ui: flodd.Ui<Msg>) {
     let look = flodd.Kit.material(false)
     look.app_bar(mut ui, "Kit bar", .Some(.Nothing)) { mut ui => ui.text("Edit", look.th.body()) }

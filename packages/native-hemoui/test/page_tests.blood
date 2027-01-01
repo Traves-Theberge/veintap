@@ -7,6 +7,7 @@ struct Shown {
     look: veintap.hemoui.sample.Look
     app: veintap.hemoui.sample.State
     veintap: veintap.hemoui.Veintap
+    size: hemoui_core.Size = hemoui_core.Size { w: veintap.hemoui.sample.WIDTH, h: veintap.hemoui.sample.HEIGHT }
 }
 
 fn files_of(files: [(str, str)]) -> Vec<veintap.hemoui.mark.File> { [veintap.hemoui.mark.File { name: name.clone(), text: text.clone() } for (name, text) in files] }
@@ -22,8 +23,8 @@ fn opened() -> Shown needs { hemoui_core.TextEngine } fails { hemoui_core.UiErro
 fn Shown.draw(mut s: Shown, window: hemoui_core.WindowId) needs { hemoui_core.TextEngine } fails { hemoui_core.UiError } {
     // Twice, because the first one hears a click and the second one shows what it did.
     for _ in 0..2 {
-        let _ = s.rt.begin_frame(window, hemoui_core.Size { w: veintap.hemoui.sample.WIDTH, h: veintap.hemoui.sample.HEIGHT })
-        veintap.hemoui.sample.draw(mut s.rt, s.look, mut s.app)?
+        let _ = s.rt.begin_frame(window, s.size)
+        veintap.hemoui.sample.draw(mut s.rt, s.look, mut s.app, s.size)?
         s.rt.end_frame()?
         s.veintap.over(mut s.rt)
     }
@@ -178,7 +179,7 @@ test "every component can be picked, on the page and over it" {
         let absent = ""
         for name in COMPONENTS { if !calls.contains(name) { absent.push(" $name") } }
         std.test.assert_eq("not on the screen:$absent", absent, "")
-        std.test.assert_eq("parts", "$total", "Count { shown: 185, pointed: 99, by_arrow: 29, behind: 57 }")
+        std.test.assert_eq("parts", "$total", "Count { shown: 197, pointed: 99, by_arrow: 37, behind: 61 }")
     }
 }
 
@@ -217,12 +218,25 @@ test "two calls with one key lead to the one that drew last" {
     }
 }
 
+test "on a phone every part of the page is in the window" {
+    provide { hemoui_core.TextEngine.Fixed } {
+        let s = opened()?
+        s.size = hemoui_core.Size { w: 390.0, h: 800.0 }
+        s.draw(WINDOW)?
+        let shot = s.shot()
+        for label in ["Blood bank", "Open or close", "Book a visit", "Ask a nurse", "Your name", "Not today", "Pictures", "Ada", "In a stack"] {
+            let rect = shot.items[s.find(label)].rect
+            std.test.assert_eq("$label: ${rect.x} to ${rect.x + rect.w}, ${rect.y} to ${rect.y + rect.h}", rect.x >= 0.0 && rect.x + rect.w <= 390.0 && rect.y + rect.h <= 800.0, true)
+        }
+    }
+}
+
 test "the arrow keys go from a part of a function to the call of the function" {
     provide { hemoui_core.TextEngine.Fixed } {
         let s = opened()?
         for (label, steps, words) in [
-            ("Urgent", 1u32, "key, look.pill"), ("Urgent", 2, "\"Urgent\""), ("New", 2, "\"New\""), ("Urgent", 3, "padded(720.0"), ("Urgent", 4, "header(mut p, look, mut s)?")
-            ("Ask a nurse", 2, "\"Ask a nurse\""), ("Book a visit", 2, "\"Book a visit\""), ("Your name", 1, "key, look.card, spec"), ("Your name", 2, "\"Give blood\""), ("Your name", 3, "actions(mut c, look, mut s)?")
+            ("Urgent", 1u32, "key, look.pill"), ("Urgent", 2, "\"Urgent\""), ("New", 2, "\"New\""), ("Urgent", 3, "padded(room"), ("Urgent", 4, "header(mut p, look, mut s, room)?")
+            ("Ask a nurse", 2, "\"Ask a nurse\""), ("Book a visit", 2, "\"Book a visit\""), ("Your name", 1, "key, look.card, spec"), ("Your name", 2, "\"Give blood\""), ("Your name", 3, "actions(mut rt, look, mut s, width)?")
         ] {
             s.start()?
             let (x, y) = s.middle(label)
@@ -329,7 +343,7 @@ test "in the browser, events come in as bytes, and what Veintap keeps doesn't re
                 assert veintap.hemoui.browser.push(mut v, mut session, bytes.view_of())? == if round == 0 { 0 } else { events.len() }
                 let _ = session.step() { mut s =>
                     let _ = s.runtime.begin_frame(s.window, s.viewport)
-                    veintap.hemoui.sample.draw(mut s.runtime, look, mut app)?
+                    veintap.hemoui.sample.draw(mut s.runtime, look, mut app, s.viewport)?
                     s.runtime.end_frame()?
                     v.over(mut s.runtime)
                     true

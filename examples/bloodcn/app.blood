@@ -4,6 +4,8 @@ namespace example
 enum Msg {
     Tick, Press, Play, Skip { by: u64 }, Name { text: str }, City, PickCity { ix: u64 }, Agree, Alerts, Volume { to: f32 }, Tab { ix: u64 }
     OpenDialog, CloseDialog, Confirm, Menu, Act { ix: u64 }, Notify, Seen { id: u64 }, Add, Up { ix: u64 }, Remove { id: u64 }
+    /// What `instead` holds.
+    Written { text: str }
     Month { by: i64 }, Day { date: shadcn.Date }, Slide { ix: u64 }, Fold, Palette, Query { text: str }, Move { by: i64 }, Command { ix: u64 }
 }
 
@@ -16,6 +18,7 @@ struct Model {
     song: u64 = 0
     name: str = ""
     notes: Option<shadcn.TextareaState> = shadcn.TextareaState.new("notes", "")
+    written: str = ""
     city: Option<u64> = .None
     is_city_open: bool = false
     agrees: bool = false
@@ -62,15 +65,36 @@ fn line(key: str, mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
     v.row(key, ui.Box { h: .Hug, gap: 8.0, align: .Center }) { mut v => body(mut v) }
 }
 
+/// Whether the window is a phone's. `ui` wraps no row and scrolls no page sideways, so there's less on a line there.
+fn is_narrow(v: ui.View<Msg>) -> bool { v.vp().w < 480.0 }
+
+/// The room beside the page.
+fn side(v: ui.View<Msg>) -> f32 { if is_narrow(v) { 16.0 } else { 24.0 } }
+
+/// `width`, or all that the page has.
+fn at_most(v: ui.View<Msg>, width: f32) -> f32 {
+    let room = v.vp().w - 2.0 * side(v)
+    if width < room { width } else { room }
+}
+
+const PAIRS: [ui.GridTrack; 2] = [.Auto, .Auto]
+const THREES: [ui.GridTrack; 3] = [.Auto, .Auto, .Auto]
+const HALVES: [ui.GridTrack; 2] = [.Fr { n: 1.0 }, .Fr { n: 1.0 }]
+
+/// A line that is more than one on a phone, in these columns.
+fn lines(key: str, columns: [ui.GridTrack], mut v: ui.View<Msg>, body: |mut ui.View<Msg>| -> ()) {
+    if is_narrow(v) { v.grid(key, ui.Box { h: .Hug, gap: 10.0 }, columns) { mut v => body(mut v) } } else { line(key, mut v) { mut v => body(mut v) } }
+}
+
 fn buttons(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
-    line("looks", mut v) { mut v =>
+    lines("looks", THREES, mut v) { mut v =>
         shadcn.button(mut v, "default", "Default", shadcn.ButtonProps {}, t, .Press)
         shadcn.button(mut v, "secondary", "Secondary", shadcn.ButtonProps { variant: .Secondary }, t, .Press)
         shadcn.button(mut v, "outline", "Outline", shadcn.ButtonProps { variant: .Outline }, t, .Press)
         shadcn.button(mut v, "ghost", "Ghost", shadcn.ButtonProps { variant: .Ghost }, t, .Press)
         shadcn.button(mut v, "danger", "Danger", shadcn.ButtonProps { variant: .Destructive }, t, .Press)
     }
-    line("others", mut v) { mut v =>
+    lines("others", THREES, mut v) { mut v =>
         shadcn.button(mut v, "search", "Search", shadcn.ButtonProps { variant: .Outline, size: .Icon, icon: "magnifyingglass" }, t, .Press)
         shadcn.button(mut v, "send", "Send", shadcn.ButtonProps { icon_end: "arrow.right" }, t, .Press)
         shadcn.button(mut v, "off", "Disabled", shadcn.ButtonProps { disabled: true }, t, .Press)
@@ -101,7 +125,7 @@ fn counter(key: str, label: str, value: str, change: str, is_good: bool, t: shad
 }
 
 fn live_data(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
-    v.row("counters", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+    lines("counters", HALVES, mut v) { mut v =>
         counter("visitors", "Visitors", "${1204 + m.ticks / 2}", "+12 %", true, t, mut v)
         counter("orders", "Orders", "${86 + m.ticks / 20}", "+3 %", true, t, mut v)
         counter("errors", "Errors", "${m.ticks / 8 % 5}", "-1 %", false, t, mut v)
@@ -121,7 +145,7 @@ fn moving(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
     let ball = v.style(ui.Style { bg: .Some(t.primary), radius: 12.0, animate: true })
     let pulse = v.style(ui.Style { bg: .Some(t.primary), radius: 12.0, animate: true, opacity: if is_second { 0.3 } else { 1.0 } })
     let dot = ui.Sizing.fixed(24.0)
-    v.row("parts", ui.Box { h: .Hug, gap: 12.0 }) { mut v =>
+    lines("parts", HALVES, mut v) { mut v =>
         motion_part("spin", "Spins", t, mut v) { mut v => shadcn.spinner_sized(mut v, "spinner", 24.0, t.primary) }
         motion_part("pulse", "Pulses", t, mut v) { mut v => v.rect("dot", ui.Box { w: dot, h: dot, style: pulse }) }
         motion_part("bounce", "Bounces", t, mut v) { mut v =>
@@ -132,7 +156,8 @@ fn moving(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
         }
     }
     let at = m.ticks % NEWS.len()
-    shadcn.inline_code(mut v, "ticker", "${NEWS[at..NEWS.len()]}${NEWS[0..at]}"[0..48], t)
+    let shown: u64 = if is_narrow(v) { 36 } else { 48 }
+    shadcn.inline_code(mut v, "ticker", "${NEWS[at..NEWS.len()]}${NEWS[0..at]}"[0..shown], t)
 }
 
 fn media(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
@@ -183,6 +208,11 @@ fn form(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
     shadcn.slider(mut v, "volume", "Volume", m.volume, shadcn.SliderProps {}, t) { to => .Volume { to } }
 }
 
+/// Notes for a version of Blood that refuses `shadcn.textarea`. tools/samples.blood puts it in that one's place.
+fn instead(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
+    shadcn.input(mut v, "area", "Notes", m.written, shadcn.InputProps { placeholder: "Tell us what you think", h: 72.0 }, t) { move text => .Written { text } }
+}
+
 fn tabs(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
     shadcn.tabs(mut v, "tabs", ["Overview", "Activity", "Settings"], m.tab, .Default, t, { ix => .Tab { ix } }) { mut v, ix =>
         shadcn.p(mut v, "panel", ["What happened this week.", "Ada signed in two minutes ago.", "Change who can see this page."][ix], t)
@@ -196,10 +226,13 @@ fn invoices(t: shadcn.Theme, mut v: ui.View<Msg>) {
         Invoice { number: "INV-003", customer: "Mary Seacole", status: "Unpaid", amount: "$$350.00" }
         Invoice { number: "INV-004", customer: "Karl Landsteiner", status: "Paid", amount: "$$450.00" }
     ]
-    let columns = [ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 2.0 }, ui.GridTrack.Fr { n: 1.0 }, ui.GridTrack.Fr { n: 1.0 }]
-    shadcn.table(mut v, "invoices", ["Invoice", "Customer", "Status", "Amount"], columns, rows.len(), .None, false, "Your four newest invoices.", t) { mut v, row, column =>
+    // A phone has no room for the status.
+    let parts: Vec<u64> = if is_narrow(v) { [0, 1, 3] } else { [0, 1, 2, 3] }
+    let titles = ["Invoice", "Customer", "Status", "Amount"]
+    let columns = [ui.GridTrack.Fr { n: if part == 1 { 2.0 } else { 1.0 } } for part in parts]
+    shadcn.table(mut v, "invoices", [titles[part].clone() for part in parts], columns, rows.len(), .None, false, "Your four newest invoices.", t) { mut v, row, column =>
         let invoice = rows[row]
-        match column {
+        match parts[column] {
             0 => shadcn.table_text(mut v, "number", invoice.number, false, true, t)
             1 => shadcn.table_text(mut v, "customer", invoice.customer, false, false, t)
             2 => shadcn.badge(mut v, "status", invoice.status, if invoice.status == "Unpaid" { .Destructive } else { .Secondary }, t)
@@ -209,7 +242,7 @@ fn invoices(t: shadcn.Theme, mut v: ui.View<Msg>) {
 }
 
 fn overlays(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
-    line("openers", mut v) { mut v =>
+    lines("openers", PAIRS, mut v) { mut v =>
         shadcn.button(mut v, "dialog", "Open dialog", shadcn.ButtonProps { variant: .Outline }, t, .OpenDialog)
         shadcn.dropdown_menu(mut v, "menu", m.is_menu_open, shadcn.Float { align: .Start, width: 200.0 }, .Menu, t, { mut v =>
             shadcn.button(mut v, "actions", "Actions", shadcn.ButtonProps { variant: .Outline, icon_end: "chevron.down" }, t, .Menu)
@@ -244,7 +277,7 @@ fn nesting(t: shadcn.Theme, mut v: ui.View<Msg>) {
         shadcn.card_header(mut v, "head", "Outer card", "It holds another card.", t)
         shadcn.card_content(mut v, "body") { mut v =>
             shadcn.card(mut v, "inner", t) { mut v =>
-                shadcn.card_content(mut v, "inside") { mut v => shadcn.p(mut v, "innermost", "Text in the innermost card", t) }
+                shadcn.card_content(mut v, "inside") { mut v => shadcn.p(mut v, "innermost", "The innermost text", t) }
             }
         }
     }
@@ -257,7 +290,7 @@ fn nesting(t: shadcn.Theme, mut v: ui.View<Msg>) {
 
 fn words(t: shadcn.Theme, mut v: ui.View<Msg>) {
     shadcn.h2(mut v, "title", "Blood, in short", t)
-    shadcn.p(mut v, "paragraph", "Blood carries oxygen from the lungs to the rest of the body and brings carbon dioxide back.", t)
+    shadcn.p(mut v, "paragraph", "Blood carries oxygen to the body.", t)
     line("inline", mut v) { mut v =>
         shadcn.button(mut v, "link", "Read more", shadcn.ButtonProps { variant: .Link }, t, .Press)
         shadcn.inline_code(mut v, "code", "blood build", t)
@@ -271,11 +304,11 @@ fn commands() -> Vec<shadcn.CommandItem> {
 
 fn own(m: Model, t: shadcn.Theme, mut v: ui.View<Msg>) {
     shadcn.bar_chart(mut v, "visits", DAYS, [t.primary], [32.0, 45.0, 38.0, 61.0, 54.0], 160.0, t)
-    shadcn.line_chart(mut v, "orders", DAYS, [t.primary], [12.0, 18.0, 15.0, 24.0, 21.0], 480.0, 160.0, true, t)
+    shadcn.line_chart(mut v, "orders", DAYS, [t.primary], [12.0, 18.0, 15.0, 24.0, 21.0], at_most(v, 480.0), 160.0, true, t)
     shadcn.chart_legend(mut v, "legend", ["Visits and orders"], [t.primary], t)
     shadcn.calendar(mut v, "calendar", m.month, shadcn.DaySelection { from: .Some(m.day) }, shadcn.Date { year: 2026, month: 1, day: 7 }, t, { by => .Month { by } }) { date => .Day { date } }
-    shadcn.carousel(mut v, "slides", m.slide, 3, 240.0, 80.0, t, { ix => .Slide { ix } }) { mut v, ix => shadcn.h4(mut v, "slide", "Slide ${ix + 1}", t) }
-    shadcn.accordion_item(mut v, "plasma", "What is plasma?", m.is_unfolded, true, t, .Fold) { mut v => shadcn.p(mut v, "answer", "The yellow liquid that blood cells float in.", t) }
+    shadcn.carousel(mut v, "slides", m.slide, 3, if is_narrow(v) { 200.0 } else { 240.0 }, 80.0, t, { ix => .Slide { ix } }) { mut v, ix => shadcn.h4(mut v, "slide", "Slide ${ix + 1}", t) }
+    shadcn.accordion_item(mut v, "plasma", "What is plasma?", m.is_unfolded, true, t, .Fold) { mut v => shadcn.p(mut v, "answer", "The yellow liquid in blood.", t) }
     line("team", mut v) { mut v =>
         shadcn.avatar_group(mut v, "avatars", ["AL", "CD", "MS"], 36.0, t)
         shadcn.button(mut v, "palette", "Command palette", shadcn.ButtonProps { variant: .Secondary }, t, .Palette)
@@ -286,9 +319,10 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
     if m.ticks == 0 { start(mut v, .Tick) }
     let t = shadcn.theme(.Blood, true)
     let ground = v.style(ui.Style { bg: .Some(t.background) })
+    let side = side(v)
     v.stack("root", ui.Box { style: ground, w: .Fill, h: .Fill }) { mut v =>
         v.scroll("scroll", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            v.col("page", ui.Box { w: .Fill, h: .Hug, gap: 32.0, pad: ui.Insets.all(24.0) }) { mut v =>
+            v.col("page", ui.Box { w: .Fill, h: .Hug, gap: 32.0, pad: ui.Insets.xy(side, 24.0) }) { mut v =>
                 section("buttons", "Buttons", t, mut v) { mut v => buttons(m, t, mut v) }
                 section("badges", "Badges", t, mut v) { mut v => badges(m, t, mut v) }
                 section("live", "Live data", t, mut v) { mut v => live_data(m, t, mut v) }
@@ -305,7 +339,7 @@ fn draw(m: Model, mut v: ui.View<Msg>) {
                 section("own", "Only in bloodcn", t, mut v) { mut v => own(m, t, mut v) }
             }
         }
-        shadcn.dialog(mut v, "dialog", m.is_dialog_open, 420.0, t, .CloseDialog) { mut v =>
+        shadcn.dialog(mut v, "dialog", m.is_dialog_open, at_most(v, 420.0), t, .CloseDialog) { mut v =>
             shadcn.dialog_header(mut v, "head", "Send the invoice?", "Ada Lovelace gets it by mail today.", t)
             shadcn.dialog_footer(mut v, "answers") { mut v =>
                 shadcn.button(mut v, "cancel", "Cancel", shadcn.ButtonProps { variant: .Outline }, t, .CloseDialog)
@@ -330,6 +364,7 @@ fn on(mut m: Model, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Play => m.is_playing = !m.is_playing
         .Skip { by } => m.song = (m.song + by) % SONGS.len()
         .Name { text } => m.name = text.clone()
+        .Written { text } => m.written = text.clone()
         .City => m.is_city_open = !m.is_city_open
         .PickCity { ix } => { m.city = .Some(ix); m.is_city_open = false }
         .Agree => m.agrees = !m.agrees

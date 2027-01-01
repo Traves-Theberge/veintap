@@ -41,6 +41,10 @@ struct Picker {
     api: veintap.page.Value = veintap.page.NONE
     app: veintap.page.Value = veintap.page.NONE
     sizes: veintap.page.Value = veintap.page.NONE
+    /// Sees the page open and close its dialogs.
+    dialogs: veintap.page.Value = veintap.page.NONE
+    /// The modal one that we are in.
+    dialog: veintap.page.Value = veintap.page.NONE
     is_watching_loops: bool = false
     is_frozen: bool = false
     hovered: Vec<veintap.page.Value> = []
@@ -253,7 +257,10 @@ fn Picker.tell_left(p: Picker, hovered: [veintap.page.Value]) needs { veintap.pa
 
 /// The top layer puts the picker above the page's dialogs and popovers; the last one shown is on top.
 fn Picker.raise(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
-    if !p.host.get("isConnected")?.flag() { let _ = veintap.page.WINDOW.get("document")?.get("documentElement")?.call("append", [p.host])? }
+    if !p.host.get("isConnected")?.flag() {
+        p.dialog = veintap.page.NONE
+        let _ = veintap.page.WINDOW.get("document")?.get("documentElement")?.call("append", [p.host])?
+    }
     p.reader.place()?
     if !p.is_demo { let _ = try p.show_on_top() }
 }
@@ -391,7 +398,7 @@ fn Picker.restore_comments(mut p: Picker) needs { veintap.page.Page } fails { ve
 fn Picker.close(mut p: Picker) needs { veintap.page.Page } fails { veintap.page.Thrown } {
     unhook(p.api)?
     let _ = p.listening.call("abort", [])?
-    if p.sizes.is_there() { let _ = p.sizes.call("disconnect", [])? }
+    for watcher in [p.sizes, p.dialogs] { if watcher.is_there() { let _ = watcher.call("disconnect", [])? } }
     if p.frame != 0.0 { let _ = p.cancel.call("call", [veintap.page.WINDOW, veintap.page.number(p.frame)])? }
     p.hold(false)?
     p.freeze(false)?

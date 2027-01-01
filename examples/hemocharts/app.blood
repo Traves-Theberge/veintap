@@ -50,11 +50,12 @@ fn media(m: Model, look: Look, mut v: ui.View<Msg>) {
 fn own(m: Model, look: Look, mut v: ui.View<Msg>) {
     section(mut v, "Only in Hemocharts", look) { mut v =>
         let theme = hemocharts.Theme.blood()
+        let wide = at_most(v, 576.0)
         ui.kit.segments(mut v, "kind", ["Columns", "Rows"], m.own, 300.0, .Dark, { ix => .Own { ix } })
-        chart(mut v, "days", 576.0, 200.0, if m.own == 0 { hemocharts.themed(hemocharts.categories_with(days(), values(), size(576, 200)), theme) } else { hemocharts.hbar(days(), values(), size(576, 200), theme) })
+        chart(mut v, "days", wide, 200.0, if m.own == 0 { hemocharts.themed(hemocharts.categories_with(days(), values(), size(wide.to_u64(), 200)), theme) } else { hemocharts.hbar(days(), values(), size(wide.to_u64(), 200), theme) })
         v.text("line_name", "A line", faint(mut v, look))
-        chart(mut v, "line", 576.0, 160.0, hemocharts.themed(hemocharts.values_with(values(), size(576, 160)), theme))
-        v.row("round", ui.Box { w: .Fill, h: .Hug, gap: 24.0 }) { mut v =>
+        chart(mut v, "line", wide, 160.0, hemocharts.themed(hemocharts.values_with(values(), size(wide.to_u64(), 160)), theme))
+        lines(mut v, "round", ONE) { mut v =>
             chart(mut v, "uses", 220.0, 180.0, hemocharts.doughnut_themed(slices(), 0.6, size(220, 180), theme))
             chart(mut v, "share", 220.0, 180.0, hemocharts.pie_themed(slices(), size(220, 180), theme))
         }

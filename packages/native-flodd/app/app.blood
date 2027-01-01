@@ -49,7 +49,7 @@ struct State {
     map: flodd.MapView = flodd.MapView.at(52.52, 13.4, 11.0)
 }
 
-const PAGES: [str; 9] = ["Buttons", "Fields", "Lists", "Layout", "Words", "Shapes", "Touch", "Kit", "Map"]
+const PAGES: [str; 10] = ["Buttons", "Fields", "Lists", "Layout", "Words", "Shapes", "Touch", "Kit", "Map", "Overlays"]
 
 fn on(mut s: State, move m: Msg, mut _w: flodd.Work<Msg>) {
     match m {
@@ -102,7 +102,8 @@ priv fn home(s: State, th: flodd.Theme, mut ui: flodd.Ui<Msg>) {
                 5 => shapes(s, th, mut ui)
                 6 => touch(s, th, mut ui)
                 7 => kit(s, mut ui)
-                _ => maps(s, th, mut ui)
+                8 => maps(s, th, mut ui)
+                _ => openers(th, mut ui)
             }
         }
     }
