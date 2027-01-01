@@ -43,8 +43,10 @@ The setup of web sites is tested as [the guide](docs/guide.md) says it, and with
 
 ```bash
 CHROME=/path/to/chrome ./scripts/blood.sh sites guide
-CHROME=/path/to/chrome ./scripts/blood.sh sites blood_clot    # or: oxy_webview, veinjs, zrowui, mayil, serum
+CHROME=/path/to/chrome ./scripts/blood.sh sites blood_clot    # or: oxy_webview, veinjs, lyn, zrowui, mayil, serum
 ```
+
+Lyn's server is C and needs the headers of SQLite, such as Ubuntu's `libsqlite3-dev`.
 
 The setup of apps made with `ui` is tested with Blood's own browser example, which is downloaded:
 

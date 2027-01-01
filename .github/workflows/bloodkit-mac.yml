@@ -7,7 +7,6 @@ on:
     paths: [packages/native-bloodkit/**, packages/native-core/**, packages/index/**, packages/term/**, tests/screen/mac/**, tools/bloodkit.blood, .github/workflows/bloodkit-mac.yml]
   push:
     branches: [bloodkit]
-    paths: [packages/native-bloodkit/**, tools/bloodkit.blood, tests/screen/mac/**, .github/workflows/bloodkit-mac.yml]
 permissions:
   contents: read
 jobs:

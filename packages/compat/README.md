@@ -64,18 +64,16 @@ functions the bound `std.Storable`, because of [a fault in Blood 0.0.26](https:/
 The changed copy of ichor renames `ui.motion.X` to `motion.X`, which Blood 0.0.24
 moved.
 
-HTML templates and `.bloodx` files are tested by `blood_clot`, `oxy_webview` and `veinjs`:
+HTML templates, `.bloodx` and `.lynb` files are tested by `blood_clot`, `oxy_webview`, `veinjs` and `lyn`:
 
 | Library | Revision | How | Result |
 |---|---|---|---|
 | [blood-clot](https://github.com/ChandlerBaskins/blood-clot) | `afe99ef` | as published | 5 of 5 browser tests. It has no loops or child components |
 | Oxy, webview | `99cca4e` | as published | 10 of 10 in Chromium with a stand-in for `window.oxy`. The real window is untested, and Vite pages aren't marked |
 | [VeinJs](https://github.com/tsiresymila1/vein) | `f0f979e` | as published, in the sandbox | 10 of 10 browser tests, on its own `vein dev` server, with Blood 0.0.25 and 0.0.26: layouts, loops, conditions, a form, a client component, navigation and an edit. From 0.0.27 this version of VeinJs doesn't build. VeinJs 0.15.0 and newer are made for 0.0.28, and aren't tested yet. Its package `react`, which is C, and `.tsx` components are untested |
+| [Lyn](https://github.com/lynjsx/lyn-blood) | `05fcc4b` | changed copy, in the sandbox | 7 of 7 browser tests, on its own server, with all five versions of Blood: loops, conditions, a component, a layout, navigation, a change of state, an answer of the server and an edit. Lyn also compiles the copies of its own three examples. The change is [our update](https://github.com/lynjsx/lyn-blood/pull/1), with the version that runs. `live`, a database, and `"navigation": "mpa"` are untested in the browser |
 
 nako-ui, blood-clot and cosmospan's Vein have no licence file for their own code, so none of it is copied here.
-
-[Lyn](https://github.com/lynjsx/lyn-blood) has no test yet: it is a web framework whose `.lynb` pages
-Veintap doesn't mark yet.
 
 Libraries with native views or a renderer of their own are tested beside their pickers, and [their pages](../native-core/README.md#used-by) have the results. One of them:
 

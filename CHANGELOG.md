@@ -10,6 +10,7 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 - [Serum](https://github.com/VM451/serum), by VM451, in the browser: `veintap dev` marks each node of the app and sets up Serum's web host. [How to use it](packages/native-serum/README.md).
 - [BloodKit](https://github.com/copey02/bloodkit), which builds native Mac apps: [an adapter](packages/native-bloodkit/README.md) for a development copy of your app, tested with every component in a real Mac app.
+- Pages made with [Lyn](https://github.com/lynjsx/lyn-blood): `veintap dev` marks the elements in `.lynb` files and adds the picker to the root layout. Lyn needs [an update](https://github.com/lynjsx/lyn-blood/pull/1) that its author hasn't merged yet. [How](docs/guide.md#a-lyn-app).
 
 ### Changed
 

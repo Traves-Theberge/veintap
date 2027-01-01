@@ -21,7 +21,7 @@ usage: tools blood PROJECT ARGS..     Blood, or one of the commands below, on a 
        tools blood PROJECT site       builds the project's site into dist/site
        tools site-tests [GROUP..]     uses the site in dist/site as a visitor would, in Chrome: home, demo, guide or fit
        tools site-images              draws the two pictures in site/public again, from dist/site
-       tools sites NAME               builds sites and picks in them in Chrome: guide follows docs/guide.md, and blood_clot, oxy_webview, veinjs, zrowui, mayil and serum are libraries
+       tools sites NAME               builds sites and picks in them in Chrome: guide follows docs/guide.md, and blood_clot, oxy_webview, veinjs, lyn, zrowui, mayil and serum are libraries
        tools ui [apps|page|chrome]    the same for apps made with `ui`, for a page of theirs, and picks in that page
        tools page                     tests packages/page in Chrome
        tools check-box                tries to get out of the sandbox that others' C code runs in

@@ -22,7 +22,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [VeinJs](https://github.com/tsiresymila1/vein) | **Works** | `.bloodx` files. [How to set it up](guide.md#a-veinjs-app). React components and Markdown pages have no lines of their own. Tested on Blood 0.0.25 and 0.0.26; the version that we test doesn't build on newer ones. On 0.0.26, its package `auth` needs VeinJs 0.14.2 or newer. VeinJs 0.15.0 and newer are made for Blood 0.0.28, and we haven't tried them yet |
 | [Oxy](https://github.com/mysbryce/oxy), web pages | Tested | HTML files. Not tried in Oxy's own window yet |
 | [bloodshad](https://github.com/CleanSlice/bloodshad) | In progress | Its `html"…"` pages have no source yet |
-| [Lyn](https://github.com/lynjsx/lyn-blood) | In progress | [An update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 is with its author. Has its own markup files. [What is missing](https://github.com/Traves-Theberge/veintap/issues/17) |
+| [Lyn](https://github.com/lynjsx/lyn-blood) | Tested | `.lynb` and `.lblood` files. [How to set it up](guide.md#a-lyn-app). Needs [an update](https://github.com/lynjsx/lyn-blood/pull/1) for Blood 0.0.25 that its author hasn't merged yet: as published, Lyn takes only 0.0.23. With the same change for each newer version, it passes our tests up to 0.0.29. Lyn's own pages, such as Studio and Admin, have no picker |
 
 ## Drawn with Blood's `ui`
 

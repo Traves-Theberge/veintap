@@ -45,18 +45,22 @@ pub fn instrument(file: str, text: str, component: Option<str>) -> str {
 /// Blood code with markup in it, as VeinJs has.
 pub fn is_markup(file: str) -> bool { file.ends_with(".bloodx") }
 
-/// The same for a `.bloodx` file. The owner is the function that holds the element, such as `app.todos.todo_row`.
+/// The same as Lyn has it.
+pub fn is_lyn(file: str) -> bool { file.ends_with(".lynb") || file.ends_with(".lblood") }
+
+/// The same for a `.bloodx` or a `.lynb` file. The owner is the function that holds the element, such as `app.todos.todo_row`.
+/// `app` is the folder of a Lyn app, whose compiler makes a file's namespace of the folders below that.
 ///
-/// A component is no element and gets no attribute, except `<vein.Link>`, `<vein.Form>` and `<vein.Retry>`:
+/// A component is no element and gets no attribute, except VeinJs's `<vein.Link>`, `<vein.Form>` and `<vein.Retry>`:
 /// they pass it on to the one element that they draw.
-pub fn instrument_markup(file: str, text: str) -> str {
-    let found = read_markup(text)
+pub fn instrument_markup(file: str, text: str, app: str = "") -> str {
+    let found = read_markup(text, if is_lyn(file) { folder_space(file, app) } else { "" }, is_lyn(file))
     let out: str = ""
     let from: u64 = 0
     let place = Place {}
     for i in 0..found.marks.len() {
         let mark = found.marks[i]
-        if mark.is_marked { continue }
+        if mark.is_marked || !mark.is_whole { continue }
         advance(mut place, text, mark.lo)
         let .Some(value) = quote("$file:${place.line}:${place.col}|${mark.owner}", mark.is_call) else { continue }
         out.push(text[from..mark.at])
@@ -68,18 +72,53 @@ pub fn instrument_markup(file: str, text: str) -> str {
 }
 
 /// `text`, a `.bloodx` file, with `markup` before each `</body>`, or `.None` without one.
-pub fn add_to_body(text: str, markup: str) -> Option<str> {
-    let ends = read_markup(text).body_ends
-    if ends.is_empty() { return .None }
+pub fn add_to_body(text: str, markup: str) -> Option<str> { inserted(text, read_markup(text, "", false).body_ends, markup) }
+
+/// `text`, a `.lynb` file, with `markup` after each `{children}` of its function `Layout`, or `.None` without one.
+/// With `is_any`, the function can have any name.
+pub fn add_to_layout(text: str, markup: str, is_any: bool) -> Option<str> {
+    let places: Vec<u64> = []
+    for slot in read_markup(text, "", true).slots { if is_any || is_layout(slot.owner) { places.push(slot.at) } }
+    inserted(text, places, markup)
+}
+
+/// Whether a `.lynb` file has a function that Lyn takes for a layout by its name.
+pub fn has_layout(text: str) -> bool {
+    let tokens = veintap.index.lex(text)
+    for i in 1..tokens.len() { if text[tokens[i - 1].lo..tokens[i - 1].hi] == "fn" && is_layout(text[tokens[i].lo..tokens[i].hi]) { return true } }
+    false
+}
+
+priv fn is_layout(owner: str) -> bool {
+    let parts = owner.split(".")
+    std.text.eq_ignore_ascii_case(parts[parts.len() - 1], "layout")
+}
+
+priv fn inserted(text: str, places: [u64], markup: str) -> Option<str> {
+    if places.is_empty() { return .None }
     let out: str = ""
     let from: u64 = 0
-    for end in ends {
-        out.push(text[from..end])
+    for place in places {
+        out.push(text[from..place])
         out.push(markup)
-        from = end
+        from = place
     }
     out.push(text[from..text.len()])
     .Some(out)
+}
+
+/// `ui.pages` for `web/ui/pages/Index.lynb` in the app `web`, and `app` for a file beside its `lyn.json`.
+priv fn folder_space(file: str, app: str) -> str {
+    let start = if !app.is_empty() && file.starts_with("$app/") { app.len() + 1 } else { 0 }
+    let below = file[start..file.len()].clone()
+    let folders = below.split("/")
+    let out = std.bytes.Bytes.new()
+    for i in 0..folders.len() - 1 {
+        if i > 0 { out.push_byte('.') }
+        let bytes: [u8] = folders[i]
+        for b in bytes { out.push_byte(if is_word(b) { b } else { '_' }) }
+    }
+    if out.len() == 0 { "app" } else { std.text.from_utf8_lossy(out.view_of()) }
 }
 
 /// blood-clot's compiler and a VeinJs component take a value as it is written, so there a quote can't be escaped.
