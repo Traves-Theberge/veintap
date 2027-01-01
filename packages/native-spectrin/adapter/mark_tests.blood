@@ -45,9 +45,26 @@ test "numbers each call that draws, and moves no line" {
     std.test.assert_eq("in each", line_of(out, "item.name"), "for item in s.items { ui.each(item.id) { u => veintap.spectrin.call(mut u, 4, { u => u.text(item.name) }) } }")
     std.test.assert_eq("a block after the brackets", line_of(out, "\"Later\""), "if (veintap.spectrin.call(mut ui, 5, { ui => ui.popover(s.is_open) { ui => veintap.spectrin.call(mut ui, 6, { ui => ui.text(\"Later\") }) } })) is .Some(_) { s.is_open = false }")
     std.test.assert_eq("a canvas", line_of(out, "Drawn"), "veintap.spectrin.call(mut ui, 7, { ui => ui.canvas(w: .Px(8.0)) { p => p.text(\"Drawn\", at) } })")
-    std.test.assert_eq("a toast", line_of(out, "Undo"), "veintap.spectrin.call(mut ui, 8, { ui => veintap.spectrin.toast(mut ui, 8, s.said, \"said\"); ui.toast(s.said, key: \"said\", action: \"Undo\") })")
+    std.test.assert_eq("a toast", line_of(out, "Undo"), "veintap.spectrin.toast(mut ui, 8, s.said, key: \"said\", action: \"Undo\")")
     std.test.assert_eq("no node", line_of(out, "Ctrl+S"), "if ui.shortcut(\"Ctrl+S\") { save(mut s) }")
     std.test.assert_eq("a match", line_of(out, "\"Kind\""), "match veintap.spectrin.call(mut ui, 10, { ui => ui.combo(\"Kind\", mut s.kind, KINDS) }) { true => {}, _ => {} }")
     std.test.assert_eq("a function that is passed in", line_of(out, "fn framed"), "fn framed(mut ui: sp.Ui, body: (mut sp.Ui) -> ()) { veintap.spectrin.call(mut ui, 13, { ui => ui.card { ui => body(mut ui) } }) }")
     std.test.assert_eq("a function with a service", line_of(out, "fn all"), "fn all(mut ui: sp.Ui) { asked(mut ui) }")
+}
+
+fn marked_alone(text: str) -> str { mark(mut veintap.native.Source {}, [File { name: "a.blood", text: text.clone() }])[0].clone() }
+
+test "half-typed source is left as it is" {
+    for text in [
+        "fn view(mut ui: sp.Ui) { ui.col { ui =>", "fn view(mut ui: sp.Ui) { ui.col {", "fn view(mut ui: sp.Ui) { ui.text(\"a\"", "fn view(mut ui: sp.Ui) { ui.text(\"a"
+        "fn view(mut ui: sp.Ui) { ui.text(\"a\") /* b", "fn view(mut ui: sp.Ui) { ui.text( // \"a\") }", "fn view(mut ui: sp.Ui) { ui.toast(", "fn view(mut ui: sp.Ui) { ui.row() { ui => ui.text([1) } }"
+    ] {
+        std.test.assert_eq(text, marked_alone(text), text.clone())
+    }
+}
+
+test "no cut and no missing byte stops the marker, or moves a line" {
+    for at in 0..APP.len() {
+        for text in ["${APP[0..at]}", "${APP[0..at]}${APP[at + 1..APP.len()]}"] { std.test.assert_eq("at $at", marked_alone(text).split("\n").len(), text.split("\n").len()) }
+    }
 }

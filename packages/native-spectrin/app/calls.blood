@@ -1,0 +1,84 @@
+/// Calls that are not only a call: what they are given runs once, can end the function around, or can fail.
+namespace veintap.spectrin.app.calls
+
+pub struct Queue { pub said: Vec<str>, pub asked: u32 = 0 }
+pub struct Empty { pub asked: u32 }
+
+fn Queue.next(mut q: Queue) -> str fails { Empty } {
+    q.asked += 1
+    if q.said.is_empty() { fail Empty { asked: q.asked } }
+    q.said.try_remove(0) ?? ""
+}
+
+/// A component that can fail.
+fn next(mut q: Queue, mut ui: sp.Ui) -> u64 fails { Empty } {
+    let words = q.next()?
+    ui.text(words)
+    words.len()
+}
+
+/// A component that may have nothing.
+fn first(mut ui: sp.Ui, words: [str]) -> Option<u64> {
+    ui.text("The first")
+    if words.is_empty() { .None } else { .Some(words[0].len()) }
+}
+
+/// A component that fails as its block does.
+fn framed(mut ui: sp.Ui, body: (mut sp.Ui) -> () fails E) fails E { ui.start(.{ gap: 4.0 }); body(mut ui)?; ui.shut() }
+
+fn handed(mut q: Queue, mut ui: sp.Ui) -> u64 fails { Empty } {
+    framed(mut ui) { ui => ui.text("Calm") }
+    framed(mut ui) { ui => let _ = next(mut q, mut ui)? }?
+    next(mut q, mut ui)?
+}
+
+fn or_zero(mut q: Queue, mut ui: sp.Ui) -> u64 { next(mut q, mut ui) ?? 0 }
+fn caught(mut q: Queue, mut ui: sp.Ui) -> u64 { next(mut q, mut ui) catch { Empty { asked } => asked.to_u64() + 100 } }
+fn tried(mut q: Queue, mut ui: sp.Ui) -> u64 { try { next(mut q, mut ui)? + 1 } catch { Empty { asked } => asked.to_u64() + 200 } }
+fn length(mut ui: sp.Ui, words: [str]) -> Option<u64> { .Some(first(mut ui, words)? + 1) }
+
+fn said(mut q: Queue, mut ui: sp.Ui) -> u64 fails { Empty } {
+    ui.text(q.next()?)
+    ui.text(q.next() ?? "Nothing")
+    1
+}
+
+fn ended(mut ui: sp.Ui, words: Option<str>) -> u64 {
+    for _ in 0..2 { ui.text(words ?? break) }
+    ui.text(words ?? return 7)
+    8
+}
+
+fn styled(mut ui: sp.Ui) {
+    let style = sp.Style { gap: 4.0 }
+    ui.col(move style) { ui => ui.text("Moved") }
+    let other = sp.Style { gap: 5.0 }
+    ui.col(other) { ui => ui.text("Given") }
+}
+
+/// Each way once, and what it gave.
+pub fn view(mut ui: sp.Ui) -> Vec<u64> {
+    let q = Queue { said: ["a", "bb", "ccc", "dddd", "eeeee", "ffffff"] }
+    let out: Vec<u64> = []
+    out.push(handed(mut q, mut ui) ?? 0)
+    out.push(or_zero(mut q, mut ui))
+    out.push(caught(mut q, mut ui))
+    out.push(said(mut q, mut ui) ?? 0)
+    out.push(or_zero(mut q, mut ui))
+    out.push(caught(mut q, mut ui))
+    out.push(tried(mut q, mut ui))
+    out.push(length(mut ui, ["abc"]) ?? 0)
+    out.push(length(mut ui, []) ?? 0)
+    out.push(ended(mut ui, .None))
+    out.push(ended(mut ui, .Some("Here")))
+    styled(mut ui)
+    out
+}
+
+/// Shows the next message.
+pub fn announce(mut q: Queue, mut ui: sp.Ui) -> u64 fails { Empty } {
+    ui.toast(q.said.pop() ?? "")
+    ui.toast(q.next()?, key: "next", tone: .Danger)
+    ui.toast("Frame ${ui.frame > 0}")
+    1
+}

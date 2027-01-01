@@ -25,9 +25,11 @@ pub fn call<T>(mut ui: sp.Ui, site: u32, body: (mut sp.Ui) -> T fails E) -> T fa
     out
 }
 
-/// A toast is drawn later and by itself, so its number waits with the answers until `Veintap.hear` takes it.
-pub fn toast(mut ui: sp.Ui, site: u32, words: str, key: str) {
-    ui.answers.push(sp.Answered { key: TOAST, answer: .Paths([if key.is_empty() { words.clone() } else { key.clone() }, "$site"]) })
+/// Takes the place of `ui.toast`. A toast is drawn later and by itself, so its number waits with the answers until `Veintap.hear` takes it.
+pub fn toast(mut ui: sp.Ui, site: u32, text: str, move options: sp.ToastOptions = .{}) {
+    let key = if options.key.is_empty() { text.clone() } else { options.key.clone() }
+    ui.answers.push(sp.Answered { key: TOAST, answer: .Paths([key, "$site"]) })
+    ui.toast(text, move options)
 }
 
 /// The numbers of each node of the last whole frame, the innermost call first.

@@ -34,7 +34,7 @@ pub fn Tokens.path_end(t: Tokens, at: u64) -> u64 {
 
 pub fn Tokens.spelled(t: Tokens, from: u64, last: u64) -> str {
     let out = ""
-    for i in from..last + 1 { out.push(t.text[t.all[i].lo..t.all[i].hi]) }
+    for i in from..std.num.min(last + 1, t.all.len()) { out.push(t.text[t.all[i].lo..t.all[i].hi]) }
     out
 }
 
@@ -80,7 +80,12 @@ pub fn Tokens.texts_in(t: Tokens, open: u64) -> Vec<str> {
 const TEXTS_MAX: u64 = 4
 
 /// A text to put in at a byte of the source.
-pub struct Edit { pub at: u64, pub text: str }
+pub struct Edit {
+    pub at: u64
+    pub text: str
+    /// How many bytes it takes the place of.
+    pub cut: u64 = 0
+}
 
 /// `text` with the edits. Those at one place stay in their order.
 pub fn edited(text: str, mut edits: Vec<Edit>) -> str {
@@ -90,7 +95,7 @@ pub fn edited(text: str, mut edits: Vec<Edit>) -> str {
     for edit in edits {
         out.push(text[at..edit.at])
         out.push(edit.text)
-        at = edit.at
+        at = edit.at + edit.cut
     }
     out.push(text[at..text.len()])
     out

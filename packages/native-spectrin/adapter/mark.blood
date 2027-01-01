@@ -56,74 +56,117 @@ fn last_of(t: veintap.native.Tokens, from: u64, end: u64) -> u64 {
     if !is_matched && takes(t, end + 1) { t.pairs[end + 1] } else { end }
 }
 
-/// The names of parameters that are functions, such as the `body` of a component, and of functions that need a service: what
-/// a block without services may not call.
-fn find_unmarked(t: veintap.native.Tokens, mut out: Vec<str>) {
+/// What the app's own functions need, by name.
+struct Known {
+    /// Parameters that are functions, such as the `body` of a component, and functions that need a service: what a block without
+    /// services may not call.
+    unmarked: Vec<str> = []
+    functions: Vec<str> = []
+    /// Those that fail by themselves, and those that fail when their block does.
+    failing: Vec<str> = []
+    passing_on: Vec<str> = []
+}
+
+fn Known.read(mut known: Known, t: veintap.native.Tokens) {
     for i in 0..t.all.len() {
-        if t.mark(i) == ':' && i > 0 && !t.word(i - 1).is_empty() && t.mark(i + 1) == '(' && t.pairs[i + 1] != NONE && t.mark(t.pairs[i + 1] + 1) == veintap.index.ARROW { out.push(t.word(i - 1).to_owned()) }
+        if t.mark(i) == ':' && i > 0 && !t.word(i - 1).is_empty() && t.opens(i + 1, '(') && t.mark(t.pairs[i + 1] + 1) == veintap.index.ARROW { known.unmarked.push(t.word(i - 1).to_owned()) }
         if t.word(i) != "fn" { continue }
         let at = i + 1
-        let name = t.word(at).to_owned()
+        let name = last_name(t.spelled(at, t.path_end(at)))
         while at < t.all.len() && t.mark(at) != '(' { at += 1 }
-        if at >= t.all.len() || t.pairs[at] == NONE { continue }
+        if !t.opens(at, '(') { continue }
+        known.functions.push(name.clone())
         at = t.pairs[at] + 1
         while at < t.all.len() && t.mark(at) != '{' && t.word(at) != "fn" {
-            if t.word(at) == "needs" { out.push(name.clone()); break }
-            at += 1
+            if t.word(at) == "needs" { known.unmarked.push(name.clone()) }
+            if t.word(at) == "fails" { if t.mark(at + 1) == '{' { known.failing.push(name.clone()) } else { known.passing_on.push(name.clone()) } }
+            // `needs { A } fails { B } {`
+            at = if (t.word(at) == "needs" || t.word(at) == "fails") && t.opens(at + 1, '{') { t.pairs[at + 1] + 1 } else { at + 1 }
         }
     }
 }
 
-/// What is written from the token at `from` up to the next comma or the end of the brackets around it, on one line.
-fn argument(t: veintap.native.Tokens, from: u64, end: u64) -> Option<str> {
-    let first = if t.word(from) == "move" { from + 1 } else { from }
-    let at = first
-    while at < end && t.mark(at) != ',' && t.mark(at) != '}' { at = if t.pairs[at] != NONE && t.pairs[at] > at { t.pairs[at] + 1 } else { at + 1 } }
-    if at == first { return .None }
-    let text = t.text[t.all[first].lo..t.all[at - 1].hi].clone()
-    if !text.contains("\n") { return .Some(move text) }
-    // The rest of the line would become part of a comment.
-    if text.contains("//") { .None } else { .Some(text.replace("\n", " ")) }
+/// Whether every bracket has its partner. Half-typed source doesn't compile, so there is nothing to mark.
+fn is_whole(t: veintap.native.Tokens) -> bool {
+    for i in 0..t.all.len() {
+        let mark = t.mark(i)
+        if (mark == '(' || mark == '[' || mark == '{' || mark == ')' || mark == ']' || mark == '}') && t.pairs[i] >= t.all.len() { return false }
+    }
+    true
 }
 
-/// The words and the key of the toast whose arguments are in the brackets that end at `end`.
-fn toast_args(t: veintap.native.Tokens, end: u64) -> Option<(str, str)> {
-    let open = t.pairs[end]
-    let words = argument(t, open + 1, end)?
-    let key = "\"\""
-    for i in open + 1..end { if t.word(i) == "key" && t.mark(i + 1) == ':' { key = argument(t, i + 2, end)?; break } }
-    .Some((words, key))
+/// The names of the files that `mark` leaves as they are, because a bracket or a text in them isn't closed.
+pub fn unread(files: [File]) -> Vec<str> { [file.name.clone() for file in files if !is_whole(veintap.native.Tokens.of(file.text))] }
+
+/// Whether the arguments from `from` to `end` leave the function around the call, or move one of its values. They can't do that from
+/// within a block. A block with parameters among them is a function already.
+fn escapes(t: veintap.native.Tokens, from: u64, end: u64) -> bool {
+    let at = from
+    while at < end {
+        if takes(t, at) { at = t.pairs[at] + 1; continue }
+        if veintap.native.has(["return", "break", "continue", "fail", "move"], t.word(at)) { return true }
+        if t.mark(at) == '?' {
+            // `a ?? b` stays where it is.
+            if t.mark(at + 1) != '?' || t.all[at + 1].lo != t.all[at].hi { return true }
+            at += 1
+        }
+        at += 1
+    }
+    false
+}
+
+/// What goes between the call that ends at `last` and the block around it, or nothing when it can't be in a block.
+fn passed_on(t: veintap.native.Tokens, known: Known, name: str, is_component: bool, start: u64, last: u64) -> Option<str> {
+    let is_caught = t.word(last + 1) == "catch"
+    let is_asked = t.mark(last + 1) == '?'
+    let is_tried = start > 0 && t.word(start - 1) == "try"
+    // What fails has to be passed on in the block too, and nothing else may be: `?` is also for an `Option`.
+    if !is_component { return if is_caught || is_tried { .None } else { .Some("") } }
+    let is_failing = veintap.native.has(known.failing, name)
+    if is_tried { return .None }
+    if is_caught { return .Some("?") }
+    if !is_asked { return if is_failing { .None } else { .Some("") } }
+    if is_failing || veintap.native.has(known.passing_on, name) { return .Some("?") }
+    // It is from another package, so there is no telling.
+    if veintap.native.has(known.functions, name) { .Some("") } else { .None }
 }
 
 /// Reads the app's files into `source` and returns them with each call that draws passed through `veintap.spectrin.call`, with its
 /// number. No line moves.
 pub fn mark(mut source: veintap.native.Source, files: [File]) -> Vec<str> {
-    let unmarked: Vec<str> = []
-    for file in files { find_unmarked(veintap.native.Tokens.of(file.text), mut unmarked) }
+    let known = Known {}
+    for file in files { known.read(veintap.native.Tokens.of(file.text)) }
     let out: Vec<str> = []
     for file in files {
         let from = source.index.sites.len()
         source.scan(file.name, file.text, dialect())
-        out.push(marked(source, from, file.text, unmarked))
+        out.push(marked(source, from, file.text, known))
     }
     out
 }
 
-fn marked(source: veintap.native.Source, from: u64, text: str, unmarked: [str]) -> str {
+fn marked(source: veintap.native.Source, from: u64, text: str, known: Known) -> str {
     let t = veintap.native.Tokens.of(text)
+    if !is_whole(t) { return text.clone() }
     let edits: Vec<veintap.native.Edit> = []
     for i in from..source.index.sites.len() {
-        let call = source.index.sites[i].call.clone()
-        if source.index.sites[i].component && veintap.native.has(unmarked, last_name(call)) || !source.index.sites[i].component && call.ends_with(".each") { continue }
-        let start = source.calls_at[i]
+        let is_component = source.index.sites[i].component
+        let name = last_name(source.index.sites[i].call)
+        if is_component && veintap.native.has(known.unmarked, name) || !is_component && name == "each" { continue }
+        let start = token_at(t, source.calls_at[i])
         let end = token_at(t, source.args_end[i])
-        let name = source.views[i].clone()
-        let first = "veintap.spectrin.call(mut $name, $i, { $name => "
-        if !source.index.sites[i].component && call.ends_with(".toast") {
-            if toast_args(t, end) is .Some(said) { first.push("veintap.spectrin.toast(mut $name, $i, ${said.0}, ${said.1}); ") }
+        let view = source.views[i].clone()
+        if !is_component && name == "toast" {
+            let open = t.pairs[end]
+            let gap = if open + 1 == end { "" } else { ", " }
+            edits.push(veintap.native.Edit { at: t.all[start].lo, text: "veintap.spectrin.toast(mut $view, $i$gap", cut: t.all[open].hi - t.all[start].lo })
+            continue
         }
-        edits.push(veintap.native.Edit { at: start, text: move first })
-        edits.push(veintap.native.Edit { at: t.all[last_of(t, token_at(t, start), end)].hi, text: " })" })
+        let last = last_of(t, start, end)
+        if escapes(t, start, last) { continue }
+        let .Some(ask) = passed_on(t, known, name, is_component, start, last) else { continue }
+        edits.push(veintap.native.Edit { at: t.all[start].lo, text: "veintap.spectrin.call(mut $view, $i, { $view => " })
+        edits.push(veintap.native.Edit { at: t.all[last].hi, text: "$ask })" })
     }
     veintap.native.edited(text, mut edits)
 }
