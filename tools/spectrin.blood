@@ -2,7 +2,8 @@
 namespace tools
 
 const SPECTRIN: str = "packages/native-spectrin"
-const SPECTRIN_SAMPLE: str = "packages/native-spectrin/app/app.blood"
+/// The sample's files, each with its namespace.
+const SPECTRIN_SAMPLES: [(str, str); 2] = [("app", "veintap.spectrin.app"), ("calls", "veintap.spectrin.app.calls")]
 /// Every package that a window needs, only to check that an app with one takes the picker.
 const SPECTRIN_REST: [str; 13] = ["bus", "cocoa", "com", "coretext", "d3d12", "drive", "dwrite", "freetype", "metal", "run", "vulkan", "wayland", "win"]
 /// Lets the tests of the gallery turn to a page and open what floats there, which its own fields don't let them do.
@@ -42,8 +43,10 @@ fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs,
     for part in SPECTRIN_REST { b.members.push("library/$part") }
     // Locations are looked up in the files as they were written, so the tests have those.
     let app = "$SPECTRIN/app"
-    let written = std.path.join(b.root, SPECTRIN_SAMPLE)
-    write(b.at("$app/source.blood"), "namespace veintap.spectrin.app\npub const PATH: str = \"$SPECTRIN_SAMPLE\"\npub const SOURCE: str = r########\"${std.sys.Fs.read_text(written)?}\"########\n")?
+    for (name, space) in SPECTRIN_SAMPLES {
+        let text = std.sys.Fs.read_text(std.path.join(b.root, "$app/$name.blood"))?
+        write(b.at("$app/${name}_source.blood"), "namespace $space\npub const PATH: str = \"$app/$name.blood\"\npub const SOURCE: str = r########\"$text\"########\n")?
+    }
     let pages: Vec<str> = []
     for entry in std.sys.Fs.list(std.path.join(from, "examples/gallery/src"))? { if entry.name.ends_with(".blood") && std.sys.Fs.read_text(std.path.join(from, "examples/gallery/src/${entry.name}"))?.contains("sp.Ui") { pages.push(entry.name.clone()) } }
     pages.sort()
@@ -53,7 +56,8 @@ fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs,
     b.blood(["check", "$SPECTRIN/adapter", "$SPECTRIN/marker"])?
     b.blood(["lint", "$SPECTRIN/adapter", "$SPECTRIN/marker"])?
     b.blood(["test", "$SPECTRIN/adapter"])?
-    b.number_spectrin([(SPECTRIN_SAMPLE, SPECTRIN_SAMPLE)])?
+    // Each has its own numbers, as an app of one file.
+    for (name, _) in SPECTRIN_SAMPLES { b.number_spectrin([("$app/$name.blood", "$app/$name.blood")])? }
     let gallery: Vec<(str, str)> = []
     for page in pages { gallery.push((page.clone(), "library/gallery/src/$page")) }
     b.number_spectrin(gallery)?

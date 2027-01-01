@@ -43,6 +43,12 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 - Four components of libraries don't build on Blood 0.0.29: `textarea` of bloodcn and of Plasma, and `markdown_editor` and `text_editor` of SerumUI. An app without them does.
 - VeinJs is tested on Blood 0.0.25 and 0.0.26 only. Its versions from 0.15.0 on are made for Blood 0.0.28, and we haven't tried them yet.
 
+### Fixed
+
+- `veintap dev` never writes outside its copy, also when a page loads `host.js` from another folder or an old copy has a link in it. It no longer replaces files of your app that are named like the picker's.
+- In libraries with their own engine, the app gets its next click whole after you pressed to pick and let go outside the window.
+- Source that ends right after the word `namespace` no longer stops the adapters for these libraries.
+
 ## [0.4.0] - 2026-12-31
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.4.0)

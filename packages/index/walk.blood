@@ -929,7 +929,7 @@ priv fn Walk.word_at(w: Walk, at: u64) -> view str {
 /// A path without the white space or comments a line break may put in it.
 priv fn Walk.spelled(w: Walk, from: u64, last: u64) -> str {
     let out: str = ""
-    for i in from..last + 1 {
+    for i in from..std.num.min(last + 1, w.tokens.len()) {
         let token = w.tokens[i]
         out.push(w.text[token.lo..token.hi])
     }

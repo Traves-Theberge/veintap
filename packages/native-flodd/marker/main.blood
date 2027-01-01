@@ -11,8 +11,9 @@ pub fn main() -> u8 {
 fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     if args.len() < 2 || args.len() > 3 { std.sys.Stdio.eprintln("usage: marker FLODD APP [FOLDER]"); return 2 }
     try {
+        let files = read_app(std.path.join(args[0], "examples/${args[1]}"), if args.len() == 3 { args[2] } else { "" })?
         change_flodd(std.path.join(args[0], "packages/flodd"))?
-        change_app(args[0], args[1], if args.len() == 3 { args[2] } else { "" })?
+        change_app(args[0], args[1], files)?
         0
     } catch {
         Unknown { message } => { std.sys.Stdio.eprintln("marker: $message"); 1 }
@@ -47,11 +48,20 @@ fn sources(folder: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError
 
 fn as_text(text: str) -> str { text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$$", "$$$$").replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t") }
 
-fn change_app(flodd: str, app: str, prefix: str) needs { std.sys.Fs } fails { Unknown, std.sys.IoError, std.Malformed } {
+/// The app's files, before anything is changed.
+fn read_app(folder: str, prefix: str) -> Vec<veintap.flodd.mark.File> needs { std.sys.Fs } fails { Unknown, std.sys.IoError, std.Malformed } {
+    let files: Vec<veintap.flodd.mark.File> = []
+    for name in sources(folder)? {
+        let text = std.sys.Fs.read_text(std.path.join(folder, name))?
+        if veintap.flodd.mark.unfinished(text) is .Some(line) { fail Unknown { message: "$prefix$name:$line: the file can't be read, because a bracket, a text or a `namespace` here isn't finished" } }
+        files.push(veintap.flodd.mark.File { name: "$prefix$name", text: move text })
+    }
+    files
+}
+
+fn change_app(flodd: str, app: str, files: [veintap.flodd.mark.File]) needs { std.sys.Fs } fails { Unknown, std.sys.IoError, std.Malformed } {
     let folder = std.path.join(flodd, "examples/$app")
     let names = sources(folder)?
-    let files: Vec<veintap.flodd.mark.File> = []
-    for name in names { files.push(veintap.flodd.mark.File { name: "$prefix$name", text: std.sys.Fs.read_text(std.path.join(folder, name))? }) }
     let source = veintap.native.Source {}
     let marked = veintap.flodd.mark.mark(mut source, files)
     let list = "/// The app as it was written, for Veintap.\nnamespace $app\n\npub fn veintap_files() -> Vec<veintap.flodd.mark.File> {\n    [\n"

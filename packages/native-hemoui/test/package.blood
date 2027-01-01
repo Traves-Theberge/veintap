@@ -10,6 +10,7 @@ Package {
         Dep { name: "veintap.hemoui.browser", caps: [] }
         Dep { name: "veintap.hemoui.mark", caps: [] }
         Dep { name: "veintap.hemoui.sample", caps: [] }
+        Dep { name: "veintap.hemoui.spare", caps: [] }
         Dep { name: "veintap.native", caps: [] }
         Dep { name: "web_demo", caps: [] }
     ]

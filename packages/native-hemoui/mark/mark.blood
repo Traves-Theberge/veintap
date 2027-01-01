@@ -12,7 +12,10 @@ const NOTE: str = "veintap.hemoui.mark"
 const NONE: u64 = veintap.index.NONE
 
 /// A function of the app that draws: it takes the runtime as `mut`.
-struct Drawer { name: str, takes_block: bool }
+struct Drawer { name: str, kind: Kind }
+
+@derive(Copy)
+struct Kind { takes_block: bool, can_fail: bool }
 
 /// What is known of the app before its calls are read.
 struct Known {
@@ -37,6 +40,15 @@ fn typed(t: veintap.native.Tokens, at: u64) -> Option<str> {
     if t.word(t.path_end(from)) == RUNTIME { .Some(t.word(at - 1).to_owned()) } else { .None }
 }
 
+/// Whether the function whose `)` is before `from` says that it fails.
+fn can_fail(t: veintap.native.Tokens, from: u64) -> bool {
+    for i in from..t.len() {
+        if t.word(i) == "fails" { return true }
+        if t.word(i) == "fn" || t.mark(i) == '{' && !veintap.native.has(["needs", "ensures"], t.word(i - 1)) { return false }
+    }
+    false
+}
+
 fn survey(files: [File]) -> Known {
     let out = Known {}
     for file in files {
@@ -58,17 +70,17 @@ fn survey(files: [File]) -> Known {
                 if typed(t, k) is .Some(_) && k >= 2 && t.word(k - 2) == "mut" { draws = true }
                 if t.mark(k) == veintap.index.ARROW { takes_block = true }
             }
-            if draws { out.drawers.push(Drawer { name: "$space.${t.spelled(i + 1, last)}", takes_block }) }
+            if draws { out.drawers.push(Drawer { name: "$space.${t.spelled(i + 1, last)}", kind: Kind { takes_block, can_fail: can_fail(t, t.pairs[open] + 1) } }) }
         }
     }
     out
 }
 
 /// The app's function that `call`, written in `space`, calls. A method has the name of its type there and that of a value here.
-fn drawer(known: Known, space: str, call: str) -> Option<bool> {
-    for one in known.drawers { if one.name == call || one.name == "$space.$call" { return .Some(one.takes_block) } }
+fn drawer(known: Known, space: str, call: str) -> Option<Kind> {
+    for one in known.drawers { if one.name == call || one.name == "$space.$call" { return .Some(one.kind) } }
     if !call.contains(".") { return .None }
-    for one in known.drawers { if last_word(one.name) == last_word(call) { return .Some(one.takes_block) } }
+    for one in known.drawers { if last_word(one.name) == last_word(call) { return .Some(one.kind) } }
     .None
 }
 
@@ -149,18 +161,18 @@ fn mark_file(mut source: veintap.native.Source, file: File, known: Known) -> str
         let is_function = last >= i + 2 && t.word(last - 2) == RUNTIME
         let is_method = !is_function && last >= i + 2 && veintap.native.has(names, t.word(last - 2))
         let is_drawn = (is_function || is_method) && (veintap.native.has(LEAVES, name) || veintap.native.has(CONTAINERS, name))
-        let called: Option<bool> = if is_function || is_method { .None } else { drawer(known, space, call) }
+        let called: Option<Kind> = if is_function || is_method { .None } else { drawer(known, space, call) }
         if !is_drawn && called.is_none() { i = last + 1; continue }
         let runtime: Option<str> = if is_method { .Some("mut ${t.spelled(i, last - 2)}") } else { runtime_in(t, open, names) }
         let .Some(rt) = runtime else { i = last + 1; continue }
 
-        let block: Option<u64> = if is_drawn && veintap.native.has(CONTAINERS, name) || called == .Some(true) { block_of(t, open) } else { .None }
+        let block: Option<u64> = if is_drawn && veintap.native.has(CONTAINERS, name) || called is .Some(kind) && kind.takes_block { block_of(t, open) } else { .None }
         let close = if block is .Some(at) { std.num.max(t.pairs[at], t.pairs[open]) } else { t.pairs[open] }
+        // A block that is still open at the end of the file has no place for what goes after it.
+        if !is_drawn && close >= t.len() { i = last + 1; continue }
         let number = source.index.sites.len().to_u32()
-        let does_ask = t.mark(close + 1) == '?' && t.mark(close + 2) != '?'
-        let end = if does_ask { close + 1 } else { close }
-        // What `catch` or `try` is for has to fail inside the brackets that go around it. Those are outside of the `?` then.
-        let ask = if !does_ask && (t.word(close + 1) == "catch" || i > 0 && t.word(i - 1) == "try") { "?" } else { "" }
+        let care = t.care(i, close)
+        let end = if care is .Asked { close + 1 } else { close }
         if is_drawn && block is .Some(at) {
             if parameter(t, at) is .Some((inner, arrow)) {
                 names.push(inner.clone())
@@ -168,12 +180,20 @@ fn mark_file(mut source: veintap.native.Source, file: File, known: Known) -> str
             }
         } else if is_drawn {
             // A container that gets a function in place of a block can fail, and only gives its node after that.
-            edits.push(veintap.native.Edit { at: t.all[i].lo, text: "$NOTE.at(${number}u32, " })
-            edits.push(veintap.native.Edit { at: t.all[end].hi, text: "$ask, $rt)" })
+            let (before, after) = care.around()
+            let ask = if before.is_empty() { "" } else { "?" }
+            edits.push(veintap.native.Edit { at: t.all[i].lo, text: "$before$NOTE.at(${number}u32, " })
+            edits.push(veintap.native.Edit { at: t.all[end].hi, text: "$ask, $rt)$after" })
         } else {
             if block is .Some(at) && parameter(t, at) is .Some((inner, _)) { names.push(inner) }
-            edits.push(veintap.native.Edit { at: t.all[i].lo, text: "$NOTE.leave($NOTE.enter(${number}u32, $rt), " })
-            edits.push(veintap.native.Edit { at: t.all[end].hi, text: "$ask, $rt)" })
+            // `leave` is for a call that failed, too, so what handles the failure goes inside. `??` can also be for an `Option`.
+            let is_replaced = care is .Replaced && called is .Some(kind) && kind.can_fail
+            let (before, after) = if is_replaced { care.around() } else { ("", "") }
+            let ask = if is_replaced { "?" } else { "" }
+            let from = if care is .Tried { i - 1 } else { i }
+            let last = if care is .Caught { t.pairs[close + 2] } else { end }
+            edits.push(veintap.native.Edit { at: t.all[from].lo, text: "$NOTE.leave($NOTE.enter(${number}u32, $rt), $before" })
+            edits.push(veintap.native.Edit { at: t.all[last].hi, text: "$ask$after, $rt)" })
         }
         let (line, col) = veintap.native.line_col(t.text, t.all[i].lo)
         source.index.sites.push(veintap.index.Site {

@@ -169,7 +169,7 @@ fn Marker.path_end(m: Marker, at: u64) -> u64 {
 
 fn Marker.spelled(m: Marker, from: u64, last: u64) -> str {
     let out = ""
-    for i in from..last + 1 { out.push(m.text[m.tokens[i].lo..m.tokens[i].hi]) }
+    for i in from..std.num.min(last + 1, m.tokens.len()) { out.push(m.text[m.tokens[i].lo..m.tokens[i].hi]) }
     out
 }
 

@@ -68,7 +68,7 @@ test "numbers each call that draws, and moves no line" {
     assert line_of(out[0], "\"Total\"") == "veintap.hemoui.mark.leave(veintap.hemoui.mark.enter(3u32, mut r), price(mut r, 4u64, \"Total\")?, mut r)"
     assert line_of(out[0], "empty(c)").contains("{ mut c => veintap.hemoui.mark.here(5u32, mut c); empty(c) })?")
     assert line_of(out[0], "filled") == "let _ = veintap.hemoui.mark.at(6u32, hemoui_core.UiRuntime.column(mut rt, 6u64, s.look, s.spec, filled)?, mut rt)"
-    assert line_of(out[0], "\"Tax\"") == "veintap.hemoui.mark.leave(veintap.hemoui.mark.enter(7u32, mut rt), price(mut rt, 7u64, \"Tax\")?, mut rt) catch { _ => return false }"
+    assert line_of(out[0], "\"Tax\"") == "veintap.hemoui.mark.leave(veintap.hemoui.mark.enter(7u32, mut rt), price(mut rt, 7u64, \"Tax\") catch { _ => return false }, mut rt)"
     assert line_of(out[0], "s.row(3u32)") == "fn total(s: State) -> u32 { s.row(3u32) + s.count(4u32) }"
     assert line_of(out[0], "a.ui, 1u64").ends_with("spec()), mut a.ui) }")
 }
@@ -82,4 +82,41 @@ test "knows what a call is written in, its words and its function" {
     assert source.index.sites[1].texts == ["Pay"]
     assert source.index.sites[10].owner == "shop.price"
     assert is_call_of("parts.note", source.index.sites[12].owner)
+}
+
+test "what handles a failure still does" {
+    let source = veintap.native.Source {}
+    let text = """
+        namespace shop
+        fn price(mut rt: hemoui_core.UiRuntime) -> u32 needs { Shop } fails { Bad } { 1 }
+        fn maybe(mut rt: hemoui_core.UiRuntime) -> Option<u32> { .None }
+        fn view(mut rt: hemoui_core.UiRuntime) {
+            let a = price(mut rt) ?? 0
+            let b = maybe(mut rt) ?? 0
+            let c = try price(mut rt)
+            let d = rt.row(1u64, look, spec, filled) ?? none
+            let e = rt.row(1u64, look, spec, filled) catch { _ => none }
+            let f = try rt.row(1u64, look, spec, filled)
+        }
+
+        """
+    let out = mark(mut source, [File { name: "a.blood", text }])
+    let note = "veintap.hemoui.mark"
+    std.test.assert_eq("a", line_of(out[0], "let a"), "let a = $note.leave($note.enter(0u32, mut rt), try { std.Option.Some(price(mut rt)?) } catch { _ => .None }, mut rt) ?? 0")
+    std.test.assert_eq("b", line_of(out[0], "let b"), "let b = $note.leave($note.enter(1u32, mut rt), maybe(mut rt), mut rt) ?? 0")
+    std.test.assert_eq("c", line_of(out[0], "let c"), "let c = $note.leave($note.enter(2u32, mut rt), try price(mut rt), mut rt)")
+    std.test.assert_eq("d", line_of(out[0], "let d"), "let d = try { std.Option.Some($note.at(3u32, rt.row(1u64, look, spec, filled)?, mut rt)) } catch { _ => .None } ?? none")
+    std.test.assert_eq("e", line_of(out[0], "let e"), "let e = try { $note.at(4u32, rt.row(1u64, look, spec, filled)?, mut rt) } catch { _ => none }")
+    std.test.assert_eq("f", line_of(out[0], "let f"), "let f = try { $note.at(5u32, rt.row(1u64, look, spec, filled)?, mut rt) }")
+}
+
+test "half-typed source is left as it is" {
+    for at in 0..APP.len() + 1 {
+        for more in ["", "(", "{", "}", "\"", "\"\"\""] {
+            let text = "${APP[0..at]}$more"
+            let source = veintap.native.Source {}
+            let out = mark(mut source, [File { name: "half.blood", text: text.clone() }, File { name: "shop.blood", text: APP }])
+            assert out.len() == 2 && out[0].count("\n") == text.count("\n")
+        }
+    }
 }

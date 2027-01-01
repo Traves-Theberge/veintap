@@ -1,0 +1,62 @@
+/// Ways to write a call that draws, and drawings of very many pixels. The tests use the marked copy of this file.
+namespace veintap.mayil.test
+
+struct Board { canvas: mayil.Canvas }
+
+fn bar(mut c: mayil.Canvas, at: i32) -> bool {
+    c.fill_rect(mayil.Rect { x: at * 10, y: 0, w: 8u32, h: 8u32 }, mayil.WHITE)
+    at < 3
+}
+
+fn after(mut c: mayil.Canvas, at: i32) -> Option<i32> { if bar(mut c, at) { .Some(at + 1) } else { .None } }
+
+fn row(mut c: mayil.Canvas) -> Vec<i32> { [if bar(mut c, 0) { 7 } else { 0 }, 8] }
+
+fn either(mut c: mayil.Canvas) -> bool {
+    bar(mut c, 4) || bar(mut c, 2)
+}
+
+/// What each of these forms came to.
+fn forms(mut c: mayil.Canvas) -> str {
+    let out = ""
+    if bar(mut c, 0) { out.push("if ") }
+    if !bar(mut c, 4) { out.push("not ") }
+    if bar(mut c, 1) && bar(mut c, 2) { out.push("and ") }
+    if bar(mut c, 4) { out.push("wrong ") } else if bar(mut c, 1) { out.push("else ") }
+    let at = 0
+    while bar(mut c, at) { at += 1 }
+    out.push("while $at ")
+    match after(mut c, 1) { .Some(next) => out.push("match $next "), .None => {} }
+    if after(mut c, 2) is .Some(next) { out.push("is $next ") }
+    for one in row(mut c) { out.push("for $one ") }
+    if either(mut c) { out.push("or") }
+    out
+}
+
+fn split(mut b: Board) {
+    b.canvas
+        .fill_rect(mayil.Rect { x: 0, y: 0, w: 50u32, h: 50u32 }, mayil.WHITE)
+    b
+        .canvas // The line breaks stay.
+        .draw_text(5, 5, "split", 1u32, mayil.BLACK)
+}
+
+fn pixels(mut c: mayil.Canvas, width: i32, height: i32) {
+    for y in 0..height {
+        for x in 0..width {
+            c.blend_pixel(x, y, mayil.WHITE)
+            if x % 2 == 0 { c.blend_pixel(x, y, mayil.BLACK) }
+        }
+    }
+}
+
+fn dot(mut c: mayil.Canvas, x: i32, y: i32) { c.fill_rect(mayil.Rect { x, y, w: 1u32, h: 1u32 }, mayil.WHITE) }
+
+fn dots(mut c: mayil.Canvas, width: i32, height: i32) { for y in 0..height { for x in 0..width { dot(mut c, x, y) } } }
+
+fn stars(mut c: mayil.Canvas) {
+    c.blend_pixel(10, 20, mayil.WHITE)
+    for at in [0i32, 1i32, 2i32] { c.blend_pixel(30 + at * 10, 40 - at * 10, mayil.WHITE) }
+    c.fill_rect(mayil.Rect { x: 0, y: 0, w: 5u32, h: 5u32 }, mayil.WHITE)
+    c.blend_pixel(70, 70, mayil.Rgba { r: 0u8, g: 0u8, b: 0u8, a: 0u8 })
+}
