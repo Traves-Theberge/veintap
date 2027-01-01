@@ -45,7 +45,7 @@ If you changed those lines in your host, `veintap dev` says so and marks nothing
 
 ## Tested
 
-With Serum `71b3371`, and Blood 0.0.26, 0.0.27, 0.0.28 and 0.0.29. Serum's `abi` doesn't build with 0.0.25.
+With Serum `71b3371`, and Blood 0.0.26, 0.0.27, 0.0.28, 0.0.29 and 0.0.30. Serum's `abi` doesn't build with 0.0.25.
 
 - `./scripts/blood.sh native serum` makes a copy of [a sample](app) with all 21 kinds of node and all 23 functions that give one. Each node that the host gets has the place of its call.
 - `./scripts/blood.sh sites serum` picks in that sample in Chrome, and in Serum's own example on each of its four screens.

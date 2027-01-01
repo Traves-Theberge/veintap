@@ -56,7 +56,7 @@ A menu, a tooltip or a list of suggestions that is open stays open, so you can p
 
 ## Tested
 
-With spectrin `82580b0` and Blood 0.0.25 to 0.0.29. The tests run in spectrin's own tree without a window, with its font for tests. They use a sample with every method of `sp.Ui` that adds a node, and all eight pages of spectrin's gallery, with its popover, dialog, sheet and question open.
+With spectrin `82580b0` and Blood 0.0.25 to 0.0.30. The tests run in spectrin's own tree without a window, with its font for tests. They use a sample with every method of `sp.Ui` that adds a node, and all eight pages of spectrin's gallery, with its popover, dialog, sheet and question open.
 
 Every part that isn't wholly under another is picked and leads to a call. A row that its own parts cover is reached with the up arrow.
 
