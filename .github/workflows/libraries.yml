@@ -105,9 +105,8 @@ jobs:
         if: matrix.adapter == 'zrowui' && !cancelled()
         with:
           name: zrowui-window-${{ matrix.blood }}
-          path: ~/.cache/**/shots-wayland/
+          path: shots-wayland/
           if-no-files-found: ignore
-          include-hidden-files: true
 
   terminal:
     if: inputs.only == '' || inputs.only == 'terminal'
