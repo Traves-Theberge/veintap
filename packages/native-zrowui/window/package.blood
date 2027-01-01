@@ -1,0 +1,14 @@
+/// The sample in a window of ZrowUI's own.
+Package {
+    name: "veintap.zrowui.window"
+    version: "0.4.0"
+    caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "veintap.zrowui.mark", caps: [] }
+        Dep { name: "veintap.zrowui", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
+        Dep { name: "veintap.zrowui.sample", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
+        Dep { name: "zrowui_host", allow_ffi: true, caps: [.Clock, .Scheduler] }
+        Dep { name: "zrowui_ui", allow_ffi: true, caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio] }
+    ]
+    ffi: Ffi {}
+}
