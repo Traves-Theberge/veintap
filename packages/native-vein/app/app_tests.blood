@@ -327,7 +327,7 @@ test "a drag copies what it covers, and inside one element that element" {
     assert w.at("band") is .Some(_)
     assert w.copied.is_empty()
     w.use_pointer(vein.POINT_UP, w.t.env.w, milk.bottom() + 8.0)
-    std.test.assert_eq("rows copied", w.copied.split(w.line_of("v.row(\"row")).count(), 3)
+    std.test.assert_eq("rows copied", w.copied.split(w.line_of("v.row(\"row")).len(), 3)
     assert !w.t.app.state.picker.is_active
     assert w.t.app.state.app.rows.len() == 6
 

@@ -78,6 +78,21 @@ fn vein_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.s
     pause(OPENING_MS)
     step([program.clone(), SHOP, "45", "105", "chord"], shots)?
     is_right(pasted()?, "app.blood:26:9")?
+    // Two elements with Shift, and the two rows that a drag covers.
+    let several = std.path.join(shots, "several")
+    std.sys.Fs.make_dir_all(several)?
+    copy_nothing()?
+    step([program.clone(), SHOP, "30", "70", "several", "45", "105"], several)?
+    let both = pasted()?
+    is_right(both, "app.blood:20:13")?
+    is_right(both, "app.blood:26:9")?
+    let dragged = std.path.join(shots, "drag")
+    std.sys.Fs.make_dir_all(dragged)?
+    copy_nothing()?
+    step([program.clone(), SHOP, "8", "190", "drag", "630", "250"], dragged)?
+    let rows = pasted()?
+    is_right(rows, "app.blood:47:5")?
+    if rows.split("app.blood:47:5").len() != 3 { fail Failed { message: "a drag over two rows should copy both" } }
     // The app hears clicks again, and opens its sheet. The keys then take the part around its title.
     let sheet = std.path.join(shots, "sheet")
     std.sys.Fs.make_dir_all(sheet)?
