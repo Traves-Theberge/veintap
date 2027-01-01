@@ -23,6 +23,7 @@ fn draw(mut v: ui.View<u32>) {
         lib.spelled_table(mut v, "stock", ["O negative", "A positive"])
         lib.toasts(mut v, "news", "Saved")
         lib.toast_queue(mut v, "queue", "Sent")
+        lib.sheet(mut v, "cart", "Cart")
     }
 }
 """
@@ -64,6 +65,11 @@ fn toasts(mut v: ui.View<u32>, key: str, text: str) {
 }
 fn toast_queue(mut v: ui.View<u32>, key: str, text: str) {
     v.col("$key.3", ui.Box { h: .Hug }) { mut v => v.text("title", text, ui.StyleId.none()) }
+}
+/// As ichor's: it dims the page with a box beside its own.
+fn sheet(mut v: ui.View<u32>, key: str, title: str) {
+    v.rect("$key-dim", ui.Box { h: .fixed(4.0) })
+    v.col(key, ui.Box { h: .Hug }) { mut v => v.text("title", title, ui.StyleId.none()) }
 }
 /// As SerumUI's: a box that can be selected, and no role that says switch.
 fn switch_toggle(mut v: ui.View<u32>, key: str, label: str, is_on: bool) {
@@ -114,6 +120,7 @@ fn draw(_m: u32, mut v: ui.View<u32>) {
         spelled_table(mut v, "stock", ["O negative", "A positive"])
         toasts(mut v, "news", "Saved")
         toast_queue(mut v, "queue", "Sent")
+        sheet(mut v, "cart", "Cart")
     }
 }
 
@@ -189,6 +196,10 @@ test "row 8: a number that a library spells in the key of a row counts as its ro
 test "a toast leads to its call, though the library adds a corner or a number to its key" {
     expect(at("news-Corner.BottomRight").child("title"), "[<text \"Saved\"> inside <lib.toasts \"news\"> in app.draw (at app.blood:19:9)]")
     expect(at("queue.3").child("title"), "[<text \"Sent\"> inside <lib.toast_queue \"queue\"> in app.draw (at app.blood:20:9)]")
+}
+
+test "what a dialog dims the page with leads to its call" {
+    expect(at("cart-dim"), "[<lib.sheet> in app.draw (at app.blood:21:9)]")
 }
 
 test "row 7: components of a library don't use up the lines" {

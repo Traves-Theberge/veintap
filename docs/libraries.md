@@ -78,7 +78,7 @@ We test the libraries that draw with `ui` one component at a time, in Chrome and
 | [Serum](https://github.com/VM451/serum), by VM451 | Tested | In the browser, with Serum's own web host. `veintap dev` sets it up: [how to use it](../packages/native-serum/README.md). Every component but `spacer`, which has no height on the page; a row of a list leads to the whole list. Not in its hosts for macOS, iOS, Windows, Linux and Android. From Blood 0.0.26, because Serum doesn't build with 0.0.25. This isn't SerumUI |
 | [Hematite](https://github.com/Morphexe/hematite) | Planned | HTML and CSS for games |
 | [BloodBane](https://github.com/dmuso/bloodbane) | Planned | For games. The app does the drawing |
-| [ichor](https://github.com/flazouh/ichor), by flazouh | In progress | Our tests pass on a changed copy. Needs [changes](https://github.com/Traves-Theberge/veintap/issues/7) for Blood 0.0.25 |
+| [ichor](https://github.com/flazouh/ichor), by flazouh | In progress | Version 0.5.0 builds on no Blood that Veintap supports: it is written for 0.0.19, and needs [changes](https://github.com/Traves-Theberge/veintap/issues/7). On a copy with those changes, every component that draws something is picked, but we didn't test `as_under_camera`. Not tried in its own windows, which keep their scene to themselves |
 | [Oxy](https://github.com/mysbryce/oxy), native windows | In progress | From Oxy 0.7.16, which runs on Blood 0.0.25 |
 | [clots](https://github.com/devagrawal09/clots) | Planned | Needs [an update](https://github.com/devagrawal09/clots/pull/1) for Blood 0.0.25 and [line numbers](https://github.com/Traves-Theberge/veintap/issues/1) |
 | [SaltyUI](https://github.com/KVoltNeon/SaltyUI) | Planned | |

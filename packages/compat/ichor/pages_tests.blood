@@ -1,0 +1,128 @@
+namespace veintap.compat.ichor.pages.tests
+
+const FILE: str = "packages/compat/ichor/pages.blood"
+
+/// The component on each page.
+const CALLS: [str; 303] = [
+    "ichor.about_panel", "ichor.accordion", "ichor.account_chip", "ichor.account_menu", "ichor.account_row", "ichor.add_account",
+    "ichor.agent_mark", "ichor.agent_pointer", "ichor.agent_rows", "ichor.allowance", "ichor.answer", "ichor.app_rail",
+    "ichor.app_update", "ichor.approval", "ichor.ask_questions", "ichor.asked", "ichor.attachment", "ichor.autocomplete",
+    "ichor.avatar", "ichor.avatar_stack", "ichor.badge", "ichor.banner", "ichor.bar_list", "ichor.bar_menu",
+    "ichor.breadcrumb", "ichor.browser_view", "ichor.button", "ichor.button_group", "ichor.button_keys", "ichor.calendar",
+    "ichor.candle_chart", "ichor.card", "ichor.card_off", "ichor.card_row", "ichor.carousel", "ichor.carousel_dots",
+    "ichor.changed_files", "ichor.changelog", "ichor.changes_review", "ichor.chat_message", "ichor.check_list", "ichor.checkbox",
+    "ichor.checkbox_group", "ichor.chip", "ichor.chip_link", "ichor.chips", "ichor.choice_card", "ichor.code_block",
+    "ichor.code_editor", "ichor.code_entry", "ichor.color_panel", "ichor.color_picker", "ichor.column", "ichor.column_chart",
+    "ichor.columns", "ichor.combobox", "ichor.command_dialog", "ichor.command_menu", "ichor.commit_list", "ichor.composer",
+    "ichor.confirm_delete", "ichor.confirmation", "ichor.conflict_view", "ichor.connector_catalogue", "ichor.connector_page", "ichor.connector_row",
+    "ichor.context_area", "ichor.context_meter", "ichor.conversation", "ichor.corner_specimen", "ichor.cross", "ichor.data_table",
+    "ichor.date_picker", "ichor.details_panel", "ichor.dialog", "ichor.dictation", "ichor.dictations", "ichor.dismiss_layer",
+    "ichor.dock", "ichor.donut_chart", "ichor.download_row", "ichor.drop_target", "ichor.dropdown", "ichor.emblem",
+    "ichor.empty_page", "ichor.empty_state", "ichor.exact", "ichor.facts", "ichor.failure", "ichor.feedback",
+    "ichor.field", "ichor.file_diff", "ichor.file_page", "ichor.file_tabs", "ichor.file_tree", "ichor.filter_bar",
+    "ichor.first_run", "ichor.flow_chart", "ichor.folded_run", "ichor.foot_tabs", "ichor.formatted", "ichor.formatted_pick",
+    "ichor.frame", "ichor.framework_specimen", "ichor.gathering", "ichor.goal_card", "ichor.group_box", "ichor.group_head",
+    "ichor.heading", "ichor.helpers", "ichor.hover_card", "ichor.icon", "ichor.icon_button", "ichor.icon_row",
+    "ichor.icon_specimen", "ichor.icon_tabs", "ichor.in_line", "ichor.indent", "ichor.input", "ichor.input_copy",
+    "ichor.input_group", "ichor.input_message", "ichor.input_search", "ichor.input_secret", "ichor.insert_undo", "ichor.inspector",
+    "ichor.item_card", "ichor.item_row", "ichor.jobs", "ichor.join_machine", "ichor.kbd", "ichor.key_moves",
+    "ichor.key_parts", "ichor.key_recorder", "ichor.key_row", "ichor.key_sources", "ichor.keymap", "ichor.keys",
+    "ichor.language_specimen", "ichor.licence_panel", "ichor.line_chart", "ichor.line_counts", "ichor.link", "ichor.locked_feature",
+    "ichor.logo_specimen", "ichor.long_list", "ichor.machine_lines", "ichor.machine_picker", "ichor.machine_row", "ichor.meeting_library",
+    "ichor.meeting_recorder", "ichor.meeting_view", "ichor.menu_strip", "ichor.merge_box", "ichor.message_finder", "ichor.message_scroller",
+    "ichor.microphone_list", "ichor.model_list", "ichor.model_picker", "ichor.motion_specimen", "ichor.nav", "ichor.network_calls",
+    "ichor.news", "ichor.notice", "ichor.number_field", "ichor.number_unit", "ichor.open_project", "ichor.out_of_credit",
+    "ichor.output_block", "ichor.overlay", "ichor.overlay_styles", "ichor.page_card", "ichor.page_lead", "ichor.page_part",
+    "ichor.page_split", "ichor.page_title", "ichor.pagination", "ichor.palette_specimen", "ichor.panes", "ichor.part_of",
+    "ichor.passing_code", "ichor.passkey_card", "ichor.passkeys", "ichor.permission", "ichor.permission_line", "ichor.person_row",
+    "ichor.picture", "ichor.picture_specimen", "ichor.player", "ichor.popover", "ichor.problem_report", "ichor.progress",
+    "ichor.progress_ring", "ichor.project_badge", "ichor.project_chip", "ichor.project_picker", "ichor.prose", "ichor.pull_page",
+    "ichor.pull_row", "ichor.queued_stack", "ichor.quit_confirm", "ichor.quota_ring", "ichor.quotable", "ichor.radar_chart",
+    "ichor.radio_group", "ichor.range", "ichor.rating", "ichor.recent_projects", "ichor.reveal", "ichor.review_thread",
+    "ichor.rolling", "ichor.row", "ichor.run_settings", "ichor.scroll", "ichor.scroll_list", "ichor.secret_area",
+    "ichor.select", "ichor.select_quiet", "ichor.selectable_text", "ichor.separator", "ichor.server_calls", "ichor.server_form",
+    "ichor.server_import", "ichor.session_bar", "ichor.session_card", "ichor.session_digest", "ichor.session_head", "ichor.session_list",
+    "ichor.session_message", "ichor.setting_choice", "ichor.setting_row", "ichor.setting_spot", "ichor.settings_nav", "ichor.settings_view",
+    "ichor.setup_page", "ichor.setup_window", "ichor.sheet", "ichor.shell_line", "ichor.shimmer", "ichor.shown_file",
+    "ichor.side", "ichor.side_nav", "ichor.side_tree", "ichor.side_wide", "ichor.sidebar", "ichor.skeleton",
+    "ichor.sky_specimen", "ichor.slider", "ichor.space_specimen", "ichor.spark", "ichor.split_button", "ichor.square_code",
+    "ichor.stage", "ichor.stage_mark", "ichor.standing", "ichor.status_bar", "ichor.status_control", "ichor.steps",
+    "ichor.suggestions", "ichor.surface_specimen", "ichor.switch", "ichor.table", "ichor.table_of_contents", "ichor.tabs",
+    "ichor.tag", "ichor.task_board", "ichor.task_card", "ichor.task_page", "ichor.task_row", "ichor.terminal",
+    "ichor.text", "ichor.text_area", "ichor.theme_picker", "ichor.theme_preview", "ichor.thing_head", "ichor.thinking_indicator",
+    "ichor.thinking_row", "ichor.thinking_steps", "ichor.tile_grid", "ichor.time_field", "ichor.timeline", "ichor.tint_specimen",
+    "ichor.tip", "ichor.title_bar", "ichor.toasts", "ichor.todo_card", "ichor.toggle", "ichor.tone",
+    "ichor.tool_call", "ichor.toolbar", "ichor.tooltip", "ichor.touch_area", "ichor.touch_bar", "ichor.transcript",
+    "ichor.type_specimen", "ichor.usage_panel", "ichor.value_row", "ichor.voice_meter", "ichor.voice_setup", "ichor.voice_trail",
+    "ichor.window_border", "ichor.word_list", "ichor.working_row",
+]
+
+/// Picks everything on the pages from `from` to `to`.
+fn audit(from: u64, to: u64) needs { std.sys.Fs, std.test.Asserts } fails { std.sys.IoError, std.Malformed } {
+    let source = std.sys.Fs.read_text(FILE)?
+    let judge = veintap.compat.Judge.new(FILE, source)
+    judge.page = ui.key("root").child("page")
+    judge.inside = "ichor.text"
+    let report = veintap.compat.Report {}
+    for page in from..std.num.min(to, CALLS.len()) {
+        let r = ichor.Rig.new<veintap.compat.ichor.pages.Pages, veintap.compat.ichor.pages.Msg>(veintap.compat.ichor.pages.Pages { page }, 900.0, 900.0)
+        r.turn()
+        // `column` also holds every page.
+        judge.audit_call(r.w, mut report, CALLS[page], "${CALLS[page]}(mut v, \"the_", "draw", 0)
+    }
+    std.test.assert_eq(report.text(), report.wrong_calls(), "")
+}
+
+test "every component is named, wherever it is picked: from about_panel to app_rail" { provide { std.sys.Host } { audit(0, 12)? } }
+
+test "every component is named, wherever it is picked: from app_update to bar_menu" { provide { std.sys.Host } { audit(12, 24)? } }
+
+test "every component is named, wherever it is picked: from breadcrumb to carousel_dots" { provide { std.sys.Host } { audit(24, 36)? } }
+
+test "every component is named, wherever it is picked: from changed_files to code_block" { provide { std.sys.Host } { audit(36, 48)? } }
+
+test "every component is named, wherever it is picked: from code_editor to composer" { provide { std.sys.Host } { audit(48, 60)? } }
+
+test "every component is named, wherever it is picked: from confirm_delete to data_table" { provide { std.sys.Host } { audit(60, 72)? } }
+
+test "every component is named, wherever it is picked: from date_picker to emblem" { provide { std.sys.Host } { audit(72, 84)? } }
+
+test "every component is named, wherever it is picked: from empty_page to filter_bar" { provide { std.sys.Host } { audit(84, 96)? } }
+
+test "every component is named, wherever it is picked: from first_run to group_head" { provide { std.sys.Host } { audit(96, 108)? } }
+
+test "every component is named, wherever it is picked: from heading to icon_row" { provide { std.sys.Host } { audit(108, 114)? } }
+
+test "every icon on its page" { provide { std.sys.Host } { audit(114, 115)? } }
+
+test "every component is named, wherever it is picked: from icon_tabs to item_card" { provide { std.sys.Host } { audit(115, 127)? } }
+
+test "every component is named, wherever it is picked: from item_row to language_specimen" { provide { std.sys.Host } { audit(127, 139)? } }
+
+test "every component is named, wherever it is picked: from licence_panel to meeting_recorder" { provide { std.sys.Host } { audit(139, 151)? } }
+
+test "every component is named, wherever it is picked: from meeting_view to news" { provide { std.sys.Host } { audit(151, 163)? } }
+
+test "every component is named, wherever it is picked: from notice to page_split" { provide { std.sys.Host } { audit(163, 175)? } }
+
+test "every component is named, wherever it is picked: from page_title to picture" { provide { std.sys.Host } { audit(175, 187)? } }
+
+test "every component is named, wherever it is picked: from picture_specimen to pull_row" { provide { std.sys.Host } { audit(187, 199)? } }
+
+test "every component is named, wherever it is picked: from queued_stack to rolling" { provide { std.sys.Host } { audit(199, 211)? } }
+
+test "every component is named, wherever it is picked: from row to server_import" { provide { std.sys.Host } { audit(211, 223)? } }
+
+test "every component is named, wherever it is picked: from session_bar to setup_page" { provide { std.sys.Host } { audit(223, 235)? } }
+
+test "every component is named, wherever it is picked: from setup_window to sky_specimen" { provide { std.sys.Host } { audit(235, 247)? } }
+
+test "every component is named, wherever it is picked: from slider to suggestions" { provide { std.sys.Host } { audit(247, 259)? } }
+
+test "every component is named, wherever it is picked: from surface_specimen to text" { provide { std.sys.Host } { audit(259, 271)? } }
+
+test "every component is named, wherever it is picked: from text_area to tip" { provide { std.sys.Host } { audit(271, 283)? } }
+
+test "every component is named, wherever it is picked: from title_bar to type_specimen" { provide { std.sys.Host } { audit(283, 295)? } }
+
+test "every component is named, wherever it is picked: from usage_panel to working_row" { provide { std.sys.Host } { audit(295, 303)? } }

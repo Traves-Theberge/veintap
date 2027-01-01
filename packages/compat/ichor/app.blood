@@ -1,5 +1,4 @@
 /// A small app on ichor: a card with a form, rows in a loop and a select.
-/// ichor's dialog isn't here: Blood 0.0.25 rejects its code.
 namespace veintap.compat.ichor
 
 const PLANS: [str; 3] = ["Free", "Team", "Company"]

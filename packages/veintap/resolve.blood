@@ -132,6 +132,8 @@ fn prepare(move index: veintap.index.Index) -> Resolver {
                 if r.index.sites[i].component {
                     for text in r.index.sites[i].texts.clone() { add_named(mut r, text, site) }
                     if method_of(r.index.sites[i].call).lower().contains("toast") { add_toast_keys(mut r, key, site) }
+                    // What a dialog lays over the page, beside itself.
+                    add_named(mut r, "$key-dim", site)
                     add_to_group(mut r.fronts, hash, site)
                 }
             }
