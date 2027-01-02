@@ -36,6 +36,9 @@ fn used_packages(root: str, first_ones: [str]) -> Vec<str> needs { std.sys.Fs } 
 /// Where a package is. These tools use `veintap.fit` too, and can only have it below their own folder.
 fn folder_of(name: str) -> str { if name == "fit" { "tools/fit" } else { "packages/$name" } }
 
+/// These packages as a workspace lists them.
+fn members_of(names: [str]) -> str { std.text.join(["\"${folder_of(name)}\"" for name in names], ", ") }
+
 /// The permissions that the workspace of this repository gives.
 fn grants_of(settings: str) -> str fails { Failed } {
     if matcher("(?m)^    grants: \\[[\\s\\S]*?^    \\]")?.captures(settings) is .Some(found) && found.get(0) is .Some(at) { settings[at.lo..at.hi].clone() } else { "" }
