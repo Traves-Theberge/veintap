@@ -304,7 +304,7 @@ let count = window.poll(16, mut events)
 In your app it is a comment. `veintap dev` makes it code in the copy, each time. The line also writes what you copy to the clipboard. If your loop waits longer for events, `tree.wait_for_veintap(wait_ms)` gives the time that the picker leaves it, in another such line.
 
 - **A changed engine or session:** when the command doesn't find the places that it changes, it says so and writes nothing. It is made for commit `53584d2`.
-- **Tried** once, in one small app, in windows on Linux (X11 and Wayland), macOS and Windows. Vein UI makes the `ui` of its Linux and Windows hosts from Blood 0.0.22's, so those two were tried at its commit `d9ca396`, which is made for that one.
+- **Tried** in one small app, in windows on Linux (X11 and Wayland), macOS and Windows. Vein UI makes the `ui` of its Linux and Windows hosts from Blood 0.0.22's, so those two were tried at its commit `d9ca396`, which is made for that one.
 - **Not set up:** `WinStrictSession`, which takes no input.
 
 ## Terminal apps

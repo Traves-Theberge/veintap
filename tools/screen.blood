@@ -60,8 +60,8 @@ fn screen(root: str, kind: str, folder: str) needs { std.sys.Clock, std.sys.Env,
     let app = std.path.join(apps, "prefs.exe")
     match kind {
         "x11" => {
-            on_x11(app, .None)?
-            on_x11(std.path.join(apps, "start-prefs"), .Some(std.path.join(apps, "prefs/main.blood")))?
+            on_x11(app, SWITCH, COPY_HAS, .None)?
+            on_x11(std.path.join(apps, "start-prefs"), SWITCH, COPY_HAS, .Some(std.path.join(apps, "prefs/main.blood")))?
         }
         "wayland" => on_wayland(Tried { command: [app], title: "Prefs", from_right: SWITCH_FROM_RIGHT, y: SWITCH.1, wanted: COPY_HAS })?
         "mac" => on_mac(root, apps)?
@@ -72,14 +72,14 @@ fn screen(root: str, kind: str, folder: str) needs { std.sys.Clock, std.sys.Env,
 
 /// On the X11 screen that DISPLAY names. Needs xdotool, xclip and ImageMagick. `edited` is a file of an app that `veintap start` shows: an
 /// edit to it has to open the app again.
-fn on_x11(app: str, edited: Option<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+fn on_x11(app: str, at: (i64, i64), wanted: str, edited: Option<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
     let s = Screen { words: ["env", "-u", "WAYLAND_DISPLAY"], shots: shots_folder("shots-x11")? }
     let nothing = std.path.join(s.shots, "nothing.txt")
     std.sys.Fs.write(nothing, std.bytes.of_str(NOTHING))?
     s.does(["xclip", "-selection", "clipboard", nothing])?
     let child = started(s.command([app.clone()]), s.shots)?
     defer { told_to_stop(move child) }
-    picks_on_x11(s, edited)?
+    picks_on_x11(s, at, wanted, edited)?
 }
 
 /// `veintap start` closes its app when it is told to stop, and not when it is killed.
@@ -89,7 +89,7 @@ fn told_to_stop(move child: std.sys.IoChild) needs { std.sys.Process } {
     (move child).abort()
 }
 
-fn picks_on_x11(s: Screen, edited: Option<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+fn picks_on_x11(s: Screen, at: (i64, i64), wanted: str, edited: Option<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
     let found = s.says(["timeout", "120", "xdotool", "search", "--sync", "--name", "^Prefs$$"])?
     let window = found.split("\n")[0].clone()
     if window.is_empty() { fail Failed { message: "the app opened no window" } }
@@ -103,19 +103,19 @@ fn picks_on_x11(s: Screen, edited: Option<str>) needs { std.sys.Clock, std.sys.F
         pause(LOOK_MS)
     }
     pause(SECOND_MS)
-    s.does(["xdotool", "mousemove", "--window", window.clone(), "${SWITCH.0 - 2}", "${SWITCH.1}"])?
+    s.does(["xdotool", "mousemove", "--window", window.clone(), "${at.0 - 2}", "${at.1}"])?
     s.does(["import", "-window", "root", "before.png"])?
     s.does(["xdotool", "keydown", "ctrl"])?
     for _ in 0..REPEATS { s.does(["xdotool", "keydown", "c"])?; pause(REPEAT_MS) }
     s.does(["xdotool", "keyup", "c", "keyup", "ctrl"])?
     pause(LOOK_MS)
-    s.does(["xdotool", "mousemove", "--window", window.clone(), "${SWITCH.0}", "${SWITCH.1}"])?
+    s.does(["xdotool", "mousemove", "--window", window.clone(), "${at.0}", "${at.1}"])?
     pause(SECOND_MS)
     s.does(["import", "-window", "root", "picking.png"])?
     s.does(["xdotool", "click", "1"])?
     pause(SECOND_MS)
     s.does(["import", "-window", "root", "copied.png"])?
-    is_right(s.says(["timeout", "5", "xclip", "-selection", "clipboard", "-o"])?, COPY_HAS)?
+    is_right(s.says(["timeout", "5", "xclip", "-selection", "clipboard", "-o"])?, wanted)?
     let .Some(file) = edited else { return }
     let text = std.sys.Fs.read_text(file) catch { std.Malformed { .. } => fail Failed { message: "$file isn't text" }, _ => ? }
     std.sys.Fs.write_atomic(file, "// An edit.\n$text")?

@@ -28,14 +28,18 @@ fn on_windows(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.sy
 fn on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
     let work = temporary()?
     defer { let _ = try remove_if_there(work) }
-    let program = hands(root, "mac", work)?
+    pick_on_mac(hands(root, "mac", work)?, std.path.join(folder, "prefs.exe"), (280, 21), COPY_HAS)?
+}
+
+/// In the window of an app whose file is called prefs.
+fn pick_on_mac(hands: str, app: str, at: (i64, i64), wanted: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
     let shots = shots_folder("shots")?
     copy_nothing()?
-    let child = started([std.path.join(folder, "prefs.exe")], shots)?
+    let child = started([app.clone()], shots)?
     defer { (move child).abort() }
     pause(OPENING_MS)
-    step([program.clone(), "prefs", "280", "21", "hold"], shots)?
-    is_right(pasted()?, COPY_HAS)?
+    step([hands.clone(), "prefs", "${at.0}", "${at.1}", "hold"], shots)?
+    is_right(pasted()?, wanted)?
 }
 
 fn copy_nothing() needs { std.sys.Process } fails { Stopped, std.sys.IoError } { step(["osascript", "-e", "set the clipboard to \"$NOTHING\""], ".")? }

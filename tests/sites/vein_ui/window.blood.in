@@ -1,0 +1,27 @@
+/// An app in one of Vein UI's own windows. Nothing here names the picker. tools/vein_ui_window.blood fills in the host.
+namespace prefs
+
+fn nodes() -> Vec<vein_ui_engine.Node> {
+    [vein_ui_engine.Node { key: "page", kind: .Column, layout: ui.Box { w: .Fill, h: .Fill, gap: 8.0 }, children: [
+        vein_ui_engine.Node { key: "save", kind: .Button { label: "Save", action: 1 }, layout: ui.Box.fixed(300.0, 160.0) }
+        vein_ui_engine.Node { key: "title", kind: .Text { label: "Donors" }, layout: ui.Box.fixed(200.0, 24.0) }
+    ] }]
+}
+
+fn show() -> u8 needs { ui.WindowHost, HOST_SERVICE, std.sys.Stdio } {
+    // The title that the tests' hands look for.
+    let .Some(s) = HOST_SESSION.open(620.0, 400.0, "Prefs", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {}, 512) else { return 2 }
+    let is_drawn = try { s.commit_nodes(s.revision(), nodes())?; true } catch { _ => false }
+    if !is_drawn { HOST_SESSION.close(move s); return 3 }
+    let events = [HOST_EVENT; 32]
+    loop {
+        let _ = s.poll_receipts()
+        let _ = s.step_and_present()
+        let count = s.poll_events(16, mut events)
+        for i in 0..count { if !s.route_host_event(events[i]) { HOST_SESSION.close(move s); return 0 } }
+        if s.take_action() is .Some(action) { std.sys.Stdio.eprintln("pressed $action") }
+    }
+    0
+}
+
+pub fn main() -> u8 { provide { ui.WindowHost, HOST_SERVICE, std.sys.SystemStdio } { show() } }
