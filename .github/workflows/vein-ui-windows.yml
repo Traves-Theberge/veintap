@@ -71,7 +71,7 @@ jobs:
         env:
           SYSTEM: ${{ matrix.system }}
         run: |
-          if [ "$SYSTEM" = linux ]; then xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24" ./scripts/tools.sh vein-ui-window linux
+          if [ "$SYSTEM" = linux ]; then xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24 -noreset" ./scripts/tools.sh vein-ui-window linux
           else ./scripts/tools.sh vein-ui-window "$SYSTEM"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
