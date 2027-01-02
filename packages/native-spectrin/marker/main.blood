@@ -9,12 +9,12 @@ pub fn main() -> u8 {
 fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     if args.is_empty() || args.len() % 3 != 0 { std.sys.Stdio.eprintln("usage: marker NAME IN OUT [NAME IN OUT].."); return 2 }
     try {
-        let files: Vec<veintap.spectrin.File> = []
-        for i in 0..args.len() / 3 { files.push(veintap.spectrin.File { name: args[i * 3].clone(), text: std.sys.Fs.read_text(args[i * 3 + 1])? }) }
+        let files: Vec<veintap.spectrin.mark.File> = []
+        for i in 0..args.len() / 3 { files.push(veintap.spectrin.mark.File { name: args[i * 3].clone(), text: std.sys.Fs.read_text(args[i * 3 + 1])? }) }
         // The compiler then shows where.
-        for name in veintap.spectrin.unread(files) { std.sys.Stdio.eprintln("marker: $name: a bracket or a text isn't closed, so its calls have no numbers") }
+        for name in veintap.spectrin.mark.unread(files) { std.sys.Stdio.eprintln("marker: $name: a bracket or a text isn't closed, so its calls have no numbers") }
         let source = veintap.native.Source {}
-        let marked = veintap.spectrin.mark(mut source, files)
+        let marked = veintap.spectrin.mark.mark(mut source, files)
         for i in 0..marked.len() { std.sys.Fs.write(args[i * 3 + 2], std.bytes.of_str(marked[i]))? }
         0
     } catch {

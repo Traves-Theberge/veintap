@@ -1,0 +1,6 @@
+/// A package of the app's own that draws too.
+Package {
+    name: "kit"
+    src: "src"
+    deps: [Dep { name: "spectrin" }]
+}

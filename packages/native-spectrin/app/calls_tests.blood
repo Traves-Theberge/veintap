@@ -1,7 +1,7 @@
 namespace veintap.spectrin.app.calls.tests
 
 fn open() -> veintap.spectrin.desk.Desk {
-    veintap.spectrin.desk.Desk.open([veintap.spectrin.File { name: veintap.spectrin.app.calls.PATH, text: veintap.spectrin.app.calls.SOURCE }], 600.0, 900.0)
+    veintap.spectrin.desk.Desk.open([veintap.spectrin.mark.File { name: veintap.spectrin.app.calls.PATH, text: veintap.spectrin.app.calls.SOURCE }], 600.0, 900.0)
 }
 
 /// Where the file has these words, found without Veintap.

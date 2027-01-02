@@ -307,16 +307,16 @@ In your app it is a comment. `veintap dev` makes it code in the copy, each time.
 - **Tried** in one small app, in windows on Linux (X11 and Wayland), macOS and Windows. Vein UI makes the `ui` of its Linux and Windows hosts from Blood 0.0.22's, so those two were tried at its commit `d9ca396`, which is made for that one.
 - **Not set up:** `WinStrictSession`, which takes no input.
 
-## Apps made with ZrowUI
+## Apps made with ZrowUI or Spectrin
 
-An app with one window needs no change. Veintap puts its picker in the copy, in place of ZrowUI's `run` and the like:
+An app with one window needs no change. Veintap puts its picker in the copy: in place of ZrowUI's `run` and the like, or around the frame of Spectrin's `while win.frame() { .. }`.
 
 ```sh
 veintap init my-app     # once
 veintap start my-app
 ```
 
-Press **Ctrl+C** or **Cmd+C** in the window, then click a part. Its page says [what Veintap needs for that](../packages/native-zrowui/README.md#use-it-in-your-app), and how to add the picker by hand to an app with workers, several windows or a frame loop of its own. Veintap tells you when yours is one of those.
+Press **Ctrl+C** or **Cmd+C** in the window, then click a part. The pages of [ZrowUI](../packages/native-zrowui/README.md#use-it-in-your-app) and [Spectrin](../packages/native-spectrin/README.md#use-it-in-your-app) say what Veintap needs for that, and how to add the picker by hand to another app, such as one with workers or several windows. Veintap tells you when yours is one of those.
 
 ## Terminal apps
 

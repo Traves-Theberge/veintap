@@ -24,7 +24,7 @@ Usage:
       In a package that depends on veintap.tui, veintap.batatui or veintap.eddatui,
       each call that draws also says where it is.
       The pages of the copy also get the picker, and so does the window or the browser
-      surface of an app made with ui or ZrowUI, unless you give --no-picker.
+      surface of an app made with ui, ZrowUI or spectrin, unless you give --no-picker.
       --option sets one of its options, such as toolbar=off.
       Build and run the copy; <dir> is never changed.
       Files you delete from <dir> later stay in <outdir>: delete it to start afresh.
@@ -229,7 +229,7 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     }
     let hosts = serum_hosts(root, files, uses_serum)?
     let terminals: Vec<TerminalApp> = if picker is .Some(_) { terminal_apps(root, files)? } else { [] }
-    let zrowui: Vec<ZrowuiApp> = if picker is .Some(_) { zrowui_apps(root, files)? } else { [] }
+    let native: Vec<NativeApp> = if picker is .Some(_) { native_apps(root, files)? } else { [] }
     for file in files {
         let from = std.path.join(root, file)
         if file.ends_with(".blood") {
@@ -241,7 +241,7 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
             let copy = veintap.term.instrument(file, veintap.index.instrument(file, if hosts.is_empty() { text.clone() } else { veintap.serum.instrument(file, text) }), drawn_with, own)
             if copy != text { marked += 1 }
             if has_terminal { copy = with_terminal_picker(file, copy, libraries) }
-            if zrowui_copy(zrowui, file) is .Some(made) { if made != text { marked += 1 }; copy = made }
+            if native_copy(native, file) is .Some(made) { if made != text { marked += 1 }; copy = made }
             write_in(target, file, copy)?
         } else if veintap.html.is_markup(file) || veintap.html.is_lyn(file) {
             let text = read_source(from)?
@@ -265,7 +265,7 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     if picker is .Some(settings) {
         add_terminal_picker(root, target, files, terminals)?
         note_unknown_loops(root, files, terminals)?
-        add_zrowui_picker(target, files, zrowui)?
+        add_native_picker(target, files, native)?
         let drawn = add_ui_picker(root, target, files, settings, brought)?
         let has_pages = add_picker(target, files, settings, drawn.pages)?
         note_unused(settings, Targets { has_ui: drawn.is_found, has_pages: has_pages || layouts.is_found })

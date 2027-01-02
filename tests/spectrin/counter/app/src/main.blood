@@ -1,0 +1,19 @@
+namespace counter
+
+struct Glasses { count: i64 = 2 }
+
+fn view(mut s: Glasses, mut ui: sp.Ui) {
+    ui.col(w: .Fill, h: .Fill, align: .Center, gap: 16.0) { ui =>
+        ui.text("${s.count} glasses today", size: 32.0)
+        if kit.pressed(mut ui, "Drink one") { s.count += 1 }
+        if ui.button("Start again") { s.count = 0 }
+    }
+}
+
+pub fn main() { provide { std.Unsafe } { provide { sp.Native } { run() } } }
+
+fn run() needs { sp.Native, std.Unsafe } {
+    let state = Glasses {}
+    let win = sp.open(title: "Water", w: 420.0, h: 280.0)
+    while win.frame() { view(mut state, mut win.ui) }
+}

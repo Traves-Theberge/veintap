@@ -1,5 +1,5 @@
 /// Numbers the calls of a spectrin app, in a development copy of its source.
-namespace veintap.spectrin
+namespace veintap.spectrin.mark
 
 pub struct File { pub name: str, pub text: str }
 
@@ -175,7 +175,7 @@ fn marked(source: veintap.native.Source, from: u64, text: str, known: Known) -> 
 }
 
 /// `button` of `ui.button`.
-fn last_name(call: str) -> str {
+pub fn last_name(call: str) -> str {
     let at = call.rfind(".") ?? return call.clone()
     call[at + 1..call.len()].clone()
 }

@@ -1,0 +1,39 @@
+namespace veintap.cli
+
+priv const SPECTRIN_MAIN: str = "namespace counter\nfn view(mut app: App, mut ui: sp.Ui) {\n    ui.text(\"Hi\")\n}\nfn run() {\n    let win = sp.open(title: \"Counter\")\n    while win.frame() { view(mut app, mut win.ui) }\n}\n"
+priv const SPECTRIN_MANIFEST: str = "Package {\n    name: \"counter\"\n    deps: [Dep { name: \"spectrin\" }, Dep { name: \"spectrin.run\", allow_ffi: true }]\n}\n"
+
+test "a spectrin app gets the picker around its frame, and the library beside it stays as it is" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_ui()?
+        for name in ["index", "term", "native-core", "spectrin-mark"] { put("/tools/packages/$name/package.blood", "Package { name: \"$name\" }\n")? }
+        put("/tools/packages/spectrin/package.blood", "Package {\n    name: \"veintap.spectrin\"\n    caps: []\n    deps: [\n        Dep { name: \"veintap.native\" }\n        Dep { name: \"spectrin\" }\n    ]\n}\n")?
+        let library = "namespace sp\nfn Ui.both(mut ui: sp.Ui) { ui.text(\"Hi\") }\n"
+        put("/all/workspace.blood", "Workspace { members: [\"app\", \"spectrin/core\", \"spectrin/drive\"] }\n")?
+        put("/all/app/src/main.blood", SPECTRIN_MAIN)?
+        put("/all/app/package.blood", SPECTRIN_MANIFEST)?
+        put("/all/spectrin/core/package.blood", "Package { name: \"spectrin\" }\n")?
+        put("/all/spectrin/core/ui.blood", library)?
+        put("/all/spectrin/drive/package.blood", "Package { name: \"spectrin.drive\", deps: [Dep { name: \"spectrin\" }] }\n")?
+        put("/all/spectrin/drive/drive.blood", library)?
+        assert run(["dev", "/all"]) == 0
+        let copy = read("/all-dev/app/src/main.blood")?
+        assert copy.contains("    let veintap_picker = veintap.spectrin.setup.picker(); while win.frame() { veintap_picker.hear(mut win.ui); view(mut app, mut win.ui) ; veintap_picker.draw(mut win.ui) }\n")
+        assert copy.contains("veintap.spectrin.note(mut ui, veintap_at, 0)") && copy.split("\n").len() == SPECTRIN_MAIN.split("\n").len()
+        assert read("/all-dev/app/package.blood")?.contains("Dep { name: \"veintap.spectrin\", caps: [] }, Dep { name: \"veintap.spectrin.setup\", caps: [] },")
+        assert read("/all-dev/veintap/spectrin/package.blood")?.contains("        Dep { name: \"spectrin\" }\n")
+        assert read("/all-dev/spectrin/core/ui.blood")? == library && read("/all-dev/spectrin/drive/drive.blood")? == library
+        assert read("/all-dev/veintap/spectrin-setup/setup.blood")?.contains("veintap.spectrin.mark.File { name: \"app/src/main.blood\"")
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("spectrin app that app/src/main.blood starts")
+    }
+}
+
+test "a loop over several lines keeps them, and one that the picker can't follow is named" {
+    let head = "namespace app\nfn run() {\n    let win = sp.open(title: \"App\")\n    while win.frame() {\n"
+    let made = with_spectrin_loops("$head        if win.closing { win.hide() }\n        view(mut app, mut win.ui)\n    }\n}\n")
+    assert made.text == "${head.replace("while", "let veintap_picker = veintap.spectrin.setup.picker(); while").trim_end()} veintap_picker.hear(mut win.ui);\n        if win.closing { win.hide() }\n        view(mut app, mut win.ui)\n    veintap_picker.draw(mut win.ui) }\n}\n"
+    for body in ["        if win.closing { continue }\n        view(mut app, mut win.ui)\n", "        app.show(mut win)\n"] {
+        let other = with_spectrin_loops("$head$body    }\n}\n")
+        assert !other.is_changed && other.others.len() == 1
+    }
+}

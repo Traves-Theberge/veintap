@@ -6,6 +6,7 @@ Package {
     deps: [
         Dep { name: "veintap.index" }
         Dep { name: "veintap.native" }
+        Dep { name: "veintap.spectrin.mark" }
         Dep { name: "spectrin" }
     ]
 }

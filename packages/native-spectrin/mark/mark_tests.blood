@@ -1,4 +1,4 @@
-namespace veintap.spectrin
+namespace veintap.spectrin.mark
 
 const APP: str = """
 namespace shop
