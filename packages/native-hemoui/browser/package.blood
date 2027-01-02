@@ -1,7 +1,7 @@
 /// Veintap for HemoUI in the browser, where events come in as bytes.
 Package {
     name: "veintap.hemoui.browser"
-    version: "0.7.0"
+    version: "0.8.0"
     caps: []
     deps: [
         Dep { name: "hemoui_core", caps: [] }

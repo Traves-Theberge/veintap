@@ -1,7 +1,7 @@
 /// Veintap in the windows of a BloodKit app on a Mac.
 Package {
     name: "veintap.bloodkit.mac"
-    version: "0.7.0"
+    version: "0.8.0"
     caps: []
     deps: [
         Dep { name: "bloodkit", allow_ffi: true }
