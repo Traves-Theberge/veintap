@@ -147,9 +147,9 @@ fn publishes_clean(app: str, copy: str, entry: str) needs { std.sys.Fs, std.sys.
     }
 }
 
-/// The program may name the folder that it was built in, which is ours.
+/// The program may name the folder that it was built in, which is ours. In a terminal app, the marks of the copy say where each call is.
 fn has_picker_or_not(program: str, folder: str, has_picker: bool) needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
     let text = std.text.from_utf8_lossy(std.sys.Fs.read(program)?).lower().replace(folder.lower(), "")
-    let has_one = text.contains("veintap")
+    let has_one = text.contains("veintap") || text.contains("main.blood|")
     if has_one != has_picker { fail Failed { message: if has_one { "$program is built for release, and has something of Veintap" } else { "$program has the picker, but nothing of it was found" } } }
 }

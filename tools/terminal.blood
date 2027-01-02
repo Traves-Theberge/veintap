@@ -87,35 +87,55 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
             step(["blood", "test", "tmux"], work)?
             step(["blood", "build", "app", "-o", b.app.clone()], work)?
             in_tmux(work, b.app)?
+            // batatui's own loop can't tell that it is in tmux, so nothing that is picked there reaches the clipboard.
+            if name == "eddatui" {
+                plain_app(name, written, work, pinned(settings)?)?
+                step(["blood", "build", "${b.app}.main", "-o", "../plain.exe"], std.path.join(work, "plain-dev"))?
+                step([std.path.join(work, "${b.app}-terminal"), "plain.exe", "plain/main.blood"], work)?
+            }
         }
         "test" => {
             step(["blood", "check", "app"], work)?
             step(["blood", "test", "app"], work)?
-            if name == "batatui" { plain_batatui(written, work, pinned(settings)?)? }
+            if name != "tui" {
+                plain_app(name, written, work, pinned(settings)?)?
+                publishes_clean(std.path.join(work, "plain"), std.path.join(work, "plain-dev"), "${b.app}.main")?
+            }
         }
         _ => fail Failed { message: "$what is not test, terminal, build or check" }
     }
 }
 
-/// The sample as its author would have it, with batatui's own `run_app`: the copy gets the picker, and the source has nothing of it.
-fn plain_batatui(written: str, work: str, version: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+/// Writes the sample as its author would have it, without the picker, to `plain`, and has `veintap dev` put that into `plain-dev`.
+fn plain_app(name: str, written: str, work: str, version: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let plain = std.path.join(work, "plain")
-    let copy = std.path.join(work, "plain-dev")
-    remove_if_there(copy)?
+    remove_if_there(std.path.join(work, "plain-dev"))?
     std.sys.Fs.make_dir_all(plain)?
     for file in ["main.blood", "package.blood"] { let _ = std.sys.Fs.copy_file(std.path.join(written, file), std.path.join(plain, file))? }
-    edit(std.path.join(plain, "main.blood"), [("veintap\\.batatui\\.run_app_with\\(veintap\\.term\\.Options \\{\\}, true, ", "batatui.run_app(")])?
-    edit(std.path.join(plain, "package.blood"), [("(?m)^ *Dep \\{ name: \"veintap\\..*\\n", ""), ("caps: \\[\\], allow_ffi", "caps: [.Clock, .Stdio, .Tty], allow_ffi")])?
-    write(std.path.join(plain, "workspace.blood"), "Workspace {\n    members: [\".\"]\n    toolchain: \"$version\"\n}\n")?
+    edit(std.path.join(plain, "main.blood"), [
+        ("veintap\\.batatui\\.run_app_with\\(veintap\\.term\\.Options \\{\\}, true, ", "batatui.run_app(")
+        ("(?m)^ *let veintap_picker = .*\\n", "")
+        ("veintap_picker\\.(present|wait_deadline|read_event)\\((mut )?screen, ", "screen.$${1}(")
+    ])?
+    edit(std.path.join(plain, "package.blood"), [
+        ("(?m)^ *Dep \\{ name: \"veintap\\..*\\n", "")
+        ("caps: \\[\\], allow_ffi", "caps: [.Clock, .Stdio, .Tty], allow_ffi")
+    ])?
+    // eddacraft-tui says to add it as a folder of the workspace.
+    let is_eddatui = name == "eddatui"
+    if is_eddatui { let _ = sync(std.path.join(work, "eddatui"), std.path.join(plain, "eddatui"), ["package.lock"])? }
+    write(std.path.join(plain, "workspace.blood"), "Workspace {\n    members: [\".\"${if is_eddatui { ", \"eddatui\"" } else { "" }}]\n    toolchain: \"$version\"\n}\n")?
     // As installed: the program, with the packages of the pickers beside it.
     let installed = std.path.join(work, "installed")
-    for package in ["index", "term"] { let _ = sync(std.path.join(work, "packages/$package"), std.path.join(installed, "packages/$package"), ["package.lock"])? }
-    let _ = sync(std.path.join(work, "adapter"), std.path.join(installed, "packages/batatui"), ["package.lock"])?
+    for package in ["index", "term", "tui", "eddatui"] {
+        let from = std.path.join(work, "packages/$package")
+        if std.sys.Fs.exists(from)? { let _ = sync(from, std.path.join(installed, "packages/$package"), ["package.lock"])? }
+    }
+    if name == "batatui" { let _ = sync(std.path.join(work, "adapter"), std.path.join(installed, "packages/batatui"), ["package.lock"])? }
     let _ = std.sys.Fs.copy_file(std.path.join(work, "veintap-cli"), std.path.join(installed, "veintap-cli"))?
     step(["chmod", "+x", std.path.join(installed, "veintap-cli")], work)?
     step([std.path.join(installed, "veintap-cli"), "dev", "plain"], work)?
-    for folder in [plain.clone(), copy.clone()] { step(["blood", "pkg", "lock"], folder)? }
-    publishes_clean(plain, copy, "kitchen.main")?
+    for folder in ["plain", "plain-dev"] { step(["blood", "pkg", "lock"], std.path.join(work, folder))? }
 }
 
 /// Uses the built app in a real terminal.

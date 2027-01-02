@@ -103,7 +103,7 @@ cd veintap
 
 Press **Ctrl+G**, click something with the mouse, and paste. The copied text goes through your terminal to your clipboard, so your terminal must allow that.
 
-An app of yours made with `tui` or [batatui](adapters/batatui/README.md) needs no change: run `veintap init my-app` once, and then `veintap start my-app`. With [eddacraft-tui](packages/eddatui/README.md), you add a call to the picker first.
+An app of yours made with `tui`, [batatui](adapters/batatui/README.md) or [eddacraft-tui](packages/eddatui/README.md) needs no change: run `veintap init my-app` once, and then `veintap start my-app`. Most apps with a loop of their own need none either. For the others, Veintap says [what to add](docs/guide.md#terminal-apps).
 
 ## Supported UI libraries
 

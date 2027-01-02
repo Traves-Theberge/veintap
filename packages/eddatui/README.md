@@ -8,7 +8,13 @@ The picker for terminal apps made with [eddacraft-tui](https://github.com/eddacr
 ./scripts/tools.sh try-terminal eddatui
 ```
 
-## Add it to an app
+## Use it in an app
+
+`veintap init my-app` once, and then `veintap start my-app`. Your source stays as it is: the picker goes into the development copy. Your loop has to have [the usual shape](../../docs/guide.md#terminal-apps).
+
+## Add it by hand
+
+For another loop, or to set the picker's options. The picker is then in your own source, so take it out before you publish.
 
 Add the package as [`veintap.tui`](../tui/README.md) shows, with `veintap.eddatui` and `packages/eddatui`. Then keep a picker beside your screen, and call it where you called the screen:
 

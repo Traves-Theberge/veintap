@@ -1,14 +1,15 @@
-/// Puts the picker in the copy of a terminal app made with `tui` or batatui, whose own source holds nothing of Veintap.
+/// Puts the picker in the copy of a terminal app made with `tui`, batatui or a loop of its own, whose own source holds nothing of Veintap.
 namespace veintap.cli
 
-/// A library whose `run` the picker can take the place of.
+/// A library whose `run` the picker can take the place of. `terminal` has none: there the app has a loop of its own.
 struct Runner {
     library: veintap.term.Library
     /// The name of its package, and the function that starts an app.
     name: str
     run: str
-    /// The folder of its picker beside the program, which the install scripts put there.
+    /// The folder of its picker beside the program, which the install scripts put there, and those that this needs.
     folder: str
+    needs_too: Vec<str> = []
     /// The rights of its picker, or "" for those that the app gives the library.
     caps: str
 }
@@ -17,6 +18,7 @@ priv fn runners() -> Vec<Runner> {
     [
         Runner { library: .Tui, name: "tui", run: "run", folder: "tui", caps: "caps: [.Env], " }
         Runner { library: .Batatui, name: "batatui", run: "run_app", folder: "batatui", caps: "" }
+        Runner { library: .Grid, name: "terminal", run: "", folder: "eddatui", needs_too: ["tui"], caps: "caps: [.Env], " }
     ]
 }
 
@@ -33,9 +35,19 @@ struct TerminalApp {
     batatui: str = ""
 }
 
+/// What one workspace has, before it is known which libraries count.
+priv struct Found {
+    app: TerminalApp
+    /// The libraries that a package draws with, and its folder.
+    named: Vec<(str, str)> = []
+    /// The files with a loop of their own.
+    loops: Vec<str> = []
+}
+
 /// Leaves out an app that names one of the terminal pickers, because its author has put that in.
-fn terminal_apps(root: str, files: Vec<str>) -> Vec<TerminalApp> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
-    let out: Vec<TerminalApp> = []
+fn terminal_apps(root: str, every: Vec<str>) -> Vec<TerminalApp> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let files = without_eddatui(root, every)?
+    let found: Vec<Found> = []
     let own: Vec<str> = []
     for file in files {
         if !file.ends_with(".blood") { continue }
@@ -43,20 +55,50 @@ fn terminal_apps(root: str, files: Vec<str>) -> Vec<TerminalApp> needs { std.sys
         let named: Vec<str> = if is_manifest(file) { [runner.name.clone() for runner in runners() if dep_of(text, runner.name) is .Some(_)] } else { [] }
         let has_own = is_manifest(file) && !veintap.term.adapters_in(text).is_empty()
         let does_run = !is_manifest(file) && run_calls(text).len() > 0
-        if named.is_empty() && !has_own && !does_run { continue }
+        let has_loop = !is_manifest(file) && !loop_splices(text).is_empty()
+        if named.is_empty() && !has_own && !does_run && !has_loop { continue }
         let .Some(package) = folder_with("package.blood", file, files) else { continue }
         let home = folder_with("workspace.blood", file, files) ?? package.clone()
         if has_own { own.push(home); continue }
-        let at = out.find_index({ app => app.home == home }) ?? out.len()
-        if at == out.len() { out.push(TerminalApp { home: home.clone() }) }
-        if does_run { out[at].runs.push(file.clone()) }
+        let at = found.find_index({ one => one.app.home == home }) ?? found.len()
+        if at == found.len() { found.push(Found { app: TerminalApp { home: home.clone() } }) }
+        if does_run { found[at].app.runs.push(file.clone()) }
+        if has_loop { found[at].loops.push(file.clone()) }
         for name in named {
-            if name == "batatui" && !out[at].libraries.contains(name) { out[at].batatui = dep_from(text, name, home, package) }
-            if !out[at].libraries.contains(name) { out[at].libraries.push(name.clone()) }
+            if name == "batatui" && found[at].app.batatui.is_empty() { found[at].app.batatui = dep_from(text, name, home, package) }
+            found[at].named.push((name.clone(), package.clone()))
         }
-        if !named.is_empty() { out[at].packages.push(move package) }
     }
-    [TerminalApp { home: app.home.clone(), packages: app.packages.clone(), libraries: app.libraries.clone(), runs: app.runs.clone(), batatui: app.batatui.clone() } for app in out if !app.packages.is_empty() && !app.runs.is_empty() && !own.contains(app.home)]
+    let out: Vec<TerminalApp> = []
+    for one in found {
+        let app = TerminalApp { home: one.app.home.clone(), runs: one.app.runs.clone(), batatui: one.app.batatui.clone() }
+        // An app of `tui` names `terminal` too, and a library's own loop counts before the app's.
+        let is_loop = app.runs.is_empty()
+        if is_loop { app.runs = one.loops.clone() }
+        for (name, package) in one.named {
+            if (name == "terminal") != is_loop { continue }
+            if !app.libraries.contains(name) { app.libraries.push(name.clone()) }
+            if !app.packages.contains(package) { app.packages.push(package.clone()) }
+        }
+        if !app.packages.is_empty() && !app.runs.is_empty() && !own.contains(app.home) { out.push(move app) }
+    }
+    out
+}
+
+/// eddacraft-tui is added to an app as a folder of its workspace. Picking has to lead to the app's calls of it, not into it.
+priv fn without_eddatui(root: str, files: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let folders: Vec<str> = []
+    for file in files {
+        if std.path.file_name_view(file) == .Some("package.blood") && is_eddatui(read_source(std.path.join(root, file))?) { folders.push(std.path.parent(file) ?? "") }
+    }
+    [file.clone() for file in files if folders.find_index({ folder => file.starts_with("$folder/") }) is .None]
+}
+
+priv fn is_eddatui(manifest: str) -> bool {
+    let tokens = veintap.index.lex(manifest)
+    let .Some(open) = first_brace(tokens) else { return false }
+    let .Some(at) = field_value(manifest, tokens, veintap.index.pair_brackets(tokens), "name", open) else { return false }
+    word(manifest, tokens, at) == "\"eddatui\""
 }
 
 /// The token of the `{` after `Dep` where the manifest depends on `name`.
@@ -68,6 +110,37 @@ priv fn dep_of(manifest: str, name: str) -> Option<u64> {
         if field_value(manifest, tokens, pairs, "name", i) is .Some(at) && word(manifest, tokens, at) == "\"$name\"" { return .Some(i) }
     }
     .None
+}
+
+/// The dependencies that come with Blood.
+priv fn deps_of_blood(manifest: str) -> Vec<str> {
+    let tokens = veintap.index.lex(manifest)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<str> = []
+    for i in 1..tokens.len() {
+        if tokens[i].mark != '{' || word(manifest, tokens, i - 1) != "Dep" { continue }
+        let .Some(name) = field_value(manifest, tokens, pairs, "name", i) else { continue }
+        if field_value(manifest, tokens, pairs, "source", i) is .Some(at) && at + 1 < tokens.len() && word(manifest, tokens, at + 1) == "Blood" { out.push(manifest[tokens[name].lo + 1..tokens[name].hi - 1].clone()) }
+    }
+    out
+}
+
+/// `workspace.blood` without the grants for these packages. Blood refuses a grant for one that a member of the workspace names itself, as
+/// the picker does.
+fn without_grants(workspace: str, direct: Vec<str>) -> str {
+    let tokens = veintap.index.lex(workspace)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<Splice> = []
+    for i in 1..tokens.len() {
+        if tokens[i].mark != '{' || word(workspace, tokens, i - 1) != "Grant" || pairs[i] >= tokens.len() { continue }
+        let .Some(via) = field_value(workspace, tokens, pairs, "via", i) else { continue }
+        let last = if pairs[via] < tokens.len() && pairs[via] > via + 1 { pairs[via] - 1 } else { continue }
+        if tokens[last].mark == ',' { last -= 1 }
+        if !direct.contains(workspace[tokens[last].lo + 1..tokens[last].hi - 1].clone()) { continue }
+        let end = pairs[i]
+        out.push(Splice { lo: tokens[i - 1].lo, hi: tokens[if end + 1 < tokens.len() && tokens[end + 1].mark == ',' { end + 1 } else { end }].hi, text: "" })
+    }
+    splice(workspace, out)
 }
 
 /// The `{ .. }` of the dependency `name`, as a package in `veintap/NAME` of the workspace would write it.
@@ -118,7 +191,7 @@ priv fn run_calls(text: str) -> Vec<u64> {
     let tokens = veintap.index.lex(text)
     for i in 0..tokens.len() {
         if i > 0 && tokens[i - 1].mark == '.' { continue }
-        for runner in all { if is_path(text, tokens, i, runner.name, runner.run) && opening(text, tokens, i + 3) is .Some(_) { out.push(tokens[i].lo) } }
+        for runner in all { if !runner.run.is_empty() && is_path(text, tokens, i, runner.name, runner.run) && opening(text, tokens, i + 3) is .Some(_) { out.push(tokens[i].lo) } }
     }
     out
 }
@@ -126,19 +199,20 @@ priv fn run_calls(text: str) -> Vec<u64> {
 /// The libraries of the package that the file is in, when that gets the picker.
 fn terminal_libraries(root: str, apps: [TerminalApp], file: str, files: Vec<str>) -> Vec<veintap.term.Library> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
     let .Some(package) = folder_with("package.blood", file, files) else { return [] }
-    if apps.find_index({ app => app.packages.contains(package) }) is .None { return [] }
+    let .Some(at) = apps.find_index({ app => app.packages.contains(package) }) else { return [] }
     let manifest = read_source(std.path.join(std.path.join(root, package), "package.blood"))?
-    [runner.library for runner in runners() if dep_of(manifest, runner.name) is .Some(_)]
+    [runner.library for runner in runners() if apps[at].libraries.contains(runner.name) && dep_of(manifest, runner.name) is .Some(_)]
 }
 
 /// A marked file with the picker's loop in place of the library's, or `package.blood` with what that needs. No line moves in code.
-fn with_terminal_picker(file: str, text: str) -> str {
+fn with_terminal_picker(file: str, text: str, libraries: Vec<veintap.term.Library>) -> str {
     if is_manifest(file) {
         // The workspace gets its members later.
         if std.path.file_name_view(file) != .Some("package.blood") { return text.clone() }
-        let deps = ["Dep { name: \"veintap.${runner.folder}\", ${if runner.caps.is_empty() { caps_of(text, runner.name) } else { runner.caps.clone() }}allow_ffi: true }," for runner in runners() if dep_of(text, runner.name) is .Some(_)]
+        let deps = ["Dep { name: \"veintap.${runner.folder}\", ${if runner.caps.is_empty() { caps_of(text, runner.name) } else { runner.caps.clone() }}allow_ffi: true }," for runner in runners() if libraries.contains(runner.library)]
         return add_deps(text, std.text.join(deps, " "))
     }
+    if libraries.contains(veintap.term.Library.Grid) { return splice(text, loop_splices(text)) }
     splice(text, [Splice { lo: at, hi: at, text: "veintap." } for at in run_calls(text)])
 }
 
@@ -147,7 +221,9 @@ fn add_terminal_picker(root: str, target: str, files: Vec<str>, apps: [TerminalA
     let from = std.path.join(program_folder(), "packages")
     for app in apps {
         let packages: Vec<str> = ["index", "term"]
-        for runner in runners() { if app.libraries.contains(runner.name) { packages.push(runner.folder.clone()) } }
+        for runner in runners() { if app.libraries.contains(runner.name) { packages.append_move(runner.needs_too.clone()); packages.push(runner.folder.clone()) } }
+        // What the picker itself gets from Blood.
+        let direct: Vec<str> = []
         for package in packages {
             let source = std.path.join(from, package)
             if !std.sys.Fs.exists(std.path.join(source, "package.blood"))? { fail Failed { message: "the copy has no picker, because its packages are not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" } }
@@ -156,10 +232,23 @@ fn add_terminal_picker(root: str, target: str, files: Vec<str>, apps: [TerminalA
                 let to = std.path.join(std.path.join(std.path.join(app.home, "veintap"), package), file)
                 check_free(files, to)?
                 let text = read_source(std.path.join(source, file))?
+                if is_manifest(file) { direct.append_move(deps_of_blood(text)) }
                 write_in(target, to, if package == "batatui" && is_manifest(file) { with_batatui_of(text, app.batatui) } else { text })?
             }
         }
         join_workspace(target, app.home, files, ["veintap/$package" for package in packages])?
+        let workspace = std.path.join(app.home, "workspace.blood")
+        write_in(target, workspace, without_grants(read_source(std.path.join(target, workspace))?, direct))?
         std.sys.Stdio.eprintln("Added the picker to the terminal app that ${std.text.join(app.runs, ", ")} runs: Ctrl+G starts it.")
+    }
+}
+
+/// Says where the picker isn't, when a terminal app has a loop that only its author can change.
+fn note_unknown_loops(root: str, files: Vec<str>, apps: [TerminalApp]) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    for file in without_eddatui(root, files)? {
+        if !file.ends_with(".blood") || is_manifest(file) || !terminal_libraries(root, apps, file, files)?.is_empty() || !terminal_adapters(root, file, files)?.is_empty() { continue }
+        if has_unknown_loop(read_source(std.path.join(root, file))?) {
+            std.sys.Stdio.eprintln("$file has a loop of its own that veintap can't put the picker in. How to add it: https://github.com/Traves-Theberge/veintap/blob/main/packages/eddatui/README.md")
+        }
     }
 }

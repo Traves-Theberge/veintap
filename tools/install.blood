@@ -123,8 +123,8 @@ fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.F
     if std.sys.Fs.exists(kept)? { let _ = std.sys.Fs.copy_file(kept, dom)? }
     download("https://raw.githubusercontent.com/anomalyco/blood-web/${web_revision(std.path.join(root, "packages/web/package.blood"))?}/js/blood-dom.min.js", DOM_SUM, dom)?
     for (from, name) in [("packages/web/js/veintap.js", "veintap.js"), ("packages/page/js/page.js", "page.js"), ("LICENSE", "LICENSE")] { let _ = std.sys.Fs.copy_file(std.path.join(root, from), std.path.join(built, name))? }
-    // The source of the pickers for apps made with ui, tui or batatui: Blood builds it into the development copy.
-    for name in ["index", "veintap", "overlay", "term", "tui", "batatui"] {
+    // The source of the pickers for apps made with ui and for terminal apps: Blood builds it into the development copy.
+    for name in ["index", "veintap", "overlay", "term", "tui", "eddatui", "batatui"] {
         let from = std.path.join(root, if name == "batatui" { "adapters/batatui" } else { "packages/$name" })
         let to = std.path.join(built, "packages/$name")
         std.sys.Fs.make_dir_all(to)?
