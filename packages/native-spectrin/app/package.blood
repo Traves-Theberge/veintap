@@ -8,5 +8,6 @@ Package {
         Dep { name: "spectrin" }
         Dep { name: "veintap.native" }
         Dep { name: "veintap.spectrin" }
+        Dep { name: "veintap.spectrin.mark" }
     ]
 }

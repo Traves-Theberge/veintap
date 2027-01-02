@@ -1,5 +1,5 @@
 Workspace {
-    members: ["packages/*", "packages/native-zrowui/mark", "tools/fit"]
+    members: ["packages/*", "packages/native-spectrin/mark", "packages/native-zrowui/mark", "tools/fit"]
     toolchain: "0.0.30"
     // For `veintap serve`, which uses Blood's own web server.
     grants: [

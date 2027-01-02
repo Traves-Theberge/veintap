@@ -4,7 +4,22 @@ Points at a part of a [spectrin](https://github.com/emmachase/spectrin) app and 
 
 It works in our tests, which run spectrin without a window. It hasn't been tried in a real window yet.
 
-## Try it
+## Use it in your app
+
+```sh
+veintap init my-app     # once
+veintap start my-app
+```
+
+Your own source needs no change, and a release built from it holds nothing of Veintap. Veintap puts the picker in the copy `my-app-dev`, around what your loop does in each frame:
+
+```blood
+while win.frame() { view(mut app, mut win.ui) }
+```
+
+The loop can do more than that, but it has to hand `mut win.ui` to your view, and `continue` can't cut a frame short. Veintap says so when yours is another, and then you [add it by hand](#add-it-by-hand). Packages of spectrin in your workspace, as `sp new` puts them there, stay as they are.
+
+## Run our tests
 
 From the root of this repository, on Linux or in WSL, with Blood in `~/toolchains`:
 
@@ -14,9 +29,9 @@ From the root of this repository, on Linux or in WSL, with Blood in `~/toolchain
 
 This downloads spectrin and runs the tests. There is no sample in the browser, because spectrin has no page. The program below shows our sample in a window. The tests only check that it compiles.
 
-## Add it to your app
+## Add it by hand
 
-Do this in a development copy of your app, never in what you ship. Put the packages `index`, `term`, `native-core` and `native-spectrin/adapter` of this repository in its workspace, and add `Dep { name: "veintap.spectrin" }` to your app.
+Do this in a development copy of your app, never in what you ship. Put the packages `index`, `term`, `native-core`, `native-spectrin/mark` and `native-spectrin/adapter` of this repository in its workspace, and add `Dep { name: "veintap.spectrin" }` to your app.
 
 **1. Number the calls.** spectrin doesn't know which line made a node. `marker` writes a copy in which each call that draws passes on its number. Give it all files of your app at once: the path to show, the file, and where the marked one goes. No line moves.
 
@@ -27,7 +42,7 @@ blood run packages/native-spectrin/marker -- src/main.blood src/main.blood copy/
 **2. Give Veintap the same files in the same order, as they were before.**
 
 ```blood
-let picker = veintap.spectrin.Veintap.of([veintap.spectrin.File { name: "src/main.blood", text: SOURCE }])
+let picker = veintap.spectrin.Veintap.of([veintap.spectrin.mark.File { name: "src/main.blood", text: SOURCE }])
 ```
 
 **3. Call it before and after your view.** This is our sample as a whole program:
@@ -40,7 +55,7 @@ pub fn main() { provide { std.Unsafe } { provide { sp.Native } { run() } } }
 
 fn run() needs { sp.Native, std.Unsafe } {
     let state = veintap.spectrin.app.State {}
-    let picker = veintap.spectrin.Veintap.of([veintap.spectrin.File { name: veintap.spectrin.app.PATH, text: veintap.spectrin.app.SOURCE }])
+    let picker = veintap.spectrin.Veintap.of([veintap.spectrin.mark.File { name: veintap.spectrin.app.PATH, text: veintap.spectrin.app.SOURCE }])
     let win = sp.open(title: "Blood bank", w: 1000.0, h: 760.0)
     while win.frame() {
         picker.hear(mut win.ui)
@@ -57,6 +72,8 @@ A menu, a tooltip or a list of suggestions that is open stays open, so you can p
 ## Tested
 
 With spectrin `82580b0` and Blood 0.0.25 to 0.0.30. The tests run in spectrin's own tree without a window, with its font for tests. They use a sample with every method of `sp.Ui` that adds a node, and all eight pages of spectrin's gallery, with its popover, dialog, sheet and question open.
+
+The copy that `veintap dev` makes of [a small app](../../tests/spectrin/counter) is type-checked, but not built.
 
 Every part that isn't wholly under another is picked and leads to a call. A row that its own parts cover is reached with the up arrow.
 

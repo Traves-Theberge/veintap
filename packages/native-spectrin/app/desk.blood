@@ -16,7 +16,7 @@ pub struct Desk {
     pub is_still: bool = true
 }
 
-pub fn Desk.open(files: [veintap.spectrin.File], w: f32, h: f32) -> Desk {
+pub fn Desk.open(files: [veintap.spectrin.mark.File], w: f32, h: f32) -> Desk {
     let d = Desk { ui: sp.Ui.new(), veintap: veintap.spectrin.Veintap.of(files) }
     d.ui.size = sp.vec2(w, h)
     d

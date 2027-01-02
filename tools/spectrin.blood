@@ -31,12 +31,13 @@ Package {
         Dep { name: "spectrin.run", allow_ffi: true }
         Dep { name: "veintap.spectrin" }
         Dep { name: "veintap.spectrin.app" }
+        Dep { name: "veintap.spectrin.mark" }
     ]
     ffi: Ffi {}
 }
 """
 
-fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     let from = b.library("https://github.com/emmachase/spectrin", "82580b07bd9f134d8cc1717c155604e79dd97305")?
     b.packages(["index", "term", "native-core"])?
     let _ = sync(std.path.join(b.root, SPECTRIN), b.at(SPECTRIN), ["package.lock"])?
@@ -57,7 +58,7 @@ fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs,
     std.sys.Fs.make_dir_all(b.at("$SPECTRIN/window"))?
     write(b.at("$SPECTRIN/window/package.blood"), SPECTRIN_WINDOW)?
     write(b.at("$SPECTRIN/window/main.blood"), program_in(std.sys.Fs.read_text(std.path.join(b.root, "$SPECTRIN/README.md"))?, "veintap.spectrin.window")?)?
-    for part in ["adapter", "marker", "app", "window"] { b.members.push("$SPECTRIN/$part") }
+    for part in ["adapter", "mark", "marker", "app", "window"] { b.members.push("$SPECTRIN/$part") }
     for part in ["core", "gallery"] { b.members.push("library/$part") }
     for part in SPECTRIN_REST { b.members.push("library/$part") }
     // Locations are looked up in the files as they were written, so the tests have those.
@@ -72,9 +73,9 @@ fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs,
     write(b.at("$app/gallery_sources.blood"), embedded("veintap.spectrin.gallery.sources", b.at("library/gallery/src"), pages)?)?
     b.start()?
     b.blood(["pkg", "fetch"])?
-    b.blood(["check", "$SPECTRIN/adapter", "$SPECTRIN/marker"])?
-    b.blood(["lint", "$SPECTRIN/adapter", "$SPECTRIN/marker"])?
-    b.blood(["test", "$SPECTRIN/adapter"])?
+    b.blood(["check", "$SPECTRIN/adapter", "$SPECTRIN/mark", "$SPECTRIN/marker"])?
+    b.blood(["lint", "$SPECTRIN/adapter", "$SPECTRIN/mark", "$SPECTRIN/marker"])?
+    b.blood(["test", "$SPECTRIN/mark"])?
     // Each has its own numbers, as an app of one file.
     for (name, _) in SPECTRIN_SAMPLES { b.number_spectrin([("$app/$name.blood", "$app/$name.blood")])? }
     let gallery: Vec<(str, str)> = []
@@ -84,6 +85,27 @@ fn Bench.spectrin(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs,
     let command: Vec<str> = ["test", app]
     for option in options { command.push(option.clone()) }
     b.blood(command)?
+    b.spectrin_app()?
+}
+
+/// An app that knows nothing of Veintap, with the library in its workspace, as `sp new` makes it. `veintap dev` puts the picker in its
+/// copy, which is only checked: its window has native code.
+fn Bench.spectrin_app(b: Bench) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let apps = b.at("apps")
+    remove_if_there(apps)?
+    let _ = sync(std.path.join(b.root, "tests/spectrin/counter"), std.path.join(apps, "counter"), [])?
+    let members = "\"app\", \"kit\", \"spectrin/core\""
+    let _ = sync(b.at("library/core"), std.path.join(apps, "counter/spectrin/core"), [])?
+    for part in SPECTRIN_REST {
+        let _ = sync(b.at("library/$part"), std.path.join(apps, "counter/spectrin/$part"), [])?
+        members.push(", \"spectrin/$part\"")
+    }
+    write(std.path.join(apps, "counter/workspace.blood"), "Workspace {\n    members: [$members]\n    toolchain: \"${b.version}\"\n}\n")?
+    dev(own_veintap(b.root, b.work)?, apps, "counter", [])?
+    let copy = std.path.join(apps, "counter-dev")
+    step(["blood", "pkg", "lock"], copy)?
+    if !std.sys.Fs.read_text(std.path.join(copy, "app/src/main.blood"))?.contains("veintap_picker.draw(mut win.ui)") { fail Failed { message: "the copy of the spectrin app has no picker" } }
+    step(["blood", "check", "app"], copy)?
 }
 
 /// Puts the numbered copy of these files in their place: the name to show, and the file.

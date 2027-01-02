@@ -72,9 +72,9 @@ test "without the picker, and where the author has put it in, a ZrowUI app is on
 }
 
 test "the spare message comes from the enum that the call names, also in another file" {
-    let files: [veintap.zrowui.mark.File; 2] = [
-        veintap.zrowui.mark.File { name: "a.blood", text: "namespace other\nenum Msg { Wrong }\n" }
-        veintap.zrowui.mark.File { name: "b.blood", text: "namespace app.views\n@derive(Copy)\npub enum Msg {\n    /// Text\n    Typed(str)\n    Moved { x: f32 }\n    Done\n}\n" }
+    let files: [Source; 2] = [
+        Source { name: "a.blood", text: "namespace other\nenum Msg { Wrong }\n" }
+        Source { name: "b.blood", text: "namespace app.views\n@derive(Copy)\npub enum Msg {\n    /// Text\n    Typed(str)\n    Moved { x: f32 }\n    Done\n}\n" }
     ]
     let made = with_zrowui_starts("namespace app\nfn main() { zrowui_ui.run_of<Gallery, app.views.Msg>(\n    cfg,\n    Gallery {},\n) }\n", files)
     assert made.text == "namespace app\nfn main() { veintap.zrowui.run_of<Gallery, app.views.Msg>(\n    cfg,\n    Gallery {},\n veintap.zrowui.setup.picker(), .Done) }\n" && made.others.is_empty()
@@ -82,7 +82,7 @@ test "the spare message comes from the enum that the call names, also in another
 }
 
 test "each start keeps the lines after it, and hands the app what ZrowUI's own does" {
-    let files: [veintap.zrowui.mark.File; 1] = [veintap.zrowui.mark.File { name: "a.blood", text: "namespace app\nenum Msg { Go }\n" }]
+    let files: [Source; 1] = [Source { name: "a.blood", text: "namespace app\nenum Msg { Go }\n" }]
     for (name, last, wanted) in [
         ("run_text", "", "{ let zrowui_ui.UiEvent { value, .. } = move ev; ui.update(mut s.state, move msg, move value) }")
         ("run_events", "", "{ let _ = ui.update(mut s.state, move msg, move ev) }")

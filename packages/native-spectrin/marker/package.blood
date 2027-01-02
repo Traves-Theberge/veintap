@@ -6,6 +6,6 @@ Package {
     caps: [.Env, .Fs, .Stdio]
     deps: [
         Dep { name: "veintap.native", caps: [] }
-        Dep { name: "veintap.spectrin", caps: [] }
+        Dep { name: "veintap.spectrin.mark", caps: [] }
     ]
 }

@@ -1,0 +1,35 @@
+/// Where an app made with spectrin draws its window, and how the copy draws it with the picker.
+namespace veintap.cli
+
+/// It knows the loop `while win.frame() { .. }` around what gets `win.ui`, as `sp new` writes it. The picker has to hear each frame before
+/// the app and draw after it, so a frame that `continue` cuts short has no place for it.
+fn with_spectrin_loops(text: str) -> Started {
+    if !text.contains("sp.open") { return Started { text: text.clone() } }
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<Splice> = []
+    let others: Vec<str> = []
+    for i in 0..tokens.len() {
+        if i + 6 >= tokens.len() || word(text, tokens, i) != "while" || tokens[i + 1].kind != .Word || !is_path(text, tokens, i + 1, word(text, tokens, i + 1), "frame") { continue }
+        if tokens[i + 4].mark != '(' || tokens[i + 5].mark != ')' { continue }
+        let (window, open) = (word(text, tokens, i + 1), i + 6)
+        if tokens[open].mark != '{' || pairs[open] >= tokens.len() || !draws_whole(text, tokens, pairs, window, open) { others.push("while $window.frame()"); continue }
+        let close = pairs[open]
+        let is_apart = text[tokens[close - 1].hi..tokens[close].lo].contains("\n")
+        out.push(Splice { lo: tokens[i].lo, hi: tokens[i].lo, text: "let veintap_picker = veintap.spectrin.setup.picker(); " })
+        out.push(Splice { lo: tokens[open].hi, hi: tokens[open].hi, text: " veintap_picker.hear(mut $window.ui);" })
+        out.push(Splice { lo: tokens[close].lo, hi: tokens[close].lo, text: "${if is_apart { "" } else { "; " }}veintap_picker.draw(mut $window.ui) " })
+    }
+    if out.is_empty() { Started { text: text.clone(), others } } else { Started { text: splice(text, out), is_changed: true, others } }
+}
+
+/// Whether the block draws in this window, and each round of it comes to its end.
+priv fn draws_whole(text: str, tokens: [veintap.index.Token], pairs: [u64], window: str, open: u64) -> bool {
+    let has_view = false
+    for i in open + 1..pairs[open] {
+        let name = word(text, tokens, i)
+        if name == "continue" { return false }
+        if name == "mut" && is_path(text, tokens, i + 1, window, "ui") { has_view = true }
+    }
+    has_view
+}

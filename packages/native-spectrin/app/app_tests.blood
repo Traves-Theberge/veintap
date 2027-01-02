@@ -12,7 +12,7 @@ fn page(mut s: veintap.spectrin.app.State, mut ui: sp.Ui) { veintap.spectrin.app
 
 fn open(height: f32, mut s: veintap.spectrin.app.State) -> veintap.spectrin.desk.Desk {
     s = veintap.spectrin.app.State {}
-    let d = veintap.spectrin.desk.Desk.open([veintap.spectrin.File { name: veintap.spectrin.app.PATH, text: veintap.spectrin.app.SOURCE }], WIDE_PX, height)
+    let d = veintap.spectrin.desk.Desk.open([veintap.spectrin.mark.File { name: veintap.spectrin.app.PATH, text: veintap.spectrin.app.SOURCE }], WIDE_PX, height)
     s.photo = d.ui.images.add(1, 1, [255u8, 0, 0, 255])
     run(mut d, mut s)
     d
@@ -83,7 +83,7 @@ test "every component can be picked, on the page and over it" {
         }
     }
     let absent: Vec<str> = []
-    for name in veintap.spectrin.DRAWS { if name != "each" && !seen.contains("ui.$name") { absent.push(name.clone()) } }
+    for name in veintap.spectrin.mark.DRAWS { if name != "each" && !seen.contains("ui.$name") { absent.push(name.clone()) } }
     for name in ["bar", "panel", "basics", "buttons", "choices", "amounts", "fields", "lists", "trees", "pages", "floating", "above"] { if !seen.contains(name) { absent.push(name.clone()) } }
     std.test.assert_eq("not on the screen", absent, [])
     let counts = "$shown shown, $picked picked, $covered covered"

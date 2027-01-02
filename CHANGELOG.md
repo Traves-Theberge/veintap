@@ -8,8 +8,13 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ### Added
 
-- An app made with [ZrowUI](https://github.com/StringNick/zrowui) gets the picker in its development copy by itself, when it starts with `run`, `run_text`, `run_events`, `run_app` or `run_of`. Its own source names nothing of Veintap. [How](docs/guide.md#apps-made-with-zrowui)
+- An app made with [ZrowUI](https://github.com/StringNick/zrowui) gets the picker in its development copy by itself, when it starts with `run`, `run_text`, `run_events`, `run_app` or `run_of`. Its own source names nothing of Veintap. [How](docs/guide.md#apps-made-with-zrowui-or-spectrin)
+- So does an app made with [Spectrin](https://github.com/emmachase/spectrin), when it draws in a `while win.frame() { .. }` loop. Its picker has only been tried without a window.
 - `veintap init` works out how to build and start a workspace that has one program.
+
+### Changed
+
+- If you add the Spectrin picker by hand: `veintap.spectrin.File` is now `veintap.spectrin.mark.File`, in a package of its own.
 
 ## [0.8.0] - 2027-01-01
 

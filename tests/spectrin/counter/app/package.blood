@@ -1,0 +1,8 @@
+/// A small app as its author writes it, with nothing of Veintap in it.
+Package {
+    name: "counter"
+    entry: "counter.main"
+    src: "src"
+    deps: [Dep { name: "kit" }, Dep { name: "spectrin" }, Dep { name: "spectrin.run", allow_ffi: true }]
+    ffi: Ffi {}
+}
