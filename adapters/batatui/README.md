@@ -10,7 +10,13 @@ The picker for terminal apps made with [batatui](https://github.com/orhun/batatu
 
 Press Ctrl+G, click something, and paste. `q` quits.
 
-## Add it to an app
+## Use it in an app
+
+`veintap init my-app` once, and then `veintap start my-app`. Your source stays as it is: the picker goes into the development copy, in place of `batatui.run_app`, and is built with the batatui that your app names.
+
+## Add it by hand
+
+To set the picker's options, or to copy from inside tmux. The picker is then in your own source, so take it out before you publish.
 
 1. Add the package beside batatui in your app's `package.blood`:
 

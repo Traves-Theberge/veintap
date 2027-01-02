@@ -91,9 +91,31 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
         "test" => {
             step(["blood", "check", "app"], work)?
             step(["blood", "test", "app"], work)?
+            if name == "batatui" { plain_batatui(written, work, pinned(settings)?)? }
         }
         _ => fail Failed { message: "$what is not test, terminal, build or check" }
     }
+}
+
+/// The sample as its author would have it, with batatui's own `run_app`: the copy gets the picker, and the source has nothing of it.
+fn plain_batatui(written: str, work: str, version: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let plain = std.path.join(work, "plain")
+    let copy = std.path.join(work, "plain-dev")
+    remove_if_there(copy)?
+    std.sys.Fs.make_dir_all(plain)?
+    for file in ["main.blood", "package.blood"] { let _ = std.sys.Fs.copy_file(std.path.join(written, file), std.path.join(plain, file))? }
+    edit(std.path.join(plain, "main.blood"), [("veintap\\.batatui\\.run_app_with\\(veintap\\.term\\.Options \\{\\}, true, ", "batatui.run_app(")])?
+    edit(std.path.join(plain, "package.blood"), [("(?m)^ *Dep \\{ name: \"veintap\\..*\\n", "")])?
+    write(std.path.join(plain, "workspace.blood"), "Workspace {\n    members: [\".\"]\n    toolchain: \"$version\"\n}\n")?
+    // As installed: the program, with the packages of the pickers beside it.
+    let installed = std.path.join(work, "installed")
+    for package in ["index", "term"] { let _ = sync(std.path.join(work, "packages/$package"), std.path.join(installed, "packages/$package"), ["package.lock"])? }
+    let _ = sync(std.path.join(work, "adapter"), std.path.join(installed, "packages/batatui"), ["package.lock"])?
+    let _ = std.sys.Fs.copy_file(std.path.join(work, "veintap-cli"), std.path.join(installed, "veintap-cli"))?
+    step(["chmod", "+x", std.path.join(installed, "veintap-cli")], work)?
+    step([std.path.join(installed, "veintap-cli"), "dev", "plain"], work)?
+    for folder in [plain.clone(), copy.clone()] { step(["blood", "pkg", "lock"], folder)? }
+    publishes_clean(plain, copy, "kitchen.main")?
 }
 
 /// Uses the built app in a real terminal.

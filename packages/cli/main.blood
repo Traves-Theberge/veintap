@@ -233,9 +233,10 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
         let from = std.path.join(root, file)
         if file.ends_with(".blood") {
             let source = read_source(from)?
-            let has_terminal = is_in_terminal(terminals, file, files)
+            let libraries = terminal_libraries(root, terminals, file, files)?
+            let has_terminal = !libraries.is_empty()
             let text = if is_manifest(file) { without_tests(source) } else { source }
-            let drawn_with: Vec<veintap.term.Library> = if has_terminal { [.Tui] } else { terminal_adapters(root, file, files)? }
+            let drawn_with: Vec<veintap.term.Library> = if has_terminal { libraries } else { terminal_adapters(root, file, files)? }
             let copy = veintap.term.instrument(file, veintap.index.instrument(file, if hosts.is_empty() { text.clone() } else { veintap.serum.instrument(file, text) }), drawn_with, own)
             if copy != text { marked += 1 }
             if has_terminal { copy = with_terminal_picker(file, copy) }

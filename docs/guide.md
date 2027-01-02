@@ -2,7 +2,7 @@
 
 Veintap latches onto an element of your page or app and draws out its source: the file, the line and the function that wrote it. You click an element, paste the result into your coding agent, and the agent knows where to work.
 
-You work on a development copy. For websites and most apps made with `ui`, your own source never changes and holds nothing of Veintap. So does a terminal app made with `tui`. One made with batatui or eddacraft-tui calls the picker itself.
+You work on a development copy. For websites and most apps made with `ui`, your own source never changes and holds nothing of Veintap. So does a terminal app made with `tui` or batatui. One made with eddacraft-tui calls the picker itself.
 
 ## What you need
 
@@ -317,19 +317,19 @@ Try the picker in a sample first, from your clone of Veintap. The samples are `h
 
 Press **Ctrl+G** to start picking, because Ctrl+C quits terminal apps. Click a part of the app, and paste. While you pick, the app stands still.
 
-An app made with `tui` needs no change. Veintap puts its picker in the copy, in place of `tui.run`:
+An app made with `tui` or batatui needs no change. Veintap puts its picker in the copy, in place of `tui.run` or `batatui.run_app`:
 
 ```sh
 veintap init my-app     # once
 veintap start my-app
 ```
 
-With the other libraries, or with a loop of your own, you add the picker yourself. It takes the place of the library's `run`:
+With eddacraft-tui, with a loop of your own, or to set the picker's options, you add the picker yourself:
 
 | Your app uses | Call | How to add it |
 |---|---|---|
-| `tui`, to set the picker's options | `veintap.tui.run_with` | [veintap.tui](../packages/tui/README.md) |
-| batatui | `veintap.batatui.run_app` | [veintap.batatui](../adapters/batatui/README.md) |
+| `tui`, with options | `veintap.tui.run_with` | [veintap.tui](../packages/tui/README.md) |
+| batatui, with options or inside tmux | `veintap.batatui.run_app_with` | [veintap.batatui](../adapters/batatui/README.md) |
 | eddacraft-tui | see its page | [veintap.eddatui](../packages/eddatui/README.md) |
 
 Then use the same two commands. That app holds the picker in its own source, so take it out before you publish.
