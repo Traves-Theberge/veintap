@@ -158,6 +158,12 @@ fn screen_apps(root: str, veintap: str, to: str) needs { std.sys.Fs, std.sys.Pro
     step(["blood", "pkg", "lock"], prefs)?
     step([veintap.clone(), "dev", "prefs"], to)?
     step(["blood", "build", "prefs.main", "-o", "../prefs.exe"], std.path.join(to, "prefs-dev"))?
+    step([veintap.clone(), "init", "prefs"], to)?
+    if !std.os.windows() {
+        let script = std.path.join(to, "start-prefs")
+        write(script, "#!/bin/sh\nexec '$veintap' start '$prefs'\n")?
+        step(["chmod", "+x", script], to)?
+    }
     let board = std.path.join(to, "board")
     for package in ["index", "term", "html", "native-core", "native-serum", "tui", "cli", "fit"] { let _ = sync(std.path.join(root, folder_of(package)), std.path.join(board, folder_of(package)), ["test"])? }
     let _ = sync(std.path.join(root, "packages/tui/test/app"), std.path.join(board, "source"), ["board_tests.blood"])?
