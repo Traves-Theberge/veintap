@@ -120,9 +120,11 @@ fn plain_app(name: str, written: str, work: str, version: str) needs { std.sys.F
     edit(std.path.join(plain, "package.blood"), [
         ("(?m)^ *Dep \\{ name: \"veintap\\..*\\n", "")
         ("caps: \\[\\], allow_ffi", "caps: [.Clock, .Stdio, .Tty], allow_ffi")
-        ("name: \"eddatui\",", "name: \"eddatui\", source: .Path { path: \"../eddatui\" },")
     ])?
-    write(std.path.join(plain, "workspace.blood"), "Workspace {\n    members: [\".\"]\n    toolchain: \"$version\"\n}\n")?
+    // eddacraft-tui says to add it as a folder of the workspace.
+    let is_eddatui = name == "eddatui"
+    if is_eddatui { let _ = sync(std.path.join(work, "eddatui"), std.path.join(plain, "eddatui"), ["package.lock"])? }
+    write(std.path.join(plain, "workspace.blood"), "Workspace {\n    members: [\".\"${if is_eddatui { ", \"eddatui\"" } else { "" }}]\n    toolchain: \"$version\"\n}\n")?
     // As installed: the program, with the packages of the pickers beside it.
     let installed = std.path.join(work, "installed")
     for package in ["index", "term", "tui", "eddatui"] {

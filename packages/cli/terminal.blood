@@ -45,7 +45,8 @@ priv struct Found {
 }
 
 /// Leaves out an app that names one of the terminal pickers, because its author has put that in.
-fn terminal_apps(root: str, files: Vec<str>) -> Vec<TerminalApp> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+fn terminal_apps(root: str, every: Vec<str>) -> Vec<TerminalApp> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let files = without_eddatui(root, every)?
     let found: Vec<Found> = []
     let own: Vec<str> = []
     for file in files {
@@ -84,6 +85,22 @@ fn terminal_apps(root: str, files: Vec<str>) -> Vec<TerminalApp> needs { std.sys
     out
 }
 
+/// eddacraft-tui is added to an app as a folder of its workspace. Picking has to lead to the app's calls of it, not into it.
+priv fn without_eddatui(root: str, files: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let folders: Vec<str> = []
+    for file in files {
+        if std.path.file_name_view(file) == .Some("package.blood") && is_eddatui(read_source(std.path.join(root, file))?) { folders.push(std.path.parent(file) ?? "") }
+    }
+    [file.clone() for file in files if folders.find_index({ folder => file.starts_with("$folder/") }) is .None]
+}
+
+priv fn is_eddatui(manifest: str) -> bool {
+    let tokens = veintap.index.lex(manifest)
+    let .Some(open) = first_brace(tokens) else { return false }
+    let .Some(at) = field_value(manifest, tokens, veintap.index.pair_brackets(tokens), "name", open) else { return false }
+    word(manifest, tokens, at) == "\"eddatui\""
+}
+
 /// The token of the `{` after `Dep` where the manifest depends on `name`.
 priv fn dep_of(manifest: str, name: str) -> Option<u64> {
     let tokens = veintap.index.lex(manifest)
@@ -93,6 +110,37 @@ priv fn dep_of(manifest: str, name: str) -> Option<u64> {
         if field_value(manifest, tokens, pairs, "name", i) is .Some(at) && word(manifest, tokens, at) == "\"$name\"" { return .Some(i) }
     }
     .None
+}
+
+/// The dependencies that come with Blood.
+priv fn deps_of_blood(manifest: str) -> Vec<str> {
+    let tokens = veintap.index.lex(manifest)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<str> = []
+    for i in 1..tokens.len() {
+        if tokens[i].mark != '{' || word(manifest, tokens, i - 1) != "Dep" { continue }
+        let .Some(name) = field_value(manifest, tokens, pairs, "name", i) else { continue }
+        if field_value(manifest, tokens, pairs, "source", i) is .Some(at) && at + 1 < tokens.len() && word(manifest, tokens, at + 1) == "Blood" { out.push(manifest[tokens[name].lo + 1..tokens[name].hi - 1].clone()) }
+    }
+    out
+}
+
+/// `workspace.blood` without the grants for these packages. Blood refuses a grant for one that a member of the workspace names itself, as
+/// the picker does.
+fn without_grants(workspace: str, direct: Vec<str>) -> str {
+    let tokens = veintap.index.lex(workspace)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<Splice> = []
+    for i in 1..tokens.len() {
+        if tokens[i].mark != '{' || word(workspace, tokens, i - 1) != "Grant" || pairs[i] >= tokens.len() { continue }
+        let .Some(via) = field_value(workspace, tokens, pairs, "via", i) else { continue }
+        let last = if pairs[via] < tokens.len() && pairs[via] > via + 1 { pairs[via] - 1 } else { continue }
+        if tokens[last].mark == ',' { last -= 1 }
+        if !direct.contains(workspace[tokens[last].lo + 1..tokens[last].hi - 1].clone()) { continue }
+        let end = pairs[i]
+        out.push(Splice { lo: tokens[i - 1].lo, hi: tokens[if end + 1 < tokens.len() && tokens[end + 1].mark == ',' { end + 1 } else { end }].hi, text: "" })
+    }
+    splice(workspace, out)
 }
 
 /// The `{ .. }` of the dependency `name`, as a package in `veintap/NAME` of the workspace would write it.
@@ -174,6 +222,8 @@ fn add_terminal_picker(root: str, target: str, files: Vec<str>, apps: [TerminalA
     for app in apps {
         let packages: Vec<str> = ["index", "term"]
         for runner in runners() { if app.libraries.contains(runner.name) { packages.append_move(runner.needs_too.clone()); packages.push(runner.folder.clone()) } }
+        // What the picker itself gets from Blood.
+        let direct: Vec<str> = []
         for package in packages {
             let source = std.path.join(from, package)
             if !std.sys.Fs.exists(std.path.join(source, "package.blood"))? { fail Failed { message: "the copy has no picker, because its packages are not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" } }
@@ -182,17 +232,20 @@ fn add_terminal_picker(root: str, target: str, files: Vec<str>, apps: [TerminalA
                 let to = std.path.join(std.path.join(std.path.join(app.home, "veintap"), package), file)
                 check_free(files, to)?
                 let text = read_source(std.path.join(source, file))?
+                if is_manifest(file) { direct.append_move(deps_of_blood(text)) }
                 write_in(target, to, if package == "batatui" && is_manifest(file) { with_batatui_of(text, app.batatui) } else { text })?
             }
         }
         join_workspace(target, app.home, files, ["veintap/$package" for package in packages])?
+        let workspace = std.path.join(app.home, "workspace.blood")
+        write_in(target, workspace, without_grants(read_source(std.path.join(target, workspace))?, direct))?
         std.sys.Stdio.eprintln("Added the picker to the terminal app that ${std.text.join(app.runs, ", ")} runs: Ctrl+G starts it.")
     }
 }
 
 /// Says where the picker isn't, when a terminal app has a loop that only its author can change.
 fn note_unknown_loops(root: str, files: Vec<str>, apps: [TerminalApp]) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
-    for file in files {
+    for file in without_eddatui(root, files)? {
         if !file.ends_with(".blood") || is_manifest(file) || !terminal_libraries(root, apps, file, files)?.is_empty() || !terminal_adapters(root, file, files)?.is_empty() { continue }
         if has_unknown_loop(read_source(std.path.join(root, file))?) {
             std.sys.Stdio.eprintln("$file has a loop of its own that veintap can't put the picker in. How to add it: https://github.com/Traves-Theberge/veintap/blob/main/packages/eddatui/README.md")

@@ -103,3 +103,18 @@ test "a batatui app gets the picker too, built with the batatui of the app" {
         assert batatui_from("member", "")?.contains("Dep { name: \"batatui\",  caps: [.Clock, .Tty], allow_ffi: true }")
     }
 }
+
+test "the copy has no grant for a package that the picker names itself" {
+    let workspace = "Workspace {\n    members: [\".\"]\n    grants: [\n        Grant { via: [\"kit\", \"tui\"], source: .Blood, caps: [.Env] },\n        Grant { source: .Blood, via: [\"tui\", \"net\"], caps: [.Net] }\n        Grant { via: [\"kit\", \"terminal\",] }\n    ]\n}\n"
+    std.test.assert_eq("grants", without_grants(workspace, ["tui", "terminal"]), "Workspace {\n    members: [\".\"]\n    grants: [\n        \n        Grant { source: .Blood, via: [\"tui\", \"net\"], caps: [.Net] }\n        \n    ]\n}\n")
+    assert without_grants(workspace, []) == workspace
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_terminal()?
+        put("/tools/packages/tui/package.blood", "Package { deps: [Dep { name: \"veintap.term\" }, Dep { name: \"terminal\", source: .Blood }] }\n")?
+        put("/app/main.blood", TERMINAL_APP)?
+        put("/app/package.blood", TERMINAL_MANIFEST.replace("    deps:", "    grants: [Grant { via: [\"kit\", \"terminal\"] }, Grant { via: [\"kit\", \"net\"] }]\n    deps:"))?
+        assert run(["dev", "/app"]) == 0
+        let copy = read("/app-dev/workspace.blood")?
+        assert copy.contains("\"net\"") && !copy.contains("\"terminal\"")
+    }
+}
