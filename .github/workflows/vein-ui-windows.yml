@@ -1,0 +1,81 @@
+name: Vein UI's windows
+
+# Builds and runs native code of a library that isn't ours, so it has no secrets, reads only, and is apart from CI.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [tools/fit/**, tools/vein_ui_window.blood, packages/overlay/hook.blood, packages/cli/own_ui.blood, tests/sites/vein_ui/window.blood.in, .github/workflows/vein-ui-windows.yml]
+permissions:
+  contents: read
+concurrency:
+  group: vein-ui-windows-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  pick:
+    name: ${{ matrix.system }}, Blood ${{ matrix.blood }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [linux, mac, windows]
+        blood: [0.0.25, 0.0.30]
+        include:
+          - { system: linux, os: ubuntu-24.04 }
+          - { system: mac, os: macos-15 }
+          - { system: windows, os: windows-2025 }
+        exclude:
+          # Vein UI makes its Mac host's `ui` from that of 0.0.26.
+          - { system: mac, blood: 0.0.25 }
+    env:
+      BLOOD_TOOLCHAIN: local
+    steps:
+      # The library's patches have to find lines that end as they do in them.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/blood
+        with:
+          version: ${{ matrix.blood }}
+      - name: Install what Blood needs to open a window, and a screen
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install --yes --no-install-recommends clang-19 lld-19 libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev libdbus-1-dev \
+            libfreetype-dev libharfbuzz-dev libfontconfig-dev mesa-vulkan-drivers fonts-dejavu-core xvfb xauth xdotool xclip imagemagick \
+            sway wtype wl-clipboard grim
+          echo BLOOD_CC=clang-19 >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o wgpu.zip https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
+          echo "95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  wgpu.zip" | sha256sum --check
+          unzip -q wgpu.zip -d wgpu
+          sudo cp -r wgpu/include/webgpu /usr/local/include/
+          sudo cp wgpu/lib/libwgpu_native.so /usr/local/lib/
+          sudo ldconfig
+      - name: Pin Blood ${{ matrix.blood }}
+        if: matrix.blood != '0.0.30'
+        env:
+          VERSION: ${{ matrix.blood }}
+        run: |
+          ./scripts/tools.sh pin "$PWD" "$VERSION"
+          rm package.lock
+      - name: Test what sets it up
+        if: runner.os == 'Linux'
+        run: |
+          blood pkg lock
+          for package in tools/fit packages/cli packages/overlay; do blood test "$package"; done
+      - name: Build an app in a window of Vein UI's own, and pick in it
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          if [ "$SYSTEM" = linux ]; then xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24" ./scripts/tools.sh vein-ui-window linux
+          else ./scripts/tools.sh vein-ui-window "$SYSTEM"; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: vein-ui-window-${{ matrix.system }}-${{ matrix.blood }}
+          path: shots*/
+          if-no-files-found: ignore

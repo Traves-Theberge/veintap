@@ -33,4 +33,4 @@ Your app then draws frames as it did, with `step_frame`.
 
 `add-vein-ui` leaves Vein UI's own sessions as they are. `veintap dev` sets them up too.
 
-We test it in a tree without a window, and in a browser with Blood's own surface. As `veintap dev` sets it up, it was also tried on 1 January 2027 in windows of Vein UI's own, on Linux, macOS and Windows. That isn't a regular test.
+We test it in a tree without a window, in a browser with Blood's own surface, and, as `veintap dev` sets it up, in windows of Vein UI's own on Linux, macOS and Windows: `./scripts/tools.sh vein-ui-window linux|mac|windows`. That builds and runs the library's native code, and the last two use your mouse and keyboard.
