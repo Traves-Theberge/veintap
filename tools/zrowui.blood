@@ -3,6 +3,8 @@ namespace tools
 
 const ZROWUI: str = "packages/native-zrowui"
 const ZROWUI_SAMPLE: str = "packages/native-zrowui/app/app.blood"
+/// The sample as its author would have it, without the picker.
+const ZROWUI_OWN: str = "own"
 
 /// Makes a workspace with ZrowUI, as published, and the marked copy of the sample.
 fn Bench.prepare_zrowui(mut b: Bench) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
@@ -16,10 +18,30 @@ fn Bench.prepare_zrowui(mut b: Bench) needs { std.sys.Fs, std.sys.Process } fail
     // Locations are looked up in the file as it was written, so the page has that one.
     let written = std.path.join(b.root, ZROWUI_SAMPLE)
     for part in ["web", "window", "test"] { write(b.at("$ZROWUI/$part/source.blood"), "namespace veintap.zrowui.$part\nconst PATH: str = \"$ZROWUI_SAMPLE\"\nconst SOURCE: str = \"${as_text(std.sys.Fs.read_text(written)?)}\"\n")? }
+    b.zrowui_without_picker()?
     b.start()?
     b.blood(["pkg", "fetch"])?
     b.blood(["run", "$ZROWUI/marker", "--", ZROWUI_SAMPLE, written, "$ZROWUI_SAMPLE.new"])?
     std.sys.Fs.rename(b.at("$ZROWUI_SAMPLE.new"), b.at(ZROWUI_SAMPLE))?
+}
+
+/// Writes the sample and its window again, with ZrowUI's `run_of` in place of Veintap's.
+fn Bench.zrowui_without_picker(mut b: Bench) needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
+    for (part, file) in [("app", "app.blood"), ("window", "main.blood")] {
+        let to = b.at("$ZROWUI_OWN/$part")
+        std.sys.Fs.make_dir_all(to)?
+        for name in [file.clone(), "package.blood"] {
+            let _ = std.sys.Fs.copy_file(std.path.join(b.root, "$ZROWUI/$part/$name"), std.path.join(to, name))?
+            edit(std.path.join(to, name), [
+                ("(?m)^ *let picker = .*\\n", "")
+                ("(?m)^ *Dep \\{ name: \"veintap\\.zrowui(\\.mark)?\".*\\n", "")
+                ("veintap\\.zrowui\\.run_of", "zrowui_ui.run_of")
+                (", move picker, \\.Press\\)", ")")
+                ("veintap\\.zrowui\\.", "blood_bank.")
+            ])?
+        }
+        b.members.push("$ZROWUI_OWN/$part")
+    }
 }
 
 fn Bench.boxed_blood(b: Bench, args: [str]) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
@@ -34,6 +56,7 @@ fn Bench.zrowui_check(mut b: Bench) needs { std.sys.Fs, std.sys.Process } fails 
     for what in ["check", "lint"] {
         let command: Vec<str> = [what.clone()]
         for part in ["mark", "marker", "adapter", "app", "web", "window", "host", "test"] { command.push("$ZROWUI/$part") }
+        for part in ["app", "window"] { command.push("$ZROWUI_OWN/$part") }
         b.blood(command)?
     }
     b.blood(["test", "$ZROWUI/mark"])?
@@ -47,10 +70,15 @@ fn Bench.zrowui(mut b: Bench, options: [str]) needs { std.sys.Env, std.sys.Fs, s
 }
 
 /// Picks in a window of ZrowUI's own, on a screen that nobody sees. Needs what the screen test for Wayland does, and a driver for Vulkan.
+/// Then builds the app for release with and without the picker, and looks for the picker in both.
 fn Bench.zrowui_window(mut b: Bench) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
     b.prepare_zrowui()?
     b.boxed_blood(["build", "$ZROWUI/window", "--dev", "-o", "window.exe"])?
     on_wayland(Tried { command: [b.at("window.exe")], title: "Blood bank", from_right: 660, y: 60, wanted: ZROWUI_SAMPLE, has_toolbar: false, box: .Some(b.work.clone()) })?
+    for (package, has_picker) in [("$ZROWUI_OWN/window", false), ("$ZROWUI/window", true)] {
+        b.boxed_blood(["build", package.clone(), "--release", "-o", "published.exe"])?
+        has_picker_or_not(b.at("published.exe"), b.work, has_picker)?
+    }
 }
 
 /// Builds the sample as a page in `out`. VEINTAP_BUILD_FLAGS can replace `--opt z`: `--dev --symbols` builds faster and names functions in a crash.

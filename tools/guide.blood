@@ -143,7 +143,13 @@ fn publishes_clean(app: str, copy: str, entry: str) needs { std.sys.Fs, std.sys.
     for (folder, has_picker) in [(app.clone(), false), (copy.clone(), true)] {
         let program = std.path.join(folder, "published.exe")
         step(["blood", "build", entry.clone(), "--release", "-o", program.clone()], folder)?
-        let has_one = std.text.from_utf8_lossy(std.sys.Fs.read(program)?).lower().contains("veintap")
-        if has_one != has_picker { fail Failed { message: if has_one { "$program is built for release, and has something of Veintap" } else { "$program has the picker, but nothing of it was found" } } }
+        has_picker_or_not(program, folder, has_picker)?
     }
+}
+
+/// The program may name the folder that it was built in, which is ours.
+fn has_picker_or_not(program: str, folder: str, has_picker: bool) needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let text = std.text.from_utf8_lossy(std.sys.Fs.read(program)?).lower().replace(folder.lower(), "")
+    let has_one = text.contains("veintap")
+    if has_one != has_picker { fail Failed { message: if has_one { "$program is built for release, and has something of Veintap" } else { "$program has the picker, but nothing of it was found" } } }
 }
