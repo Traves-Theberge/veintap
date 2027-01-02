@@ -1,0 +1,26 @@
+/// A small app as its author writes it, with nothing of Veintap in it.
+namespace water
+
+pub struct Glasses { count: u32 }
+
+pub enum Msg { Drink(u32), Reset }
+
+fn update(mut s: Glasses, move msg: Msg) {
+    match msg {
+        .Drink(more) => s.count += more
+        .Reset => s.count = 0
+    }
+}
+
+fn view(s: Glasses) -> zrowui_ui.View<Msg> {
+    let th = zrowui_ui.Theme.dark()
+    zrowui_ui.col<Msg>(zrowui_ui.Style.new().flex_grow(1.0).gap(16.0).padding(24.0).background_color(th.bg_canvas), [
+        zrowui_ui.text<Msg>("${s.count} glasses today", zrowui_ui.Style.new().font_size(32.0).color(th.text_primary)),
+        zrowui_ui.primary_button<Msg>(th, "Drink one", .Drink(1)),
+        zrowui_ui.secondary_button<Msg>(th, "Start again", .Reset),
+    ])
+}
+
+pub fn main() -> u8 {
+    provide { zrowui_ui.Native, std.sys.Host } { zrowui_ui.run<Glasses, Msg>(zrowui_ui.AppConfig.default_with("Water", 480, 320), Glasses { count: 2 }, view, update).to_u8() }
+}

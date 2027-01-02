@@ -44,6 +44,12 @@ test "init works out the projects that the guide has one command for" {
         assert worked_out("/pages")?.contains("\nserve: .\n")
         put("/app/package.blood", "Package {\n    name: \"app\"\n    entry: \"app.main\"\n}\n")?
         assert worked_out("/app")?.contains("\nbuild: blood build app.main -o veintap-app.exe\nrun: \"./veintap-app.exe\"\n")
+        put("/all/workspace.blood", "Workspace { members: [\"kit\", \"app\"] }\n")?
+        put("/all/kit/package.blood", "Package { name: \"kit\" }\n")?
+        put("/all/app/package.blood", "Package { name: \"app\", entry: \"app.main\" }\n")?
+        assert worked_out("/all")?.contains("\nbuild: blood build app.main -o veintap-app.exe\n")
+        put("/all/kit/package.blood", "Package { name: \"kit\", entry: \"kit.main\" }\n")?
+        assert refused(["init", "/all"], "say how to build and show this project")?
         put("/vein/web/package.blood", "Package { name: \"app\" }")?
         put("/vein/web/app/page.bloodx", "<p/>")?
         assert worked_out("/vein")?.contains("\nkeep: cd \"web\" && vein dev\n")

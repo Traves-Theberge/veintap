@@ -9,7 +9,9 @@ Package {
         Dep { name: "veintap.fit", caps: [] }
         Dep { name: "veintap.html", caps: [] }
         Dep { name: "veintap.index", caps: [] }
+        Dep { name: "veintap.native", caps: [] }
         Dep { name: "veintap.serum", caps: [] }
         Dep { name: "veintap.term", caps: [] }
+        Dep { name: "veintap.zrowui.mark", caps: [] }
     ]
 }

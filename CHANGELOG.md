@@ -6,6 +6,11 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- An app made with [ZrowUI](https://github.com/StringNick/zrowui) gets the picker in its development copy by itself, when it starts with `run`, `run_text`, `run_events`, `run_app` or `run_of`. Its own source names nothing of Veintap. [How](docs/guide.md#apps-made-with-zrowui)
+- `veintap init` works out how to build and start a workspace that has one program.
+
 ## [0.8.0] - 2027-01-01
 
 [Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.8.0)

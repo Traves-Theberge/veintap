@@ -17,15 +17,15 @@ fn temporary() -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { s
 
 /// The packages that the program and the picker need: the others have large dependencies.
 fn used_packages(root: str, first_ones: [str]) -> Vec<str> needs { std.sys.Fs } fails { Failed, std.sys.IoError, std.Malformed } {
-    let named = matcher("Dep \\{ name: \"veintap\\.([a-z-]*)\"")?
+    let named = matcher("Dep \\{ name: \"veintap\\.([a-z.-]*)\"")?
     let out = rest(first_ones, 0)
     let at: u64 = 0
     while at < out.len() {
         let text = std.sys.Fs.read_text(std.path.join(root, "${folder_of(out[at])}/package.blood"))?
         for found in named.captures_all(text) {
             let part = found.get(1) ?? continue
-            // These two have another folder than their name says.
-            let name = match text[part.lo..part.hi] { "native" => "native-core", "serum" => "native-serum", name => name }
+            // These have another folder than their name says.
+            let name = match text[part.lo..part.hi] { "native" => "native-core", "serum" => "native-serum", "zrowui.mark" => "native-zrowui/mark", name => name }
             if !has(out, name) { out.push(name.clone()) }
         }
         at += 1
@@ -35,6 +35,9 @@ fn used_packages(root: str, first_ones: [str]) -> Vec<str> needs { std.sys.Fs } 
 
 /// Where a package is. These tools use `veintap.fit` too, and can only have it below their own folder.
 fn folder_of(name: str) -> str { if name == "fit" { "tools/fit" } else { "packages/$name" } }
+
+/// These packages as a workspace lists them.
+fn members_of(names: [str]) -> str { std.text.join(["\"${folder_of(name)}\"" for name in names], ", ") }
 
 /// The permissions that the workspace of this repository gives.
 fn grants_of(settings: str) -> str fails { Failed } {
@@ -124,8 +127,8 @@ fn install(root: str, prefix: str) needs { std.sys.Clock, std.sys.Env, std.sys.F
     download("https://raw.githubusercontent.com/anomalyco/blood-web/${web_revision(std.path.join(root, "packages/web/package.blood"))?}/js/blood-dom.min.js", DOM_SUM, dom)?
     for (from, name) in [("packages/web/js/veintap.js", "veintap.js"), ("packages/page/js/page.js", "page.js"), ("LICENSE", "LICENSE")] { let _ = std.sys.Fs.copy_file(std.path.join(root, from), std.path.join(built, name))? }
     // The source of the pickers for apps made with ui and for terminal apps: Blood builds it into the development copy.
-    for name in ["index", "veintap", "overlay", "term", "tui", "eddatui", "batatui"] {
-        let from = std.path.join(root, if name == "batatui" { "adapters/batatui" } else { "packages/$name" })
+    for name in ["index", "veintap", "overlay", "term", "tui", "eddatui", "batatui", "native-core", "zrowui", "zrowui-mark"] {
+        let from = std.path.join(root, match name { "batatui" => "adapters/batatui", "zrowui" => "packages/native-zrowui/adapter", "zrowui-mark" => "packages/native-zrowui/mark", _ => "packages/$name" })
         let to = std.path.join(built, "packages/$name")
         std.sys.Fs.make_dir_all(to)?
         for entry in std.sys.Fs.list(from)? {

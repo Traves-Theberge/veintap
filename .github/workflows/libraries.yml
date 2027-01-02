@@ -93,7 +93,9 @@ jobs:
         if: matrix.adapter == 'zrowui'
         run: |
           sudo apt-get install --yes --no-install-recommends libvulkan1 mesa-vulkan-drivers libwayland-dev libxkbcommon-dev fonts-dejavu-core \
-            sway wtype wl-clipboard grim imagemagick
+            sway wtype wl-clipboard grim imagemagick clang-19
+          # ZrowUI as an app gets it, as a package, builds only with a Clang that knows `#embed`.
+          sudo ln -sf clang-19 /usr/bin/clang
       - run: ./scripts/blood.sh native ${{ matrix.adapter }}
       - name: Pick in ZrowUI's own window
         if: matrix.adapter == 'zrowui' && !cancelled()

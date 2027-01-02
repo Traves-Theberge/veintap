@@ -79,6 +79,29 @@ fn Bench.zrowui_window(mut b: Bench) needs { std.sys.Clock, std.sys.Env, std.sys
         b.boxed_blood(["build", package.clone(), "--release", "-o", "published.exe"])?
         has_picker_or_not(b.at("published.exe"), b.work, has_picker)?
     }
+    b.zrowui_app()?
+}
+
+/// An app that knows nothing of Veintap: `veintap dev` puts the picker in its copy, where we pick, and the app itself is built without.
+fn Bench.zrowui_app(b: Bench) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError, std.Malformed } {
+    let apps = b.at("apps")
+    remove_if_there(apps)?
+    let app = std.path.join(apps, "water")
+    let _ = sync(std.path.join(b.root, "tests/zrowui/water"), app, [])?
+    let _ = pin(app, b.version)?
+    dev(own_veintap(b.root, b.work)?, apps, "water", [])?
+    for (folder, has_picker) in [(app.clone(), false), (std.path.join(apps, "water-dev"), true)] {
+        // ZrowUI comes from the network, and the sandbox has none.
+        step(["blood", "pkg", "lock"], folder)?
+        step(["blood", "pkg", "fetch"], folder)?
+        let packages = std.path.join(variable("HOME", ""), ".cache/blood")
+        if has_picker {
+            step(boxed(folder, packages, ["blood", "build", "water.main", "--dev", "-o", "window.exe"])?, folder)?
+            on_wayland(Tried { command: [std.path.join(folder, "window.exe")], title: "Water", from_right: 1200, y: 45, wanted: "app/main.blood:18", has_toolbar: false, box: .Some(folder.clone()) })?
+        }
+        step(boxed(folder, packages, ["blood", "build", "water.main", "--release", "-o", "published.exe"])?, folder)?
+        has_picker_or_not(std.path.join(folder, "published.exe"), folder, has_picker)?
+    }
 }
 
 /// Builds the sample as a page in `out`. VEINTAP_BUILD_FLAGS can replace `--opt z`: `--dev --symbols` builds faster and names functions in a crash.

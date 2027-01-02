@@ -1,0 +1,95 @@
+namespace veintap.cli
+
+priv const ZROWUI_MAIN: str = "namespace counter\npub enum Msg { Set(i64), Reset }\npub fn view(s: Counter) -> zrowui_ui.View<Msg> {\n    zrowui_ui.text<Msg>(\"a$$b\", st)\n}\npub fn main() -> u8 {\n    zrowui_ui.run<Counter, Msg>(window, Counter {}, view, update).to_u8()\n}\n"
+priv const ZROWUI_MANIFEST: str = "Package {\n    name: \"counter\"\n    deps: [\n        Dep {\n            name: \"zrowui_ui\"\n            source: .Git { url: \"https://x/zrowui.git\", rev: \"12\", path: \"pkg/zrowui_ui\" }\n            allow_ffi: true\n            caps: [.Env, .Fs]\n        }\n    ]\n}\n"
+priv const ZROWUI_WORKSPACE: str = "Workspace {\n    members: [\"app\"],\n    grants: [\n        Grant { via: [\"zrowui_ui\", \"zrowui_engine\"], caps: [.Fs], allow_ffi: true },\n        Grant { via: [\"zrowui_ui\", \"zrowui_lane\"], allow_ffi: true },\n    ]\n}\n"
+priv const ZROWUI_ADAPTER: str = "Package {\n    name: \"veintap.zrowui\"\n    caps: [.Clock]\n    deps: [\n        Dep { name: \"veintap.native\", caps: [] }\n        Dep { name: \"zrowui_engine\", allow_ffi: true, caps: [.Fs] }\n        Dep { name: \"zrowui_ui\", allow_ffi: true, caps: [.Clock] }\n    ]\n}\n"
+
+priv fn install_zrowui() needs { std.sys.Fs } fails { std.sys.IoError } {
+    install_ui()?
+    for name in ["index", "term", "native-core", "zrowui-mark"] { put("/tools/packages/$name/package.blood", "Package { name: \"$name\" }\n")? }
+    put("/tools/packages/zrowui/package.blood", ZROWUI_ADAPTER)?
+}
+
+priv fn put_zrowui(main: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put("/all/workspace.blood", ZROWUI_WORKSPACE)?
+    put("/all/app/main.blood", main)?
+    put("/all/app/package.blood", ZROWUI_MANIFEST)?
+}
+
+test "a ZrowUI app gets the picker in its copy, with the ZrowUI that it names" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_zrowui()?
+        put_zrowui(ZROWUI_MAIN)?
+        assert run(["dev", "/all"]) == 0
+        let copy = read("/all-dev/app/main.blood")?
+        // The name of the added type ends in the place of the call.
+        let at = copy[(copy.find("<VeintapApp") ?? 0) + "<VeintapApp".len()..copy.find(", Msg>(window") ?? 0].clone()
+        assert copy.contains("    veintap.zrowui.run_functions<VeintapApp$at, Msg>(window, VeintapApp$at { state: Counter {} }, veintap.zrowui.setup.picker(), .Reset).to_u8()\n}\n")
+        assert copy.contains("priv struct VeintapApp$at { state: Counter }") && copy.contains("impl veintap.zrowui.Functions<Msg> for VeintapApp$at {") && copy.contains("{ view(s.state) }") && copy.contains("{ update(mut s.state, move msg) }")
+        assert copy.contains(".when_group(\"veintap site 0\"")
+        assert read("/all-dev/app/package.blood")?.contains("Dep { name: \"veintap.zrowui\", caps: [.Env, .Fs], allow_ffi: true }, Dep { name: \"veintap.zrowui.setup\", caps: [.Env, .Fs], allow_ffi: true },")
+        let adapter = read("/all-dev/veintap/zrowui/package.blood")?
+        assert adapter.contains("caps: [.Env, .Fs]\n    deps") && adapter.contains("Dep { name: \"veintap.native\", caps: [] }")
+        assert adapter.contains("Dep { source: .Git { url: \"https://x/zrowui.git\", rev: \"12\", path: \"pkg/engine\" }, name: \"zrowui_engine\", allow_ffi: true, caps: [.Fs] }")
+        assert adapter.contains("rev: \"12\", path: \"pkg/zrowui_ui\" }\n            allow_ffi: true\n            caps: [.Env, .Fs]")
+        // The app's own text, in which a dollar sign is a letter.
+        assert read("/all-dev/veintap/zrowui-setup/setup.blood")?.contains("name: \"app/main.blood\", text: \"namespace counter\\npub enum Msg")
+        assert read("/all-dev/veintap/zrowui-setup/setup.blood")?.contains("zrowui_ui.text<Msg>(\\\"a$$$$b\\\", st)")
+        let workspace = read("/all-dev/workspace.blood")?
+        assert workspace.contains("\"veintap/zrowui\", \"veintap/zrowui-setup\", \"app\"]") && !workspace.contains("zrowui_engine") && workspace.contains("zrowui_lane")
+        assert read("/all/app/main.blood")? == ZROWUI_MAIN && read("/all/app/package.blood")? == ZROWUI_MANIFEST
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("ZrowUI app that app/main.blood starts")
+        assert run(["dev", "/all"]) == 0
+        assert read("/all-dev/workspace.blood")? == workspace
+    }
+}
+
+test "a start that the picker can't follow is named, and the app stays as it is" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_zrowui()?
+        for (old, new) in [("zrowui_ui.run<Counter, Msg>", "zrowui_ui.run_windows<Counter, Msg>"), (", Reset", ""), ("run<Counter, Msg>", "run"), ("view, update)", "{ s => view(s) }, update)")] {
+            let main = ZROWUI_MAIN.replace(old, new)
+            put_zrowui(main)?
+            assert run(["dev", "/all"]) == 0
+            assert read("/all-dev/app/main.blood")? == main && read("/all-dev/app/package.blood")? == ZROWUI_MANIFEST
+            assert read("/all-dev/workspace.blood")? == ZROWUI_WORKSPACE && !std.sys.Fs.exists("/all-dev/veintap")?
+        }
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("app/main.blood starts ZrowUI with run_windows in a way that veintap can't put the picker in.")
+    }
+}
+
+test "without the picker, and where the author has put it in, a ZrowUI app is only copied" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        install_zrowui()?
+        put_zrowui(ZROWUI_MAIN)?
+        assert run(["dev", "/all", "--no-picker"]) == 0
+        assert read("/all-dev/app/main.blood")? == ZROWUI_MAIN && read("/all-dev/workspace.blood")? == ZROWUI_WORKSPACE
+        put("/all/app/package.blood", ZROWUI_MANIFEST.replace("deps: [", "deps: [Dep { name: \"veintap.zrowui\" },"))?
+        assert run(["dev", "/all"]) == 0
+        assert read("/all-dev/app/main.blood")? == ZROWUI_MAIN && read("/all-dev/workspace.blood")? == ZROWUI_WORKSPACE
+    }
+}
+
+test "the spare message comes from the enum that the call names, also in another file" {
+    let files: [veintap.zrowui.mark.File; 2] = [
+        veintap.zrowui.mark.File { name: "a.blood", text: "namespace other\nenum Msg { Wrong }\n" }
+        veintap.zrowui.mark.File { name: "b.blood", text: "namespace app.views\n@derive(Copy)\npub enum Msg {\n    /// Text\n    Typed(str)\n    Moved { x: f32 }\n    Done\n}\n" }
+    ]
+    let made = with_zrowui_starts("namespace app\nfn main() { zrowui_ui.run_of<Gallery, app.views.Msg>(\n    cfg,\n    Gallery {},\n) }\n", files)
+    assert made.text == "namespace app\nfn main() { veintap.zrowui.run_of<Gallery, app.views.Msg>(\n    cfg,\n    Gallery {},\n veintap.zrowui.setup.picker(), .Done) }\n" && made.others.is_empty()
+    assert with_zrowui_starts("namespace app\nfn main() { zrowui_ui.run_of<Gallery, Msg>(cfg, g) }\n", files).others.len() == 1
+}
+
+test "each start keeps the lines after it, and hands the app what ZrowUI's own does" {
+    let files: [veintap.zrowui.mark.File; 1] = [veintap.zrowui.mark.File { name: "a.blood", text: "namespace app\nenum Msg { Go }\n" }]
+    for (name, last, wanted) in [
+        ("run_text", "", "{ let zrowui_ui.UiEvent { value, .. } = move ev; ui.update(mut s.state, move msg, move value) }")
+        ("run_events", "", "{ let _ = ui.update(mut s.state, move msg, move ev) }")
+        ("run_app", "    system\n", "{ system(mut s.state, move e, mut desk) }")
+    ] {
+        let made = with_zrowui_starts("namespace app\nfn main() {\n zrowui_ui.$name<State, Msg>(\n    cfg,\n    move state,\n    view,\n    ui.update,\n$last)\n}\n// After.", files)
+        assert made.others.is_empty() && made.text.contains(wanted) && made.text.contains("{ state: move state }, veintap.zrowui.setup.picker(), .Go\n")
+        assert (made.text.split("// After.")[0]).split("\n").len() == (if last.is_empty() { 10 } else { 11 })
+    }
+}
