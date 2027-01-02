@@ -126,16 +126,25 @@ priv fn work_out(root: str, files: Vec<str>) -> Plan needs { std.sys.Fs } fails 
     if vein.len() == 1 { return Plan { shown: .Some(.Keep { command: if vein[0].is_empty() { "vein dev" } else { "cd \"${vein[0]}\" && vein dev" } }) } }
     let has_blood = files.find_index({ file => file.ends_with(".blood") }) is .Some(_)
     if !has_blood && files.find_index({ file => veintap.html.is_html(file) }) is .Some(_) { return Plan { shown: .Some(.Serve { folder: "." }) } }
-    if files.contains("package.blood") && !files.contains("workspace.blood") {
-        let text = read_source(std.path.join(root, "package.blood"))?
-        let tokens = veintap.index.lex(text)
-        let entry = field_value(text, tokens, veintap.index.pair_brackets(tokens), "entry", first_brace(tokens) ?? 0)
-        // A program that builds a site ends at once, and only its author knows where the pages are.
-        if !text.contains("\"web_build\"") && entry is .Some(at) {
-            return Plan { builds: ["blood build ${text[tokens[at].lo + 1..tokens[at].hi - 1]} -o $PROGRAM"], shown: .Some(.Run { command: "\"./$PROGRAM\"" }) }
-        }
-    }
+    if entry_of(root, files)? is .Some(entry) { return Plan { builds: ["blood build $entry -o $PROGRAM"], shown: .Some(.Run { command: "\"./$PROGRAM\"" }) } }
     fail Failed { message: "say how to build and show this project, as you do it in its own folder. For a site:\n  veintap init my-site --build \"blood run\" --serve dist\nFor an app:\n  veintap init my-app --build \"blood build my.main -o app.exe\" --run \"./app.exe\"" }
+}
+
+/// The only program of the package or the workspace in `root`, by its entry.
+priv fn entry_of(root: str, files: Vec<str>) -> Option<str> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let is_workspace = files.contains("workspace.blood")
+    let found: Option<str> = .None
+    for file in files {
+        if std.path.file_name_view(file) != .Some("package.blood") || (file != "package.blood" && !is_workspace) { continue }
+        if folder_with("workspace.blood", file, files) is .Some(home) && !home.is_empty() { continue }
+        let text = read_source(std.path.join(root, file))?
+        let tokens = veintap.index.lex(text)
+        let .Some(at) = field_value(text, tokens, veintap.index.pair_brackets(tokens), "entry", first_brace(tokens) ?? 0) else { continue }
+        // A program that builds a site ends at once, and only its author knows where the pages are.
+        if found is .Some(_) || text.contains("\"web_build\"") { return .None }
+        found = .Some(text[tokens[at].lo + 1..tokens[at].hi - 1].clone())
+    }
+    found
 }
 
 /// What is in the folder, as far as a copy takes it: another text after each edit.

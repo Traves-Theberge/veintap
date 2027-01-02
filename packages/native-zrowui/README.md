@@ -2,9 +2,26 @@
 
 Points at a part of a [ZrowUI](https://github.com/StringNick/zrowui) app and copies the line that made it. Needs Blood 0.0.28 or newer, as ZrowUI does.
 
-It works in an app that starts with ZrowUI's `run_of`, and in one with a frame loop of its own, as our sample in the browser has.
+## Use it in your app
 
-## Try it
+```sh
+veintap init my-app     # once
+veintap start my-app
+```
+
+Your own source needs no change, and a release built from it holds nothing of Veintap. Veintap puts the picker in the copy `my-app-dev`, in place of ZrowUI's `run`, `run_text`, `run_events`, `run_app` or `run_of`. Press **Ctrl+C** or **Cmd+C** in the window, then click a part.
+
+Veintap says so when it can't do that. It needs this:
+
+- ZrowUI named in your `package.blood` with its `.Git` source, as `zrowui new` writes it.
+- The types in the call, `run<State, Msg>(..)`, and functions of your app, not blocks, for `view` and `update`.
+- One message without fields, such as `Reset`. ZrowUI gives an app only messages, never the events themselves, so Veintap asks for its events with that one. Your app never gets it from Veintap.
+
+What `update` returns in an app of `run_events` has no effect in the copy: there, ZrowUI decides by the kind of an event whether it was taken.
+
+For a start with workers or several windows, and for a frame loop of your own, [add it by hand](#add-it-by-hand).
+
+## Try our sample
 
 From the root of this repository, on Linux or in WSL, with Blood 0.0.28, 0.0.29 or 0.0.30 in `~/toolchains` and `bubblewrap` installed:
 
@@ -17,7 +34,7 @@ Open <http://localhost:8800/zrowui/>, click the page, and press **Ctrl+C** or **
 
 ZrowUI has C code, so the script builds it in a sandbox without a network.
 
-## Add it to your app
+## Add it by hand
 
 Do this in a development copy of your app, never in what you ship.
 
@@ -41,16 +58,6 @@ veintap.zrowui.run_of<Notes, Msg>(config, Notes.new(), move veintap, .Save)
 
 ZrowUI gives an app only messages, never the events themselves. So Veintap asks for its events with that message, and keeps them from your app: `update` never gets it from Veintap. [`window/main.blood`](window/main.blood) does this.
 
-An app that starts with `run` or `run_app` has to become an `App` first, which takes a few lines:
-
-```blood
-impl zrowui_ui.App<Msg> for State {
-    fn view(mut s: State, screen: zrowui_host.Screen) -> zrowui_ui.View<Msg> { view(s) }
-    fn update(mut s: State, move msg: Msg, move ev: zrowui_ui.UiEvent, mut desk: zrowui_host.Desk) { update(mut s, move msg) }
-    fn system(mut s: State, move e: zrowui_host.SystemEvent, mut desk: zrowui_host.Desk) {}
-}
-```
-
 **Or, with a frame loop of your own, call it at four places there.**
 
 | When | Call |
@@ -66,7 +73,7 @@ impl zrowui_ui.App<Msg> for State {
 
 With ZrowUI `89558ec` and Blood 0.0.28, 0.0.29 and 0.0.30. The tests run in a session without a window, and point at everything on the page, in the dialog, the question, the menu and both sheets. Every component is picked and leads to its line, and the outline has the place of its part, also after scrolling. The same page is tested in Chrome.
 
-As an app of `run_of`, the sample is also played on ZrowUI's own stage: a click, the keys, a dialog and the wheel, and that the app hears none of it. And we pick in it with a real mouse, keyboard and clipboard, in ZrowUI's own window on Linux, under Wayland.
+As an app of `run_of`, the sample is also played on ZrowUI's own stage: a click, the keys, a dialog and the wheel, and that the app hears none of it. And we pick in it with a real mouse, keyboard and clipboard, in ZrowUI's own window on Linux, under Wayland. There we also pick in the copy of [a small app](../../tests/zrowui/water) that knows nothing of Veintap, and find nothing of it in the app's own release.
 
 ## Missing
 

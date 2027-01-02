@@ -1,0 +1,333 @@
+/// Puts the picker in the copy of an app made with ZrowUI, whose own source holds nothing of Veintap.
+namespace veintap.cli
+
+priv const ZROWUI: str = "zrowui_ui"
+/// The functions of ZrowUI that start an app and that its picker has too. The others bring a worker or several windows.
+priv const ZROWUI_STARTS: [str; 5] = ["run", "run_text", "run_events", "run_app", "run_of"]
+/// The folders of the picker beside the program, and in the copy.
+priv const ZROWUI_PACKAGES: [str; 5] = ["index", "term", "native-core", "zrowui-mark", "zrowui"]
+priv const ZROWUI_SETUP: str = "zrowui-setup"
+priv const ZROWUI_GUIDE: str = "https://github.com/Traves-Theberge/veintap/blob/main/packages/native-zrowui/README.md"
+
+/// A workspace, or an app without one, that opens a window with ZrowUI.
+struct ZrowuiApp {
+    home: str
+    /// The folders of its packages that name ZrowUI.
+    packages: Vec<str> = []
+    /// Their files as the copy has them: each view says where it is, and each start has the picker.
+    copies: Vec<Change> = []
+    /// The same files as they were written, for the picker.
+    sources: Vec<veintap.zrowui.mark.File> = []
+    /// The files that start the app.
+    runs: Vec<str> = []
+    /// How the app names ZrowUI's packages, as one in `veintap/NAME` of the workspace would write it.
+    deps: Vec<(str, str)> = []
+    /// `[..]`, the rights that the app gives ZrowUI.
+    caps: str = ""
+    /// Starts that only its author can change.
+    notes: Vec<str> = []
+}
+
+/// Leaves out an app that names the picker itself, because its author has put that in.
+fn zrowui_apps(root: str, files: Vec<str>) -> Vec<ZrowuiApp> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let found: Vec<ZrowuiApp> = []
+    let own: Vec<str> = []
+    for file in files {
+        if !is_manifest(file) || std.path.file_name_view(file) != .Some("package.blood") { continue }
+        let text = read_source(std.path.join(root, file))?
+        let package = folder_of(file)
+        let home = folder_with("workspace.blood", file, files) ?? package.clone()
+        if dep_of(text, "veintap.zrowui") is .Some(_) { own.push(home); continue }
+        if dep_of(text, ZROWUI) is .None { continue }
+        let at = found.find_index({ app => app.home == home }) ?? found.len()
+        if at == found.len() { found.push(ZrowuiApp { home: home.clone() }) }
+        found[at].packages.push(package.clone())
+        if found[at].caps.is_empty() { found[at].caps = list_of(text, ZROWUI, "caps") }
+        for name in zrowui_deps(text) {
+            if found[at].deps.find_index({ one => one.0 == name }) is .None { found[at].deps.push((name.clone(), dep_from(text, name, home, package))) }
+        }
+    }
+    let out: Vec<ZrowuiApp> = []
+    for app in found {
+        if own.contains(app.home) { continue }
+        let made = app.clone()
+        for file in files {
+            if !file.ends_with(".blood") || is_manifest(file) { continue }
+            let .Some(package) = folder_with("package.blood", file, files) else { continue }
+            if app.packages.contains(package) { made.sources.push(veintap.zrowui.mark.File { name: file.clone(), text: read_source(std.path.join(root, file))? }) }
+        }
+        let source = veintap.native.Source {}
+        let marked = veintap.zrowui.mark.mark(mut source, made.sources)
+        for i in 0..marked.len() {
+            let file = made.sources[i].name.clone()
+            let started = with_zrowui_starts(marked[i], made.sources)
+            if started.is_changed { made.runs.push(file.clone()) }
+            for name in started.others { made.notes.push("$file starts ZrowUI with $name in a way that veintap can't put the picker in. How to add it: $ZROWUI_GUIDE") }
+            made.copies.push(Change { file, text: started.text })
+        }
+        out.push(move made)
+    }
+    out
+}
+
+/// The names of ZrowUI's own packages that a manifest depends on.
+priv fn zrowui_deps(manifest: str) -> Vec<str> {
+    let tokens = veintap.index.lex(manifest)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<str> = []
+    for i in 1..tokens.len() {
+        if tokens[i].mark != '{' || word(manifest, tokens, i - 1) != "Dep" { continue }
+        let .Some(at) = field_value(manifest, tokens, pairs, "name", i) else { continue }
+        let name = manifest[tokens[at].lo + 1..tokens[at].hi - 1].clone()
+        if name.starts_with("zrowui_") { out.push(name) }
+    }
+    out
+}
+
+/// `[..]` as the manifest gives it for a field of the dependency `name`, or "".
+priv fn list_of(manifest: str, name: str, field: str) -> str {
+    let .Some(open) = dep_of(manifest, name) else { return "" }
+    let tokens = veintap.index.lex(manifest)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let .Some(at) = field_value(manifest, tokens, pairs, field, open) else { return "" }
+    if pairs[at] < tokens.len() { manifest[tokens[at].lo..tokens[pairs[at]].hi].clone() } else { "" }
+}
+
+/// A file with the picker in each start of ZrowUI that it knows, and the names of the other starts.
+struct Started {
+    text: str
+    is_changed: bool = false
+    others: Vec<str> = []
+}
+
+fn with_zrowui_starts(text: str, files: [veintap.zrowui.mark.File]) -> Started {
+    if !text.contains("$ZROWUI.run") { return Started { text: text.clone() } }
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<Splice> = []
+    let others: Vec<str> = []
+    let added = ""
+    for i in 0..tokens.len() {
+        if i + 3 >= tokens.len() || (i > 0 && tokens[i - 1].mark == '.') || !is_path(text, tokens, i, ZROWUI, word(text, tokens, i + 2)) { continue }
+        let name = word(text, tokens, i + 2)
+        if name != "run" && !name.starts_with("run_") { continue }
+        let .Some(open) = opening(text, tokens, i + 3) else { continue }
+        let .Some(start) = start_at(text, tokens, pairs, name, i + 3, open, files) else { others.push(name); continue }
+        let close = pairs[open]
+        let picker = "veintap.zrowui.setup.picker(), .${start.spare}"
+        out.push(Splice { lo: tokens[i].lo, hi: tokens[i].hi, text: "veintap.zrowui" })
+        if name == "run_of" {
+            let comma = if tokens[close - 1].mark == ',' { " " } else { ", " }
+            out.push(Splice { lo: tokens[close].lo, hi: tokens[close].lo, text: "$comma$picker" })
+            continue
+        }
+        let own = "VeintapApp${tokens[i].lo}"
+        added.push(app_of(own, name, start))
+        let (from, to) = (tokens[start.parts[1].0].lo, tokens[start.parts[1].1].hi)
+        out.push(Splice { lo: tokens[i + 2].lo, hi: tokens[open].lo, text: "${if name == "run_app" { "run_of" } else { "run_functions" }}<$own, ${start.message}>" })
+        out.push(Splice { lo: from, hi: from, text: "$own { state: " })
+        let lines = text[to..tokens[close].lo].clone().split("\n").len() - 1
+        out.push(Splice { lo: to, hi: tokens[close].lo, text: " }, $picker${"\n".repeat(lines)}" })
+    }
+    if out.is_empty() { Started { text: text.clone(), others } } else { Started { text: "${splice(text, out)}$added", is_changed: true, others } }
+}
+
+/// A call that starts an app, `run<State, Msg>(config, state, view, update)`.
+priv struct Start {
+    state: str
+    message: str
+    /// A message that carries nothing.
+    spare: str
+    /// The first and last token of each argument.
+    parts: Vec<(u64, u64)>
+    /// The app's functions among them.
+    functions: Vec<str> = []
+}
+
+priv fn start_at(text: str, tokens: [veintap.index.Token], pairs: [u64], name: str, from: u64, open: u64, files: [veintap.zrowui.mark.File]) -> Option<Start> {
+    if !veintap.native.has(ZROWUI_STARTS, name) || pairs[open] >= tokens.len() || open < from + 5 { return .None }
+    let last = open - 2
+    let first = last
+    while first > from + 2 && tokens[first - 1].mark == '.' { first -= 2 }
+    if tokens[last].kind != .Word || tokens[first - 1].mark != ',' { return .None }
+    let message = text[tokens[first].lo..tokens[last].hi].clone()
+    let spare = spare_message(if first == last { "${space_of(text)}.$message" } else { message.clone() }, files) ?? return .None
+    let start = Start { state: text[tokens[from + 1].lo..tokens[first - 2].hi].clone(), message, spare, parts: parts_of(tokens, pairs, open) }
+    if name == "run_of" { return .Some(start) }
+    if start.parts.len() != (if name == "run_app" { 5 } else { 4 }) { return .None }
+    for i in 2..start.parts.len() {
+        let (a, b) = start.parts[i]
+        // Only a function of the app can be called from elsewhere.
+        if tokens[a].kind != .Word || end_of_path(tokens, a) != b { return .None }
+        start.functions.push(text[tokens[a].lo..tokens[b].hi].clone())
+    }
+    .Some(start)
+}
+
+priv fn parts_of(tokens: [veintap.index.Token], pairs: [u64], open: u64) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let (from, at, close) = (open + 1, open + 1, pairs[open])
+    while at < close {
+        if tokens[at].mark == ',' { out.push((from, at - 1)); from = at + 1 }
+        at = if pairs[at] > at && pairs[at] < close { pairs[at] + 1 } else { at + 1 }
+    }
+    if from < close { out.push((from, close - 1)) }
+    out
+}
+
+/// The app's own functions as a type with a trait, because the picker needs one.
+priv fn app_of(own: str, name: str, start: Start) -> str {
+    let message = start.message.clone()
+    let (view, update) = (start.functions[0].clone(), start.functions[1].clone())
+    let state = "\n\npriv struct $own { state: ${start.state} }\n"
+    if name == "run_app" {
+        return """
+            $state
+            impl zrowui_ui.App<$message> for $own {
+                fn view(mut s: $own, screen: zrowui_host.Screen) -> zrowui_ui.View<$message> { $view(s.state, screen) }
+                fn update(mut s: $own, move msg: $message, move ev: zrowui_ui.UiEvent, mut desk: zrowui_host.Desk) { $update(mut s.state, move msg, move ev, mut desk) }
+                fn system(mut s: $own, move e: zrowui_host.SystemEvent, mut desk: zrowui_host.Desk) { ${start.functions[2]}(mut s.state, move e, mut desk) }
+            }
+
+            """
+    }
+    let changed = match name {
+        "run_text" => "let zrowui_ui.UiEvent { value, .. } = move ev; $update(mut s.state, move msg, move value)"
+        "run_events" => "let _ = $update(mut s.state, move msg, move ev)"
+        _ => "$update(mut s.state, move msg)"
+    }
+    """
+        $state
+        impl veintap.zrowui.Functions<$message> for $own {
+            fn view(s: $own) -> zrowui_ui.View<$message> { $view(s.state) }
+            fn update(mut s: $own, move msg: $message, move ev: zrowui_ui.UiEvent) { $changed }
+        }
+
+        """
+}
+
+priv fn spare_message(whole: str, files: [veintap.zrowui.mark.File]) -> Option<str> {
+    for file in files { if bare_variant(file.text, whole) is .Some(name) { return .Some(name) } }
+    .None
+}
+
+/// The namespace that a file is in.
+priv fn space_of(text: str) -> str {
+    let tokens = veintap.index.lex(text)
+    for i in 0..tokens.len() { if word(text, tokens, i) == "namespace" && i + 1 < tokens.len() { return text[tokens[i + 1].lo..tokens[end_of_path(tokens, i + 1)].hi].clone() } }
+    ""
+}
+
+priv fn end_of_path(tokens: [veintap.index.Token], from: u64) -> u64 {
+    let at = from
+    while at + 2 < tokens.len() && tokens[at + 1].mark == '.' && tokens[at + 2].kind == .Word { at += 2 }
+    at
+}
+
+/// The first variant without fields of the enum `whole`, with its namespace, when `text` has that.
+priv fn bare_variant(text: str, whole: str) -> Option<str> {
+    let space = space_of(text)
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    for i in 0..tokens.len() {
+        if word(text, tokens, i) != "enum" || i + 2 >= tokens.len() || tokens[i + 2].mark != '{' || "$space.${word(text, tokens, i + 1)}" != whole { continue }
+        let (at, close) = (i + 3, pairs[i + 2])
+        if close >= tokens.len() { return .None }
+        while at < close {
+            if tokens[at].kind != .Word { at += 1; continue }
+            let next = tokens[at + 1].mark
+            if next != '(' && next != '{' { return .Some(word(text, tokens, at)) }
+            at = pairs[at + 1] + 1
+        }
+    }
+    .None
+}
+
+/// The copy of `file`, when it is in one of these apps and that gets the picker.
+fn zrowui_copy(apps: [ZrowuiApp], file: str) -> Option<str> {
+    for app in apps {
+        if app.runs.is_empty() { continue }
+        if app.copies.find_index({ one => one.file == file }) is .Some(at) { return .Some(app.copies[at].text.clone()) }
+    }
+    .None
+}
+
+/// Writes the packages of the picker, and says which files got it.
+fn add_zrowui_picker(target: str, files: Vec<str>, apps: [ZrowuiApp]) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let from = std.path.join(program_folder(), "packages")
+    for app in apps {
+        for note in app.notes { std.sys.Stdio.eprintln(note) }
+        if app.runs.is_empty() { continue }
+        let direct: Vec<str> = []
+        for package in ZROWUI_PACKAGES {
+            let source = std.path.join(from, package)
+            if !std.sys.Fs.exists(std.path.join(source, "package.blood"))? { fail Failed { message: "the copy has no picker, because its packages are not beside the veintap program: run ${installer()} in Veintap's folder, or use --no-picker" } }
+            for file in list_files(source)? {
+                if !file.ends_with(".blood") || file.contains("/") { continue }
+                let to = std.path.join(app.home, "veintap/$package/$file")
+                check_free(files, to)?
+                let text = read_source(std.path.join(source, file))?
+                if is_manifest(file) && package == "zrowui" { direct = zrowui_deps(text); text = with_zrowui_of(text, app) }
+                write_in(target, to, text)?
+            }
+        }
+        for (file, text) in [("package.blood", SETUP_MANIFEST.replace("CAPS", app.caps)), ("setup.blood", zrowui_setup(app.sources))] {
+            let to = std.path.join(app.home, "veintap/$ZROWUI_SETUP/$file")
+            check_free(files, to)?
+            write_in(target, to, text)?
+        }
+        for one in app.packages {
+            let package = one.clone()
+            let manifest = std.path.join(package, "package.blood")
+            let deps = "Dep { name: \"veintap.zrowui\", caps: ${app.caps}, allow_ffi: true }, Dep { name: \"veintap.zrowui.setup\", caps: ${app.caps}, allow_ffi: true },"
+            if app.runs.find_index({ file => folder_with("package.blood", file, files) == .Some(package.clone()) }) is .Some(_) { write_in(target, manifest, add_deps(read_source(std.path.join(target, manifest))?, deps))? }
+        }
+        let members: Vec<str> = ["veintap/$package" for package in ZROWUI_PACKAGES]
+        members.push("veintap/$ZROWUI_SETUP")
+        join_workspace(target, app.home, files, members)?
+        let workspace = std.path.join(app.home, "workspace.blood")
+        write_in(target, workspace, without_grants(read_source(std.path.join(target, workspace))?, direct))?
+        std.sys.Stdio.eprintln("Added the picker to the ZrowUI app that ${std.text.join(app.runs, ", ")} starts: Ctrl+C starts it.")
+    }
+}
+
+priv const SETUP_MANIFEST: str = "/// Written by veintap dev.\nPackage {\n    name: \"veintap.zrowui.setup\"\n    caps: CAPS\n    deps: [\n        Dep { name: \"veintap.zrowui\", caps: CAPS, allow_ffi: true }\n        Dep { name: \"veintap.zrowui.mark\", caps: [] }\n    ]\n}\n"
+
+/// The app's source as it was written. The picker numbers the calls in it as the copy does.
+priv fn zrowui_setup(files: [veintap.zrowui.mark.File]) -> str {
+    let out = "/// Written by veintap dev: the app's source, to look up what is picked.\nnamespace veintap.zrowui.setup\n\npub fn picker() -> veintap.zrowui.Veintap {\n    veintap.zrowui.Veintap.of([\n"
+    for file in files { out.push("        veintap.zrowui.mark.File { name: \"${literal(file.name)}\", text: \"${in_one_line(file.text)}\" }\n") }
+    out.push("    ])\n}\n")
+    out
+}
+
+priv fn in_one_line(text: str) -> str { literal(text).replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") }
+
+/// The `package.blood` of the picker with the ZrowUI of the app: two versions of it would be two libraries.
+fn with_zrowui_of(manifest: str, app: ZrowuiApp) -> str {
+    let .Some(ui) = app.deps.find_index({ one => one.0 == ZROWUI }) else { return manifest.clone() }
+    let out = manifest.clone()
+    for name in zrowui_deps(manifest) {
+        let .Some((lo, hi)) = dep_span(out, name) else { continue }
+        let dep = if app.deps.find_index({ one => one.0 == name }) is .Some(at) { app.deps[at].1.clone() } else { beside_dep(app.deps[ui].1, out[lo..hi].clone(), name) }
+        out = splice(out, [Splice { lo, hi, text: dep }])
+    }
+    let tokens = veintap.index.lex(out)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let .Some(caps) = field_value(out, tokens, pairs, "caps", first_brace(tokens) ?? 0) else { return out }
+    if app.caps.is_empty() || pairs[caps] >= tokens.len() { return out }
+    splice(out, [Splice { lo: tokens[caps].lo, hi: tokens[pairs[caps]].hi, text: app.caps.clone() }])
+}
+
+/// `dep`, the `{ .. }` of another package of ZrowUI, from where the app has `ui`: that is in `pkg/zrowui_ui`, and `zrowui_engine` in `pkg/engine`.
+priv fn beside_dep(ui: str, dep: str, name: str) -> str {
+    let tokens = veintap.index.lex(ui)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let .Some(source) = field_value(ui, tokens, pairs, "source", 0) else { return dep.clone() }
+    if source + 2 >= tokens.len() || pairs[source + 2] >= tokens.len() { return dep.clone() }
+    let .Some(at) = field_value(ui, tokens, pairs, "path", source + 2) else { return dep.clone() }
+    let path = ui[tokens[at].lo + 1..tokens[at].hi - 1].clone()
+    // A Git source has forward slashes on every system.
+    let folder = std.text.join([std.path.parent(path) ?? ".", name["zrowui_".len()..name.len()].clone()], "/")
+    "{ source: ${ui[tokens[source].lo..tokens[at].lo]}\"$folder\"${ui[tokens[at].hi..tokens[pairs[source + 2]].hi]}, ${dep[1..dep.len()].trim()}"
+}

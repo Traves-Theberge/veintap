@@ -113,3 +113,29 @@ fn scroll<Msg>(mut s: zrowui_ui.AppSession<Msg>, frame: veintap.native.Shot, tur
     }
     false
 }
+
+/// An app that gives ZrowUI two functions, as for its `run`, `run_text` and `run_events`. `veintap dev` writes the `impl` into the copy.
+pub trait Functions<Msg> {
+    fn view(s: Self) -> zrowui_ui.View<Msg>
+    fn update(mut s: Self, move msg: Msg, move ev: zrowui_ui.UiEvent)
+}
+
+struct Plain<Inner> { app: Inner }
+
+/// `zrowui_ui.run` and the like with Veintap. Whether `update` took an event, ZrowUI decides by its kind.
+pub fn run_functions<Inner: Functions<Msg> + std.Storable, Msg: std.Clone + std.Storable>(config: zrowui_ui.AppConfig, move app: Inner, move veintap: Veintap, move spare: Msg) -> i32 needs { zrowui_ui.Native, std.sys.Fs } {
+    run_of<Plain<Inner>, Msg>(config, Plain { app: move app }, move veintap, move spare)
+}
+
+impl<Inner: Functions<Msg> + std.Storable, Msg: std.Clone + std.Storable> zrowui_ui.App<Msg> for Plain<Inner> {
+    fn view(mut s: Plain<Inner>, screen: zrowui_host.Screen) -> zrowui_ui.View<Msg> { kept_clear<Msg>(Functions.view(s.app), screen) }
+    fn update(mut s: Plain<Inner>, move msg: Msg, move ev: zrowui_ui.UiEvent, mut desk: zrowui_host.Desk) { Functions.update(mut s.app, move msg, move ev) }
+    fn system(mut s: Plain<Inner>, move e: zrowui_host.SystemEvent, mut desk: zrowui_host.Desk) {}
+}
+
+/// What ZrowUI does for an app that doesn't ask for the screen: its view stays clear of the system's edges and of the keyboard.
+fn kept_clear<Msg>(move view: zrowui_ui.View<Msg>, screen: zrowui_host.Screen) -> zrowui_ui.View<Msg> {
+    if screen.safe == zrowui_host.Edges.default() && screen.keyboard <= 0.0 { return view }
+    let around = zrowui_ui.Style.new().flex_col().flex_grow(1.0).padding_tblr(screen.safe.top, screen.safe.right, screen.bottom(), screen.safe.left)
+    zrowui_ui.col<Msg>(around, [move view]).with_key("zui-safe")
+}
