@@ -9,14 +9,14 @@ struct Runner {
     run: str
     /// The folder of its picker beside the program, which the install scripts put there.
     folder: str
-    /// What `package.blood` of the app gets.
-    dep: str
+    /// The rights of its picker, or "" for those that the app gives the library.
+    caps: str
 }
 
 priv fn runners() -> Vec<Runner> {
     [
-        Runner { library: .Tui, name: "tui", run: "run", folder: "tui", dep: "Dep { name: \"veintap.tui\", caps: [.Env], allow_ffi: true }," }
-        Runner { library: .Batatui, name: "batatui", run: "run_app", folder: "batatui", dep: "Dep { name: \"veintap.batatui\", caps: [], allow_ffi: true }," }
+        Runner { library: .Tui, name: "tui", run: "run", folder: "tui", caps: "caps: [.Env], " }
+        Runner { library: .Batatui, name: "batatui", run: "run_app", folder: "batatui", caps: "" }
     ]
 }
 
@@ -29,7 +29,7 @@ struct TerminalApp {
     libraries: Vec<str> = []
     /// The files that start an app.
     runs: Vec<str> = []
-    /// Where the app gets batatui, as the picker's `package.blood` has to say it, or "" when it is a member of the workspace.
+    /// How the app names batatui, as the picker's `package.blood` has to say it.
     batatui: str = ""
 }
 
@@ -51,7 +51,7 @@ fn terminal_apps(root: str, files: Vec<str>) -> Vec<TerminalApp> needs { std.sys
         if at == out.len() { out.push(TerminalApp { home: home.clone() }) }
         if does_run { out[at].runs.push(file.clone()) }
         for name in named {
-            if name == "batatui" && !out[at].libraries.contains(name) { out[at].batatui = source_of(text, name, home, package) }
+            if name == "batatui" && !out[at].libraries.contains(name) { out[at].batatui = dep_from(text, name, home, package) }
             if !out[at].libraries.contains(name) { out[at].libraries.push(name.clone()) }
         }
         if !named.is_empty() { out[at].packages.push(move package) }
@@ -70,40 +70,44 @@ priv fn dep_of(manifest: str, name: str) -> Option<u64> {
     .None
 }
 
-/// What `package.blood` says after `source:` for the dependency `name`, as a package in `veintap/NAME` of the workspace would say it.
-priv fn source_of(manifest: str, name: str, home: str, package: str) -> str {
-    let .Some(open) = dep_of(manifest, name) else { return "" }
-    let .Some((lo, hi)) = source_span(manifest, open) else { return "" }
-    let source = manifest[lo..hi].clone()
-    let tokens = veintap.index.lex(source)
-    if !source.starts_with(".Path") { return source }
-    let .Some(brace) = first_brace(tokens) else { return source }
-    let .Some(at) = field_value(source, tokens, veintap.index.pair_brackets(tokens), "path", brace) else { return source }
-    let path = source[tokens[at].lo + 1..tokens[at].hi - 1].clone()
-    if path.starts_with("/") || path.contains(":") { return source }
+/// The `{ .. }` of the dependency `name`, as a package in `veintap/NAME` of the workspace would write it.
+priv fn dep_from(manifest: str, name: str, home: str, package: str) -> str {
+    let .Some((lo, hi)) = dep_span(manifest, name) else { return "" }
+    let dep = manifest[lo..hi].clone()
+    let tokens = veintap.index.lex(dep)
+    let pairs = veintap.index.pair_brackets(tokens)
+    // `source: .Path { path: ".." }`
+    let .Some(source) = field_value(dep, tokens, pairs, "source", 0) else { return dep }
+    if source + 2 >= tokens.len() || word(dep, tokens, source + 1) != "Path" { return dep }
+    let .Some(at) = field_value(dep, tokens, pairs, "path", source + 2) else { return dep }
+    let path = dep[tokens[at].lo + 1..tokens[at].hi - 1].clone()
+    if path.starts_with("/") || path.contains(":") { return dep }
     let from = if home.is_empty() { package.clone() } else if package == home { "" } else { package[home.len() + 1..package.len()].clone() }
-    splice(source, [Splice { lo: tokens[at].lo, hi: tokens[at].hi, text: "\"${std.path.join(std.path.join("../..", from), path)}\"" }])
+    splice(dep, [Splice { lo: tokens[at].lo, hi: tokens[at].hi, text: "\"${std.path.join(std.path.join("../..", from), path)}\"" }])
 }
 
-/// Where the value of `source:` is, in the dependency whose `{` is the token `open`.
-priv fn source_span(manifest: str, open: u64) -> Option<(u64, u64)> {
+/// `caps: [..], ` as the manifest gives them to the dependency `name`, or "".
+priv fn caps_of(manifest: str, name: str) -> str {
+    let .Some(open) = dep_of(manifest, name) else { return "" }
     let tokens = veintap.index.lex(manifest)
     let pairs = veintap.index.pair_brackets(tokens)
-    let .Some(at) = field_value(manifest, tokens, pairs, "source", open) else { return .None }
-    // `.Blood`, or `.Git { .. }`.
-    let last = if at + 2 < tokens.len() && tokens[at + 2].mark == '{' { pairs[at + 2] } else { at + 1 }
-    if last < tokens.len() { .Some((tokens[at].lo, tokens[last].hi)) } else { .None }
+    let .Some(at) = field_value(manifest, tokens, pairs, "caps", open) else { return "" }
+    if pairs[at] < tokens.len() { "caps: ${manifest[tokens[at].lo..tokens[pairs[at]].hi]}, " } else { "" }
 }
 
-/// The `package.blood` of batatui's picker with the batatui of the app: two versions of it would be two libraries.
-priv fn with_batatui_of(manifest: str, source: str) -> str {
-    let .Some(open) = dep_of(manifest, "batatui") else { return manifest.clone() }
-    let .Some((lo, hi)) = source_span(manifest, open) else { return manifest.clone() }
-    if !source.is_empty() { return splice(manifest, [Splice { lo, hi, text: source.clone() }]) }
-    // `source: ` and the comma after it go too.
-    let from = manifest[0..lo].rfind("source") ?? lo
-    let to = if manifest[hi..manifest.len()].starts_with(", ") { hi + 2 } else { hi }
-    splice(manifest, [Splice { lo: from, hi: to, text: "" }])
+/// Where the `{ .. }` of a dependency is.
+priv fn dep_span(manifest: str, name: str) -> Option<(u64, u64)> {
+    let .Some(open) = dep_of(manifest, name) else { return .None }
+    let tokens = veintap.index.lex(manifest)
+    let close = veintap.index.pair_brackets(tokens)[open]
+    if close < tokens.len() { .Some((tokens[open].lo, tokens[close].hi)) } else { .None }
+}
+
+/// The `package.blood` of batatui's picker with the batatui of the app: two versions of it would be two libraries, and Blood wants the
+/// same rights for it in both places.
+priv fn with_batatui_of(manifest: str, dep: str) -> str {
+    let .Some((lo, hi)) = dep_span(manifest, "batatui") else { return manifest.clone() }
+    splice(manifest, [Splice { lo, hi, text: dep.clone() }])
 }
 
 /// Where `text` has the name of the library in a call of its `run`.
@@ -132,7 +136,7 @@ fn with_terminal_picker(file: str, text: str) -> str {
     if is_manifest(file) {
         // The workspace gets its members later.
         if std.path.file_name_view(file) != .Some("package.blood") { return text.clone() }
-        let deps = [runner.dep.clone() for runner in runners() if dep_of(text, runner.name) is .Some(_)]
+        let deps = ["Dep { name: \"veintap.${runner.folder}\", ${if runner.caps.is_empty() { caps_of(text, runner.name) } else { runner.caps.clone() }}allow_ffi: true }," for runner in runners() if dep_of(text, runner.name) is .Some(_)]
         return add_deps(text, std.text.join(deps, " "))
     }
     splice(text, [Splice { lo: at, hi: at, text: "veintap." } for at in run_calls(text)])

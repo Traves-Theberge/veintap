@@ -105,7 +105,7 @@ fn plain_batatui(written: str, work: str, version: str) needs { std.sys.Fs, std.
     std.sys.Fs.make_dir_all(plain)?
     for file in ["main.blood", "package.blood"] { let _ = std.sys.Fs.copy_file(std.path.join(written, file), std.path.join(plain, file))? }
     edit(std.path.join(plain, "main.blood"), [("veintap\\.batatui\\.run_app_with\\(veintap\\.term\\.Options \\{\\}, true, ", "batatui.run_app(")])?
-    edit(std.path.join(plain, "package.blood"), [("(?m)^ *Dep \\{ name: \"veintap\\..*\\n", "")])?
+    edit(std.path.join(plain, "package.blood"), [("(?m)^ *Dep \\{ name: \"veintap\\..*\\n", ""), ("caps: \\[\\], allow_ffi", "caps: [.Clock, .Stdio, .Tty], allow_ffi")])?
     write(std.path.join(plain, "workspace.blood"), "Workspace {\n    members: [\".\"]\n    toolchain: \"$version\"\n}\n")?
     // As installed: the program, with the packages of the pickers beside it.
     let installed = std.path.join(work, "installed")
