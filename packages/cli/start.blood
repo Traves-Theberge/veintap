@@ -171,7 +171,7 @@ priv fn is_terminal_app(target: str, files: Vec<str>) -> bool needs { std.sys.Fs
     for file in files {
         if !is_manifest(file) { continue }
         let text = std.sys.Fs.read_text(std.path.join(target, file)) ?? ""
-        for name in ["\"tui\"", "\"batatui\"", "\"eddacraft_tui\"", "\"veintap.tui\"", "\"veintap.batatui\"", "\"veintap.eddatui\""] { if text.contains(name) { return true } }
+        for name in ["\"tui\"", "\"batatui\"", "\"eddatui\"", "\"veintap.tui\"", "\"veintap.batatui\"", "\"veintap.eddatui\""] { if text.contains(name) { return true } }
     }
     false
 }

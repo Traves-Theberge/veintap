@@ -73,3 +73,33 @@ test "a workspace in the app's own folder only gets members" {
         assert read("/app-dev/package.blood")?.contains("veintap.tui")
     }
 }
+
+priv const KITCHEN: str = "namespace app\nfn draw(mut f: batatui.Frame, r: batatui.Rect) {\n    f.render_widget(w, r)\n}\npub fn main() { batatui.run_app(mut k, batatui.Options {})? }\n"
+priv const ADAPTER: str = "Package { deps: [\n    Dep { name: \"batatui\", source: .Git { url: \"u\", rev: \"ours\" }, caps: [], allow_ffi: true }\n    Dep { name: \"veintap.term\", caps: [] }\n] }\n"
+
+/// The copy of an app that gets batatui from `source`, and what its picker then says about batatui.
+priv fn batatui_from(home: str, source: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    install_terminal()?
+    put("/tools/packages/batatui/package.blood", ADAPTER)?
+    put("/$home/app/main.blood", KITCHEN)?
+    put("/$home/app/package.blood", "Package {\n    name: \"app\"\n    deps: [Dep { name: \"batatui\", $source caps: [.Clock, .Tty], allow_ffi: true }]\n}\n")?
+    put("/$home/workspace.blood", "Workspace { members: [\"app\"] }\n")?
+    assert run(["dev", "/$home"]) == 0
+    read("/$home-dev/veintap/batatui/package.blood")?
+}
+
+test "a batatui app gets the picker too, built with the batatui of the app" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        let theirs = "source: .Git { url: \"u\", rev: \"theirs\" },"
+        assert batatui_from("git", theirs)? == ADAPTER.replace("\"ours\" }, caps: []", "\"theirs\" }, caps: [.Clock, .Tty]")
+        let copy = read("/git-dev/app/main.blood")?
+        assert copy.contains("{ veintap.batatui.run_app(mut k, batatui.Options {})? }") && copy.contains("veintap.batatui.enter_in(mut f, \"3|5|1|app.draw|f.render_widget|app/main.blood|")
+        assert read("/git-dev/app/package.blood")?.contains("Dep { name: \"veintap.batatui\", caps: [.Clock, .Tty], allow_ffi: true },")
+        assert read("/git-dev/workspace.blood")?.contains("[\"veintap/index\", \"veintap/term\", \"veintap/batatui\", \"app\"]")
+        assert !std.sys.Fs.exists("/git-dev/veintap/tui")?
+        assert read("/git/app/main.blood")? == KITCHEN
+        assert batatui_from("path", "source: .Path { path: \"../../batatui\" },")?.contains("source: .Path { path: \"../../app/../../batatui\" }, caps: [.Clock, .Tty]")
+        assert batatui_from("full", "source: .Path { path: \"/src/batatui\" },")?.contains("source: .Path { path: \"/src/batatui\" }, caps: [.Clock, .Tty]")
+        assert batatui_from("member", "")?.contains("Dep { name: \"batatui\",  caps: [.Clock, .Tty], allow_ffi: true }")
+    }
+}
