@@ -1,7 +1,7 @@
 /// Element picking, source resolution and the copied text, for any app drawn with `ui.View`.
 Package {
     name: "veintap"
-    version: "0.7.0"
+    version: "0.8.0"
     caps: []
     deps: [
         Dep { name: "veintap.index" }

@@ -1,7 +1,7 @@
 /// Tests of the adapter with the sample, in a session without a window. They run ZrowUI's C code, for the letters.
 Package {
     name: "veintap.zrowui.test"
-    version: "0.7.0"
+    version: "0.8.0"
     caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
     deps: [
         Dep { name: "veintap.native", caps: [] }

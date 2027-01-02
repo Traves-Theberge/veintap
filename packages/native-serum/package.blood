@@ -1,7 +1,7 @@
 /// Writes into each element of a Serum app's page where it is written.
 Package {
     name: "veintap.serum"
-    version: "0.7.0"
+    version: "0.8.0"
     caps: []
     deps: [
         Dep { name: "veintap.index" }

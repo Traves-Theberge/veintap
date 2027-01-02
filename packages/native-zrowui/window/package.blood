@@ -1,7 +1,7 @@
 /// The sample in a window of ZrowUI's own.
 Package {
     name: "veintap.zrowui.window"
-    version: "0.7.0"
+    version: "0.8.0"
     caps: [.Clock, .Env, .Fs, .Scheduler, .Stdio]
     deps: [
         Dep { name: "veintap.zrowui.mark", caps: [] }
