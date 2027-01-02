@@ -17,6 +17,8 @@ Veintap says so when it can't do that. It needs this:
 - The types in the call, `run<State, Msg>(..)`, and functions of your app, not blocks, for `view` and `update`.
 - One message without fields, such as `Reset`. ZrowUI gives an app only messages, never the events themselves, so Veintap asks for its events with that one. Your app never gets it from Veintap.
 
+On Linux, ZrowUI itself needs Clang 19 or newer when an app gets it as a package, also without Veintap: Blood refuses the inline assembly that it has for older ones.
+
 What `update` returns in an app of `run_events` has no effect in the copy: there, ZrowUI decides by the kind of an event whether it was taken.
 
 For a start with workers or several windows, and for a frame loop of your own, [add it by hand](#add-it-by-hand).
