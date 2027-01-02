@@ -177,7 +177,7 @@ cd my-app-dev/web
 vein dev
 ```
 
-Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app` again: `vein dev` sees the new files, and the open page changes in place.
+Open <http://localhost:3000>. With `veintap init my-app` once and then `veintap start my-app`, one command does all of this, and the open page changes in place after an edit. By hand, run `veintap dev my-app` again after each edit: `vein dev` sees the new files.
 
 - **Blood:** use the VeinJs that is made for your Blood. We test VeinJs 0.15.4 with Blood 0.0.26, 0.0.27 and 0.0.28, and VeinJs 0.14.2 with Blood 0.0.25. VeinJs 0.15.4 pins Blood 0.0.28, and 0.14.2 pins 0.0.24, so with another version set `toolchain` in your `workspace.blood` and run `blood pkg lock`. VeinJs 0.15.4 doesn't build on Blood 0.0.29 and 0.0.30.
 - **Security policy:** if `config.blood` has `security()`, leave it as it is. It allows the picker, which comes from your own site.
@@ -207,7 +207,7 @@ lynb migrate my-app-dev    # if your app has a database
 lynb serve my-app-dev
 ```
 
-Open <http://127.0.0.1:8080>, or the port that your `lyn.json` names. After an edit in `my-app`, run `veintap dev my-app` again: the open page changes in place and keeps its state.
+Open <http://127.0.0.1:8080>, or the port that your `lyn.json` names. With `veintap init my-app` once and then `veintap start my-app`, one command does all of this, apart from `lynb migrate`, and the open page changes in place after an edit and keeps its state. By hand, run `veintap dev my-app` again after each edit.
 
 - **Layout:** the picker's script goes after `{children}` in your root layout. An app without a root layout gets one in the copy. If your layout has no `{children}` of its own, the command prints the line to add.
 - **Data:** the first copy gets your database, and the files in `storage`. After that the copy keeps its own.
