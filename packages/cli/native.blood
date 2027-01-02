@@ -106,12 +106,13 @@ priv fn Engine.marked(engine: Engine, files: [Source]) -> Vec<str> {
 priv fn library_deps(manifest: str, engine: Engine) -> Vec<str> {
     let tokens = veintap.index.lex(manifest)
     let pairs = veintap.index.pair_brackets(tokens)
+    let start = if engine.part == "zrowui" { "zrowui_" } else { engine.library.clone() }
     let out: Vec<str> = []
     for i in 1..tokens.len() {
         if tokens[i].mark != '{' || word(manifest, tokens, i - 1) != "Dep" { continue }
         let .Some(at) = field_value(manifest, tokens, pairs, "name", i) else { continue }
         let name = manifest[tokens[at].lo + 1..tokens[at].hi - 1].clone()
-        if name.starts_with(if engine.part == "zrowui" { "zrowui_" } else { engine.library.clone() }) { out.push(name) }
+        if name.starts_with(start) { out.push(name) }
     }
     out
 }
