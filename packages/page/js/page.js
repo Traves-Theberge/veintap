@@ -7,6 +7,19 @@ const bytes = new TextEncoder();
 const KEPT = 2 ** 30;
 
 /**
+ * Whether the page is on this computer, or on one of `hosts`, names with commas between them. Veintap's pickers start nowhere else:
+ * they are tools for development, and a copy that was published by mistake must not show them.
+ */
+export const isHere = (hosts) => {
+  // A frame without an address of its own belongs to the page that made it.
+  const { protocol, hostname } = new URL(origin === "null" ? location.href : origin);
+  if (protocol === "file:" || /^(localhost|.+\.localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1\])$/.test(hostname)) return true;
+  if (hostname && hosts?.split(",").some((host) => host.trim().toLowerCase() === hostname)) return true;
+  console.info(`veintap: a tool for development, so it doesn't start on ${hostname || protocol}. To allow that: --option hosts=${hostname}`);
+  return false;
+};
+
+/**
  * Rejects when the program can't be loaded, or crashes while it starts. `onCrash` hears of a crash after that.
  * `given` is for what the page and the program share: the program reads and sets its fields.
  */

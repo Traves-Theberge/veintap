@@ -5,6 +5,7 @@ namespace tools
 const LOOKS: u64 = 60
 const LOOK_MS: i64 = 500
 const SECOND_MS: i64 = 1000
+const REOPEN_LOOKS: u64 = 240
 const NOTHING: str = "nothing yet"
 const COPY_HAS: str = "ui.kit.switch \"s\""
 /// Held down, a key repeats.
@@ -58,7 +59,10 @@ fn screen(root: str, kind: str, folder: str) needs { std.sys.Clock, std.sys.Env,
     let apps = std.sys.Fs.resolve(folder)?
     let app = std.path.join(apps, "prefs.exe")
     match kind {
-        "x11" => on_x11(app, SWITCH, COPY_HAS)?
+        "x11" => {
+            on_x11(app, SWITCH, COPY_HAS, .None)?
+            on_x11(std.path.join(apps, "start-prefs"), SWITCH, COPY_HAS, .Some(std.path.join(apps, "prefs/main.blood")))?
+        }
         "wayland" => on_wayland(Tried { command: [app], title: "Prefs", from_right: SWITCH_FROM_RIGHT, y: SWITCH.1, wanted: COPY_HAS })?
         "mac" => on_mac(root, apps)?
         "windows" => on_windows(root, apps)?
@@ -66,15 +70,27 @@ fn screen(root: str, kind: str, folder: str) needs { std.sys.Clock, std.sys.Env,
     }
 }
 
-/// On the X11 screen that DISPLAY names. Needs xdotool, xclip and ImageMagick.
-fn on_x11(app: str, at: (i64, i64), wanted: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+/// On the X11 screen that DISPLAY names. Needs xdotool, xclip and ImageMagick. `edited` is a file of an app that `veintap start` shows: an
+/// edit to it has to open the app again.
+fn on_x11(app: str, at: (i64, i64), wanted: str, edited: Option<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
     let s = Screen { words: ["env", "-u", "WAYLAND_DISPLAY"], shots: shots_folder("shots-x11")? }
     let nothing = std.path.join(s.shots, "nothing.txt")
     std.sys.Fs.write(nothing, std.bytes.of_str(NOTHING))?
     s.does(["xclip", "-selection", "clipboard", nothing])?
     let child = started(s.command([app.clone()]), s.shots)?
-    defer { (move child).abort() }
-    let found = s.says(["timeout", "30", "xdotool", "search", "--sync", "--name", "^Prefs$$"])?
+    defer { told_to_stop(move child) }
+    picks_on_x11(s, at, wanted, edited)?
+}
+
+/// `veintap start` closes its app when it is told to stop, and not when it is killed.
+fn told_to_stop(move child: std.sys.IoChild) needs { std.sys.Process } {
+    std.sys.Process.kill(child.pid().to_u64(), 15) ?? ()
+    let _ = child.wait_within(STOP_NS) catch { std.sys.IoError { .. } => .None }
+    (move child).abort()
+}
+
+fn picks_on_x11(s: Screen, at: (i64, i64), wanted: str, edited: Option<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+    let found = s.says(["timeout", "120", "xdotool", "search", "--sync", "--name", "^Prefs$$"])?
     let window = found.split("\n")[0].clone()
     if window.is_empty() { fail Failed { message: "the app opened no window" } }
     std.sys.Stdio.eprintln(s.says(["xdotool", "getwindowgeometry", window.clone()])?)
@@ -100,6 +116,15 @@ fn on_x11(app: str, at: (i64, i64), wanted: str) needs { std.sys.Clock, std.sys.
     pause(SECOND_MS)
     s.does(["import", "-window", "root", "copied.png"])?
     is_right(s.says(["timeout", "5", "xclip", "-selection", "clipboard", "-o"])?, wanted)?
+    let .Some(file) = edited else { return }
+    let text = std.sys.Fs.read_text(file) catch { std.Malformed { .. } => fail Failed { message: "$file isn't text" }, _ => ? }
+    std.sys.Fs.write_atomic(file, "// An edit.\n$text")?
+    for _ in 0..REOPEN_LOOKS {
+        let now = s.says(["xdotool", "search", "--name", "^Prefs$$"])?
+        if !now.is_empty() && !now.contains(window) { std.sys.Stdio.eprintln("the edit opened the app again"); return }
+        pause(LOOK_MS)
+    }
+    fail Failed { message: "the edit didn't open the app again" }
 }
 
 /// An app to pick in under Wayland: how it starts, the title of its window, where to click and what that copies.

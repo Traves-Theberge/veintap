@@ -1,7 +1,7 @@
 /// Writes the development copy of a Mayil app, in which every call that draws has a number.
 Package {
     name: "veintap.mayil.marker"
-    version: "0.6.0"
+    version: "0.7.0"
     entry: "veintap.mayil.marker.main"
     caps: [.Env, .Fs, .Stdio]
     deps: [

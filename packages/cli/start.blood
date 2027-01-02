@@ -1,0 +1,309 @@
+/// `veintap init` and `veintap start`: set a project up once, then build and show its development copy after each edit.
+namespace veintap.cli
+
+/// In the project: how to build and show it.
+const PLAN_FILE: str = ".veintap"
+/// In the copy: its text changes with each build, which reloads the page.
+priv const BUILT_FILE: str = ".veintap-built"
+priv const PROGRAM: str = "veintap-app.exe"
+priv const LOOK_NS: u64 = 400_000_000
+
+/// How the app is shown.
+@derive(Eq, Show)
+pub enum Shown {
+    /// Started again after each build.
+    Run { command: str }
+    /// Follows the files of the copy by itself.
+    Keep { command: str }
+    Serve { folder: str }
+}
+
+@derive(Eq, Show)
+pub struct Plan {
+    pub builds: Vec<str> = []
+    /// `.None` until it is worked out from the source.
+    pub shown: Option<Shown> = .None
+    pub port: u16 = PORT
+    pub base: str = "/"
+    /// `.None` leaves the picker out.
+    pub picker: Option<Vec<Setting>> = .Some([])
+}
+
+priv fn parse_init(args: [str]) -> Command fails { Usage } {
+    let dir: Option<str> = .None
+    let plan = Plan {}
+    let i: u64 = 0
+    while i < args.len() {
+        let arg = args[i]
+        if arg == "--help" || arg == "-h" { return .Help }
+        if arg == "--no-picker" { plan.picker = .None; i += 1; continue }
+        if arg.starts_with("--") {
+            if i + 1 == args.len() { fail Usage { message: "$arg needs a value after it" } }
+            if !plan.takes(arg[2..arg.len()], args[i + 1])? { fail Usage { message: "unknown option: $arg" } }
+            i += 2
+            continue
+        }
+        if arg.is_empty() || arg.starts_with("-") || dir is .Some(_) { fail Usage { message: "init takes one directory" } }
+        dir = .Some(arg.clone())
+        i += 1
+    }
+    let .Some(from) = dir else { fail Usage { message: "init needs a directory" } }
+    .Init { dir: move from, plan: move plan }
+}
+
+/// Takes one setting, by the name that it has as an option and in the file. `false` when there is none of that name.
+priv fn Plan.takes(mut plan: Plan, name: str, value: str) -> bool fails { Usage } {
+    if name != "build" && name != "run" && name != "keep" && name != "serve" && name != "port" && name != "base" && name != "option" { return false }
+    if value.trim().is_empty() || value.contains("\n") || value.contains("\r") { fail Usage { message: "$name needs one line of text" } }
+    match name {
+        "build" => plan.builds.push(value.clone())
+        "port" => plan.port = port_number(value)?
+        "base" => plan.base = base_path(value)?
+        "option" => {
+            let chosen = setting(value)?
+            if plan.picker is .Some(settings) {
+                let kept = [Setting { name: one.name.clone(), value: one.value.clone() } for one in settings if one.name != chosen.name]
+                kept.push(move chosen)
+                plan.picker = .Some(move kept)
+            } else { fail Usage { message: "an option has no use without the picker" } }
+        }
+        _ => {
+            if plan.shown is .Some(_) { fail Usage { message: "give one of run, keep and serve" } }
+            plan.shown = .Some(match name { "run" => .Run { command: value.clone() }, "keep" => .Keep { command: value.clone() }, _ => .Serve { folder: value.clone() } })
+        }
+    }
+    true
+}
+
+pub fn Plan.to_text(plan: Plan) -> str {
+    let out = "# How veintap start builds and shows this project. The commands run in its development copy.\n"
+    for command in plan.builds { out.push("build: $command\n") }
+    match plan.shown {
+        .Some(.Run { command }) => out.push("run: $command\n")
+        .Some(.Keep { command }) => out.push("keep: $command\n")
+        .Some(.Serve { folder }) => {
+            out.push("serve: $folder\n")
+            if plan.port != PORT { out.push("port: ${plan.port}\n") }
+            if plan.base != "/" { out.push("base: ${plan.base}\n") }
+        }
+        .None => ()
+    }
+    if plan.picker is .Some(settings) { for one in settings { out.push("option: ${one.name}=${one.value}\n") } } else { out.push("picker: off\n") }
+    out
+}
+
+pub fn read_plan(text: str) -> Plan fails { Usage } {
+    let plan = Plan {}
+    for raw in text.split("\n") {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        if line == "picker: off" { plan.picker = .None; continue }
+        let at = line.find(":") catch { NotFound { .. } => fail Usage { message: "$PLAN_FILE can't be read: $line" } }
+        if !plan.takes(line[0..at], line[at + 1..line.len()].trim())? { fail Usage { message: "$PLAN_FILE can't be read: $line" } }
+    }
+    if plan.shown is .None { fail Usage { message: "$PLAN_FILE doesn't say how to show the app: add a line with run, keep or serve" } }
+    plan
+}
+
+priv fn remember(dir: str, given: Plan) needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+    let root = source_dir(dir)?
+    let plan = Plan { ..given.clone() }
+    if plan.shown is .None {
+        let found = work_out(root, list_files(root)?)?
+        if plan.builds.is_empty() { plan.builds = found.builds.clone() }
+        plan.shown = found.shown.clone()
+    }
+    let text = plan.to_text()
+    std.sys.Fs.write_atomic(std.path.join(root, PLAN_FILE), text)?
+    std.sys.Stdio.eprintln("Wrote ${std.path.join(dir, PLAN_FILE)}:\n$text\nFrom now on: veintap start $dir")
+}
+
+/// The commands that the guide gives for this kind of project.
+priv fn work_out(root: str, files: Vec<str>) -> Plan needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let lyn = lyn_apps(root, files)?
+    if lyn.len() == 1 { return Plan { shown: .Some(.Keep { command: "lynb serve ${if lyn[0].folder.is_empty() { "." } else { "\"${lyn[0].folder}\"" }}" }) } }
+    let vein = vein_apps(files)
+    if vein.len() == 1 { return Plan { shown: .Some(.Keep { command: if vein[0].is_empty() { "vein dev" } else { "cd \"${vein[0]}\" && vein dev" } }) } }
+    let has_blood = files.find_index({ file => file.ends_with(".blood") }) is .Some(_)
+    if !has_blood && files.find_index({ file => veintap.html.is_html(file) }) is .Some(_) { return Plan { shown: .Some(.Serve { folder: "." }) } }
+    if files.contains("package.blood") && !files.contains("workspace.blood") {
+        let text = read_source(std.path.join(root, "package.blood"))?
+        let tokens = veintap.index.lex(text)
+        let entry = field_value(text, tokens, veintap.index.pair_brackets(tokens), "entry", first_brace(tokens) ?? 0)
+        // A program that builds a site ends at once, and only its author knows where the pages are.
+        if !text.contains("\"web_build\"") && entry is .Some(at) {
+            return Plan { builds: ["blood build ${text[tokens[at].lo + 1..tokens[at].hi - 1]} -o $PROGRAM"], shown: .Some(.Run { command: "\"./$PROGRAM\"" }) }
+        }
+    }
+    fail Failed { message: "say how to build and show this project, as you do it in its own folder. For a site:\n  veintap init my-site --build \"blood run\" --serve dist\nFor an app:\n  veintap init my-app --build \"blood build my.main -o app.exe\" --run \"./app.exe\"" }
+}
+
+/// What is in the folder, as far as a copy takes it: another text after each edit.
+fn state_of(root: str) -> str needs { std.sys.Fs } {
+    let out = ""
+    let folders: Vec<str> = [root.clone()]
+    while !folders.is_empty() {
+        let folder = folders.pop() catch { NotFound { .. } => break }
+        // A folder that goes away meanwhile is an edit as well.
+        for entry in std.sys.Fs.list(folder) ?? [] {
+            if is_skipped(entry.name) { continue }
+            let path = std.path.join(folder, entry.name)
+            if entry.kind is .Dir { folders.push(move path); continue }
+            if !(entry.kind is .File) { continue }
+            let stat = std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => continue }
+            out.push("$path ${stat.len} ${stat.modified.ns}\n")
+        }
+    }
+    out
+}
+
+/// Deletes from the copy what is gone from the source since the last build.
+fn forget_gone(target: str, before: Vec<str>, now: Vec<str>) needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    for file in before {
+        if now.contains(file) { continue }
+        let path = place_in(target, file)?
+        if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+    }
+}
+
+/// Whether the app draws in the terminal, which only one program can use at a time.
+priv fn is_terminal_app(target: str, files: Vec<str>) -> bool needs { std.sys.Fs } {
+    for file in files {
+        if !is_manifest(file) { continue }
+        let text = std.sys.Fs.read_text(std.path.join(target, file)) ?? ""
+        for name in ["\"tui\"", "\"batatui\"", "\"eddacraft_tui\"", "\"veintap.tui\"", "\"veintap.batatui\"", "\"veintap.eddatui\""] { if text.contains(name) { return true } }
+    }
+    false
+}
+
+/// Runs the commands of a build in the copy, and says whether all went well.
+priv fn build_copy(target: str, plan: Plan) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let commands: Vec<str> = []
+    // The copy has packages that the project's own lock file doesn't know.
+    if std.sys.Fs.exists(std.path.join(target, "package.blood"))? || std.sys.Fs.exists(std.path.join(target, "workspace.blood"))? { commands.push("blood pkg lock") }
+    for command in plan.builds { commands.push(command.clone()) }
+    for command in commands {
+        let asked = std.sys.shell_command(command)
+        asked.cwd = target.clone()
+        asked.stdout = .Inherit
+        asked.stderr = .Inherit
+        let done = std.sys.Process.run_status(asked)?
+        if done.status != (.Code { code: 0 }) {
+            std.sys.Stdio.eprintln("veintap: this failed: $command")
+            return false
+        }
+    }
+    true
+}
+
+priv fn launch(target: str, command: str, has_terminal: bool) -> std.sys.IoChild needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let asked = std.sys.shell_command(command)
+    asked.cwd = target.clone()
+    std.sys.spawn_io(asked, std.sys.SpawnOptions { stdin: if has_terminal { .Inherit } else { .Null }, stdout: .Inherit, stderr: .Inherit, own_group: !has_terminal, reset_sigpipe: true })?
+}
+
+priv fn launch_server(target: str, folder: str, plan: Plan) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
+    let asked = std.sys.argv_command([std.sys.Process.self_path()?, "serve", std.path.join(target, folder), "--port", "${plan.port}", "--base", plan.base.clone(), "--reload-on", std.path.join(target, BUILT_FILE)])
+    std.sys.spawn_io(asked, std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: true, reset_sigpipe: true })?
+}
+
+/// Copies, builds and shows the app, and does so again after each edit, until Ctrl+C or until the app is closed.
+fn start(args: [str]) -> u8 needs { std.sys.Host } {
+    try {
+        if args.len() > 1 || (args.len() == 1 && (args[0].is_empty() || args[0].starts_with("-"))) { fail Usage { message: "start takes one directory" } }
+        let dir = if args.len() == 1 { args[0].clone() } else { "." }
+        let root = source_dir(dir)?
+        let file = std.path.join(root, PLAN_FILE)
+        if !std.sys.Fs.exists(file)? { remember(dir, Plan {})? }
+        let signals = std.sys.Signals.open([.Int, .Term])?
+        defer signals.close() ?? ()
+        follow(root, signals)?
+    } catch {
+        Usage { message } => { std.sys.Stdio.eprintln("veintap: $message\nRun veintap help to see how to use it."); 2 },
+        Failed { message } => { std.sys.Stdio.eprintln("veintap: $message"); 1 },
+        std.sys.IoError { path, kind } => {
+            std.sys.Stdio.eprintln(if path.is_empty() { "veintap: ${kind.message()}" } else { "veintap: $path: ${kind.message()}" })
+            1
+        },
+    }
+}
+
+priv fn follow(root: str, signals: std.sys.SignalWatcher) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Usage, std.sys.IoError } {
+    let app: Option<std.sys.IoChild> = .None
+    let status = follow_with(root, signals, mut app) catch {
+        error => {
+            end_app(move app)
+            fail error
+        }
+    }
+    end_app(move app)
+    status
+}
+
+priv fn follow_with(root: str, signals: std.sys.SignalWatcher, mut app: Option<std.sys.IoChild>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Usage, std.sys.IoError } {
+    let target = "$root-dev"
+    let seen = ""
+    let files: Vec<str> = []
+    let rounds: u64 = 0
+    let has_terminal = false
+    loop {
+        let now = state_of(root)
+        // An editor can write a file in parts, so an edit counts when nothing changes any more.
+        if now != seen && !(has_terminal && app is .Some(_)) {
+            loop {
+                if std.sys.Signals.wait(signals, .Some(LOOK_NS))? is .Some(_) { return 0 }
+                let later = state_of(root)
+                if later == now { break }
+                now = later
+            }
+            seen = now.clone()
+            rounds += 1
+            let is_shown = show_again(root, target, mut files, rounds, mut app) catch {
+                Failed { message } => { std.sys.Stdio.eprintln("veintap: $message"); false },
+                _ => ?,
+            }
+            has_terminal = is_terminal_app(target, files)
+            if std.sys.Signals.try_recv(signals)? is .Some(_) { return 0 }
+            if !is_shown { std.sys.Stdio.eprintln("Waiting for the next edit. Ctrl+C stops this.") }
+            continue
+        }
+        if std.sys.Signals.wait(signals, .Some(LOOK_NS))? is .Some(_) { return 0 }
+        let .Some(running) = std.mem.take(mut app) else { continue }
+        let ended = running.try_wait() catch { std.sys.IoError { .. } => .Some(.Unknown) }
+        if ended is .None { replace_app(mut app, move running); continue }
+        (move running).abort()
+        if ended is .Some(exit) {
+            if has_terminal && state_of(root) != seen { continue }
+            if exit == (.Code { code: 0 }) { return 0 }
+            std.sys.Stdio.eprintln("veintap: the app stopped with an error. Waiting for the next edit. Ctrl+C stops this.")
+        }
+    }
+}
+
+/// One round: a new copy, a build, and the app on the screen. An app that runs stays when the build fails.
+priv fn show_again(root: str, target: str, mut files: Vec<str>, round: u64, mut app: Option<std.sys.IoChild>) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Usage, std.sys.IoError } {
+    let plan = read_plan(read_source(std.path.join(root, PLAN_FILE))?)?
+    let now = list_files(root)?
+    instrument_tree(root, .Some(target.clone()), plan.picker)?
+    forget_gone(target, files, now)?
+    files = move now
+    if !build_copy(target, plan)? { return false }
+    std.sys.Fs.write_atomic(std.path.join(target, BUILT_FILE), "$round ${std.sys.Process.pid()}\n")?
+    let is_running = app is .Some(_)
+    match plan.shown {
+        .Some(.Serve { folder }) => if !is_running { replace_app(mut app, launch_server(target, folder, plan)?) }
+        .Some(.Keep { command }) => if !is_running { replace_app(mut app, launch(target, command, false)?) }
+        .Some(.Run { command }) => {
+            if std.mem.take(mut app) is .Some(running) { (move running).abort() }
+            replace_app(mut app, launch(target, command, is_terminal_app(target, files))?)
+        }
+        .None => ()
+    }
+    true
+}
+
+priv fn replace_app(mut app: Option<std.sys.IoChild>, move started: std.sys.IoChild) needs { std.sys.Process } {
+    if std.mem.replace(mut app, .Some(move started)) is .Some(running) { (move running).abort() }
+}
+
+priv fn end_app(move app: Option<std.sys.IoChild>) needs { std.sys.Process } { match move app { .Some(running) => (move running).abort(), .None => () } }

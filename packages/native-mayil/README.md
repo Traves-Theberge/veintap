@@ -6,7 +6,7 @@ Mayil paints on a canvas in memory. It has no windows and no events of its own, 
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.29 in `~/toolchains`:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.30 in `~/toolchains`:
 
 ```sh
 ./scripts/blood.sh sample mayil
@@ -56,7 +56,7 @@ Places are pixels of the canvas. Draw each frame on a new canvas, or paint all o
 
 ## Tested
 
-With Mayil `1171bfc` and Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28 and 0.0.29. `./scripts/blood.sh native mayil` runs the tests without a window. They point at the 113 parts that the sample shows on its five screens and with the dialog, the alert or the island open, and pick 112 of them. The last one lies wholly under the open dialog, alert or island. `./scripts/blood.sh sites mayil` builds the page and uses it in Chrome.
+With Mayil `1171bfc` and Blood 0.0.25, 0.0.26, 0.0.27, 0.0.28, 0.0.29 and 0.0.30. `./scripts/blood.sh native mayil` runs the tests without a window. They point at the 113 parts that the sample shows on its five screens and with the dialog, the alert or the island open, and pick 112 of them. The last one lies wholly under the open dialog, alert or island. `./scripts/blood.sh sites mayil` builds the page and uses it in Chrome.
 
 ## Missing
 

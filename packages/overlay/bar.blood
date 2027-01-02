@@ -209,8 +209,11 @@ fn chevron_angle(e: Edge, is_collapsed: bool) -> f32 {
 /// The angle nearest to `from` that looks the same as `to`, so that an icon turns the short way.
 fn nearest_turn(from: f32, to: f32) -> f32 { to - std.f32.round((to - from) / 360.0) * 360.0 }
 
+/// Whether the host wants the overlay, and the page too if that has a say.
+fn Grab.is_wanted(g: Grab) -> bool { g.options.enabled && !g.options.waits_for_page }
+
 fn Grab.has_toolbar(g: Grab) -> bool {
-    if !g.options.enabled { return false }
+    if !g.is_wanted() { return false }
     match g.options.toolbar {
         .Always => true
         // Collapsed it stays, because it is the only way back.
@@ -220,7 +223,7 @@ fn Grab.has_toolbar(g: Grab) -> bool {
 }
 
 /// Whether the shortcut works: a collapsed toolbar turns it off.
-pub fn Grab.is_enabled(g: Grab) -> bool { g.options.enabled && (g.options.toolbar is .Never || !g.bar.state.is_collapsed) }
+pub fn Grab.is_enabled(g: Grab) -> bool { g.is_wanted() && (g.options.toolbar is .Never || !g.bar.state.is_collapsed) }
 
 /// Where the toolbar is and what it remembers.
 pub fn Grab.bar_state(g: Grab) -> BarState { g.bar.state }

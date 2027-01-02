@@ -136,10 +136,10 @@ test "picker options" {
     assert wrong(["instrument", "a", "-o", "b", "--option", "colour=red"]).starts_with("unknown picker option: colour. There are: activation-mode")
     assert wrong(["instrument", "a", "-o", "b", "--option", "toolbar"]).starts_with("--option needs NAME=VALUE")
     std.test.assert_eq("twice", wrong(["dev", "a", "--option", "hue=1", "--option", "hue=2"]), "--option hue is given twice")
-    for bad in ["toolbar=no", "context-lines=21", "context-lines=-1", "key-hold-duration=", "hue=1.5", "hue=1-1", "shortcut=Alt+Hello", "shortcut=a+b", "freezes=1", "activation-mode=Hold", "wasm="] {
+    for bad in ["toolbar=no", "context-lines=21", "context-lines=-1", "key-hold-duration=", "hue=1.5", "hue=1-1", "shortcut=Alt+Hello", "shortcut=a+b", "freezes=1", "activation-mode=Hold", "wasm=", "hosts=", "hosts=*", "hosts=https://a.test", "hosts=a.test:80", "hosts=a.test,"] {
         assert wrong(["dev", "a", "--option", bad.clone()]).contains(" needs ")
     }
-    for good in ["toolbar=on", "context-lines=0", "key-hold-duration=300", "hue=-120", "shortcut=Alt+K", "shortcut=ctrl", "freezes=false"] { std.test.assert_eq(good, wrong(["dev", "a", "--option", good.clone()]).contains("needs"), false) }
+    for good in ["toolbar=on", "context-lines=0", "key-hold-duration=300", "hue=-120", "shortcut=Alt+K", "shortcut=ctrl", "freezes=false", "hosts=my-computer.local,192.168.1.20"] { std.test.assert_eq(good, wrong(["dev", "a", "--option", good.clone()]).contains("needs"), false) }
     std.test.assert_eq("both", wrong(["instrument", "a", "-o", "b", "--no-picker", "--option", "toolbar=off"]), "--option has no use with --no-picker")
     std.test.assert_eq("index", wrong(["index", "a", "--no-picker"]), "unknown option: --no-picker")
 }

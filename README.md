@@ -28,7 +28,7 @@
 Pick anything that your [Blood](https://github.com/anomalyco/blood) app draws, and paste it into your coding agent. The agent gets the file, the line and the function that drew it, so it doesn't have to search. It works on web pages, in apps made with Blood's `ui`, and in terminal apps.
 
 > [!WARNING]
-> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25** and newer, tested up to 0.0.29. Some libraries [don't build](docs/libraries.md) with the newest versions yet.
+> Veintap is new and Blood is pre-alpha, so both can change without notice. Veintap supports Blood **0.0.25** and newer, tested up to 0.0.30. Some libraries [don't build](docs/libraries.md) with the newest versions yet.
 
 ## How it works
 
@@ -67,16 +67,16 @@ Or download it ready-made from the [latest release](https://github.com/Traves-Th
 
 For pages made with blood-web, blood-clot, [VeinJs](docs/guide.md#a-veinjs-app) or [Lyn](docs/guide.md#a-lyn-app), or plain `.html` pages.
 
-**1. Make a development copy.** This writes `my-site-dev` beside your site. It has the picker on its pages. Your own source never changes. Run this again after each edit.
+**1. Set it up once.** Say how you build your site, and which folder has its pages. For plain `.html` pages, VeinJs and Lyn, `veintap init my-site` is enough.
 
 ```bash
-veintap dev my-site
+veintap init my-site --build "blood run" --serve dist
 ```
 
-**2. Build the copy as you build your site, and serve it.**
+**2. Start it.** After each edit, the page loads again by itself.
 
 ```bash
-veintap serve my-site-dev/dist
+veintap start my-site
 ```
 
 **3. Open <http://localhost:8000>**, hold **⌘C** or **Ctrl+C**, and click an element.
@@ -86,10 +86,11 @@ Build production from your own source, which holds nothing of Veintap. The [guid
 ### An app made with `ui`
 
 ```bash
-veintap dev my-app
+veintap init my-app     # once
+veintap start my-app    # builds it, opens it with the picker, and again after each edit
 ```
 
-The copy, `my-app-dev`, has the picker in its window, or around its canvas in a browser. Build and run it as you do your app. The [guide](docs/guide.md#apps-made-with-ui) says what it can set up by itself, and what is left to do for the rest.
+The picker is in its window, or around its canvas in a browser. Publish from your own source, never from the copy `my-app-dev`, whose window has the picker. The [guide](docs/guide.md#apps-made-with-ui) says what it can set up by itself, and what is left to do for the rest.
 
 ### A terminal app
 
@@ -102,7 +103,7 @@ cd veintap
 
 Press **Ctrl+G**, click something with the mouse, and paste. The copied text goes through your terminal to your clipboard, so your terminal must allow that.
 
-To use it in your own app, call `veintap.tui.run` where you call `tui.run`, then make and run a development copy: [with `tui`](packages/tui/README.md), [with batatui](adapters/batatui/README.md), or [with eddacraft-tui](packages/eddatui/README.md).
+An app of yours made with `tui` needs no change: run `veintap init my-app` once, and then `veintap start my-app`. With [batatui](adapters/batatui/README.md) or [eddacraft-tui](packages/eddatui/README.md), you add a call to the picker first.
 
 ## Supported UI libraries
 

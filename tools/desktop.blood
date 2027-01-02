@@ -82,13 +82,63 @@ fn vein_on_mac(root: str, folder: str) needs { std.sys.Clock, std.sys.Env, std.s
     pause(OPENING_MS)
     step([program.clone(), SHOP, "45", "105", "chord"], shots)?
     is_right(pasted()?, "app.blood:26:9")?
-    // The app hears clicks again, and opens its sheet. The keys then take the part around its title.
+    // Two elements with Shift, and the two rows that a drag covers.
+    let several = std.path.join(shots, "several")
+    std.sys.Fs.make_dir_all(several)?
+    copy_nothing()?
+    step([program.clone(), SHOP, "30", "70", "several", "45", "105"], several)?
+    let both = pasted()?
+    is_right(both, "app.blood:20:13")?
+    is_right(both, "app.blood:26:9")?
+    let dragged = std.path.join(shots, "drag")
+    std.sys.Fs.make_dir_all(dragged)?
+    copy_nothing()?
+    step([program.clone(), SHOP, "8", "190", "drag", "630", "250"], dragged)?
+    let rows = pasted()?
+    is_right(rows, "app.blood:47:5")?
+    if rows.split("app.blood:47:5").len() != 3 { fail Failed { message: "a drag over two rows should copy both" } }
+    // A comment is typed in a field over the app, and the third row of the menu copies only the place.
+    for mode in ["comment", "menu"] {
+        let folder = std.path.join(shots, mode)
+        std.sys.Fs.make_dir_all(folder)?
+        copy_nothing()?
+        step([program.clone(), SHOP, "45", "105", mode.clone()], folder)?
+        let text = pasted()?
+        is_right(text, "app.blood:26:9")?
+        if mode == "comment" && !text.starts_with("big") { fail Failed { message: "the comment should come first" } }
+        if mode == "menu" && text.trim() != "app.blood:26:9" { fail Failed { message: "the menu should copy only the place" } }
+    }
     let sheet = std.path.join(shots, "sheet")
     std.sys.Fs.make_dir_all(sheet)?
+    toolbar_on_mac(program.clone(), shots)?
+    // The app hears clicks again, and opens its sheet. The keys then take the part around its title.
     step([program.clone(), SHOP, "45", "150", "click"], sheet)?
     pause(SECOND_MS)
     step([program.clone(), SHOP, "60", "28", "keys"], sheet)?
     is_right(pasted()?.split("\n")[0].clone(), "app.blood:37:9")?
+}
+
+/// The toolbar in the shop's window of 640 by 480: picks with it, moves it to the right edge, picks there, and folds and opens it.
+fn toolbar_on_mac(program: str, shots: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Failed, Stopped, std.sys.IoError } {
+    let first = std.path.join(shots, "toolbar")
+    let moved = std.path.join(shots, "toolbar-right")
+    for folder in [first.clone(), moved.clone()] { std.sys.Fs.make_dir_all(folder)? }
+    copy_nothing()?
+    step([program.clone(), SHOP, "310", "451", "bar-pick", "45", "105"], first)?
+    is_right(pasted()?, "app.blood:26:9")?
+    step([program.clone(), SHOP, "310", "451", "right"], first)?
+    // A press beside the menu closes it, and a drag starts with one.
+    step([program.clone(), SHOP, "310", "451", "bar-move", "615", "240"], moved)?
+    copy_nothing()?
+    step([program.clone(), SHOP, "611", "230", "bar-pick", "45", "105"], moved)?
+    is_right(pasted()?, "app.blood:26:9")?
+    step([program.clone(), SHOP, "611", "250", "look"], moved)?
+    copy_nothing()?
+    // Folded, the shortcut is off, so this click is the app's.
+    step([program.clone(), SHOP, "45", "105", "chord"], std.path.join(shots, "sheet"))?
+    if pasted()?.trim() != NOTHING { fail Failed { message: "a folded toolbar should turn the shortcut off" } }
+    step([program.clone(), SHOP, "632", "240", "click"], moved)?
+    pause(SECOND_MS)
 }
 
 /// Puts the picker in the app that blood-native starts a new project with, as its README says, builds it with blood-native's own tool

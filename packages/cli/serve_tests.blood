@@ -34,7 +34,7 @@ test "pages, folders, types and the site's own page for an unknown address" {
         put("/dist/app.wasm", "\u{0}asm")?
         put("/dist/404.html", "not here")?
         put("/secret.txt", "secret")?
-        provide { Files(std.path.OsPath.from_str("/dist"), "/") } {
+        provide { Files(std.path.OsPath.from_str("/dist"), "/", "") } {
             let home = answer("/")
             std.test.assert_eq_str("home", "${home.0} ${home.1}", "200 home")
             std.test.assert_eq("folder", answer("/guide/"), (200, "guide"))
@@ -51,7 +51,7 @@ test "a site below a path" {
     provide { std.sys.MemFs } {
         put("/dist/index.html", "home")?
         put("/dist/a/b.txt", "b")?
-        provide { Files(std.path.OsPath.from_str("/dist"), "/docs/") } {
+        provide { Files(std.path.OsPath.from_str("/dist"), "/docs/", "") } {
             std.test.assert_eq("home", answer("/docs/"), (200, "home"))
             std.test.assert_eq("file", answer("/docs/a/b.txt"), (200, "b"))
             std.test.assert_eq("outside", answer("/a/b.txt").0, 404)

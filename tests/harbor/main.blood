@@ -1,0 +1,36 @@
+namespace harbor_terminal
+
+/// Each wait lasts five seconds.
+const BUILD_WAITS: u64 = 24
+const NOTE: str = "v.text(title, .{"
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let app = veintap.tmux.App.open(std.os.args()) catch { veintap.tmux.Failed { message } => {
+            std.sys.Stdio.eprintln(message)
+            return 2
+        } }
+        let result = try picks(mut app, std.os.args()[0].ends_with("harbor-start"))
+        app.close(result)
+    }
+}
+
+fn picks(mut app: veintap.tmux.App, is_command: bool) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { veintap.tmux.Failed } {
+    // `veintap start` first says what it copied, and the app shows when it is built.
+    app.start("", if is_command { "Copied" } else { "Open orders" })?
+    for _ in 0..BUILD_WAITS {
+        let is_shown = try { app.wait_for("Open orders")?; true } catch { veintap.tmux.Failed { .. } => false }
+        if is_shown { break }
+    }
+    let cell = app.at("Open orders")?
+    let place = app.place(NOTE)?
+    app.mouse(.Moved, cell)?
+    app.send(["C-g"])?
+    app.wait_for(place)?
+    app.click(cell)?
+    let copied = app.copied()?
+    if !copied.contains("\"Open orders\"") || !copied.contains("in harbor.card (at $place)") { fail veintap.tmux.Failed { message: "copied: $copied" } }
+    app.send(["q"])?
+    app.left(0)?
+    app.ok(if is_command { "veintap start: build, show, pick, copy, quit" } else { "an app that names nothing of Veintap: pick, copy, quit" })
+}

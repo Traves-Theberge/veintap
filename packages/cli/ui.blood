@@ -100,7 +100,7 @@ fn add_ui_picker(root: str, target: str, files: Vec<str>, settings: Vec<Setting>
     }
     for home in homes { add_packages(Folders { from: from.clone(), root: root.clone(), target: target.clone() }, home, files, settings, has_surface, own)? }
     let pages: Vec<str> = []
-    if has_surface { pages = add_host_script(from, target, files)? }
+    if has_surface { pages = add_host_script(from, target, files, settings)? }
     if own is .Some(one) { pages.append_move(one.drawn_pages(target, files)?) }
     UiResult { is_found: homes.len() > 0, pages }
 }
@@ -380,22 +380,30 @@ priv fn add_packages(at: Folders, home: str, files: Vec<str>, settings: Vec<Sett
         """)?
     write_in(at.target, std.path.join(setup, "setup.blood"), setup_source(veintap.index.encode(ui_index(at.root, home, files, own)?), settings))?
 
-    let members = "\"veintap/index\", \"veintap/veintap\", \"veintap/overlay\", \"veintap/setup\""
+    join_workspace(at.target, home, files, ["veintap/index", "veintap/veintap", "veintap/overlay", "veintap/setup"])?
+}
+
+/// Makes these folders members of the workspace in `home`, or of a new one around the app there. Another picker can have put some in.
+fn join_workspace(target: str, home: str, files: Vec<str>, folders: [str]) needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
     let workspace = std.path.join(home, "workspace.blood")
-    if files.contains(workspace) {
-        let text = read_source(std.path.join(at.target, workspace))?
+    let has_one = files.contains(workspace)
+    let before = if has_one { read_source(std.path.join(target, workspace))? } else { "" }
+    let members = std.text.join(["\"$folder\"" for folder in folders if !before.contains("\"$folder\"")], ", ")
+    if has_one {
+        if members.is_empty() { return }
+        let text = before
         let tokens = veintap.index.lex(text)
         let open = first_brace(tokens) ?? 0
         let .Some(list) = field_value(text, tokens, veintap.index.pair_brackets(tokens), "members", open) else {
             fail Failed { message: "$workspace has no list of members to add the picker to" }
         }
         let hi = tokens[list].hi
-        write_in(at.target, workspace, splice(text, [Splice { lo: hi, hi, text: "$members, " }]))?
+        write_in(target, workspace, splice(text, [Splice { lo: hi, hi, text: "$members, " }]))?
         return
     }
     // A member of a workspace leaves these two fields to it.
     let manifest = std.path.join(home, "package.blood")
-    let text = read_source(std.path.join(at.target, manifest))?
+    let text = read_source(std.path.join(target, manifest))?
     let moved: str = ""
     for name in ["grants", "toolchain"] {
         let tokens = veintap.index.lex(text)
@@ -406,8 +414,8 @@ priv fn add_packages(at: Folders, home: str, files: Vec<str>, settings: Vec<Sett
         let hi = if end + 1 < tokens.len() && tokens[end + 1].mark == ',' { tokens[end + 1].hi } else { tokens[end].hi }
         text = splice(text, [Splice { lo: tokens[value - 2].lo, hi, text: "" }])
     }
-    write_in(at.target, manifest, text)?
-    write_in(at.target, workspace, "Workspace {\n    members: [\".\", $members]\n$moved}\n")?
+    write_in(target, manifest, text)?
+    write_in(target, workspace, "Workspace {\n    members: [\".\", $members]\n$moved}\n")?
 }
 
 priv fn without_line(text: str, part: str) -> str {
@@ -420,7 +428,7 @@ priv fn without_line(text: str, part: str) -> str {
 priv fn setup_source(index: str, settings: Vec<Setting>) -> str {
     let fields = ui_options(settings)
     let options = if fields.is_empty() { "{}" } else { "{ $fields }" }
-    let browser_options = if fields.is_empty() { "{ confirms_copy: true }" } else { "{ confirms_copy: true, $fields }" }
+    let browser_options = if fields.is_empty() { "{ confirms_copy: true, waits_for_page: true }" } else { "{ confirms_copy: true, waits_for_page: true, $fields }" }
     """
         /// Made by veintap dev. The next run writes it again.
         namespace veintap.setup
@@ -434,7 +442,7 @@ priv fn setup_source(index: str, settings: Vec<Setting>) -> str {
             veintap.overlay.Grab.new(index(), veintap.overlay.Options $options)
         }
 
-        /// The picker of a browser surface, where overlay.js answers each copy.
+        /// The picker of a browser surface, where overlay.js answers each copy. It shows only when that runs, on this computer.
         pub fn browser_grab() -> veintap.overlay.Grab {
             veintap.overlay.Grab.new(index(), veintap.overlay.Options $browser_options)
         }
@@ -547,9 +555,10 @@ priv fn add_overlay(scripts: str, target: str, folder: str, files: [str]) needs 
     }
 }
 
-/// Loads overlay.js before host.js on every page that has it, and returns those pages.
-priv fn add_host_script(from: str, target: str, files: Vec<str>) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
+/// Loads overlay.js before host.js on every page that has it, and returns those pages. Its tag takes `hosts`; the app has the other settings.
+priv fn add_host_script(from: str, target: str, files: Vec<str>, settings: Vec<Setting>) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fails { Failed, std.sys.IoError } {
     let scripts = std.path.join(from, "overlay/js")
+    let hosts = page_attributes([Setting { name: entry.name.clone(), value: entry.value.clone() } for entry in settings if entry.name == "hosts"])
     let pages: Vec<str> = []
     for file in files {
         if !veintap.html.is_html(file) { continue }
@@ -557,7 +566,7 @@ priv fn add_host_script(from: str, target: str, files: Vec<str>) -> Vec<str> nee
         let .Some((at, beside)) = host_script(text) else { continue }
         let prefix = script_prefix(file, beside, files)
         add_overlay(scripts, target, folder_from(file, prefix), files)?
-        write_in(target, file, "${text[0..at]}<script type=\"module\" src=\"${prefix}overlay.js\"></script>${text[at..text.len()]}")?
+        write_in(target, file, "${text[0..at]}<script type=\"module\" src=\"${prefix}overlay.js\"$hosts></script>${text[at..text.len()]}")?
         pages.push(file.clone())
     }
     if pages.len() > 0 {
@@ -566,7 +575,7 @@ priv fn add_host_script(from: str, target: str, files: Vec<str>) -> Vec<str> nee
     }
     add_overlay(scripts, target, "veintap", files)?
     let folder = std.path.join(target, "veintap")
-    std.sys.Stdio.eprintln("veintap: no page here loads Blood's host.js. Put the files of $folder beside it, and add this to your page, before the line that loads host.js:\n  <script type=\"module\" src=\"overlay.js\"></script>")
+    std.sys.Stdio.eprintln("veintap: no page here loads Blood's host.js. Put the files of $folder beside it, and add this to your page, before the line that loads host.js:\n  <script type=\"module\" src=\"overlay.js\"$hosts></script>")
     pages
 }
 
@@ -581,4 +590,13 @@ fn host_script(page: str) -> Option<(u64, str)> {
     let prefix = before[quote + 1..at].clone()
     if prefix.starts_with("/") || prefix.contains(":") || !prefix.is_empty() && !prefix.ends_with("/") { return .None }
     .Some((tag, prefix))
+}
+
+/// `package.blood` with more in its list of packages.
+fn add_deps(manifest: str, deps: str) -> str {
+    let tokens = veintap.index.lex(manifest)
+    let .Some(open) = first_brace(tokens) else { return manifest.clone() }
+    let list = field_value(manifest, tokens, veintap.index.pair_brackets(tokens), "deps", open)
+    let hi = tokens[list ?? open].hi
+    splice(manifest, [Splice { lo: hi, hi, text: if list is .Some(_) { "\n        $deps" } else { "\n    deps: [$deps]\n" } }])
 }

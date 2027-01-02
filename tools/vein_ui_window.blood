@@ -75,7 +75,7 @@ fn vein_ui_window(root: str, system: str) needs { std.sys.Clock, std.sys.Env, st
     let (x, y) = SAVE_AT
     match system {
         "linux" => {
-            on_x11(program, SAVE_AT, SAVE)?
+            on_x11(program, SAVE_AT, SAVE, .None)?
             on_wayland(Tried { command: [program], title: "Prefs", from_right: SWAY_WIDTH - x, y, wanted: SAVE })?
         }
         "mac" => pick_on_mac(hands(root, "mac", work)?, program, SAVE_AT, SAVE)?

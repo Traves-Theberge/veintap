@@ -2,7 +2,7 @@
 
 Veintap latches onto an element of your page or app and draws out its source: the file, the line and the function that wrote it. You click an element, paste the result into your coding agent, and the agent knows where to work.
 
-You work on a development copy. For websites and most apps made with `ui`, your own source never changes and holds nothing of Veintap. A terminal app calls the picker itself.
+You work on a development copy. For websites and most apps made with `ui`, your own source never changes and holds nothing of Veintap. So does a terminal app made with `tui`. One made with batatui or eddacraft-tui calls the picker itself.
 
 ## What you need
 
@@ -55,6 +55,36 @@ rm -r ~/.local/share/veintap
 ```
 
 The folder holds the program, `veintap.js`, `page.js`, `veintap.wasm`, `hands.wasm`, `blood-dom.min.js`, `LICENSE`, and the source of the picker for apps made with `ui` in `packages`.
+
+## Set up once, then start
+
+Tell Veintap once how you build your project and how you look at it:
+
+```sh
+veintap init my-site --build "blood run" --serve dist
+```
+
+From then on, one command builds it, shows it with the picker, and does so again after each edit:
+
+```sh
+veintap start my-site
+```
+
+`init` writes the file `.veintap` in your project. You can change it by hand, and share it with your team. Its commands run on your computer, so look at the file before you start a project of someone else.
+
+| Your project | `veintap init` |
+|---|---|
+| Plain `.html` pages, VeinJs, Lyn, or one package with an `entry` that opens a window or runs in a terminal | `veintap init my-app` works it out |
+| A site that a program builds | `--build` for each command, and `--serve` with the folder of the pages. They load again after each build |
+| An app | `--build`, and `--run` with the command that opens it. It opens again after each build |
+| A program that follows edits by itself, such as `vein dev` | `--keep` with its command |
+
+- Everything is built in a development copy, `my-site-dev`. Your own source isn't changed, apart from the new `.veintap`.
+- When a build fails, what you had stays open, and the next edit tries again.
+- A terminal app isn't closed while you use it. Quit it after an edit, and it opens again with the edit.
+- **Publish from your own source.** A site or a `ui` app built from that holds nothing of Veintap. Never publish `my-site-dev`: on a web page the picker then stays away from visitors, but in a window it shows.
+
+The rest of this guide does the same steps by hand.
 
 ## Set up a blood-web site
 
@@ -147,9 +177,9 @@ cd my-app-dev/web
 vein dev
 ```
 
-Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app` again: `vein dev` sees the new files, and the open page changes in place.
+Open <http://localhost:3000>. With `veintap init my-app` once and then `veintap start my-app`, one command does all of this, and the open page changes in place after an edit. By hand, run `veintap dev my-app` again after each edit: `vein dev` sees the new files.
 
-- **Blood:** use the VeinJs that is made for your Blood. We test VeinJs 0.15.4 with Blood 0.0.26, 0.0.27 and 0.0.28, and VeinJs 0.14.2 with Blood 0.0.25. VeinJs 0.15.4 pins Blood 0.0.28, and 0.14.2 pins 0.0.24, so with another version set `toolchain` in your `workspace.blood` and run `blood pkg lock`. VeinJs 0.15.4 doesn't build on Blood 0.0.29.
+- **Blood:** use the VeinJs that is made for your Blood. We test VeinJs 0.15.4 with Blood 0.0.26, 0.0.27 and 0.0.28, and VeinJs 0.14.2 with Blood 0.0.25. VeinJs 0.15.4 pins Blood 0.0.28, and 0.14.2 pins 0.0.24, so with another version set `toolchain` in your `workspace.blood` and run `blood pkg lock`. VeinJs 0.15.4 doesn't build on Blood 0.0.29 and 0.0.30.
 - **Security policy:** if `config.blood` has `security()`, leave it as it is. It allows the picker, which comes from your own site.
 - **Proxy:** if `proxy.blood` answers requests, let those for `/veintap/` through.
 - **No line of their own:** `<vein.Image>`, `<vein.Field>`, pages in Markdown, React components in `.tsx` files, and `html"..."` in `.blood` files. You get the element around them.
@@ -157,7 +187,7 @@ Open <http://localhost:3000>. After an edit in `my-app`, run `veintap dev my-app
 
 ## A Lyn app
 
-Lyn, as it is published, takes only Blood 0.0.23, and Veintap needs 0.0.25 or newer. So build Lyn with [our update](https://github.com/lynjsx/lyn-blood/pull/1), which its author hasn't merged yet. It names Blood 0.0.25 in Lyn's `Makefile` and in `server/lyn_lang.h`. We also test with newer versions, up to 0.0.29, named in the same two places.
+Lyn, as it is published, takes only Blood 0.0.23, and Veintap needs 0.0.25 or newer. So build Lyn with [our update](https://github.com/lynjsx/lyn-blood/pull/1), which its author hasn't merged yet. It names Blood 0.0.25 in Lyn's `Makefile` and in `server/lyn_lang.h`. We also test with newer versions, up to 0.0.30, named in the same two places.
 
 Give `veintap dev` the folder that holds `lyn.json`, or one around it:
 
@@ -177,7 +207,7 @@ lynb migrate my-app-dev    # if your app has a database
 lynb serve my-app-dev
 ```
 
-Open <http://127.0.0.1:8080>, or the port that your `lyn.json` names. After an edit in `my-app`, run `veintap dev my-app` again: the open page changes in place and keeps its state.
+Open <http://127.0.0.1:8080>, or the port that your `lyn.json` names. With `veintap init my-app` once and then `veintap start my-app`, one command does all of this, apart from `lynb migrate`, and the open page changes in place after an edit and keeps its state. By hand, run `veintap dev my-app` again after each edit.
 
 - **Layout:** the picker's script goes after `{children}` in your root layout. An app without a root layout gets one in the copy. If your layout has no `{children}` of its own, the command prints the line to add.
 - **Data:** the first copy gets your database, and the files in `storage`. After that the copy keeps its own.
@@ -287,19 +317,28 @@ Try the picker in a sample first, from your clone of Veintap. The samples are `h
 
 Press **Ctrl+G** to start picking, because Ctrl+C quits terminal apps. Click a part of the app, and paste. While you pick, the app stands still.
 
-In your own app, the picker takes the place of the library's `run`. How to add it depends on the library:
+An app made with `tui` needs no change. Veintap puts its picker in the copy, in place of `tui.run`:
+
+```sh
+veintap init my-app     # once
+veintap start my-app
+```
+
+With the other libraries, or with a loop of your own, you add the picker yourself. It takes the place of the library's `run`:
 
 | Your app uses | Call | How to add it |
 |---|---|---|
-| `tui` | `veintap.tui.run` | [veintap.tui](../packages/tui/README.md) |
+| `tui`, to set the picker's options | `veintap.tui.run_with` | [veintap.tui](../packages/tui/README.md) |
 | batatui | `veintap.batatui.run_app` | [veintap.batatui](../adapters/batatui/README.md) |
 | eddacraft-tui | see its page | [veintap.eddatui](../packages/eddatui/README.md) |
 
-Then make a development copy with `veintap dev my-app`, and build and run the copy.
+Then use the same two commands. That app holds the picker in its own source, so take it out before you publish.
 
 What you copy goes through the terminal to your clipboard, so your terminal must let programs write it (OSC 52). In tmux, turn on `set-clipboard` or `allow-passthrough`.
 
 ## The daily loop
+
+With `veintap start my-site` running, edit your own source and look at the result. By hand, it is this:
 
 1. Edit your own source, in `my-site`. Never edit the copy: the next run writes over it.
 2. Run `veintap dev my-site` again.
@@ -393,6 +432,7 @@ veintap dev my-site --option toolbar=off --option context-lines=0
 | `allow-activation-inside-input=false` | Ignore the keys in text fields | `true` |
 | `context-lines=0` | How many enclosing elements to list, 0 to 20 | `3` |
 | `hue=120` | Turn the colours by this many degrees, -360 to 360: 120 is green, 240 blue. Only for apps made with `ui` | `0` |
+| `hosts=my-computer.local` | Other names where the picker may start, with commas between them, for a phone on your network. For pages, and for apps made with `ui` in a browser | your computer only |
 | `freezes=false` | Let the page or the app go on while you pick | `true` |
 | `shortcut=Alt+K` | Other keys to hold. Only for apps made with `ui` | **Ctrl+C**, **⌘C** |
 | `editor-url=vscode://file/home/me/my-site/{file}:{line}:{col}` | The address that opens a source in your editor. For pages, and for apps made with `ui` in a browser | none: no Open |
@@ -430,7 +470,13 @@ Veintap needs no inline script and no inline style. Change the policy for develo
 
 Always build production from `my-site`, never from `my-site-dev`. Your source holds nothing of Veintap, so neither does the build.
 
-There is no production switch inside Veintap. The copy is a complete site, and it would show the picker to everyone if you published it. If the copy is inside a Git repository, add it to `.gitignore`.
+If a copy is published by mistake, visitors still see no picker: on a page, it starts only on your own computer, at `localhost` or `127.0.0.1` for example. To try the copy from a phone, allow your computer's name or address:
+
+```sh
+veintap dev my-site --option hosts=192.168.1.20
+```
+
+That doesn't make the copy fit to publish: its pages still say where each element is written, and a window or terminal app made from a copy still has its picker. If the copy is inside a Git repository, add it to `.gitignore`.
 
 Check the folder that you publish. This must print nothing:
 
@@ -446,7 +492,7 @@ grep -ril veintap my-site/dist
 
 **Blood 0.0.26 refuses an island with `service_wiring`.** It no longer lets the island's `root` call its other exports, such as `bw_open`, once a page uses the package. Blood has [fixed this](https://github.com/anomalyco/blood/pull/11148) in 0.0.27. On 0.0.26, take those calls out of `root`: the exports stay in the `.wasm` without them.
 
-**`blood pkg` answers `FfiEscalation`.** Blood 0.0.29 wants a permission for each library that draws with `ui`. Add `allow_ffi: true` to that library in the `deps` of your app's `package.blood`, and run `blood pkg lock`.
+**`blood pkg` answers `FfiEscalation`.** Since 0.0.29, Blood wants a permission for each library that draws with `ui`. Add `allow_ffi: true` to that library in the `deps` of your app's `package.blood`, and run `blood pkg lock`.
 
 **The line is wrong after an edit.** The page is from before the edit. Run `veintap dev` again, build the copy again, and reload.
 
@@ -466,4 +512,4 @@ grep -ril veintap my-site/dist
 - Elements that JavaScript adds have no mark either. The text then names the nearest marked element around them.
 - Closed shadow roots can't be entered, and neither can frames of another origin. Frames of the same origin can.
 - While you pick, touch can't scroll the page.
-- `veintap dev` does not watch your files. Run it after each edit.
+- `veintap dev` does not watch your files. `veintap start` does.

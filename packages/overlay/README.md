@@ -88,6 +88,7 @@ while veintap.overlay.turn_with(mut grab, mut state, mut window, mut scene, even
 | `hold_ms` | 100 | How long the keys are held |
 | `allow_in_field` | `true` | Whether the shortcut works in a text field |
 | `confirms_copy` | `false` | The host reports back with `copy_done` or `copy_failed` |
+| `waits_for_page` | `false` | Shows and hears nothing until the page calls `host_call`. `browser_grab()` has it on, and `overlay.js` calls only on your own computer |
 | `is_mac` | `false` | Shows Cmd in place of Ctrl |
 | `freezes` | `true` | Holds the app still while picking: its timers, motion and canvases stop, then go on where they were |
 | `shows` | all | The parts that are drawn: `Parts { outline, drag_box, copied, label }` |

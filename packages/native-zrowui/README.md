@@ -6,7 +6,7 @@ It works in an app that starts with ZrowUI's `run_of`, and in one with a frame l
 
 ## Try it
 
-From the root of this repository, on Linux or in WSL, with Blood 0.0.28 or 0.0.29 in `~/toolchains` and `bubblewrap` installed:
+From the root of this repository, on Linux or in WSL, with Blood 0.0.28, 0.0.29 or 0.0.30 in `~/toolchains` and `bubblewrap` installed:
 
 ```sh
 ./scripts/blood.sh sample zrowui
@@ -64,7 +64,7 @@ impl zrowui_ui.App<Msg> for State {
 
 ## Tested
 
-With ZrowUI `89558ec` and Blood 0.0.28 and 0.0.29. The tests run in a session without a window, and point at everything on the page, in the dialog, the question, the menu and both sheets. Every component is picked and leads to its line, and the outline has the place of its part, also after scrolling. The same page is tested in Chrome.
+With ZrowUI `89558ec` and Blood 0.0.28, 0.0.29 and 0.0.30. The tests run in a session without a window, and point at everything on the page, in the dialog, the question, the menu and both sheets. Every component is picked and leads to its line, and the outline has the place of its part, also after scrolling. The same page is tested in Chrome.
 
 As an app of `run_of`, the sample is also played on ZrowUI's own stage: a click, the keys, a dialog and the wheel, and that the app hears none of it. And we pick in it with a real mouse, keyboard and clipboard, in ZrowUI's own window on Linux, under Wayland.
 

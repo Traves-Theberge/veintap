@@ -115,8 +115,9 @@ fn ui_apps(root: str, what: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs,
         let _ = std.sys.Fs.copy_file(std.path.join(root, "tests/ui/$name/picks.blood.in"), std.path.join(copy, "picks_tests.blood"))?
         let package = std.sys.Fs.read_text(std.path.join(copy, "package.blood"))?
         let entry = if matcher("entry: \"([^\"]*)\"")?.captures(package) is .Some(found) && found.get(1) is .Some(at) { package[at.lo..at.hi].clone() } else { fail Failed { message: "$name names no entry" } }
-        step(["blood", "build", entry, "-o", name.clone()], copy)?
+        step(["blood", "build", entry.clone(), "-o", name.clone()], copy)?
         step(["blood", "test", "."], copy)?
+        publishes_clean(app, copy, entry)?
     }
     if what == "apps" { return }
 
@@ -134,4 +135,21 @@ fn ui_apps(root: str, what: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs,
     let copy = std.path.join(apps, "web-dev")
     step(["blood", "build", "preview", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", "page/surface.wasm"], copy)?
     let _ = sync(std.path.join(copy, "page"), std.path.join(out, "web"), [])?
+}
+
+/// Builds an app for release from its own source, and finds nothing of Veintap in it. The same search finds the picker in the copy, so
+/// it can see what it looks for.
+fn publishes_clean(app: str, copy: str, entry: str) needs { std.sys.Fs, std.sys.Process } fails { Failed, Stopped, std.sys.IoError } {
+    for (folder, has_picker) in [(app.clone(), false), (copy.clone(), true)] {
+        let program = std.path.join(folder, "published.exe")
+        step(["blood", "build", entry.clone(), "--release", "-o", program.clone()], folder)?
+        has_picker_or_not(program, folder, has_picker)?
+    }
+}
+
+/// The program may name the folder that it was built in, which is ours.
+fn has_picker_or_not(program: str, folder: str, has_picker: bool) needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+    let text = std.text.from_utf8_lossy(std.sys.Fs.read(program)?).lower().replace(folder.lower(), "")
+    let has_one = text.contains("veintap")
+    if has_one != has_picker { fail Failed { message: if has_one { "$program is built for release, and has something of Veintap" } else { "$program has the picker, but nothing of it was found" } } }
 }

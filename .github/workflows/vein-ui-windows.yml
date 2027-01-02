@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         system: [linux, mac, windows]
-        blood: [0.0.25, 0.0.29]
+        blood: [0.0.25, 0.0.30]
         include:
           - { system: linux, os: ubuntu-24.04 }
           - { system: mac, os: macos-15 }
@@ -56,7 +56,7 @@ jobs:
           sudo cp wgpu/lib/libwgpu_native.so /usr/local/lib/
           sudo ldconfig
       - name: Pin Blood ${{ matrix.blood }}
-        if: matrix.blood != '0.0.29'
+        if: matrix.blood != '0.0.30'
         env:
           VERSION: ${{ matrix.blood }}
         run: |

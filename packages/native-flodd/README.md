@@ -15,7 +15,7 @@ veintap serve dist/examples --port 8800
 
 Open <http://localhost:8800/flodd/> and press **Ctrl+C** or **Cmd+C**. Then click a part. The arrow keys go to the part around it, inside it or beside it, **Enter** copies, and **Esc** stops.
 
-Flodd's tool for pages doesn't build with 0.0.29. Nothing in C is built. The page is put together by Flodd's own tool, which can load native code, so the script runs that in a sandbox without a network.
+Flodd's tool for pages doesn't build with 0.0.29, and wasn't tried with 0.0.30. Nothing in C is built. The page is put together by Flodd's own tool, which can load native code, so the script runs that in a sandbox without a network.
 
 ## Add it to your app
 
@@ -47,7 +47,7 @@ A host of your own starts and stops the picker with `fl_event(app, 0x5645, 0, 0,
 
 ## Tested
 
-With Flodd `6d99608` and Blood 0.0.26, 0.0.27, 0.0.28 and 0.0.29 on Linux, in Flodd's own host without a window. Flodd is written for 0.0.28, and doesn't build with 0.0.25.
+With Flodd `6d99608` and Blood 0.0.26, 0.0.27, 0.0.28, 0.0.29 and 0.0.30 on Linux, in Flodd's own host without a window. Flodd is written for 0.0.28, and doesn't build with 0.0.25.
 
 - [The sample](app) has all 127 blocks of `flodd.Ui` and all 28 components of `flodd.Kit`. Everything that shows on its ten pages, in its dialogs, sheets, drawer, menu and message, and on the page behind can be picked, and leads to its line.
 - A click copies and the app doesn't hear it. The arrow keys, Enter and Esc. A password isn't copied.

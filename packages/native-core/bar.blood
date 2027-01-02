@@ -1,0 +1,169 @@
+/// The toolbar without any drawing: where it sits, how it is dragged, folded and clicked. It has the size, the places and the
+/// turns of the one in `packages/overlay/bar.blood`, which needs `ui`.
+namespace veintap.native
+
+pub const BAR_MARGIN_PT: f32 = 16.0
+pub const BAR_LONG_PT: f32 = 50.0
+pub const BAR_SHORT_PT: f32 = 26.0
+pub const FOLDED_LONG_PT: f32 = 30.0
+pub const FOLDED_SHORT_PT: f32 = 16.0
+/// Where along the toolbar the button that picks ends and the one that folds begins.
+const BAR_SPLIT_PT: f32 = 25.0
+pub const BAR_ICON_MIDDLE_PT: f32 = 15.0
+pub const BAR_CHEVRON_MIDDLE_PT: f32 = 35.0
+const BAR_DRAG_START_PT: f32 = 5.0
+/// A fling carries the toolbar as far as it would travel in this time.
+const FLING_SECS: f32 = 0.15
+/// The pointer icon at rest points to the upper right.
+const ICON_ANGLE: f32 = -45.0
+const ICON_MIN_DISTANCE_PT: f32 = 4.0
+
+@derive(Copy, Eq, Show)
+pub enum Edge { Top, Bottom, Left, Right }
+
+pub fn Edge.is_across(e: Edge) -> bool { e is .Top | .Bottom }
+
+@derive(Copy, Eq, Show)
+pub enum BarPart { Pick, Fold }
+
+@derive(Copy, Eq, Show)
+pub enum BarPhase { Still, Pressed, Dragging }
+
+@derive(Copy)
+pub struct Bar {
+    pub edge: Edge = .Bottom
+    /// How far along the edge, from 0 to 1.
+    pub ratio: f32 = 0.5
+    pub is_collapsed: bool = false
+    pub phase: BarPhase = .Still
+    /// What the press began on.
+    pub pressed: Option<BarPart> = .None
+    /// Its corner when the press began, and where a drag has it now.
+    pub from_x: f32 = 0.0
+    pub from_y: f32 = 0.0
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    /// How far the pointer icon is turned, in degrees. It may go past a full turn, so that the icon goes the short way.
+    pub turn: f32 = 0.0
+    /// The same for the arrow.
+    pub chevron: f32 = 90.0
+}
+
+fn held(n: f32, low: f32, high: f32) -> f32 { std.num.max(std.num.min(n, high), low) }
+
+fn size_on(e: Edge, long: f32, short: f32) -> (f32, f32) { if e.is_across() { (long, short) } else { (short, long) } }
+
+fn along(from: f32, ratio: f32, room: f32, size: f32) -> f32 { from + BAR_MARGIN_PT + std.num.max(room - size - BAR_MARGIN_PT * 2.0, 0.0) * ratio }
+
+/// The open toolbar's place in `room`, the part of the window that it may use.
+fn Bar.home(b: Bar, room: Rect) -> Rect {
+    let (w, h) = size_on(b.edge, BAR_LONG_PT, BAR_SHORT_PT)
+    let (x, y): (f32, f32) = match b.edge {
+        .Top => (along(room.x, b.ratio, room.w, w), room.y + BAR_MARGIN_PT)
+        .Bottom => (along(room.x, b.ratio, room.w, w), std.num.max(room.bottom() - h - BAR_MARGIN_PT, room.y + BAR_MARGIN_PT))
+        .Left => (room.x + BAR_MARGIN_PT, along(room.y, b.ratio, room.h, h))
+        .Right => (std.num.max(room.right() - w - BAR_MARGIN_PT, room.x + BAR_MARGIN_PT), along(room.y, b.ratio, room.h, h))
+    }
+    Rect { x, y, w, h }
+}
+
+/// The folded toolbar's place: flat on the edge, in the middle of the open one.
+fn Bar.tab(b: Bar, room: Rect) -> Rect {
+    let home = b.home(room)
+    let (w, h) = size_on(b.edge, FOLDED_LONG_PT, FOLDED_SHORT_PT)
+    let x = held(home.x + (home.w - w) / 2.0, room.x, room.right() - w)
+    let y = held(home.y + (home.h - h) / 2.0, room.y, room.bottom() - h)
+    match b.edge {
+        .Top => Rect { x, y: room.y, w, h }
+        .Bottom => Rect { x, y: room.bottom() - h, w, h }
+        .Left => Rect { x: room.x, y, w, h }
+        .Right => Rect { x: room.right() - w, y, w, h }
+    }
+}
+
+pub fn Bar.rect(b: Bar, room: Rect) -> Rect {
+    if b.is_collapsed { return b.tab(room) }
+    let home = b.home(room)
+    if b.phase is .Dragging { Rect { x: b.x, y: b.y, w: home.w, h: home.h } } else { home }
+}
+
+/// The part at a place in the toolbar.
+pub fn Bar.part_at(b: Bar, x: f32, y: f32) -> BarPart {
+    if b.is_collapsed || (if b.edge.is_across() { x } else { y }) >= BAR_SPLIT_PT { .Fold } else { .Pick }
+}
+
+/// A press at `x`, `y` in the toolbar.
+pub fn Bar.press(mut b: Bar, room: Rect, x: f32, y: f32) {
+    let rect = b.rect(room)
+    b.phase = .Pressed
+    b.pressed = .Some(b.part_at(x, y))
+    b.from_x = rect.x
+    b.from_y = rect.y
+}
+
+/// The pointer is this far from where it was pressed.
+pub fn Bar.pull(mut b: Bar, dx: f32, dy: f32) {
+    if b.phase is .Still || b.is_collapsed { return }
+    if b.phase is .Pressed && dx * dx + dy * dy <= BAR_DRAG_START_PT * BAR_DRAG_START_PT { return }
+    b.phase = .Dragging
+    b.pressed = .None
+    b.x = b.from_x + dx
+    b.y = b.from_y + dy
+}
+
+/// Lets go at `x`, `y` in the toolbar, at a speed in points a second. Answers with the part that was clicked; a dragged
+/// toolbar goes to the nearest edge.
+pub fn Bar.release(mut b: Bar, room: Rect, x: f32, y: f32, speed_x: f32, speed_y: f32) -> Option<BarPart> {
+    let was = b.phase
+    let pressed = b.pressed
+    b.cancel()
+    if was is .Dragging { b.land(room, speed_x, speed_y); return .None }
+    let rect = b.rect(room)
+    let is_over = x >= 0.0 && y >= 0.0 && x < rect.w && y < rect.h
+    if was is .Pressed && is_over && pressed == .Some(b.part_at(x, y)) { pressed } else { .None }
+}
+
+/// The press ends without a click, and a dragged toolbar goes back.
+pub fn Bar.cancel(mut b: Bar) { b.phase = .Still; b.pressed = .None }
+
+fn Bar.land(mut b: Bar, room: Rect, speed_x: f32, speed_y: f32) {
+    let (w, h) = size_on(b.edge, BAR_LONG_PT, BAR_SHORT_PT)
+    let left = b.x + speed_x * FLING_SECS + w / 2.0 - room.x
+    let top = b.y + speed_y * FLING_SECS + h / 2.0 - room.y
+    let right = room.w - left
+    let bottom = room.h - top
+    let least = std.num.min(std.num.min(top, bottom), std.num.min(left, right))
+    b.edge = if least == top { .Top } else if least == left { .Left } else if least == right { .Right } else { .Bottom }
+    let (own_w, own_h) = size_on(b.edge, BAR_LONG_PT, BAR_SHORT_PT)
+    let free = (if b.edge.is_across() { room.w - own_w } else { room.h - own_h }) - BAR_MARGIN_PT * 2.0
+    let offset = (if b.edge.is_across() { left - own_w / 2.0 } else { top - own_h / 2.0 }) - BAR_MARGIN_PT
+    b.ratio = if free <= 0.0 { 0.5 } else { held(offset / free, 0.0, 1.0) }
+    b.turn_chevron()
+}
+
+pub fn Bar.fold(mut b: Bar, is_collapsed: bool) {
+    b.is_collapsed = is_collapsed
+    b.cancel()
+    b.turn_chevron()
+}
+
+/// The angle nearest to `from` that looks the same as `to`.
+fn nearest_turn(from: f32, to: f32) -> f32 { to - std.f32.round((to - from) / 360.0) * 360.0 }
+
+fn Bar.turn_chevron(mut b: Bar) {
+    let open: f32 = match b.edge { .Top => -90.0, .Bottom => 90.0, .Left => 180.0, .Right => 0.0 }
+    b.chevron = nearest_turn(b.chevron, if b.is_collapsed { open + 180.0 } else { open })
+}
+
+/// The icon points at `x`, `y` in the window while picking.
+pub fn Bar.point(mut b: Bar, room: Rect, x: f32, y: f32) {
+    let rect = b.rect(room)
+    let (middle_x, middle_y) = size_on(b.edge, BAR_ICON_MIDDLE_PT, BAR_SHORT_PT / 2.0)
+    let dx = x - rect.x - middle_x
+    let dy = y - rect.y - middle_y
+    if dx * dx + dy * dy < ICON_MIN_DISTANCE_PT * ICON_MIN_DISTANCE_PT { return }
+    b.turn = nearest_turn(b.turn, std.f32.atan2(dy, dx) * 180.0 / std.f32.PI - ICON_ANGLE)
+}
+
+/// The icon points up again.
+pub fn Bar.rest(mut b: Bar) { b.turn = nearest_turn(b.turn, 0.0) }

@@ -16,8 +16,6 @@ const GREEN: u32 = 0x7fc48a
 const AMBER: u32 = 0xe0b25c
 const RED: u32 = 0xff6b7a
 
-fn hex(rgb: u32) -> tui.Color { tui.Color.hex(rgb) }
-
 fn Progress.label(p: Progress) -> (str, u32) {
     match p {
         .Moving => ("On its way", GREEN)
@@ -39,23 +37,23 @@ fn orders() -> Vec<Order> {
 }
 
 fn cell(mut v: tui.View<Msg>, text: str, width: u16, colour: u32) {
-    v.text(text, .{ width: .Fixed(width), foreground: hex(colour) })
+    v.text(text, .{ width: .Fixed(width), foreground: .hex(colour) })
 }
 
 fn header(mut v: tui.View<Msg>) {
     v.row(tui.Box { gap: 3, width: .Fill }) { v =>
-        v.text("harbor", .{ bold: true, foreground: hex(0xffffff) })
-        v.text("Orders", .{ bold: true, foreground: hex(INK) })
-        for tab in ["Stock", "Couriers", "Settings"] { v.text(tab, .{ foreground: hex(DIM) }) }
+        v.text("harbor", .{ bold: true, foreground: .hex(0xffffff) })
+        v.text("Orders", .{ bold: true, foreground: .hex(INK) })
+        for tab in ["Stock", "Couriers", "Settings"] { v.text(tab, .{ foreground: .hex(DIM) }) }
     }
 }
 
 fn card(mut v: tui.View<Msg>, title: str, count: str, note: str, colour: u32) {
-    v.box_keyed(title, tui.Box { border: .Rounded, border_color: hex(LINE), padding: tui.Insets.x(2), width: .Fixed(27) }) { v =>
+    v.box_keyed(title, tui.Box { border: .Rounded, border_color: .hex(LINE), padding: tui.Insets.x(2), width: .Fixed(27) }) { v =>
         v.col() { v =>
-            v.text(title, .{ foreground: hex(DIM) })
-            v.text(count, .{ bold: true, foreground: hex(0xffffff) })
-            v.text(note, .{ foreground: hex(colour) })
+            v.text(title, .{ foreground: .hex(DIM) })
+            v.text(count, .{ bold: true, foreground: .hex(0xffffff) })
+            v.text(note, .{ foreground: .hex(colour) })
         }
     }
 }
@@ -72,14 +70,14 @@ fn order_row(mut v: tui.View<Msg>, order: Order) {
 }
 
 pub fn draw(mut v: tui.View<Msg>) {
-    v.col(tui.Box { width: .Fill, height: .Fill, padding: tui.Insets.xy(2, 1), gap: 1, background: hex(0x0f0b0c) }) { v =>
+    v.col(tui.Box { width: .Fill, height: .Fill, padding: tui.Insets.xy(2, 1), gap: 1, background: .hex(0x0f0b0c) }) { v =>
         header(mut v)
         v.row(tui.Box { gap: 1 }) { v =>
             card(mut v, "Open orders", "128", "+12 today", GREEN)
             card(mut v, "Late", "7", "2 need a call", AMBER)
             card(mut v, "Couriers out", "23", "of 26", DIM)
         }
-        v.col(tui.Box { border: .Rounded, border_color: hex(LINE), padding: tui.Insets.x(2), width: .Fixed(83) }) { v =>
+        v.col(tui.Box { border: .Rounded, border_color: .hex(LINE), padding: tui.Insets.x(2), width: .Fixed(83) }) { v =>
             v.row_keyed("titles") { v =>
                 cell(mut v, "Order", 10, DIM)
                 cell(mut v, "Customer", 20, DIM)
@@ -100,7 +98,7 @@ pub fn main() -> u8 {
         defer terminal.WakeChannel.close(move wake)
         let inbox = std.sync.Channel.new<Msg>(16)
         defer std.sync.Channel.release(inbox)
-        let status = veintap.tui.run(
+        let status = tui.run(
             mut rt, mut (), config, wake, inbox,
             { mut _, mut v => draw(mut v) },
             { mut _, move _ => .Redraw },

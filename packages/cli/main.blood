@@ -4,6 +4,14 @@ pub const HELP: str = """
 veintap: find the source of anything a Blood app draws
 
 Usage:
+  veintap init <dir> [--build <command>].. [--run <command> | --keep <command> | --serve <folder>]
+      Once for each project: remember in <dir>/.veintap how to build and show it. Without
+      these, veintap works it out for plain pages, a VeinJs or Lyn app, and a package with an entry.
+      --run is started again after each edit, and --keep is a program that follows edits by itself.
+      --serve shows a folder and reloads the page. The commands run in the development copy.
+      It also takes --port and --base of serve, and --no-picker and --option of dev.
+  veintap start [<dir>]
+      Build and show the app with the picker, and again after each edit. Ctrl+C stops it.
   veintap index <dir> [-o <file>] [--library <name>=<dir>]
       Write an index of every call that draws a node, to stdout or <file>.
       --library adds the source of a library that the app draws with, so that a copy
@@ -20,21 +28,23 @@ Usage:
       --option sets one of its options, such as toolbar=off.
       Build and run the copy; <dir> is never changed.
       Files you delete from <dir> later stay in <outdir>: delete it to start afresh.
-  veintap serve <dir> [--port <number>] [--base <path>]
+  veintap serve <dir> [--port <number>] [--base <path>] [--reload-on <file>]
       Show a built site at http://localhost:8000, for this computer only. --base is
       the path that the site was built for, such as /docs. Ctrl+C stops it.
+      With --reload-on, open pages load again when what is in <file> changes.
   veintap instrument <dir> -o <outdir>
       The older name of veintap dev.
   veintap help
       Show this text.
 
-index and dev skip .blood, .git, .vein, dist, target, *_tests.blood and symbolic links.
+index, dev and start skip .veintap, .blood, .git, .vein, dist, target, *_tests.blood and symbolic links.
 """
 
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
-        if args.len() > 0 && args[0] == "serve" && !args.contains("--help") && !args.contains("-h") { serve(args[1..args.len()]) } else { run(args) }
+        let has_help = args.contains("--help") || args.contains("-h")
+        if args.len() > 0 && args[0] == "serve" && !has_help { serve(args[1..args.len()]) } else if args.len() > 0 && args[0] == "start" && !has_help { start(args[1..args.len()]) } else { run(args) }
     }
 }
 
@@ -45,6 +55,7 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, 
             .Help => std.sys.Stdio.write_out("$HELP\n")?,
             .Index { dir, out, libraries } => write_index(dir, out, libraries)?,
             .Dev { dir, out, picker } => instrument_tree(dir, out, picker)?,
+            .Init { dir, plan } => remember(dir, plan)?,
         }
         0
     } catch {
@@ -70,6 +81,7 @@ pub enum Command {
     /// Without `out`, the copy is made beside `dir`. `picker` holds its options, or is
     /// `.None` to leave it out.
     Dev { dir: str, out: Option<str>, picker: Option<Vec<Setting>> }
+    Init { dir: str, plan: Plan }
 }
 
 /// The source of a library, and the name that its files get in the index.
@@ -85,7 +97,8 @@ pub struct Failed { pub message: str }
 pub fn parse(args: [str]) -> Command fails { Usage } {
     if args.len() == 0 { fail Usage { message: "no command given" } }
     let name = args[0]
-    if name == "help" || name == "--help" || name == "-h" || name == "serve" { return .Help }
+    if name == "help" || name == "--help" || name == "-h" || name == "serve" || name == "start" { return .Help }
+    if name == "init" { return parse_init(args[1..args.len()])? }
     if name != "index" && name != "dev" && name != "instrument" { fail Usage { message: "unknown command: $name" } }
     let dir: Option<str> = .None
     let out: Option<str> = .None
@@ -215,13 +228,17 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
         own.append_move(veintap.term.own_draws(text))
     }
     let hosts = serum_hosts(root, files, uses_serum)?
+    let terminals: Vec<TerminalApp> = if picker is .Some(_) { terminal_apps(root, files)? } else { [] }
     for file in files {
         let from = std.path.join(root, file)
         if file.ends_with(".blood") {
             let source = read_source(from)?
+            let has_terminal = is_in_terminal(terminals, file, files)
             let text = if is_manifest(file) { without_tests(source) } else { source }
-            let copy = veintap.term.instrument(file, veintap.index.instrument(file, if hosts.is_empty() { text.clone() } else { veintap.serum.instrument(file, text) }), terminal_adapters(root, file, files)?, own)
+            let drawn_with: Vec<veintap.term.Library> = if has_terminal { [.Tui] } else { terminal_adapters(root, file, files)? }
+            let copy = veintap.term.instrument(file, veintap.index.instrument(file, if hosts.is_empty() { text.clone() } else { veintap.serum.instrument(file, text) }), drawn_with, own)
             if copy != text { marked += 1 }
+            if has_terminal { copy = with_terminal_picker(file, copy) }
             write_in(target, file, copy)?
         } else if veintap.html.is_markup(file) || veintap.html.is_lyn(file) {
             let text = read_source(from)?
@@ -243,6 +260,7 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     std.sys.Stdio.eprintln(if marked == 0 { "Copied ${files.len()} files to $out." } else { "Copied ${files.len()} files to $out and marked the elements in $marked of them." })
     for note in layouts.notes { std.sys.Stdio.eprintln(note) }
     if picker is .Some(settings) {
+        add_terminal_picker(root, target, files, terminals)?
         let drawn = add_ui_picker(root, target, files, settings, brought)?
         let has_pages = add_picker(target, files, settings, drawn.pages)?
         note_unused(settings, Targets { has_ui: drawn.is_found, has_pages: has_pages || layouts.is_found })
@@ -362,5 +380,5 @@ priv fn list_files(root: str) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fa
 }
 
 priv fn is_skipped(name: str) -> bool {
-    name == ".blood" || name == ".git" || name == ".vein" || name == "dist" || name == "target" || name == MARKER || name.ends_with("_tests.blood")
+    name == PLAN_FILE || name == ".blood" || name == ".git" || name == ".vein" || name == "dist" || name == "target" || name == MARKER || name.ends_with("_tests.blood")
 }

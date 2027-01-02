@@ -6,7 +6,7 @@ const DRAG_START_PT: f32 = 2.0
 /// Offers an event to the overlay before the app sees it. When this returns `true`, the overlay
 /// used it and the app must not get it.
 pub fn Grab.input<Msg>(mut g: Grab, mut w: ui.Scene<Msg>, ev: ui.engine.HostEvent) -> bool {
-    if !g.options.enabled { return false }
+    if !g.is_wanted() { return false }
     g.now_ns = std.num.max(g.now_ns, ev.t_ns)
     let mods = ui.engine.mac_mods(ev.mods)
     match ev.kind {
