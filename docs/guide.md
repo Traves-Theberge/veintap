@@ -2,7 +2,7 @@
 
 Veintap latches onto an element of your page or app and draws out its source: the file, the line and the function that wrote it. You click an element, paste the result into your coding agent, and the agent knows where to work.
 
-You work on a development copy. For websites and most apps made with `ui`, your own source never changes and holds nothing of Veintap. So does a terminal app made with `tui` or batatui. One made with eddacraft-tui calls the picker itself.
+You work on a development copy. For websites and most apps made with `ui`, your own source never changes and holds nothing of Veintap. So do most terminal apps.
 
 ## What you need
 
@@ -324,13 +324,26 @@ veintap init my-app     # once
 veintap start my-app
 ```
 
-With eddacraft-tui, with a loop of your own, or to set the picker's options, you add the picker yourself:
+An app with a loop of its own, as eddacraft-tui's apps have, needs no change either when the loop has this shape:
+
+```blood
+let screen = terminal.Screen.from_caps(caps, .Dark, cols, rows)
+loop {
+    draw(mut screen.grid)
+    let written = screen.present(revision)
+    if !host.show(mut screen, written) { break }
+    let count = host.read(screen.wait_deadline(0), mut buffer)
+    let event = screen.read_event(buffer[0..count.to_u64()])
+}
+```
+
+`screen` is a variable of the function that has the loop, and `present` is called on each round. When your loop is another, `veintap` says so. Then, or to set the picker's options, you add the picker yourself:
 
 | Your app uses | Call | How to add it |
 |---|---|---|
 | `tui`, with options | `veintap.tui.run_with` | [veintap.tui](../packages/tui/README.md) |
 | batatui, with options or inside tmux | `veintap.batatui.run_app_with` | [veintap.batatui](../adapters/batatui/README.md) |
-| eddacraft-tui | see its page | [veintap.eddatui](../packages/eddatui/README.md) |
+| eddacraft-tui, or a loop of your own | see its page | [veintap.eddatui](../packages/eddatui/README.md) |
 
 Then use the same two commands. That app holds the picker in its own source, so take it out before you publish.
 

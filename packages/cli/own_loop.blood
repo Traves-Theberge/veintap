@@ -1,0 +1,77 @@
+/// Puts the picker in the loop of a terminal app that has its own around a `terminal.Screen`, as apps made with eddacraft-tui do.
+///
+/// It knows one shape: `let screen = terminal.Screen.from_caps(..)`, and in the same block `screen.present(..)`,
+/// `screen.wait_deadline(..)` and `screen.read_event(..)`. The picker needs all three, and a picture on each round.
+namespace veintap.cli
+
+priv const PICKER: str = "veintap_picker"
+/// How each call goes on with the picker. `present` and `read_event` change the screen.
+priv const CALLS: [(str, str); 3] = [("present", "mut "), ("wait_deadline", ""), ("read_event", "mut ")]
+
+/// What puts the picker in, in the order of the text, or nothing when there is no loop that it knows.
+fn loop_splices(text: str) -> Vec<Splice> {
+    if !text.contains("terminal.Screen.") { return [] }
+    let tokens = veintap.index.lex(text)
+    let pairs = veintap.index.pair_brackets(tokens)
+    let out: Vec<Splice> = []
+    for i in 0..tokens.len() {
+        if tokens[i].kind != .Word || word(text, tokens, i) != "let" { continue }
+        let .Some(name) = screen_at(text, tokens, i) else { continue }
+        let .Some(close) = end_of_block(tokens, pairs, i) else { continue }
+        out.append_move(calls_in(text, tokens, pairs, name, i, close))
+    }
+    out
+}
+
+/// The name in `let NAME = terminal.Screen.from_caps(`, when token `i` is that `let`.
+priv fn screen_at(text: str, tokens: [veintap.index.Token], i: u64) -> Option<str> {
+    if i + 8 >= tokens.len() || tokens[i + 2].mark != '=' || !is_path(text, tokens, i + 3, "terminal", "Screen") { return .None }
+    if tokens[i + 6].mark != '.' || tokens[i + 8].mark != '(' { return .None }
+    let made = word(text, tokens, i + 7)
+    if made == "from_caps" || made == "new" { .Some(word(text, tokens, i + 1)) } else { .None }
+}
+
+/// The `}` of the block that token `i` is in.
+priv fn end_of_block(tokens: [veintap.index.Token], pairs: [u64], i: u64) -> Option<u64> {
+    let at = i
+    while at > 0 {
+        at -= 1
+        if tokens[at].mark == '{' && pairs[at] > i && pairs[at] < tokens.len() { return .Some(pairs[at]) }
+    }
+    .None
+}
+
+priv fn calls_in(text: str, tokens: [veintap.index.Token], pairs: [u64], name: str, from: u64, close: u64) -> Vec<Splice> {
+    let start = tokens[from].lo
+    let out: Vec<Splice> = [Splice { lo: start, hi: start, text: "let $PICKER = veintap.eddatui.picker(); " }]
+    let found: [bool; 3] = [false; 3]
+    for i in from + 9..close {
+        if tokens[i].kind != .Word || word(text, tokens, i) != name || tokens[i - 1].mark == '.' { continue }
+        // Another variable of that name.
+        if word(text, tokens, i - 1) == "let" { return [] }
+        if i + 3 >= close || tokens[i + 1].mark != '.' || tokens[i + 3].mark != '(' { continue }
+        let called = word(text, tokens, i + 2)
+        for k in 0..CALLS.len() {
+            if called != CALLS[k].0 { continue }
+            if called == "present" && !is_each_round(text, tokens, pairs, from, i) { return [] }
+            found[k] = true
+            out.push(Splice { lo: tokens[i].lo, hi: tokens[i + 3].hi, text: "$PICKER.$called(${CALLS[k].1}$name, " })
+        }
+    }
+    if found[0] && found[1] && found[2] { out } else { [] }
+}
+
+/// Whether only loops are around token `i`, seen from token `from`. An app that draws only when it has something new would never show the
+/// picker.
+priv fn is_each_round(text: str, tokens: [veintap.index.Token], pairs: [u64], from: u64, i: u64) -> bool {
+    for at in from..i {
+        if tokens[at].mark != '{' || pairs[at] < i { continue }
+        let line = text[0..tokens[at].lo].rfind("\n") ?? 0
+        let head = text[line..tokens[at].lo].trim()
+        if head != "loop" && !head.starts_with("while ") && !head.starts_with("for ") { return false }
+    }
+    true
+}
+
+/// Whether the file reads a terminal by itself in a way that `loop_splices` doesn't know.
+fn has_unknown_loop(text: str) -> bool { text.contains("terminal.Screen") && text.contains(".read_event(") && loop_splices(text).is_empty() }

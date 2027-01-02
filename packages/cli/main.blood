@@ -236,10 +236,10 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
             let libraries = terminal_libraries(root, terminals, file, files)?
             let has_terminal = !libraries.is_empty()
             let text = if is_manifest(file) { without_tests(source) } else { source }
-            let drawn_with: Vec<veintap.term.Library> = if has_terminal { libraries } else { terminal_adapters(root, file, files)? }
+            let drawn_with: Vec<veintap.term.Library> = if has_terminal { libraries.clone() } else { terminal_adapters(root, file, files)? }
             let copy = veintap.term.instrument(file, veintap.index.instrument(file, if hosts.is_empty() { text.clone() } else { veintap.serum.instrument(file, text) }), drawn_with, own)
             if copy != text { marked += 1 }
-            if has_terminal { copy = with_terminal_picker(file, copy) }
+            if has_terminal { copy = with_terminal_picker(file, copy, libraries) }
             write_in(target, file, copy)?
         } else if veintap.html.is_markup(file) || veintap.html.is_lyn(file) {
             let text = read_source(from)?
@@ -262,6 +262,7 @@ priv fn instrument_tree(dir: str, chosen: Option<str>, picker: Option<Vec<Settin
     for note in layouts.notes { std.sys.Stdio.eprintln(note) }
     if picker is .Some(settings) {
         add_terminal_picker(root, target, files, terminals)?
+        note_unknown_loops(root, files, terminals)?
         let drawn = add_ui_picker(root, target, files, settings, brought)?
         let has_pages = add_picker(target, files, settings, drawn.pages)?
         note_unused(settings, Targets { has_ui: drawn.is_found, has_pages: has_pages || layouts.is_found })
@@ -304,7 +305,7 @@ fn copy_new(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
 }
 
 /// The terminal libraries that the package of `file` has an adapter for.
-priv fn terminal_adapters(root: str, file: str, files: Vec<str>) -> Vec<veintap.term.Library> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
+fn terminal_adapters(root: str, file: str, files: Vec<str>) -> Vec<veintap.term.Library> needs { std.sys.Fs } fails { Failed, std.sys.IoError } {
     let folder = file.clone()
     loop {
         folder = std.path.parent(folder) ?? ""

@@ -1,0 +1,45 @@
+namespace veintap.cli
+
+priv const LOOP: str = "namespace app\nfn draw(mut g: terminal.Grid) {\n    let _ = terminal.put_str(mut g, 0, 0, t, st)\n}\nfn run(mut h: terminal.Host) {\n    let u = terminal.Screen.from_caps(c, .Dark, w, h)\n    while is_open {\n        draw(mut u.grid)\n        let n = u.present(rev)\n        let got = h.read(u.wait_deadline(h.now() + 5), mut buf)\n        loop { let ev = u.read_event(buf[0..got]) }\n    }\n}\n"
+priv const LOOP_MANIFEST: str = "Package {\n    name: \"app\"\n    deps: [Dep { name: \"terminal\", source: .Blood, caps: [.Env], allow_ffi: true }]\n}\n"
+
+test "a loop of the app's own gets the picker, and no line moves" {
+    let text = splice(LOOP, loop_splices(LOOP))
+    assert text.contains("    let veintap_picker = veintap.eddatui.picker(); let u = terminal.Screen.from_caps(")
+    assert text.contains("let n = veintap_picker.present(mut u, rev)")
+    assert text.contains("h.read(veintap_picker.wait_deadline(u, h.now() + 5), mut buf)")
+    assert text.contains("let ev = veintap_picker.read_event(mut u, buf[0..got])")
+    assert text.split("\n").len() == LOOP.split("\n").len()
+    assert !has_unknown_loop(LOOP)
+}
+
+test "a loop that the picker wouldn't work in is left alone" {
+    let drawn_sometimes = LOOP.replace("        let n = u.present(rev)\n", "        if is_new {\n            let n = u.present(rev)\n        }\n")
+    let waits_elsewhere = LOOP.replace("u.wait_deadline(h.now() + 5)", "wait(u)")
+    let hidden = LOOP.replace("    while is_open {\n", "    while is_open {\n        let u = other()\n")
+    let field = LOOP.replace(" u.", " s.u.")
+    for text in [drawn_sometimes, waits_elsewhere, hidden, field] {
+        assert loop_splices(text).is_empty()
+        assert has_unknown_loop(text)
+    }
+    for n in 0..LOOP.len() { let _ = loop_splices(LOOP[0..n].clone()) }
+}
+
+test "the copy of such an app gets the packages, and another kind of loop a note" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.Stdio.Capture, Program("/tools/veintap") } {
+        for name in ["index", "term", "tui", "eddatui"] { put("/tools/packages/$name/package.blood", "Package { name: \"veintap.$name\" }\n")? }
+        put("/app/main.blood", LOOP)?
+        put("/app/package.blood", LOOP_MANIFEST)?
+        assert run(["dev", "/app"]) == 0
+        let copy = read("/app-dev/main.blood")?
+        assert copy.contains("veintap_picker.present(mut u, rev)") && copy.contains("veintap.eddatui.enter(mut g, \"3|13|1|app.draw|terminal.put_str|main.blood|")
+        assert read("/app-dev/package.blood")?.contains("Dep { name: \"veintap.eddatui\", caps: [.Env], allow_ffi: true },")
+        assert read("/app-dev/workspace.blood")?.contains("[\".\", \"veintap/index\", \"veintap/term\", \"veintap/tui\", \"veintap/eddatui\"]")
+        assert !std.sys.Stdio.Capture.stderr_text()?.contains("loop of its own")
+        put("/odd/main.blood", LOOP.replace("u.wait_deadline(h.now() + 5)", "wait(u)"))?
+        put("/odd/package.blood", LOOP_MANIFEST)?
+        assert run(["dev", "/odd"]) == 0
+        assert read("/odd-dev/package.blood")? == LOOP_MANIFEST
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("main.blood has a loop of its own")
+    }
+}
