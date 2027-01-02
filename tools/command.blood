@@ -165,9 +165,10 @@ fn screen_apps(root: str, veintap: str, to: str) needs { std.sys.Fs, std.sys.Pro
         step(["chmod", "+x", script], to)?
     }
     let board = std.path.join(to, "board")
-    for package in ["index", "term", "html", "native-core", "native-serum", "tui", "cli", "fit"] { let _ = sync(std.path.join(root, folder_of(package)), std.path.join(board, folder_of(package)), ["test"])? }
+    let used = used_packages(root, ["cli", "tui"])?
+    for package in used { let _ = sync(std.path.join(root, folder_of(package)), std.path.join(board, folder_of(package)), ["test"])? }
     let _ = sync(std.path.join(root, "packages/tui/test/app"), std.path.join(board, "source"), ["board_tests.blood"])?
-    write(std.path.join(board, "workspace.blood"), replaced(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?, "(?m)members: .*", "members: [\"packages/*\", \"tools/fit\", \"app\"]")?)?
+    write(std.path.join(board, "workspace.blood"), replaced(std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?, "(?m)members: .*", "members: [${members_of(used)}, \"app\"]")?)?
     step([veintap.clone(), "dev", "source", "-o", "app"], board)?
     step(["blood", "pkg", "lock"], board)?
     step(["blood", "build", "app", "-o", "../board.exe"], board)?

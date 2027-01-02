@@ -29,8 +29,9 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
     let work = std.path.join(cache, b.app)
     let skip = ["package.lock", "test"]
     for package in b.packages { let _ = sync(std.path.join(root, "packages/$package"), std.path.join(work, "packages/$package"), skip)? }
-    for package in ["native-core", "native-serum", "cli"] { let _ = sync(std.path.join(root, "packages/$package"), std.path.join(work, "packages/$package"), skip)? }
-    let _ = sync(std.path.join(root, folder_of("fit")), std.path.join(work, folder_of("fit")), skip)?
+    let used = used_packages(root, ["cli"])?
+    for package in used { let _ = sync(std.path.join(root, folder_of(package)), std.path.join(work, folder_of(package)), skip)? }
+    for package in b.packages { if !used.contains(package) { used.push(package.clone()) } }
     if name == "eddatui" { let _ = sync(std.path.join(eddatui(cache)?, "pkg/eddatui"), std.path.join(work, "eddatui"), ["*_tests.blood"])? }
     if name == "batatui" { let _ = sync(std.path.join(root, b.folder), std.path.join(work, "adapter"), skip)? }
     let tests = "${b.app}_tests.blood"
@@ -43,7 +44,7 @@ fn terminal(root: str, name: str, what: str) needs { std.sys.Env, std.sys.Fs, st
 
     let settings = std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))?
     let grants = grants_of(settings)?
-    let members = "\"packages/*\", \"tools/fit\""
+    let members = members_of(used)
     for other_package in b.others { members.push(", \"$other_package\"") }
     // Harbor names nothing of Veintap, so its copy is a workspace of its own, as anybody's is.
     if is_plain { write(std.path.join(source, "workspace.blood"), "Workspace {\n    members: [\".\"]\n    toolchain: \"${pinned(settings)?}\"\n}\n")? } else { members.push(", \"app\"") }
