@@ -6,6 +6,10 @@ What changed in Veintap, newest first. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+[Download and notes](https://github.com/Traves-Theberge/veintap/releases/tag/v0.8.0)
+
 ### Added
 
 - `veintap init my-app` sets a project up once. After that, `veintap start my-app` builds it, shows it with the picker, and does so again after each edit. A web page loads again by itself. [How](docs/guide.md#set-up-once-then-start).
@@ -332,7 +336,8 @@ The first public version.
 - React Grab's toolbar, menus, label and ways to start picking.
 - The first packages for apps made with `ui`: one names the elements of a running app, and one draws the overlay.
 
-[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.7.0...main
+[Unreleased]: https://github.com/Traves-Theberge/veintap/compare/v0.8.0...main
+[0.8.0]: https://github.com/Traves-Theberge/veintap/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Traves-Theberge/veintap/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Traves-Theberge/veintap/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Traves-Theberge/veintap/compare/v0.4.0...v0.5.0

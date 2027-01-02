@@ -190,7 +190,7 @@ jobs:
       - name: Build an app to use on the screen
         run: ./scripts/tools.sh screen-apps "$HOME/.local/bin/veintap" "$RUNNER_TEMP/screen"
       - name: Pick in a window
-        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24" ./scripts/tools.sh screen x11 "$RUNNER_TEMP/screen"
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24 -noreset" ./scripts/tools.sh screen x11 "$RUNNER_TEMP/screen"
       - name: Pick in a window under Wayland
         if: always()
         run: ./scripts/tools.sh screen wayland "$RUNNER_TEMP/screen"
