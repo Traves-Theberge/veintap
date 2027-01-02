@@ -341,9 +341,9 @@ loop {
 
 | Your app uses | Call | How to add it |
 |---|---|---|
-| `tui`, with options | `veintap.tui.run_with` | [veintap.tui](../packages/tui/README.md) |
-| batatui, with options or inside tmux | `veintap.batatui.run_app_with` | [veintap.batatui](../adapters/batatui/README.md) |
-| eddacraft-tui, or a loop of your own | see its page | [veintap.eddatui](../packages/eddatui/README.md) |
+| `tui`, with options | its `run_with` | [veintap.tui](../packages/tui/README.md) |
+| batatui, with options or inside tmux | its `run_app_with` | [veintap.batatui](../adapters/batatui/README.md) |
+| eddacraft-tui, or another loop | see its page | [veintap.eddatui](../packages/eddatui/README.md) |
 
 Then use the same two commands. That app holds the picker in its own source, so take it out before you publish.
 
